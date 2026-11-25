@@ -1,0 +1,32 @@
+{
+  "name": "simplicial",
+  "private": true,
+  "version": "0.1.0",
+  "description": "Paperboat Simplicial: visual flow, station and block-diagram simulation",
+  "license": "GPL-3.0-only",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/paperboatlab/simplicial.git"
+  },
+  "type": "module",
+  "engines": {
+    "node": ">=22.18"
+  },
+  "scripts": {
+    "build": "node web/scripts/build.ts",
+    "dev": "node web/scripts/build.ts --watch",
+    "typecheck": "tsc --noEmit",
+    "test": "node --test web/test/*.test.ts"
+  },
+  "devDependencies": {
+    "@paperboatlab/ui": "github:paperboatlab/paperboat-ui#b5fd9bf3a4cfdd1a1f2647bccbc55d0c2d174e45",
+    "@types/node": "^22.19.0",
+    "@types/react": "^19.3.0",
+    "@types/react-dom": "^19.3.0",
+    "@xyflow/react": "^12.12.1",
+    "esbuild": "^0.25.0",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "typescript": "^7.0.2"
+  }
+}
