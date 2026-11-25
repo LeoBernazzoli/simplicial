@@ -16,10 +16,10 @@
     "build": "node web/scripts/build.ts",
     "dev": "node web/scripts/build.ts --watch",
     "typecheck": "tsc --noEmit",
-    "test": "node --import ./web/scripts/kit.ts --test web/test/*.test.ts"
+    "test": "node --import ./web/scripts/kit.ts --test web/test/*.test.ts engine/toolkit/src/*/*/web/*.test.ts"
   },
   "devDependencies": {
-    "@paperboatlab/ui": "github:paperboatlab/paperboat-ui#715ff59833c9ea53d73b85a3e42ec4ac2e8ead09",
+    "@paperboatlab/ui": "github:paperboatlab/paperboat-ui#d935a91062feaed52180c40ef8e79e6b8953cdbb",
     "@types/node": "^22.19.0",
     "@types/react": "^19.3.0",
     "@types/react-dom": "^19.3.0",
