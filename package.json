@@ -19,7 +19,7 @@
     "test": "node --import ./web/scripts/kit.ts --test web/test/*.test.ts engine/toolkit/src/*/*/web/*.test.ts"
   },
   "devDependencies": {
-    "@paperboatlab/ui": "github:paperboatlab/paperboat-ui#e5f6987ca6f56f2e6931b062f6dfc48837975e97",
+    "@paperboatlab/ui": "github:paperboatlab/paperboat-ui#7ef54c41416c5a842bb931dca03a91fa91c5805c",
     "@types/node": "^22.19.0",
     "@types/react": "^19.3.0",
     "@types/react-dom": "^19.3.0",
