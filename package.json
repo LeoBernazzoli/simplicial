@@ -20,7 +20,7 @@
     "e2e": "node --test web/e2e/*.test.ts"
   },
   "devDependencies": {
-    "@paperboatlab/ui": "github:paperboatlab/paperboat-ui#242bd6850e665512a87e0a98a86d94646284eaf8",
+    "@paperboatlab/ui": "github:paperboatlab/paperboat-ui#f6dd162d4f1b8db9756e00c2a2c45275f4d013a0",
     "@types/node": "^22.19.0",
     "@types/react": "^19.3.0",
     "@types/react-dom": "^19.3.0",
