@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { findBlocks, groupsOf, kindWord } from "../src/flow/librarySearch.ts";
-import type { BlockDef } from "../src/protocol.ts";
+import { findBlocks, groupsOf, kindWord, libraryToolkits, SHELVES } from "../src/flow/librarySearch.ts";
+import type { BlockDef, ToolkitStatus } from "../src/protocol.ts";
 
 const def = (type: string, label: string, group: string, more: Partial<BlockDef> = {}): BlockDef =>
   ({ type, label, group, kind: "function", inputs: [{ id: "u" }], outputs: [{ id: "y" }], params: [], ...more }) as BlockDef;
@@ -29,4 +29,29 @@ test("names first, then a word of the name, then descriptions and ports", () => 
 test("a block with step ports is a step block", () => {
   assert.equal(kindWord(start), "step");
   assert.equal(kindWord(gain), "function");
+});
+
+test("the toolkits on their shelves: built in, the station's own, installed, then not installed", () => {
+  const rig = def("cart", "Cart", "rig");
+  const pid = def("pid", "PID", "control");
+  const toolkits: ToolkitStatus[] = [
+    { name: "builtin", repo: "", installed: true, builtin: true },
+    { name: "control", repo: "https://github.com/paperboatlab/simplicial-toolkit-control.git", installed: true, version: "0.1.2", description: "Control blocks" },
+    { name: "optimization", repo: "https://github.com/paperboatlab/simplicial-toolkit-optimization.git", installed: true, version: "unknown" },
+    { name: "opencv", repo: "https://github.com/paperboatlab/simplicial-toolkit-opencv.git", installed: false, versions: ["0.2.0", "0.1.0"], blocks: ["gray", "blur"] },
+  ];
+  const shelves = libraryToolkits([qp, pid, rig, sine, gain, rad, start], toolkits);
+  assert.deepEqual(shelves.map((t) => [t.name, t.group, t.count]), [
+    ["signal", "Built in", 1], ["math", "Built in", 2], ["step", "Built in", 1],
+    ["rig", "This station", 1],
+    ["control", "Installed", 1], ["optimization", "Installed", 1],
+    ["opencv", "Not installed", 0],
+  ]);
+  assert.equal(shelves.find((t) => t.name === "control")?.version, "0.1.2");
+  assert.equal(shelves.find((t) => t.name === "optimization")?.version, undefined, "a version the station doesn't know isn't shown");
+  const opencv = shelves.find((t) => t.name === "opencv")!;
+  assert.deepEqual([opencv.installed, opencv.version, opencv.blocks], [false, "0.2.0", ["gray", "blur"]]);
+  assert.deepEqual(libraryToolkits([def("blur", "Blur", "opencv")], toolkits).filter((t) => t.name === "opencv").map((t) => t.group), ["Installed"],
+    "a toolkit whose blocks the station offers is listed once, with them");
+  assert.ok(SHELVES.indexOf("User toolkit") > SHELVES.indexOf("Installed") && SHELVES.indexOf("User toolkit") < SHELVES.indexOf("Not installed"), "a place kept for simplicial#82");
 });

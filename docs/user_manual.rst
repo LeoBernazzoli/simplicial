@@ -41,8 +41,10 @@ They are never saved in the flow file, and they go when Julix closes. With more 
 card has the variables of each, a name in the latest run's over the same name in another's.
 
 **Add block**, in the Flow's head, opens the block library: every block the station offers, as a card
-with its name, its kind, what it does and its ports (inputs → outputs), its packages (Base, Signal,
-Math, …, then installed toolkits) down the left. Type to search names, descriptions, ports and params.
+with its name, its kind, what it does and its ports (inputs → outputs), under its toolkit, as the
+Launcher lists toolkits. The toolkits are down the left: **Built in** (base, signal, math, …), the
+station's own blocks, then the installed ones, each with how many blocks it has; pick one to see only its
+blocks. Type to search names, descriptions, ports and params.
 Arrows choose a card, Enter or a click adds it in the middle of the Flow, or drag it onto the canvas:
 dropped on a wire it fits, it goes into the wire; near a free port, it is wired to it. Esc closes. Optional
 toolkits that aren't installed are listed under **Not installed**, with their blocks and how to install

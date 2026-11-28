@@ -154,8 +154,10 @@ page ── paperboat/0 ── simplicial-engine host <station> ── paperboat
     `cardDrop.ts`, `litWires.ts`, `usePortDirections.ts`. Drawn with the kit's faces (`@paperboatlab/ui/canvas`:
     `CompactBlock`, `BlockCard`, `ParamRow`, `CanvasTools`): `FlowEditor.tsx` (the canvas, minimap, breadcrumb, drop
     hint), `Block.tsx` (plate, card, In and Out pills), `Groups.tsx`, `WireEdge.tsx`, `SelectionDialog.tsx`,
-    `BlockLibrary.tsx` (Add block: the catalog's blocks as cards by package in the kit's `Dialog`; a click, Enter or a
-    drop on the canvas adds one; `/` stays quick add, the kit's `Search` at the cursor);
+    `BlockLibrary.tsx` (Add block: the catalog's blocks as cards by toolkit in the kit's `Dialog`, on the kit's
+    toolkit list and block cards, `@paperboatlab/ui/toolkits`, as the Launcher's Toolkits page; its shelves, with the
+    User toolkit's place for simplicial#82, are `librarySearch.ts`; a click, Enter or a drop on the canvas adds one;
+    `/` stays quick add, the kit's `Search` at the cursor);
     `flowContexts.ts` is what they share. A run locks the edits (`Lock`). The tests load the kit's TypeScript through
     `web/scripts/kit.ts` (node strips no types under `node_modules`).
   - `src/board/`: the Board, ported from legacy's `Board.tsx`. `boardLayout.ts` (pure, tested: the grid of equal cells,

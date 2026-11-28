@@ -51,8 +51,8 @@ test("open a flow, edit it, save it, reopen it; Manage runtimes…; Open example
     // edit, right away (#55: an edit while the opened flow settled wasn't marked): a block from the library, and the
     // run's length in Run settings…
     await click(".pg-flow .key", "Add block");
-    await until("the block library", `document.querySelector(".lib-card")`);
-    await click(".lib-card");
+    await until("the block library", `document.querySelector(".tk-block")`);
+    await click(".tk-block");
     await until("the block on the Flow", `(${flowHead}).includes("1 block")`);
     await until("the block to be unsaved", `document.querySelector(".pg-flow .dirty")`);
     await click(".menubar .menu-title", "Run");
@@ -136,7 +136,8 @@ test("an example opened where it is is read-only: no save, no edit, a run writes
   fs.writeFileSync(path.join(hub, "example.toml"), 'kind = "hub"\napp = "malachite"\nname = "Lab"\n');
   fs.writeFileSync(path.join(folder, "loop.psf"), `${JSON.stringify({ paperboat: 1, station: { name: "scratchpad" },
     flow: { nodes: [{ id: "c1", type: "constant", params: {}, pos: [0, 0] }], edges: [] }, run: { duration: 0.5 } }, null, 2)}\n`);
-  const git = (...a: string[]) => spawnSync("git", ["-C", repo, ...a], { encoding: "utf8" });
+  // no auto-maintenance: git's background gc would write and remove .git/objects/maintenance.lock under the snapshot
+  const git = (...a: string[]) => spawnSync("git", ["-C", repo, "-c", "maintenance.auto=false", "-c", "gc.auto=0", ...a], { encoding: "utf8" });
   const tracked = git("init", "-q").status === 0 && git("add", "-A").status === 0
     && git("-c", "user.name=e2e", "-c", "user.email=e2e@localhost", "commit", "-qm", "examples").status === 0;
   const before = snapshot(repo);
