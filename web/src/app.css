@@ -15,6 +15,14 @@ body { background: var(--surface-ground); color: var(--text); font: var(--size-s
 .bar .menu { min-width: 250px; }
 .bar .menu-item { white-space: nowrap; }
 .modes { margin-right: var(--space-2); }
+/* a bar out of room (#52, App's fitBar): the workspace well gives up its width first, from its width with room (--well)
+   down to WELL_MIN, its name ending in an ellipsis; the rest keeps its own; then the view switch folds to its pictures */
+.bar > * { flex: none; }
+.bar.tight > .ws-well-wrap { flex: 0 1 var(--well); min-width: 72px; }
+.bar.tight .ws-well { min-width: 0; width: 100%; }
+.modes .seg button { display: inline-flex; align-items: center; }
+.mode-pic { fill: none; stroke: currentColor; stroke-width: 4; }
+.vh { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 /* icon keys in the bar are rounded squares (the Panels key's shape), pressed as every kit key; the Console key's count of errors in red */
 .bar-key.round { border-radius: var(--radius-md); }
 

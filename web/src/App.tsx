@@ -25,7 +25,7 @@ import {
   AskOpen, Start, TypedPath, Unsaved, WorkspaceWell, baseName, fileMenu, parseSettings, recentFor, recentMenu, shell, tilde, useOpening, type Opening, type RecentEntry, type Workspace,
 } from "@paperboatlab/ui/workspace";
 import { useEdgesState, useNodesState, useReactFlow, type FitViewOptions } from "@xyflow/react";
-import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import { Board } from "./board/Board.tsx";
 import { loadSaved, save } from "./board/boardLayout.ts";
 import { useBoardWiring } from "./board/boardWiring.ts";
@@ -100,6 +100,19 @@ function sketch(mode: Mode, station: boolean): Record<string, PaneRect> {
   }
   return out;
 }
+/** A view mode's picture: its window sketch, for the view switch folded in a narrow bar. */
+const modePic = (m: Mode, name: string) => (
+  <><svg className="mode-pic" viewBox="0 0 64 44" width="23" height="16" aria-hidden="true">
+    {Object.values(sketch(m, true)).map(([x, y, w, h], i) => <rect key={i} x={x} y={y} width={w} height={h} rx="3" />)}
+  </svg><span className="vh">{name}</span></>
+);
+const MODE_KEYS: [Mode, string, string][] = [
+  ["navigator", "Navigator", "One page at a time"],
+  ["commander", "Commander", "Station and Flow side by side, the Board under them"],
+  ["lookout", "Lookout", "The Board fills the window; Station and Flow at its sides"],
+];
+/** The least width (px) of the workspace well in a bar out of room (app.css's .bar.tight). */
+const WELL_MIN = 72;
 const PANE_NAME: Record<Pane, [string, string?]> = { r: ["Variables", "Ctrl Alt B"], st: ["Station"], fl: ["Flow"], bd: ["Board", "Ctrl J"] };
 /** The Flow fitted with room round it; in Navigator the run dock and the minimap float over its foot. */
 const FIT: FitViewOptions = { padding: { top: "32px", left: "32px", right: "32px", bottom: "56px" }, maxZoom: 1.2 };  // clear of the canvas tools
@@ -178,6 +191,33 @@ export function App() {
   const [picker, setPicker] = useState(false);   // Choose a station, from File; over the splash while none answers
   const [still, setStill] = useState(true);       // nothing moves at start-up: the saved layout is simply there
   const conKey = useRef<HTMLButtonElement>(null);
+  const bar = useRef<HTMLElement>(null);
+  const [folded, setFolded] = useState(false);  // the view switch as pictures: the bar is out of room
+  const wideModes = useRef(0);                   // the view switch's width with its names
+  const fitBar = useRef(() => {});
+  /** A bar out of room (#52): first the workspace well shrinks (.tight), down to WELL_MIN; then the view switch folds. */
+  fitBar.current = () => {
+    const b = bar.current, seg = b?.querySelector<HTMLElement>(".modes .seg");
+    if (!b || !seg) return;
+    const well = b.querySelector<HTMLElement>(".ws-well-wrap"), over = () => b.scrollWidth > b.clientWidth;
+    b.classList.remove("tight");
+    if (well) b.style.setProperty("--well", `${well.offsetWidth}px`);  // its width with room: where it shrinks from
+    if (over()) b.classList.add("tight");
+    if (!folded) {
+      wideModes.current = seg.offsetWidth;
+      if (over()) setFolded(true);
+      return;
+    }
+    // folded: the names come back when the free room and what the well can give hold them
+    const bend = seg.closest(".bend")!, before = bend.previousElementSibling;
+    const free = bend.getBoundingClientRect().left - (before?.getBoundingClientRect().right ?? 0) - parseFloat(getComputedStyle(b).columnGap);
+    if (free + (well ? well.offsetWidth - WELL_MIN : 0) - 1 >= wideModes.current - seg.offsetWidth) setFolded(false);
+  };
+  useEffect(() => {
+    const ro = new ResizeObserver(() => fitBar.current());
+    ro.observe(bar.current!);
+    return () => ro.disconnect();
+  }, []);
   const flowBody = useRef<HTMLDivElement>(null);
   const mouse = useRef<{ x: number; y: number } | null>(null);
 
@@ -230,6 +270,7 @@ export function App() {
     void listHubs().then(setHubs);
     void listExamples().then(setExamples);
   }, []);
+  useLayoutEffect(() => fitBar.current(), [folded, booted, ws?.name]);
   const hubOf = (id: string): Hub => hubs.find((h) => h.id === id) ?? { id, name: ws?.hub === id ? ws.name : id, place: "local", path: ws?.hub === id ? ws.root : "" };
   const wsHub = ws?.kind === "hub" && ws.hub ? hubOf(ws.hub) : undefined;
   const closingWs = ws ? (ws.kind === "hub" ? "the hub" : "the folder") : undefined;
@@ -753,7 +794,7 @@ export function App() {
 
   return (
     <div className={`win frame${still ? " still" : ""}${station ? "" : " nost"}${(["st", "fl", "bd"] as Pane[]).map((p) => (hid(p) ? ` hide-${p}` : "")).join("")}`} data-mode={mode}>
-      <header className="bar">
+      <header ref={bar} className="bar">
         <span className="lk"><AppMark app="simplicial" size={26} idle paused={!booted} label="Simplicial" /><span className="wm">Simplicial</span></span>
         {booted && <>
           <MenuBar commands={commands} menus={MENUS} groupTitles={{ theme: "Theme" }} />
@@ -763,11 +804,8 @@ export function App() {
             onUseFolder={() => void openFolder()} />}
           <span className="bend">
             <span className="modes" title="View mode (Alt M steps through them)">
-              <Segmented label="View mode" value={mode} onChange={setMode} options={[
-                { value: "navigator", label: "Navigator", hint: "One page at a time" },
-                { value: "commander", label: "Commander", hint: "Station and Flow side by side, the Board under them" },
-                { value: "lookout", label: "Lookout", hint: "The Board fills the window; Station and Flow at its sides" },
-              ]} />
+              <Segmented label="View mode" value={mode} onChange={setMode} options={MODE_KEYS.map(([value, name, hint]) => (
+                folded ? { value, label: modePic(value, name), hint: `${name}: ${hint}` } : { value, label: name, hint }))} />
             </span>
             <button ref={conKey} type="button" className="key round bar-key" aria-label="Console (Ctrl `)" title="Console (Ctrl `)" aria-pressed={consoleOpen} onClick={() => setConsoleOpen((o) => !o)}>
               <Icon name="a-console" />{errors > 0 && <b className="badge bad">{errors}</b>}
