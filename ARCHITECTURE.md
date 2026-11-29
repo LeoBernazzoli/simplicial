@@ -123,8 +123,9 @@ page ── paperboat/0 ── simplicial-engine host <station> ── paperboat
     (`listExamples`, once at load: Ctrl K's **Open example: <name>**, the kit's `exampleCommands`, in no menu; `--to`
     the window's folder). An example's window (`exampleFromUrl`, read at load beside `OPENING`; `toSearch` keeps its
     params), or one whose server names its example (`example.id`: a window opened without `?example=`), has the kit's
-    `ExampleBanner` across the top of the bay: Copy is `copyExample` (`--to` the folder it was opened from, else one
-    picked as Open folder… picks it), the copy opening in a new window. Such a window, or one whose folder the server
+    `ExampleBanner` across the top of the bay. With no station in its address (`BARE`: `example open`'s), the example, a
+    station folder, starts and the window switches to it (`switchTo`, as a window on a `.psf` does; #99). Copy is
+    `copyExample` (`--to` the folder it was opened from, else one picked as Open folder… picks it), the copy opening in a new window. Such a window, or one whose folder the server
     marks `example`, is read-only (`READ_ONLY`): the Flow locked as in a run, the Station page
     and Variables (tunable ones too) locked, Save and Save as greyed (`fileItems`), a save refused with Copy offered;
     a run, Run settings and the Board's layout (the browser's) still work. App.tsx

@@ -205,3 +205,25 @@ TEST_CASE("finding a flow's station: its path, the hub, installed, running, by n
   CHECK_FALSE(at("ex.psf").contains("parent"));  // found, outside the hub: not nested
   fs::remove_all(hub);
 }
+
+TEST_CASE("a station in a folder is running only when one runs from that folder, not a twin elsewhere") {
+  // an example and its copy: the same name and version in two folders, the copy's station running
+  const fs::path dir = fs::temp_directory_path() / "pb_hubs_twins";
+  fs::remove_all(dir);
+  station_folder(dir / "a" / "scratchpad", "scratchpad", "9.9.9-twin");
+  station_folder(dir / "b" / "scratchpad", "scratchpad", "9.9.9-twin");
+  write(dir / "a" / "here.psf", R"({"paperboat": 1, "station": {"name": "scratchpad", "version": "9.9.9-twin", "path": "scratchpad"}, "flow": {"nodes": [], "edges": []}})");
+  const hubs::Elsewhere outside{{}, {{dir / "b" / "scratchpad", "scratchpad", "9.9.9-twin", "", 51302}}};
+
+  auto f = hubs::find(dir / "a", "", "scratchpad", "9.9.9-twin", outside);
+  CHECK(f["found"]["where"] == "workspace");
+  CHECK_FALSE(f["found"].contains("port"));  // b's station isn't a's
+  f = hubs::find(dir / "a", "here.psf", "", "", outside);
+  CHECK(f["found"]["where"] == "path");
+  CHECK_FALSE(f["found"].contains("port"));
+  f = hubs::find(dir / "b", "", "scratchpad", "9.9.9-twin", outside);
+  CHECK(f["found"]["port"] == 51302);  // its own, running
+  f = hubs::find(dir / "b", "", "scratchpad", "9.9.9-twin", {{}, {{dir / "a" / ".." / "b" / "scratchpad", "scratchpad", "9.9.9-twin", "", 51303}}});
+  CHECK(f["found"]["port"] == 51303);  // the same folder, however it is spelled
+  fs::remove_all(dir);
+}

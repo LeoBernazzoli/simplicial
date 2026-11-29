@@ -1204,8 +1204,10 @@ int StationManager::run_station(const fs::path& path_or_domain, const StationRun
 
   const std::string domain_name = is_prebuilt_wb ? "scratchpad" : dir.filename().string();
   // Flushed per line: when stdout is a pipe (the console, a log file) lines still come live.
-  auto log_cb = [domain_name](std::string_view stream, std::string_view line) {
+  std::string last_error;  // the station's last `error: …` line: why it stopped, for the window waiting on it
+  auto log_cb = [domain_name, &last_error](std::string_view stream, std::string_view line) {
     (stream == "stderr" ? std::cerr : std::cout) << "[" << domain_name << "] " << line << std::endl;
+    if (line.starts_with("error: ")) last_error = line.substr(7);
   };
 
   // Where this start is, for `paperboat status` (pb#332): each stage as it begins, gone when this
@@ -1277,7 +1279,7 @@ int StationManager::run_station(const fs::path& path_or_domain, const StationRun
     now_at("starting", "waiting");
     for (;;) {
       const int code = ProcessRunner::run_stream(args, run_cwd, env, log_cb);
-      if (code != core::kRestartExit) return code;
+      if (code != core::kRestartExit) return code != 0 && !last_error.empty() ? failed(last_error) : code;
       std::cout << "restarting " << bin.filename().string() << "…" << std::endl;
     }
   } else {
@@ -1299,7 +1301,8 @@ int StationManager::run_station(const fs::path& path_or_domain, const StationRun
     now_at("starting", "waiting");
     for (;;) {
       const int code = ProcessRunner::run_stream(args, dir, env, log_cb);
-      if (code != core::kRestartExit) return code;
+      // a runtime paperboatd can't give (no backend, a broken podman): said, not waited on forever (a stop says nothing)
+      if (code != core::kRestartExit) return code != 0 && !last_error.empty() ? failed(last_error) : code;
       std::cout << "restarting " << manifest.run << "…" << std::endl;
     }
   }

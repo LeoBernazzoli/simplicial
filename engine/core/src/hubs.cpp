@@ -91,11 +91,25 @@ std::string beside(const std::string& psf, const std::string& rel) {
   return p.empty() || p.starts_with("..") || p.starts_with("/") ? "" : p;
 }
 
-json found(const char* where, const StationInfo& s, const Elsewhere& outside) {
+// The folder a station found at `root`/`s.at` runs from: its own, or the one `start` unpacks a .pst into.
+fs::path runs_from(const fs::path& root, const StationInfo& s) {
+  const fs::path at = root / s.at;
+  std::error_code ec;
+  return fs::weakly_canonical(at.extension() == ".pst" ? StationManager::user_stations_dir() / at.stem() : at, ec);
+}
+
+// A station found in a folder (its path, the hub, installed) is running when one runs from that folder: never one of the
+// same name and version elsewhere (an example and its copy).
+json found(const char* where, const StationInfo& s, const Elsewhere& outside, const fs::path& root = {}) {
   json out = {{"where", where}, {"path", s.at.generic_string()}, {"name", s.name}, {"version", s.version}};
   if (!s.sha256.empty()) out["sha256"] = s.sha256;
   if (s.port) out["port"] = s.port;
-  else if (const auto* r = pick(outside.running, s.name, s.version); r && r->version == s.version) out["port"] = r->port;
+  else {
+    const fs::path dir = runs_from(root, s);
+    std::error_code ec;
+    for (const auto& r : outside.running)
+      if (r.name == s.name && !r.at.empty() && fs::weakly_canonical(r.at, ec) == dir) { out["port"] = r.port; break; }
+  }
   return {{"found", out}};
 }
 
@@ -106,12 +120,12 @@ json resolve(const fs::path& root, const std::vector<StationInfo>& in_hub, const
   if (!root.empty() && !path.empty()) {
     const std::string at = beside(psf, path);
     for (const auto& s : in_hub) {
-      if (!at.empty() && s.at.generic_string() == at && s.name == name) return found("path", s, outside);
+      if (!at.empty() && s.at.generic_string() == at && s.name == name) return found("path", s, outside, root);
     }
     looked.push_back({{"where", "path"}, {"at", path}});
   }
   if (!root.empty()) {
-    if (const auto* s = pick(in_hub, name, version)) return found("workspace", *s, outside);
+    if (const auto* s = pick(in_hub, name, version)) return found("workspace", *s, outside, root);
     looked.push_back({{"where", "workspace"}});
   }
   if (const auto* s = pick(outside.installed, name, version)) return found("installed", *s, outside);
@@ -174,8 +188,10 @@ Elsewhere elsewhere() {
   }
   out.installed = stations(dirs);
   for (const auto& r : StationManager::list_running_stations()) {
-    const auto m = StationManager::load_manifest(r.station_dir);
-    out.running.push_back({r.station_dir, r.engine, m.name.empty() ? "" : m.version, "", r.port});
+    // a station records its folder as its cwd (station_dir is the CLI's); "" would read this server's own folder
+    const fs::path dir = r.station_dir.empty() ? r.cwd : r.station_dir;
+    const auto m = dir.empty() ? StationManifest{} : StationManager::load_manifest(dir);
+    out.running.push_back({dir, r.engine, m.name.empty() ? "" : m.version, "", r.port});
   }
   return out;
 }

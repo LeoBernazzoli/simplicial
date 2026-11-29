@@ -17,8 +17,8 @@ Examples
 --------
 
 Press Ctrl K and type ``example``: **Open example: <name>** lists Paperboat's examples for Simplicial
-(``paperboat example list --app simplicial``). Picking one opens it where it is, in a new window, with a
-line at the top: run it as it is, or **copy it to <folder>** to change it. The folder is the one this
+(``paperboat example list --app simplicial``). Picking one opens it where it is, in a new window, on the
+example's own station, with a line at the top: run it as it is, or **copy it to <folder>** to change it. The folder is the one this
 window works in (with none, Simplicial asks for one); the copy opens in a new window of its own.
 Without Paperboat installed the list is empty.
 
