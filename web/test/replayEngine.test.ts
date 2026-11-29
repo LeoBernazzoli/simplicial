@@ -96,6 +96,9 @@ test("a scrub or Play starts a replay of the finished run; a loop plays on from 
   const looped = reduce(reduce(fast, { type: "replay.loop", loop: true }), { type: "replay.advance", dt: 0.15 });
   assert.ok(Math.abs((looped.replay?.time ?? NaN) - 0.5) < 1e-9);  // past the end by 0.5 s: 0.5 s into the run again
   assert.equal(looped.replay?.playing, true);
+  // a step that lands exactly on the end goes round too, rather than stopping there
+  const atEnd = reduce(reduce(fast, { type: "replay.loop", loop: true }), { type: "replay.advance", dt: 0.1 });
+  assert.deepEqual(atEnd.replay && [atEnd.replay.time, atEnd.replay.playing], [0, true]);
   // a new run ends the replay
   assert.equal(reduce(looped, { type: "run.started", run: "r2" }).replay, null);
   // nothing sampled: nothing to replay

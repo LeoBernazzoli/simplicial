@@ -377,8 +377,9 @@ export function reduce(s: EngineState, m: Action): EngineState {
       if (!s.replay?.playing) return s;
       const { from, to, loop } = s.replay;
       const ahead = s.replay.time + Math.max(0, m.dt) * s.replay.speed;
-      // looping, past the end goes on from the start (by as much as it went past)
-      if (loop && ahead > to) return { ...s, replay: { ...s.replay, time: to > from ? from + ((ahead - from) % (to - from)) : from } };
+      // looping, at or past the end goes on from the start (by as much as it went past): frames of
+      // 1/60 s at 10× land on the end exactly, and stopping there would end the loop
+      if (loop && ahead >= to) return { ...s, replay: { ...s.replay, time: to > from ? from + ((ahead - from) % (to - from)) : from } };
       const time = clampTime(ahead, from, to);
       return { ...s, replay: { ...s.replay, time, playing: time < to } };
     }
