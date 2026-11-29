@@ -13,7 +13,7 @@ on:
     tags: ['v*']
 
 permissions:
-  contents: write
+  contents: read  # publish alone writes (the release)
 
 jobs:
   tarball:
@@ -48,7 +48,24 @@ jobs:
           $top/bin/simplicial-engine --help > /dev/null
           tar -czf $top.tar.gz $top
           echo "TARBALL=$top.tar.gz" >> $GITHUB_ENV
-          case $v in *-*) echo "PRE=--prerelease" >> $GITHUB_ENV ;; esac
-      - run: gh release create "$GITHUB_REF_NAME" "$TARBALL" --generate-notes $PRE
+      - uses: actions/upload-artifact@v4
+        with: { name: release, path: "${{ env.TARBALL }}", if-no-files-found: error }
+
+  # the release as a user installs it, with the newest paperboat and apps: nothing is published until its journeys
+  # pass (paperboat-examples journeys/), so a failure stops the release here
+  journeys:
+    needs: tarball
+    permissions: { contents: read }
+    uses: paperboatlab/paperboat-examples/.github/workflows/journeys.yml@1f5422250c10c51d6f8aeed7d185b58bd2575709
+    with: { app: simplicial, artifacts: release, ref: 1f5422250c10c51d6f8aeed7d185b58bd2575709 }  # the same pin: the specs that go with the workflow
+
+  publish:
+    needs: journeys
+    runs-on: ubuntu-24.04
+    permissions: { contents: write }
+    steps:
+      - uses: actions/download-artifact@v4
+        with: { name: release }
+      - run: gh release create "$GITHUB_REF_NAME" simplicial-*.tar.gz --repo "$GITHUB_REPOSITORY" --generate-notes $(case $GITHUB_REF_NAME in *-*) echo --prerelease ;; esac)
         env:
           GH_TOKEN: ${{ github.token }}
