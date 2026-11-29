@@ -29,6 +29,7 @@
 #include "paperboat/core/station_manager.hpp"
 #include "paperboat/toolkit/descriptor.hpp"
 #include "paperboat/toolkit/model.hpp"
+#include "paperboat/toolkit/platform.hpp"
 #include "paperboat/toolkit/plugin.hpp"
 #include "paperboat/toolkit/station.hpp"
 
@@ -281,12 +282,7 @@ std::string env(const char* name) {
 }
 
 // paperboatd's socket (paperboat/docs/control.md).
-fs::path control_socket() {
-  const fs::path dir = !env("PAPERBOAT_RUNTIME_DIR").empty() ? fs::path(env("PAPERBOAT_RUNTIME_DIR"))
-                       : !env("XDG_RUNTIME_DIR").empty()     ? fs::path(env("XDG_RUNTIME_DIR")) / "paperboat"
-                                                             : fs::temp_directory_path() / ("paperboat-" + std::to_string(getuid()));
-  return dir / "control.sock";
-}
+fs::path control_socket() { return platform::runtime_dir() / "control.sock"; }
 
 // paperboatd: $PAPERBOATD, else on PATH (beside `paperboat`).
 std::string daemon_path() {

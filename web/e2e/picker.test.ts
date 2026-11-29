@@ -60,11 +60,13 @@ async function start(t: string, o: { daemon?: boolean | "broken"; example?: "cpp
   // HOME too: a .pst the page starts unpacks into ~/.paperboat/stations
   const env = { ...process.env, HOME: path.join(tmp, "home"), PAPERBOAT_HOME: path.join(tmp, "home"), PAPERBOAT_ROOT: ROOT, PAPERBOAT_BIN: "/bin/false" };
   const kids: ChildProcess[] = [];
-  // a socket's path has a length limit (remote_test.cpp's): a short folder of its own
-  const run = o.daemon ? fs.mkdtempSync("/tmp/pbrt-e2e-") : "";
+  // a runtime dir of its own: its stations' records (#97), and a paperboatd's socket, whose path has a length limit
+  // (remote_test.cpp's): a short folder
+  const run = fs.mkdtempSync("/tmp/pbrt-e2e-");
+  Object.assign(env, { PAPERBOAT_RUNTIME_DIR: run });
   let daemon: ChildProcess | undefined;
-  if (run) {
-    Object.assign(env, { PAPERBOAT_RUNTIME_DIR: run, PAPERBOATD });
+  if (o.daemon) {
+    Object.assign(env, { PAPERBOATD });
     // HOME as the developer's: the runtimes' images (podman's) are theirs; the socket and the state are its own
     // broken: podman its only backend, and a podman whose `info` fails (the journeys' once: no pause process)
     const stub = path.join(tmp, "stub");
@@ -120,18 +122,15 @@ async function start(t: string, o: { daemon?: boolean | "broken"; example?: "cpp
       daemon.kill("SIGTERM");
       if (daemon.exitCode === null && daemon.signalCode === null) await Promise.race([gone, sleep(10000)]);
       daemon.kill("SIGKILL");
-      fs.rmSync(run, { recursive: true, force: true });
     }
-    // a station stopped leaves its record: ours, and one the page started from the test's folder
-    for (const f of fs.readdirSync(RECORDS)) {
-      const at = path.join(RECORDS, f);
+    // a station stopped leaves its record (the runtime dir is ours): one the page started is stopped by it
+    for (const f of fs.readdirSync(run)) {
       try {
-        const r = JSON.parse(fs.readFileSync(at, "utf8")) as { pid?: number; cwd?: string; dir?: string };
+        const r = JSON.parse(fs.readFileSync(path.join(run, f), "utf8")) as { pid?: number; cwd?: string };
         if (r.cwd?.startsWith(tmp) && r.pid) try { process.kill(r.pid); } catch { /* gone */ }
-        // a start's record (starting-<pid>.json) names its `dir`: a failed one stays a minute
-        if (f === `station-${station}.json` || r.cwd?.startsWith(tmp) || r.dir?.startsWith(tmp)) fs.rmSync(at, { force: true });
-      } catch { /* not ours */ }
+      } catch { /* not a record */ }
     }
+    fs.rmSync(run, { recursive: true, force: true });
     fs.rmSync(tmp, { recursive: true, force: true });
   };
   let page;
@@ -144,7 +143,6 @@ async function start(t: string, o: { daemon?: boolean | "broken"; example?: "cpp
   return { page, base, station, folder, example, env, run, stop: () => stop(page) };
 }
 
-const RECORDS = path.join(process.platform === "win32" ? os.tmpdir() : "/tmp", "paperboat-runtime");
 const picker = `[...document.querySelectorAll("[role=dialog], dialog")].find((d) => d.textContent.includes("Choose a station"))`;
 
 test("with no file, Choose a station shows, and picking one opens it", { skip: missing, timeout: 120_000 }, async () => {
@@ -181,7 +179,7 @@ test("opening a .psf goes to its flow and never asks for a station", { skip: mis
 });
 
 test("an example's window opens on its own station, never the picker, and a reload finds it again", { skip: missing, timeout: 240_000 }, async () => {
-  const { page, base, station, example, stop } = await start("example", { example: "cpp" });
+  const { page, base, station, example, run: records, stop } = await start("example", { example: "cpp" });
   try {
     const { cmd, run, until } = page;
     await cmd("Page.addScriptToEvaluateOnNewDocument", { source: `addEventListener("DOMContentLoaded", () => new MutationObserver(() => {
@@ -203,8 +201,8 @@ test("an example's window opens on its own station, never the picker, and a relo
       await until(`load ${i + 2} on a station`, `location.search.includes("station=ws") && !document.querySelector(".splash")`, 60000);
       assert.equal(new URLSearchParams(await run<string>("location.search")).get("station"), q.get("station"), `load ${i + 2}: the same station`);
     }
-    const ours = fs.readdirSync(RECORDS).filter((f) => f.startsWith("station-")).filter((f) => {
-      try { const r = JSON.parse(fs.readFileSync(path.join(RECORDS, f), "utf8")); return r.cwd === example && !r.page; } catch { return false; }  // not the page's server's
+    const ours = fs.readdirSync(records).filter((f) => f.startsWith("station-")).filter((f) => {
+      try { const r = JSON.parse(fs.readFileSync(path.join(records, f), "utf8")); return r.cwd === example && !r.page; } catch { return false; }  // not the page's server's
     });
     assert.equal(ours.length, 1, `one station for the example: ${ours.join(", ")}`);
   } finally { await stop(); }

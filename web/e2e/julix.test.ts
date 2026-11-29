@@ -1,5 +1,5 @@
 // End to end: Julix's variables with no station running (the owner's report on #80). Julix finds the page's server by
-// its record in <tmp>/paperboat-runtime, as it finds a station, and sends it `variables.set` (server/share.ts). The
+// its record in paperboat's runtime dir, as it finds a station, and sends it `variables.set` (server/share.ts). The
 // page shows them From Julix with no station; a station started later gets them from the page (Julix never heard of
 // it): the dropdown lists k, a click binds it, and a run uses its value.
 import assert from "node:assert/strict";
@@ -9,8 +9,6 @@ import os from "node:os";
 import path from "node:path";
 import { test } from "node:test";
 import { browser, connect, ENGINE, missing, port, ROOT, sleep, STATION } from "./harness.ts";
-
-const RECORDS = path.join(process.platform === "win32" ? os.tmpdir() : "/tmp", "paperboat-runtime");
 
 test("Julix's variables reach the page with no station, and a station started later runs with them", { skip: missing, timeout: 180_000 }, async () => {
   const tmp = fs.mkdtempSync(path.join(process.env.SIMPLICIAL_E2E_TMP ?? os.tmpdir(), "simplicial-e2e-julix-"));
@@ -22,7 +20,9 @@ test("Julix's variables reach the page with no station, and a station started la
       edges: [{ from: ["c1", "y"], to: ["d1", "in"] }] },
     run: { duration: 0.2 },
   }, null, 2)}\n`);
-  const env = { ...process.env, PAPERBOAT_HOME: path.join(tmp, "home"), PAPERBOAT_ROOT: ROOT, PAPERBOAT_BIN: "/bin/false" };
+  // a runtime dir of its own (#97): the records Julix reads are this test's only
+  const RECORDS = path.join(tmp, "run");
+  const env = { ...process.env, PAPERBOAT_HOME: path.join(tmp, "home"), PAPERBOAT_RUNTIME_DIR: RECORDS, PAPERBOAT_ROOT: ROOT, PAPERBOAT_BIN: "/bin/false" };
   const [station, web, debug] = [port(), port(), port()];
   const kids: ChildProcess[] = [
     spawn(ENGINE, ["web", "start", "--port", String(web), "--host", "127.0.0.1", "--folder", folder], { cwd: folder, env, stdio: "ignore" }),
@@ -96,7 +96,6 @@ test("Julix's variables reach the page with no station, and a station started la
     spawnSync("pkill", ["-f", "--", `--user-data-dir=${profile}`]);
     await sleep(500);
     assert.equal(fs.existsSync(record), false, "the page's server takes its record with it");
-    fs.rmSync(path.join(RECORDS, `station-${station}.json`), { force: true });  // a station stopped leaves its own
     fs.rmSync(tmp, { recursive: true, force: true });
   }
 });

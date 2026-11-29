@@ -101,7 +101,7 @@ a path stays inside it, never through a dot entry, and only a ``.psf`` is writte
 
 ``GET /__paperboat/variables.remote``
    Julix's variables as this server has them: ``{"source", "variables"}``, as a station's
-   ``/variables.remote``. Julix finds the server by its record in ``<tmp>/paperboat-runtime``
+   ``/variables.remote``. Julix finds the server by its record in paperboat's runtime dir (``$PAPERBOAT_RUNTIME_DIR``, else ``$XDG_RUNTIME_DIR/paperboat``)
    (``station-<port>.json`` with ``"page": true``, which no station list shows) and sends it
    ``variables.set`` with its ``source`` on a WebSocket at the record's ``ws_url``
    (``/__paperboat/share``), as it does a station. The server closes a WebSocket at any other path, so a

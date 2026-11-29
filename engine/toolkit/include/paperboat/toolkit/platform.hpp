@@ -12,6 +12,9 @@ bool is_tty(int fd);                   // 0 stdin, 1 stdout, 2 stderr
 std::filesystem::path exe_path();      // the running executable, or empty
 std::filesystem::path home_dir();      // $HOME or %USERPROFILE%, or empty
 std::filesystem::path shared_tmp_dir();  // where separate paperboat processes meet: /tmp, or the system temp dir
+// paperboat's runtime dir, paperboatd's (paperboat/docs/control.md): $PAPERBOAT_RUNTIME_DIR, else
+// $XDG_RUNTIME_DIR/paperboat, else <tmp>/paperboat-<uid>; on Windows, <paperboat home>/run
+std::filesystem::path runtime_dir();
 
 // The cmake to run: the one recorded in `build_dir`'s CMakeCache.txt (or the nearest one above
 // it), else the one that configured the build this program came from, else "cmake" from PATH.

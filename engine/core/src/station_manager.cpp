@@ -12,7 +12,10 @@
 #include <csignal>
 #include <cstdlib>
 #include <cstring>
+#include <cctype>
 #include <fstream>
+#include <iterator>
+#include <optional>
 #include <iostream>
 #include <sstream>
 #include <thread>
@@ -31,6 +34,7 @@
 #include <netinet/in.h>
 #include <sys/socket.h>
 #include <sys/types.h>
+#include <sys/stat.h>
 #include <unistd.h>
 #endif
 #ifdef __APPLE__
@@ -134,6 +138,18 @@ double seconds_since(std::chrono::steady_clock::time_point start) {
 }
 
 std::string ws_url(int port) { return "ws://localhost:" + std::to_string(port); }
+
+// A record's address only on this machine: ws://(127.0.0.1|[::1]|localhost):<port>, then the end or a
+// path (Julix's LOCAL). Anchored there, so no userinfo gets by (ws://127.0.0.1:1@evil.example/ is evil's).
+bool local_ws(std::string_view url) {
+  for (const std::string_view host : {"ws://127.0.0.1:", "ws://[::1]:", "ws://localhost:"}) {
+    if (!url.starts_with(host)) continue;
+    std::size_t at = host.size();
+    while (at < url.size() && std::isdigit(static_cast<unsigned char>(url[at]))) ++at;
+    return at > host.size() && (at == url.size() || url[at] == '/');
+  }
+  return false;
+}
 
 void add_unique(std::vector<std::string>& list, const std::string& item) {
   if (std::ranges::find(list, item) == list.end()) list.push_back(item);
@@ -429,8 +445,110 @@ bool StationManager::free_port(int port, int timeout_ms) {
   return true;
 }
 
-fs::path StationManager::runtime_dir() {
-  return platform::shared_tmp_dir() / "paperboat-runtime";
+fs::path StationManager::runtime_dir() { return platform::runtime_dir(); }
+
+// shortcut: the beta's fixed registry, kept for one release so a beta and an older Julix still meet
+// this one there (read, and each station record mirrored); drop it the release after.
+fs::path StationManager::legacy_dir = platform::shared_tmp_dir() / "paperboat-runtime";
+
+// The legacy dir wanted: not with a runtime dir of one's own (a test run's), nor when it is the runtime dir.
+static std::optional<fs::path> legacy_path() {
+  const char* own = std::getenv("PAPERBOAT_RUNTIME_DIR");
+  if ((own && *own) || StationManager::legacy_dir == StationManager::runtime_dir()) return std::nullopt;
+  return StationManager::legacy_dir;
+}
+
+// A dir only this user can change: a real dir (lstat: not a link), ours, not group- or other-writable.
+// One of ours that is (a beta's under umask 0002: 0775) is tightened to 0755 through an fd that can't
+// be a link. Another user's /tmp/paperboat-runtime (whoever ran a beta first) is skipped whole: in it,
+// entries can be planted, linked and swapped under us.
+static bool trusted_dir(const fs::path& dir) {
+#ifdef _WIN32
+  return fs::is_directory(dir);  // in the user's own temp dir
+#else
+  struct stat st {};
+  if (::lstat(dir.c_str(), &st) != 0 || !S_ISDIR(st.st_mode) || st.st_uid != getuid()) return false;
+  if ((st.st_mode & 022) == 0) return true;
+  const int fd = ::open(dir.c_str(), O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC);
+  if (fd < 0) return false;
+  const bool ok = ::fstat(fd, &st) == 0 && S_ISDIR(st.st_mode) && st.st_uid == getuid() &&
+                  ::fchmod(fd, (st.st_mode & 0777) & ~mode_t{022}) == 0;
+  ::close(fd);
+  return ok;
+#endif
+}
+
+// The legacy dir in use: wanted, and trusted.
+static std::optional<fs::path> legacy() {
+  const auto l = legacy_path();
+  return l && trusted_dir(*l) ? l : std::nullopt;
+}
+
+std::vector<fs::path> StationManager::registry_dirs() {
+  std::vector<fs::path> dirs{runtime_dir()};
+  if (const auto l = legacy()) dirs.push_back(*l);
+  return dirs;
+}
+
+// A record's text, when it is a regular file of this user's: opened without following a link and its
+// owner checked on the open file, so nothing can be swapped in between. False: not ours, or unreadable.
+static bool read_record(const fs::path& path, std::string& text) {
+#ifdef _WIN32
+  std::ifstream in(path, std::ios::binary);
+  if (!in) return false;
+  text.assign(std::istreambuf_iterator<char>(in), {});
+  return true;
+#else
+  const int fd = ::open(path.c_str(), O_RDONLY | O_NOFOLLOW | O_CLOEXEC);
+  if (fd < 0) return false;
+  struct stat st {};
+  bool ok = ::fstat(fd, &st) == 0 && S_ISREG(st.st_mode) && st.st_uid == getuid();
+  text.clear();
+  char buf[4096];
+  for (ssize_t n; ok && (n = ::read(fd, buf, sizeof buf)) != 0;) {
+    if (n < 0) ok = false;
+    else text.append(buf, static_cast<std::size_t>(n));
+  }
+  ::close(fd);
+  return ok;
+#endif
+}
+
+// A record written whole, then renamed into place: a reader never sees half of it. The temp file is
+// new (O_EXCL, never a link followed), 0600 from the start, and named for this process.
+static void write_record(const fs::path& path, const std::string& text) {
+  std::error_code ec;
+  const fs::path tmp = path.string() + "." + std::to_string(platform::current_pid()) + ".tmp";
+#ifdef _WIN32
+  {
+    std::ofstream out(tmp, std::ios::binary);
+    if (!out) return;
+    out << text;
+  }
+#else
+  const int fd = ::open(tmp.c_str(), O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW | O_CLOEXEC, 0600);
+  if (fd < 0) return;
+  bool ok = true;
+  for (std::size_t at = 0; ok && at < text.size();) {
+    const ssize_t n = ::write(fd, text.data() + at, text.size() - at);
+    if (n <= 0) ok = false;
+    else at += static_cast<std::size_t>(n);
+  }
+  if (::close(fd) != 0 || !ok) {
+    fs::remove(tmp, ec);
+    return;
+  }
+#endif
+  fs::rename(tmp, path, ec);
+  if (ec) fs::remove(tmp, ec);
+}
+
+// The runtime dir, made if missing: the user's alone (0700), as paperboatd makes it.
+static fs::path made_runtime_dir() {
+  std::error_code ec;
+  const fs::path dir = StationManager::runtime_dir();
+  if (fs::create_directories(dir, ec)) fs::permissions(dir, fs::perms::owner_all, ec);
+  return dir;
 }
 
 fs::path StationManager::runtime_record_path(int port) {
@@ -438,8 +556,7 @@ fs::path StationManager::runtime_record_path(int port) {
 }
 
 void StationManager::register_running_station(const RunningStation& station) {
-  std::error_code ec;
-  fs::create_directories(runtime_dir(), ec);
+  made_runtime_dir();
   const auto p = runtime_record_path(station.port);
 
   json doc = {
@@ -450,37 +567,49 @@ void StationManager::register_running_station(const RunningStation& station) {
       {"cwd", station.cwd.string()},
       {"station_dir", station.station_dir.string()},
       {"executable", station.executable},
-      {"ws_url", station.ws_url.empty() ? ws_url(station.port) : station.ws_url},
+      {"ws_url", local_ws(station.ws_url) ? station.ws_url : ws_url(station.port)},
       {"started_at", station.started_at > 0 ? station.started_at : current_timestamp()}};
   if (station.page) doc["page"] = true;
 
-  std::ofstream out(p);
-  if (out) out << doc.dump(2) << '\n';
+  const std::string text = doc.dump(2) + '\n';
+  write_record(p, text);
+  // the mirror an older Julix (and a beta) reads: into the legacy dir only when it is trusted
+  if (const auto l = legacy_path()) {
+#ifdef _WIN32
+    std::error_code ec;
+    fs::create_directory(*l, ec);
+#else
+    ::mkdir(l->c_str(), 0755);  // as a beta makes it, and never group-writable whatever the umask
+#endif
+    if (trusted_dir(*l)) write_record(*l / p.filename(), text);
+  }
 }
 
 void StationManager::unregister_running_station(int port) {
   std::error_code ec;
-  fs::remove(runtime_record_path(port), ec);
+  const fs::path p = runtime_record_path(port);
+  fs::remove(p, ec);
+  if (const auto l = legacy()) fs::remove(*l / p.filename(), ec);
 }
 
 std::vector<RunningStation> StationManager::list_running_stations() {
   std::vector<RunningStation> result;
   std::vector<int> found_ports;
-  const auto rdir = runtime_dir();
-
-  if (fs::is_directory(rdir)) {
+  for (const auto& rdir : registry_dirs()) {
+    if (!fs::is_directory(rdir)) continue;
     std::error_code ec;
     for (const auto& entry : fs::directory_iterator(rdir, ec)) {
-      if (!entry.is_regular_file()) continue;
+      if (entry.is_symlink() || !entry.is_regular_file()) continue;  // a record is never a link
       const auto path = entry.path();
       if (!path.filename().string().starts_with("station-") || path.extension() != ".json") continue;
+      std::string text;
+      if (!read_record(path, text)) continue;  // not ours: neither read nor pruned
 
       try {
-        std::ifstream in(path);
-        if (!in) continue;
-        auto doc = json::parse(in);
+        auto doc = json::parse(text);
         int port = doc.value("port", 0);
         int pid = doc.value("pid", 0);
+        if (std::ranges::find(found_ports, port) != found_ports.end()) continue;  // its legacy mirror
 
         if (doc.value("page", false)) {  // a page's server (serve_files): no station; its process prunes it
           if (pid <= 0 || !ProcessRunner::is_alive(pid)) {
@@ -505,6 +634,7 @@ std::vector<RunningStation> StationManager::list_running_stations() {
         b.station_dir = doc.value("station_dir", "");
         b.executable = doc.value("executable", "");
         b.ws_url = doc.value("ws_url", ws_url(port));
+        if (!local_ws(b.ws_url)) continue;  // not on this machine: never connected to
         b.started_at = doc.value("started_at", int64_t{0});
 
         result.push_back(std::move(b));
@@ -590,7 +720,7 @@ fs::path StationManager::start_record_path(int pid) {
 
 void StationManager::write_start_record(StartingStation& b) {
   std::error_code ec;
-  fs::create_directories(runtime_dir(), ec);
+  made_runtime_dir();
   b.updated_at_ms = now_ms();
   if (b.started_at_ms == 0) b.started_at_ms = b.updated_at_ms;
   json doc = {{"name", b.name}, {"dir", b.dir.string()}, {"port", b.port}, {"pid", b.pid},
@@ -615,36 +745,39 @@ void StationManager::remove_start_record(int pid) {
 
 std::vector<StartingStation> StationManager::list_starting_stations() {
   std::vector<StartingStation> out;
-  std::error_code ec;
   const int64_t now = now_ms();
-  for (const auto& entry : fs::directory_iterator(runtime_dir(), ec)) {
-    const auto path = entry.path();
-    const std::string file = path.filename().string();
-    if (!file.starts_with("starting-") || path.extension() != ".json") continue;
-    StartingStation b;
-    try {
-      std::ifstream in(path);
-      const json doc = json::parse(in);
-      b.name = doc.value("name", "");
-      b.dir = doc.value("dir", "");
-      b.port = doc.value("port", 0);
-      b.pid = doc.value("pid", 0);
-      b.state = doc.value("state", "");
-      b.stage = doc.value("stage", "");
-      b.started_at_ms = doc.value("started_at_ms", int64_t{0});
-      b.updated_at_ms = doc.value("updated_at_ms", int64_t{0});
-      b.error = doc.value("error", "");
-    } catch (...) {
-      b.pid = 0;  // unreadable: pruned below
+  for (const auto& rdir : registry_dirs()) {
+    std::error_code ec;
+    for (const auto& entry : fs::directory_iterator(rdir, ec)) {
+      const auto path = entry.path();
+      const std::string file = path.filename().string();
+      if (!file.starts_with("starting-") || path.extension() != ".json" || entry.is_symlink()) continue;
+      std::string text;
+      if (!read_record(path, text)) continue;  // not ours: neither read nor pruned
+      StartingStation b;
+      try {
+        const json doc = json::parse(text);
+        b.name = doc.value("name", "");
+        b.dir = doc.value("dir", "");
+        b.port = doc.value("port", 0);
+        b.pid = doc.value("pid", 0);
+        b.state = doc.value("state", "");
+        b.stage = doc.value("stage", "");
+        b.started_at_ms = doc.value("started_at_ms", int64_t{0});
+        b.updated_at_ms = doc.value("updated_at_ms", int64_t{0});
+        b.error = doc.value("error", "");
+      } catch (...) {
+        b.pid = 0;  // unreadable: pruned below
+      }
+      // A failed start is kept a minute (its process has usually exited); any other dies with its process.
+      const bool stale = b.state == "failed" ? now - b.updated_at_ms > kFailedKeptMs : (b.pid <= 0 || !ProcessRunner::is_alive(b.pid));
+      if (stale) {
+        std::error_code rm;
+        fs::remove(path, rm);
+        continue;
+      }
+      out.push_back(std::move(b));
     }
-    // A failed start is kept a minute (its process has usually exited); any other dies with its process.
-    const bool stale = b.state == "failed" ? now - b.updated_at_ms > kFailedKeptMs : (b.pid <= 0 || !ProcessRunner::is_alive(b.pid));
-    if (stale) {
-      std::error_code rm;
-      fs::remove(path, rm);
-      continue;
-    }
-    out.push_back(std::move(b));
   }
   std::ranges::sort(out, [](const StartingStation& a, const StartingStation& b) {
     return std::tie(a.started_at_ms, a.updated_at_ms) < std::tie(b.started_at_ms, b.updated_at_ms);
@@ -1989,7 +2122,7 @@ CheckResult StationManager::check_station(const fs::path& path, bool fast, const
   }
 
   fs::path log_path = runtime_dir() / ("smoke-" + std::to_string(smoke_port) + ".log");
-  fs::create_directories(runtime_dir());
+  made_runtime_dir();
 
   auto smoke_env = run_env(manifest, {});
   int station_pid = ProcessRunner::run_detached(launch_cmd, dir, smoke_env, log_path);
