@@ -13,6 +13,11 @@ else()
   message(STATUS "python3 not found: the install-tree bundle check is off")
 endif()
 
+# The release tarball's folder (scripts/pack.sh) opens a flow on its scratchpad (#92).
+if(UNIX)
+  add_test(NAME release_opens_on_scratchpad COMMAND sh ${CMAKE_CURRENT_SOURCE_DIR}/release_test.sh ${CMAKE_BINARY_DIR})
+endif()
+
 # Windows builds only the process-layer and solver tests; the rest of the suite uses POSIX (setenv, sh, /tmp).
 if(WIN32)
   add_executable(paperboat_process_tests process_test.cpp)

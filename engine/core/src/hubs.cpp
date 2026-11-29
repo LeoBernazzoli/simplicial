@@ -188,8 +188,11 @@ Elsewhere elsewhere() {
   }
   out.installed = stations(dirs);
   for (const auto& r : StationManager::list_running_stations()) {
-    // a station records its folder as its cwd (station_dir is the CLI's); "" would read this server's own folder
-    const fs::path dir = r.station_dir.empty() ? r.cwd : r.station_dir;
+    // a station records its folder as its cwd (station_dir is the CLI's); "" would read this server's own folder. The
+    // built-in scratchpad has none: its cwd is wherever it was started (#92), so it is found as `stop` finds it
+    const bool builtin = r.domain == "scratchpad" && !fs::is_regular_file(r.cwd / "station.toml", ec);
+    const fs::path dir = !r.station_dir.empty() ? r.station_dir
+                         : builtin ? StationManager::resolve_station_dir("scratchpad") : r.cwd;
     const auto m = dir.empty() ? StationManifest{} : StationManager::load_manifest(dir);
     out.running.push_back({dir, r.engine, m.name.empty() ? "" : m.version, "", r.port});
   }

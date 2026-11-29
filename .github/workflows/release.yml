@@ -36,14 +36,8 @@ jobs:
           v=${GITHUB_REF_NAME#v}
           [ "${v%%-*}" = "$(node -p 'require("./package.json").version')" ] || { echo "tag $GITHUB_REF_NAME isn't package.json's version"; exit 1; }
           top=simplicial-$v
-          mkdir -p $top/bin $top/web $top/engine/toolkit
-          cp bin/simplicial engine/build/scratchpad/paperboat-scratchpad $top/bin/
-          cp engine/build/tools/simplicial-engine $top/bin/simplicial-engine
-          # the SDK (lib/cmake/Paperboat, headers, static libraries): C++ stations build against it, as
-          # Articula's exported ones do; the engine finds it beside its own bin/ (installer sdk_dir)
-          cmake --install engine/build --prefix $top --component dev
+          scripts/pack.sh $top  # the layout ctest's release_opens_on_scratchpad opens a flow in (#92)
           cp -r web/dist $top/web/
-          cp -r protocol scripts commands.toml toolkits.toml LICENSE README.md $top/
           cp node_modules/@paperboatlab/ui/src/marks/simplicial/icon.png $top/
           $top/bin/simplicial-engine --help > /dev/null
           tar -czf $top.tar.gz $top
