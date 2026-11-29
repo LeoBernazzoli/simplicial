@@ -118,14 +118,15 @@ test("bind a param to a flow variable and to Julix's from the variable list; sav
     await until("m1 bound to Q", `${field("m1", "values")}?.classList.contains("bound")`);
     await key("Escape", "Escape", 27);
 
-    // the flow's matrix M on the Variable block, from its list (a select: focused, M typed, as the keys choose in one)
+    // the flow's matrix M on the Variable block, from its list (the kit Select: its well, then M in its menu)
     await mouse(plate("v1"), 2);
     await until("v1's card", field("v1", "name"));
-    assert.deepEqual(await run<string[]>(`[...${field("v1", "name")}.options].map((o) => o.value).filter((v) => ["", "kp", "M", "k", "Q"].includes(v))`), ["", "kp", "M", "k", "Q"]);
-    await run(`${field("v1", "name")}.focus()`);
-    await cmd("Input.dispatchKeyEvent", { type: "keyDown", key: "M", code: "KeyM", windowsVirtualKeyCode: 77, text: "M" });
-    await cmd("Input.dispatchKeyEvent", { type: "keyUp", key: "M", code: "KeyM", windowsVirtualKeyCode: 77 });
-    await until("M chosen", `${field("v1", "name")}?.value === "M"`);
+    await mouse(field("v1", "name"));
+    await until("v1's variables", `document.querySelector(".select-menu")`);
+    const items = `[...document.querySelectorAll(".select-menu .menu-item")].map((i) => i.firstElementChild.textContent.trim())`;
+    assert.deepEqual(await run<string[]>(`${items}.filter((v) => ["pick a variable", "kp", "M", "k", "Q"].includes(v))`), ["pick a variable", "kp", "M", "k", "Q"]);
+    await mouse(`[...document.querySelectorAll(".select-menu .menu-item")].find((i) => i.firstElementChild.textContent.trim() === "M")`);
+    await until("M chosen", `${field("v1", "name")}?.dataset.value === "M"`);
     await key("Escape", "Escape", 27);
 
     // save: every binding is in the file

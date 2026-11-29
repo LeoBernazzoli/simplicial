@@ -4,7 +4,7 @@
 // params. The list is the session's: the page tells the station (variables.set), which checks it and resolves the formulas.
 // Under them, another app's live variables (Julix's session), read-only: bound like any variable, and a name the flow
 // also has is the flow's (Simulink's model workspace over the base workspace).
-import { Key, NumberField, Panel, RemoveKey, Segmented, Switch, VariableGroup, VariableList, VariableRow, typeLine, valueText } from "@paperboatlab/ui";
+import { Key, NumberField, Panel, RemoveKey, Segmented, Select, Switch, VariableGroup, VariableList, VariableRow, typeLine, valueText } from "@paperboatlab/ui";
 import { badName, emptyOf } from "@paperboatlab/ui/canvas";
 import { useState } from "react";
 import type { Variable, Variables as List } from "./protocol.ts";
@@ -117,12 +117,10 @@ function Editor({ v, list, locked, onChange, onRemove, onReset }: {
           onKeyDown={(e) => { if (e.key === "Enter") e.currentTarget.blur(); if (e.key === "Escape") { setName(v.name); e.currentTarget.blur(); } }} />
       </label>
       {nameError && <p className="field-error">{nameError}</p>}
-      <label>
+      <div className="vedit-type">
         <span>type</span>
-        <select className="well sm" value={v.type} onChange={(e) => retype(e.target.value as Variable["type"])}>
-          {TYPES.map((t) => <option key={t}>{t}</option>)}
-        </select>
-      </label>
+        <Select label="Type" size="sm" value={v.type} onChange={retype} options={TYPES.map((t) => ({ value: t, label: t }))} />
+      </div>
       {(v.type === "number" || v.type === "boolean") && (
         <Segmented label="Value or formula" value={formula ? "formula" : "value"}
           onChange={(m) => (m === "formula" ? set({ expr: String(v.value ?? emptyOf(v.type)), value: undefined, tunable: undefined }) : onChange({ ...v, expr: undefined, value: emptyOf(v.type) }))}
@@ -138,9 +136,8 @@ function Editor({ v, list, locked, onChange, onRemove, onReset }: {
         ) : v.type === "boolean" ? (
           <Switch label={`${v.name}: ${v.value ? "on" : "off"}`} checked={!!v.value} onChange={(on) => set({ value: on })} />
         ) : v.type === "enum" ? (
-          <select className="well sm" value={String(v.value ?? "")} onChange={(e) => set({ value: e.target.value })}>
-            {(v.options ?? []).map((o) => <option key={o}>{o}</option>)}
-          </select>
+          <Select label={`${v.name} value`} size="sm" value={String(v.value ?? "")} onChange={(value) => set({ value })}
+            options={(v.options ?? []).map((o) => ({ value: o, label: o }))} />
         ) : (
           <input className="well mono sm" defaultValue={String(v.value ?? "")} key={`v${v.name}${v.type}`} placeholder={v.type === "matrix" ? "1 0; 0 1" : ""}
             onBlur={(e) => set({ value: e.target.value })} onKeyDown={(e) => e.key === "Enter" && e.currentTarget.blur()} />

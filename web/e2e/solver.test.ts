@@ -10,7 +10,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { test } from "node:test";
-import { browser, BUILD, connect, ENGINE, missing, port, ROOT, sleep, STATION } from "./harness.ts";
+import { browser, BUILD, choose, connect, ENGINE, missing, port, ROOT, sleep, STATION } from "./harness.ts";
 
 const SOLVER = path.join(BUILD, "tests/paperboat_solver_station");
 const skip = missing || (!fs.existsSync(SOLVER) && "no solver station (PAPERBOAT_BUILD_TESTS)");
@@ -88,12 +88,6 @@ async function timedRun(page: Page, ms = 60000) {
   await page.until("the run done", `document.querySelector(".dock .run-status.status-done")`, ms);
   return (Date.now() - start) / 1000;
 }
-/** The dock's speed or the replay bar's: a select set as a person picks an option. */
-const pick = (page: Page, label: string, value: string) => page.run(`(() => {
-  const s = document.querySelector('select[aria-label="${label}"]');
-  Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, "value").set.call(s, ${JSON.stringify(value)});
-  s.dispatchEvent(new Event("change", { bubbles: true }));
-})()`);
 
 test("changing rtol changes the plotted trace", { skip, timeout: 180_000 }, () => onStation("solver", async (page, shot) => {
   const { cmd, run, until, click, key } = page;
@@ -103,7 +97,7 @@ test("changing rtol changes the plotted trace", { skip, timeout: 180_000 }, () =
     await click(".menubar .menu-title", "Run");
     await click(".menu .menu-item", "Run settings");
     await until("Run settings", rtol);
-    assert.equal(await run<string>(`document.querySelector('select[aria-label="Solver"]').value`), "rk45");
+    assert.equal(await run<string>(`document.querySelector('button.select[aria-label="Solver"]').dataset.value`), "rk45");
     await run(`${rtol}.select()`);
     await cmd("Input.insertText", { text: value });
     await key("Tab", "Tab", 9);
@@ -123,7 +117,7 @@ test("changing rtol changes the plotted trace", { skip, timeout: 180_000 }, () =
 test("a run goes as fast as it can, then replays and scrubs; paced at 2× it takes half its sim time", { skip, timeout: 180_000 }, () => onStation("replay", async (page, shot) => {
   const { run, until, cmd } = page;
   // as fast as it can, the default: 20 s of sim time in a fraction of it
-  assert.equal(await run<string>(`document.querySelector('.dock select[aria-label="Speed"]').value`), "0");
+  assert.equal(await run<string>(`document.querySelector('.dock button.select[aria-label="Speed"]').dataset.value`), "0");
   const fast = await timedRun(page);
   assert.ok(fast < 5, `20 s of sim time ran in ${fast} s`);
   const end = await settled(page);
@@ -166,7 +160,7 @@ test("a run goes as fast as it can, then replays and scrubs; paced at 2× it tak
 
   // loop on, then play at 10×: the playhead moves on, and goes round past the end (loop first: at
   // 10× a slow machine reaches the end, and stops there, before a click after Play lands)
-  await pick(page, "Replay speed", "10");
+  await choose(page, "Replay speed", "10×");
   await page.mouse(`document.querySelector('.replay-bar .key[aria-pressed]')`);  // loop
   await until("loop on", `document.querySelector('.replay-bar .key[aria-pressed="true"]')`);
   await page.click(".replay-bar .key", "");  // the first key: Play
@@ -184,7 +178,7 @@ test("a run goes as fast as it can, then replays and scrubs; paced at 2× it tak
   await run(`document.querySelector('.dock input[aria-label^="Run length"]').select()`);
   await cmd("Input.insertText", { text: "4" });
   await page.key("Enter", "Enter", 13);
-  await pick(page, "Speed", "2");
+  await choose(page, "Speed", "2×", `document.querySelector(".dock")`);
   const paced = await timedRun(page);
   assert.ok(paced > 1.6 && paced < 3.2, `4 s of sim time at 2× ran in ${paced} s`);
   await shot("paced-2x");
@@ -223,11 +217,6 @@ const typeIn = async (page: Page, label: string, value: string) => {
   await page.cmd("Input.insertText", { text: value });
   await page.key("Tab", "Tab", 9);
 };
-const SOLVER_PICK = (value: string) => `(() => {
-  const s = document.querySelector('.run-settings select[aria-label="Solver"]');
-  Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, "value").set.call(s, ${JSON.stringify(value)});
-  s.dispatchEvent(new Event("change", { bubbles: true }));
-})()`;
 const sineOn = (via: object[], edges: object[]) => ({
   flow: { nodes: [{ id: "sine", type: "sine", params: { frequency: 0.5 }, pos: [0, 0] }, ...via, { id: "scope", type: "scope", pos: [400, 0] }], edges },
   run: { duration: 4, dt: 0.2 },
@@ -236,16 +225,16 @@ const sineOn = (via: object[], edges: object[]) => ({
 test("the scratchpad: max step and sub-steps change the trace of a block that follows the solver", { skip: skipScratch, timeout: 240_000 }, () => onStation("scratch-solver", async (page, shot) => {
   const at = async (solver: string, label: string, value: string) => {
     const picture = await runWith(page, async () => {
-      await page.run(SOLVER_PICK(solver));
+      await choose(page, "Solver", solver, `document.querySelector(".run-settings")`);
       await page.until(label, `document.querySelector('.run-settings input[aria-label="${label}"]')`);
       await typeIn(page, label, value);
     });
     await shot(`scratch-${solver}-${label}-${value}`);
     return picture;
   };
-  const coarse = await at("rk45", "Max step", "1"), fine = await at("rk45", "Max step", "0.05");
+  const coarse = await at("RK45", "Max step", "1"), fine = await at("RK45", "Max step", "0.05");
   assert.notEqual(coarse, fine, "a smaller max step draws another trace");
-  const one = await at("euler", "Sub-steps", "1"), many = await at("euler", "Sub-steps", "20");
+  const one = await at("Euler", "Sub-steps", "1"), many = await at("Euler", "Sub-steps", "20");
   assert.notEqual(one, many, "more sub-steps draw another trace");
   // nothing there is disabled: the run had something to integrate
   await runWith(page, async () => assert.equal(await page.run<boolean>(`!!document.querySelector(".run-settings .solver-unused")`), false));
@@ -259,7 +248,7 @@ test("the scratchpad: with nothing for the solver, Run settings disables it and 
   await runWith(page, async () => {
     await page.until("the reason", `document.querySelector(".run-settings .solver-unused")`);
     assert.match(await page.run<string>(`document.querySelector(".run-settings .solver-unused").textContent`), /nothing for the solver to integrate/);
-    assert.equal(await page.run<boolean>(`document.querySelector('.run-settings select[aria-label="Solver"]').disabled`), true);
+    assert.equal(await page.run<boolean>(`document.querySelector('.run-settings button.select[aria-label="Solver"]').disabled`), true);
     assert.equal(await page.run<boolean>(`[...document.querySelectorAll(".run-settings .set-row input")].filter((i) => !i.closest(".set-row").textContent.match(/Length|Clock step/)).every((i) => i.disabled)`), true);
   });
 }, { bin: STATION, flow: sineOn([], [{ from: ["sine", "y"], to: ["scope", "a"] }]) }));

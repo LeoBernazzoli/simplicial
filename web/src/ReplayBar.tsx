@@ -4,7 +4,7 @@
 // (engine.ts `replay`, `sceneOf`). In the run dock (its controls slot), on a row of its own: never over the page.
 // A new run, or Esc, leaves it.
 import { useRef } from "react";
-import { Key } from "@paperboatlab/ui";
+import { Key, Select } from "@paperboatlab/ui";
 import type { ReplayState } from "./replay.ts";
 import { REPLAY_SPEEDS } from "./replay.ts";
 
@@ -45,10 +45,9 @@ export function ReplayBar({ replay, span, controls }: { replay: ReplayState | nu
         }}>
         <i className="done" style={{ width: `${pct}%` }} /><i className="thumb" style={{ left: `${pct}%` }} />
       </div>
-      <span className="run-options">{/* the kit's well, as the dock's speed */}
-        <select aria-label="Replay speed" title="Replay speed, times real time" value={speed} onChange={(e) => controls.speed(Number(e.target.value))}>
-          {REPLAY_SPEEDS.map((x) => <option key={x} value={x}>{x}×</option>)}
-        </select>
+      <span className="run-options">{/* the kit's Select, as the dock's speed */}
+        <Select label="Replay speed" title="Replay speed, times real time" value={speed} onChange={controls.speed}
+          options={REPLAY_SPEEDS.map((x) => ({ value: x, label: `${x}×` }))} />
       </span>
       <Key size="sm" kind="quiet" round icon="debug-restart" label={loop ? "Loop: on" : "Loop: off"} aria-pressed={loop} onClick={() => controls.loop(!loop)} />
     </div>
