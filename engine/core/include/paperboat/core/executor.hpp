@@ -18,6 +18,7 @@
 #include <string_view>
 #include <vector>
 
+#include <paperboat/toolkit/model.hpp>
 #include <paperboat/toolkit/variables.hpp>
 
 #include "paperboat/core/cache.hpp"
@@ -61,10 +62,10 @@ class Run {
 
   // Sets the run clock and reads the keys held in the UI now.
   void at_time(double t);
-  // The next major step: the clock step, unless the station's Models are all the graph computes
-  // (see go) and one's solver is adaptive: then the smallest step those solvers would take next
-  // (Solver::next_step), at most max_step (0: a fiftieth of the run, as Simulink's auto) and never
-  // past `left` (0: no end). The executor puts it in the context's dt for advance(); the next
+  // The next major step: the clock step, which is every discrete block's sample hit; with
+  // continuous states and nothing discrete (sample_times), the step the run's solver would take
+  // next (Solver::next_step), at most max_step (0: a fiftieth of the run, as Simulink's auto) and
+  // never past `left` (0: no end). The executor puts it in the context's dt for advance(); the next
   // pass then sees it as the step since the last one, as dt always was.
   double next_step(double left);
   // Every signal block outside stories, once, in order. Returns the monitors' samples
@@ -194,7 +195,28 @@ class Run {
   std::chrono::steady_clock::time_point pace_wall_{};
   double pace_t_ = 0;
   bool paced_ = false;
-  bool solver_steps_ = false;  // an adaptive solver may set the major steps (go, next_step)
+  // Sample times (#108, as Simulink's). Continuous: the Models on the run's solver, blocks with
+  // continuous states, and pure blocks fed by them (or by nothing: f(t)); the run integrates their
+  // states in one solver and evaluates those blocks at its minor steps. Discrete: the rest, which
+  // run only at sample hits (every clock step), forced major-step times. Inherited: a pure block
+  // fed only by discrete ones is discrete.
+  struct Continuous {
+    toolkit::Model* model = nullptr;  // a Model's state, else
+    Node* block = nullptr;            // a block's continuous states
+    const Node* linked = nullptr;     // the Model's linked block, if it has one: its inputs
+    std::size_t size = 0;
+    toolkit::solve::State scratch = {};  // its part of a minor step's state, reused
+  };
+  void sample_times();
+  // dX/dt at (t, X) for every continuous state, the continuous blocks evaluated there.
+  toolkit::solve::State derivatives(double t, const toolkit::solve::State& x);
+  void put_states(const toolkit::solve::State& x);
+  std::vector<Continuous> continuous_;
+  std::vector<Node*> minor_;  // what the derivatives evaluate, in order: what a continuous state reads
+  // the held discrete outputs the minor steps read, and their value at the last hit
+  std::vector<std::pair<PortRef, std::optional<toolkit::Value>>> held_;
+  bool hits_ = false;               // discrete blocks: every major step is a sample hit (the clock step)
+  std::unique_ptr<toolkit::solve::Solver> solver_;  // the run's, over every continuous state
   std::chrono::steady_clock::time_point last_lag_warn_{};
   toolkit::Context ctx_;
   json graph_given_;               // as the UI sent it, references and all (to resolve again when a variable is tuned)

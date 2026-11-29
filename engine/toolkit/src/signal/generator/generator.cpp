@@ -30,6 +30,7 @@ class Expression final : public Block {
     }
     return {{"y", f_(values_)}};
   }
+  bool stateless() const override { return true; }  // f(t): values_ is scratch, not state
 
   // For a block with `inputs_from` (f(t)), any free name in `text` is an input; for a
   // fixed-formula generator (Sine, Step…), only `t` and the block's number/enum params.

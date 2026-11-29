@@ -52,6 +52,27 @@ struct Spring final : tk::Model {
   double k;
 };
 
+// A PID in continuous form (#108): u = kp·e + ki·∫e + kd·n·(e − z), z' = n·(e − z) (the derivative
+// through a first-order filter of bandwidth n). Its states are the run's to integrate: step() gives
+// u at them and never integrates.
+struct ContinuousPid final : tk::Block {
+  ContinuousPid(const tk::Values& p, const tk::Config&)
+      : kp(tk::get_or(p, "kp", 1)), ki(tk::get_or(p, "ki")), kd(tk::get_or(p, "kd")), n(tk::get_or(p, "n", 100)) {}
+  tk::Values step(const tk::Context&, const tk::Values& in) override {
+    const double e = tk::get_or(in, "e");
+    return {{"u", kp * e + ki * x[0] + kd * n * (e - x[1])}};
+  }
+  std::size_t states() const override { return 2; }
+  std::vector<double> state() const override { return x; }
+  void set_state(const std::vector<double>& s) override { x = s; }
+  std::vector<double> derivatives(const tk::Context&, const tk::Values& in) const override {
+    const double e = tk::get_or(in, "e");
+    return {e, n * (e - x[1])};
+  }
+  double kp, ki, kd, n;
+  std::vector<double> x = {0, 0};
+};
+
 // The control blocks the engine used to ship built-in: the rig's own copies, so the engine's
 // tests still exercise a clock loop, a delay and a tunable PID without the optional toolkit.
 struct TestPid final : tk::Block {
@@ -64,6 +85,8 @@ struct TestPid final : tk::Block {
     prev = e;
     return {{"u", kp * e + ki * integral + kd * derivative}};
   }
+  // What step() would give, from a copy: an algebraic loop through it is solved at the hits.
+  std::optional<tk::Values> outputs_for(const tk::Context& ctx, const tk::Values& in) const override { return TestPid(*this).step(ctx, in); }
   bool set_param(std::string_view id, double value) override {
     double* gain = id == "kp" ? &kp : id == "ki" ? &ki : id == "kd" ? &kd : nullptr;
     if (gain) *gain = value;
@@ -149,6 +172,9 @@ inline const tk::Registry& registry() {
                                                      .params = {{.id = "kp", .default_value = 1}, {.id = "ki", .default_value = 0}, {.id = "kd", .default_value = 0}}});
     pid.def.elementwise = true;
     out.add(std::move(pid));
+    out.add(tk::define_block<ContinuousPid>("control", {.type = "cpid", .label = "Continuous PID", .inputs = {{"e"}}, .outputs = {{"u"}},
+                                                        .params = {{.id = "kp", .default_value = 1}, {.id = "ki", .default_value = 0},
+                                                                   {.id = "kd", .default_value = 0}, {.id = "n", .default_value = 100}}}));
     auto integ = tk::define_block<TestIntegrator>("control", {.type = "integrator", .label = "Integrator", .inputs = {{"u"}}, .outputs = {{"y"}},
                                                              .params = {{.id = "initial", .default_value = 0}, {.id = "solver", .type = "text", .default_text = "auto"}}});
     integ.def.feedthrough = false;

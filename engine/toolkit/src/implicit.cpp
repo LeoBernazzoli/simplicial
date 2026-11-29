@@ -222,6 +222,10 @@ class Cvode final : public Implicit {
   }
 
   int advance(double end) override {
+    // a free step may have gone past `end` (CV_ONE_STEP takes the step it settles on, not the one it
+    // proposed): the state there is an interpolation, and a stop time behind CVODE's own t is refused
+    sunrealtype now = 0;
+    if (CVodeGetCurrentTime(mem_, &now) == CV_SUCCESS && now >= end) return CVodeGetDky(mem_, end, 0, y_);
     check(CVodeSetStopTime(mem_, end), "stop time");
     sunrealtype reached = 0;
     return CVode(mem_, end, y_, &reached, CV_NORMAL);
@@ -284,6 +288,11 @@ class Ida final : public Implicit {
   }
 
   int advance(double end) override {
+    sunrealtype now = 0;  // as Cvode::advance: a free step past `end` is interpolated back
+    if (IDAGetCurrentTime(mem_, &now) == IDA_SUCCESS && now >= end) {
+      check(IDAGetDky(mem_, end, 1, yp_), "interpolation");
+      return IDAGetDky(mem_, end, 0, y_);
+    }
     check(IDASetStopTime(mem_, end), "stop time");
     sunrealtype reached = 0;
     return IDASolve(mem_, end, &reached, y_, yp_, IDA_NORMAL);

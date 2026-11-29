@@ -18,6 +18,7 @@
 
 #include <memory>
 #include <string_view>
+#include <utility>
 
 #include "paperboat/toolkit/solve.hpp"
 #include "paperboat/toolkit/station.hpp"
@@ -40,6 +41,14 @@ class Model : public StationObject {
   // The state now.
   const solve::State& x() const { return x_; }
 
+  // Whether its solver is the run's ("auto"): the run then integrates it with the flow's other
+  // continuous states, evaluating continuous blocks at the solver's minor steps (#108).
+  // shortcut: the run then never calls step(), so a Model that changes its own state there (a
+  // bounce) should name a solver of its own, until the engine has events and zero crossings.
+  bool follows_run() const { return follows_run_; }
+  // Its state, set by a run that integrates it (#108).
+  void set_x(const solve::State& x) { x_.assign(x.begin(), x.end()); }
+
   // Change the solver advancing this model.
   void set_solver(std::string_view solver);
   void set_solver(std::string_view solver, solve::Options options);
@@ -58,6 +67,7 @@ class Model : public StationObject {
  private:
   solve::State x_;
   std::unique_ptr<solve::Solver> solver_;
+  bool follows_run_ = false;
 };
 
 }  // namespace paperboat::toolkit

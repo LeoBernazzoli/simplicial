@@ -74,15 +74,23 @@ the run at once) and its **clock step** (how often blocks run and monitors sampl
 **solver** every block and station object whose own solver is auto integrates with, and that
 solver's options (the tolerances and steps of RK45, CVODE and IDA; the sub-steps of RK4, RK2 and
 Euler). A fixed-step solver steps by the clock step. An adaptive one (RK45, CVODE, IDA) picks its
-own steps to meet its tolerances. When the station's Models are all the run computes (their
-outputs go only to monitors such as a Scope or a Graph, and nothing is wired into them), the run
-follows it: the Scope and Graph sample at the steps it took, so a tighter tolerance draws a finer,
-more accurate trace (up to **Max step**; 0 is a fiftieth of the run). With blocks in the flow (a
-feedback loop, a controller, a timer) the run keeps the clock step, which then bounds the accuracy:
-a block holds its output for a whole step. The solver advances station objects that are Models
-(their equations, ``derivatives``) and blocks whose own solver is auto (a Lag, a transfer function);
-objects that step themselves follow only the clock step, and the Console says so when a solver
-setting can't reach anything. Each row says what the station's default is; a change applies as made, and the flow keeps
+own steps to meet its tolerances. As in Simulink, every block has a **sample time**:
+
+- **Continuous**: the station's Models (on the run's solver, ``auto``), blocks with continuous
+  states (an integrator, a continuous PID) and pure blocks fed by them (a Gain, a Sum, a
+  Saturation) or by nothing (a Sine). The run integrates their states with one solver and
+  evaluates these blocks at the solver's own minor steps, so a loop through them is as accurate
+  as the tolerances.
+- **Discrete**: blocks with a state, a clock, keys or randomness of their own (a PD on Δe/dt, an
+  Interval, a Delay, a timer), objects that step themselves, and Models on a solver of their own.
+  They run only at their sample hits, every clock step, and the solver's steps stop at each.
+- **Inherited**: a pure block fed only by discrete ones is discrete.
+
+With nothing discrete, the run's steps are the solver's (up to **Max step**; 0 is a fiftieth of the
+run), and the Scope and Graph sample at them: a tighter tolerance draws a finer, more accurate
+trace. The Console lists what runs at which, and a loop through continuous blocks with no state in
+it fails the run, naming it. Objects that step themselves follow only the clock step, and the
+Console says so when a solver setting can't reach anything. Each row says what the station's default is; a change applies as made, and the flow keeps
 only what differs from its station in its file. **Reset to the station's** drops them all. The run
 dock's length and speed are the same settings.
 
