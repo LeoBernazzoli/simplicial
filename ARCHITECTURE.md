@@ -83,7 +83,8 @@ page ── paperboat/0 ── simplicial-engine host <station> ── paperboat
   station; `remote-stations/{python,julia}` the out-of-process ones (`remote_test.cpp`, skipped without paperboatd).
 - `protocol/`: `schema/paperboat-0.schema.json` (the source of truth for every message) and
   `record-0.schema.json`; `gen_ts.py` writes `web/src/protocol.ts` from it (`--check` fails when stale);
-  `smoke_test.py` and `golden.py`, the conformance checks for any station.
+  `smoke_test.py` and `golden.py`, the conformance checks for any station, standard library only (`check` runs them
+  on the host's python3): `conformance.py` is their schema validator and WebSocket client.
 - `web/`: the page, React on `@paperboatlab/ui` (the kit, pinned by commit in `package.json`), built
   by esbuild (`web/scripts/build.ts`) into `web/dist/`. It connects to `ws://<its own host>` (the engine
   serves the page and the socket on one port), or `?station=ws://host:port`.

@@ -67,6 +67,7 @@ if(PROJECT_IS_TOP_LEVEL)
           DESTINATION share/paperboat COMPONENT runtime)
   # paperboat check's smoke and golden stages run these, from <root>/protocol (pb#177).
   install(FILES ${CMAKE_CURRENT_SOURCE_DIR}/../../protocol/smoke_test.py ${CMAKE_CURRENT_SOURCE_DIR}/../../protocol/golden.py
+                ${CMAKE_CURRENT_SOURCE_DIR}/../../protocol/conformance.py
           DESTINATION share/paperboat/protocol COMPONENT runtime)
   install(FILES ${CMAKE_CURRENT_SOURCE_DIR}/../../protocol/schema/paperboat-0.schema.json
           DESTINATION share/paperboat/protocol/schema COMPONENT runtime)

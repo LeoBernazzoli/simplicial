@@ -13,16 +13,12 @@ import json
 import sys
 from pathlib import Path
 
-import jsonschema
-from websockets.asyncio.client import ClientConnection, connect
-
-import os
-os.environ["NO_PROXY"] = "localhost,127.0.0.1"
-os.environ["no_proxy"] = "localhost,127.0.0.1"
+sys.path.insert(0, str(Path(__file__).resolve().parent))  # beside us, even under -I or PYTHONSAFEPATH
+from conformance import Validator, WebSocket as ClientConnection, connect
 
 SCHEMA = json.loads((Path(__file__).parent / "schema" / "paperboat-0.schema.json").read_text())
-TO_UI = jsonschema.Draft202012Validator({**SCHEMA, "$ref": "#/$defs/toUI"})
-TO_BACKEND = jsonschema.Draft202012Validator({**SCHEMA, "$ref": "#/$defs/toStation"})
+TO_UI = Validator({**SCHEMA, "$ref": "#/$defs/toUI"})
+TO_BACKEND = Validator({**SCHEMA, "$ref": "#/$defs/toStation"})
 
 def check(cond: bool, what: str) -> None:
     if not cond:
@@ -30,8 +26,8 @@ def check(cond: bool, what: str) -> None:
         sys.exit(1)
 
 
-def conforms(validator: jsonschema.Draft202012Validator, msg: dict, way: str) -> None:
-    errors = sorted(validator.iter_errors(msg), key=lambda e: e.path)
+def conforms(validator: Validator, msg: dict, way: str) -> None:
+    errors = list(validator.iter_errors(msg))
     check(not errors, f"{way} {msg.get('type')} breaks the schema: " + "; ".join(
         f"{'/'.join(map(str, e.path)) or '(message)'}: {e.message[:120]}" for e in errors[:3]))
 
@@ -94,7 +90,7 @@ async def main() -> None:
     parser.add_argument("--port", type=int, default=51301)
     args = parser.parse_args()
 
-    async with connect(f"ws://localhost:{args.port}", proxy=None) as ws:
+    async with connect("localhost", args.port) as ws:
         # The handshake, up to graph.load: hello and catalog first, then the scene; a station
         # with variables also sends variables.load and variables.values, in among them.
         first = {}

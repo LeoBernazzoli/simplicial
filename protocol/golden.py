@@ -22,7 +22,9 @@ import subprocess
 import sys
 from pathlib import Path
 
-import jsonschema
+sys.path.insert(0, str(Path(__file__).resolve().parent))  # beside us, even under -I or PYTHONSAFEPATH
+from conformance import Validator
+
 
 ROOT = Path(__file__).resolve().parent.parent
 # The paperboat-examples repo: --examples DIR, else $PAPERBOAT_EXAMPLES_DIR, else a checkout next to this one.
@@ -35,7 +37,7 @@ def stations_of(p: Path) -> Path:
 
 
 SCHEMA = json.loads((ROOT / "protocol" / "schema" / "paperboat-0.schema.json").read_text())
-TO_UI = jsonschema.Draft202012Validator(SCHEMA)
+TO_UI = Validator(SCHEMA)
 
 
 def run(example: Path, expected: dict) -> list[str]:

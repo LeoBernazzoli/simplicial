@@ -41,6 +41,40 @@ jobs:
       - run: npm ci && npm run build
       - run: npm run e2e
 
+  # paperboat check on a bare host: Fedora's python3 and nothing pip installs (#57)
+  check:
+    name: check on a bare host (Fedora, python3 only)
+    runs-on: ubuntu-latest
+    container: fedora:43
+    steps:
+      - run: dnf install -y --setopt=install_weak_deps=False git gcc-c++ cmake ninja-build python3
+      - uses: actions/checkout@v5
+      - name: No websockets or jsonschema
+        # `if`, not `!`: sh -e ignores a failing `! cmd`
+        run: |
+          absent() {
+            for m in websockets jsonschema; do
+              if python3 -c "import $m" 2>/dev/null; then echo "$m is installed"; return 1; fi
+            done
+          }
+          # the guard itself: a stand-in module for each must trip it
+          for m in websockets jsonschema; do
+            echo "self-test, a stand-in $m installed:"
+            mkdir -p "$RUNNER_TEMP/fake-$m" && touch "$RUNNER_TEMP/fake-$m/$m.py"
+            if PYTHONPATH="$RUNNER_TEMP/fake-$m" absent; then echo "the guard missed an installed $m"; exit 1; fi
+          done
+          if ! absent; then exit 1; fi
+          echo "neither websockets nor jsonschema is installed"
+      - run: python3 protocol/conformance.py
+      - name: Build
+        run: |
+          cmake -S engine -B engine/build -G Ninja -DCMAKE_BUILD_TYPE=Release
+          cmake --build engine/build --target simplicial-engine
+      - name: Check a new C++ station
+        run: |
+          engine/build/tools/simplicial-engine new demo --dir "$RUNNER_TEMP/demo"
+          engine/build/tools/simplicial-engine check "$RUNNER_TEMP/demo"
+
   protocol:
     name: Protocol types current
     runs-on: ubuntu-latest
