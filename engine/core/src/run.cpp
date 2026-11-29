@@ -2,6 +2,7 @@
 
 #include "paperboat/core/executor.hpp"
 
+#include <paperboat/toolkit/model.hpp>
 #include <paperboat/toolkit/solve.hpp>
 #include <paperboat/toolkit/variables.hpp>
 
@@ -353,6 +354,46 @@ std::string Run::go(const json& graph_given, const json& station_given, const js
     return finish("failed");
   }
   emit_(scene_message(objects_, state_.get(), spec_.view));
+  const auto is_model = [](const StationItem& item) { return dynamic_cast<const toolkit::Model*>(item.instance.get()) != nullptr; };
+  // The solver advances Models and blocks whose `solver` is auto (a Lag, an Integrator): a station
+  // whose objects step themselves (x += v·dt) and no such block can't follow a solver or tolerance
+  // picked in Run settings. Say so rather than change nothing silently.
+  const bool auto_block = std::ranges::any_of(g_.nodes, [](const auto& entry) {
+    const Node& n = entry.second;
+    const auto text = n.text.find("solver");
+    return !n.commented && std::ranges::any_of(n.def.params, [](const toolkit::ParamDef& p) { return p.id == "solver"; }) &&
+           (text == n.text.end() || text->second.empty() || text->second == "auto");
+  });
+  if (settings_.mode == RunSettings::Mode::Clock &&
+      (settings_.solver != spec_.run.solver || !(settings_.solver_options == spec_.run.solver_options)) &&
+      std::ranges::none_of(objects_, is_model) && !auto_block)
+    log("warn", "the solver settings change nothing here: no station object is a Model and no block follows the run's "
+                "solver (they step themselves every clock step, so only the clock step changes them)");
+  // An adaptive solver sets the run's steps only where nothing else depends on the clock: every
+  // station object a Model, no domain state, no wire into them, and no block but monitors. A block
+  // between steps would hold its output across a long step (a feedback loop off by far more than
+  // rtol), and a timer or a derivative would see a coarse, uneven clock; those keep the clock step.
+  solver_steps_ = !state_ && !objects_.empty() && std::ranges::all_of(objects_, is_model) &&
+                  std::ranges::all_of(g_.nodes, [](const auto& entry) {
+                    const Node& n = entry.second;
+                    return n.commented || n.object || (n.def.kind == toolkit::Kind::Monitor && n.def.outputs.empty());
+                  }) &&
+                  std::ranges::none_of(g_.wires, [&](const auto& wire) { return g_.nodes.at(wire.first.first).object != nullptr; });
+  // An adaptive run solver held to the clock step: say why, or the tolerances seem to do nothing.
+  const bool adaptive = settings_.solver == "rk45" || settings_.solver == "cvode" || settings_.solver == "ida";
+  if (settings_.mode == RunSettings::Mode::Clock && adaptive && !solver_steps_ && std::ranges::any_of(objects_, is_model)) {
+    std::string blocks;
+    for (const auto& [id, n] : g_.nodes)
+      if (!n.commented && !n.object && !(n.def.kind == toolkit::Kind::Monitor && n.def.outputs.empty()) &&
+          blocks.find(n.def.label) == std::string::npos)
+        blocks += (blocks.empty() ? "" : ", ") + n.def.label;
+    char clock[48];
+    std::snprintf(clock, sizeof clock, "%g s", settings_.dt);
+    log("info", settings_.solver + " runs on the " + clock + " clock: " +
+                    (blocks.empty() ? std::string("the station's objects or wires between Models need it")
+                                    : blocks + " feed" + (blocks.find(',') == std::string::npos ? "s" : "") + " the run") +
+                    "; the tolerances set the steps only in a flow of Models and monitors");
+  }
   try {
     auto executor = spec_.executor ? spec_.executor(g_, settings_) : nullptr;
     if (!executor) executor = default_executor(g_, settings_);
@@ -415,8 +456,9 @@ void Run::send_event(json message) {
   emit_(message);
 }
 
-// A sample's x: the run clock to 0.1 ms, as signals have it.
-static double sample_time(double t) { return std::round(t * 1e4) / 1e4; }
+// A sample's x: the run clock to the nanosecond, as signals have it: k·dt's rounding noise
+// (0.30000000000000004) goes, an adaptive solver's own step times stay.
+static double sample_time(double t) { return std::round(t * 1e9) / 1e9; }
 
 void Run::metric(std::string_view node, std::string_view series, std::optional<double> x, double y, std::string_view unit) {
   if (node.empty()) return;
@@ -484,6 +526,22 @@ void Run::at_time(double t) {
   if (keys_now_) keys_ = keys_now_();
   if (tune_now_)
     if (const auto list = tune_now_()) tune(*list);
+}
+
+double Run::next_step(double left) {
+  if (!solver_steps_) return settings_.dt;
+  double h = 0;
+  for (const auto& item : objects_)
+    if (const auto* model = dynamic_cast<const toolkit::Model*>(item.instance.get()))
+      if (const double p = model->next_step(); p > 0) h = h > 0 ? std::min(h, p) : p;
+  if (h > 0) {
+    const auto& o = settings_.solver_options;
+    h = std::min(h, o.max_step > 0 ? o.max_step : settings_.duration > 0 ? std::max(settings_.dt, settings_.duration / 50) : 50 * settings_.dt);
+    if (left > 0 && h > left) h = left;
+  } else {
+    h = settings_.dt;
+  }
+  return h;
 }
 
 // Tunable variables (#75). Only a variable the run started with, marked `tunable`, and not a
@@ -638,7 +696,8 @@ json Run::pass() {
 bool Run::is_scope_sample(const json& sample) const {
   if (!sample.is_object() || sample.value("type", "") != "signal") return false;
   const auto it = g_.nodes.find(sample.value("node", ""));
-  return it != g_.nodes.end() && it->second.def.instrument == "scope";
+  // A graph plots over time too: both sample every pass, so they show every step a solver took.
+  return it != g_.nodes.end() && (it->second.def.instrument == "scope" || it->second.def.instrument == "graph");
 }
 
 json Run::emit_scope_samples(json samples) {
@@ -656,7 +715,7 @@ json Run::pass_over(const std::vector<std::string>& order) {
   // came from, for a vector's component names.
   // `input` names the monitor's input it came in by, for one with several (`sample_per_input`); "" is `in`.
   const auto sample = [&](const Node& node, const toolkit::Values& shown, const toolkit::PortDef* port, const std::string& input = {}) {
-    const double t = std::round(ctx_.t * 1e4) / 1e4;
+    const double t = sample_time(ctx_.t);
     const auto first = samples.size();
     if (const auto* text = toolkit::get_if<std::string>(shown, "in")) {
       samples.push_back({{"type", "signal"}, {"node", node.id}, {"t", t}, {"v", *text}});
@@ -1161,7 +1220,11 @@ std::string run(const std::string& id, const json& graph, const json& station, c
     emit({{"type", "run.finished"}, {"run", id}, {"status", "failed"}});
     return "failed";
   }
-  toolkit::solve::set_defaults({s.solver, s.solver_options});  // this thread's "auto" solvers
+  struct Restore {  // this thread's "auto" solvers: the run's while it runs, as they were after
+    toolkit::solve::Defaults before = toolkit::solve::defaults();
+    ~Restore() { toolkit::solve::set_defaults(before); }
+  } restore;
+  toolkit::solve::set_defaults({s.solver, s.solver_options});
   return Run(id, spec, s, emit, keys, stop, tune, speed, cache).go(graph, station, variables);
 }
 

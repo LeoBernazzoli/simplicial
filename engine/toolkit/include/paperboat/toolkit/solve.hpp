@@ -44,7 +44,7 @@ struct Options {
   double rtol = 1e-6;       // relative tolerance, per component
   double atol = 1e-9;       // absolute tolerance, per component
   double min_step = 0.0;    // smallest sub-step before it gives up (0: automatic)
-  double max_step = 0.0;    // largest sub-step (0: the clock step)
+  double max_step = 0.0;    // largest step (0: automatic, a fiftieth of the run: RunSettings)
   int max_steps = 100000;   // sub-steps in one clock step before it gives up
   // Fixed sub-stepping (rk4, rk2, euler): steps of dt / sub_steps per clock step
   int sub_steps = 1;
@@ -73,6 +73,11 @@ class Solver {
   // afresh on their own when a step doesn't begin where the last one ended, from the state it
   // left (a bounce, a reset, a new run).
   virtual void restart() {}
+
+  // The step an adaptive solver (rk45, cvode, ida) would take next, under its tolerances; 0 for a
+  // fixed-step one, or before its first step. A run on an adaptive solver takes it as its next
+  // major step (run.hpp), so the tolerances decide where the trace is sampled.
+  virtual double next_step() const { return 0; }
 
   // Fixed-size overload: state as std::array<double, N>.
   template <std::size_t N>

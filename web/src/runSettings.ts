@@ -31,9 +31,9 @@ export const READS: Record<Solver, SolverOption[]> = { rk4: FIXED, rk2: FIXED, e
 export const OPTION: Record<SolverOption, { label: string; unit?: string; hint: string; zero?: string; whole?: boolean; valid: (v: number) => boolean }> = {
   rtol: { label: "Relative tolerance", hint: "Error allowed per step, relative to each value", valid: (v) => v > 0 },
   atol: { label: "Absolute tolerance", hint: "Error allowed near zero", valid: (v) => v >= 0 },
-  max_step: { label: "Max step", unit: "s", hint: "The largest internal step", zero: "the clock step", valid: (v) => v >= 0 },
+  max_step: { label: "Max step", unit: "s", hint: "The largest step; the run samples at the steps the solver takes", zero: "a fiftieth of the run", valid: (v) => v >= 0 },
   min_step: { label: "Min step", unit: "s", hint: "It gives up below this", zero: "automatic", valid: (v) => v >= 0 },
-  max_steps: { label: "Max sub-steps", hint: "Per clock step, before it gives up", whole: true, valid: (v) => Number.isInteger(v) && v >= 1 },
+  max_steps: { label: "Max sub-steps", hint: "Per step, before it gives up", whole: true, valid: (v) => Number.isInteger(v) && v >= 1 },
   sub_steps: { label: "Sub-steps", hint: "Internal steps of dt / n per clock step, for blocks with state", whole: true, valid: (v) => Number.isInteger(v) && v >= 1 && v <= 10000 },
 };
 

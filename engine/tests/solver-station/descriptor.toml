@@ -1,0 +1,15 @@
+# The e2e solver station (main.cpp): a spring Model on a Scope.
+domain = "rig"
+import = ["board"]
+
+[station]
+objects = [{ id = "spring-1", type = "spring", props = { k = 1, x0 = 1 } }]
+
+[graph]
+nodes = [
+  { id = "spring-1", type = "spring", pos = [0, 0] },
+  { id = "scope-1", type = "scope", pos = [300, 0] },
+]
+edges = [
+  { from = ["spring-1", "x"], to = ["scope-1", "a"] },
+]

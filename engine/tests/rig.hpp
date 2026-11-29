@@ -13,6 +13,7 @@
 #include <vector>
 
 #include "paperboat/toolkit/descriptor.hpp"
+#include "paperboat/toolkit/model.hpp"
 #include "paperboat/toolkit/registry.hpp"
 #include "paperboat/toolkit/solve.hpp"
 #include "paperboat/toolkit/station.hpp"
@@ -36,6 +37,20 @@ struct Slider final : tk::StationObject {
   double mass, max_force, x, v = 0;
 };
 
+// A mass on a spring as a Model (model.hpp): the run's solver advances it. x'' = force - k·x from
+// x0 at rest: unforced, x = x0·cos(√k t).
+struct Spring final : tk::Model {
+  explicit Spring(const tk::Values& p)
+      : Model({tk::get_or(p, "x0", 1), 0.0}, tk::get_text(p, "solver", "auto")), k(tk::get_or(p, "k", 1)) {}
+  tk::solve::State derivatives(double, const tk::solve::State& s, const tk::Values& in) const override {
+    return {s[1], tk::get_or(in, "force") - k * s[0]};
+  }
+  tk::Values read() const override { return {{"x", x()[0]}, {"v", x()[1]}}; }
+  std::vector<tk::Entity> entities(const std::string& id, double z) const override {
+    return {{.id = id + "/body", .shape = "box", .pos = {x()[0], 0, z}, .size = {0.3, 0.3, 0.3}}};
+  }
+  double k;
+};
 
 // The control blocks the engine used to ship built-in: the rig's own copies, so the engine's
 // tests still exercise a clock loop, a delay and a tunable PID without the optional toolkit.
@@ -155,6 +170,14 @@ inline const tk::Registry& registry() {
                 .props = {{.id = "mass", .default_value = 1}, {.id = "max_force", .default_value = 50}, {.id = "x0", .default_value = 0}},
                 .links = {},
                 .block = tk::BlockDef{.type = "slider", .label = "Slider", .kind = tk::Kind::Source,
+                                      .inputs = {{"force"}}, .outputs = {{"x"}, {"v"}}}}));
+    out.add(tk::define_object<Spring>(
+        "rig", {.type = "spring",
+                .label = "Spring",
+                .role = "body",
+                .props = {{.id = "k", .default_value = 1}, {.id = "x0", .default_value = 1}},
+                .links = {},
+                .block = tk::BlockDef{.type = "spring", .label = "Spring", .kind = tk::Kind::Source,
                                       .inputs = {{"force"}}, .outputs = {{"x"}, {"v"}}}}));
     return out;
   }();

@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <limits>
 #include <stdexcept>
 
 #ifdef PAPERBOAT_WITH_SUNDIALS
@@ -108,15 +109,17 @@ class Rk45 final : public Solver {
                             e6 = 22. / 525, e7 = -1. / 40;
 
     const double end = t + dt;
-    const double cap = o_.max_step > 0 ? std::min(o_.max_step, dt) : dt;
-    double h = h_ > 0 ? std::min(h_, cap) : cap;
+    const double cap = o_.max_step > 0 ? o_.max_step : std::numeric_limits<double>::infinity();
+    double h = std::min(h_ > 0 ? h_ : dt, cap);
     const std::size_t n = x.size();
     State k1 = call(f, t, x), y(n), err(n);
     for (int steps = 0;; ++steps) {
       if (steps >= o_.max_steps)
         throw std::runtime_error("rk45 needed more than " + std::to_string(o_.max_steps) +
                                  " sub-steps in one clock step: the system is too stiff, or the tolerance too tight");
-      const bool last = t + h >= end - 1e-12 * std::max(1.0, std::abs(end));
+      const double eps = 1e-12 * std::max(1.0, std::abs(end));
+      const bool last = t + h >= end - eps;
+      const bool cut = last && t + h > end + eps;  // shortened to land on `end`
       if (last) h = end - t;
       State s(n);
       auto stage = [&](std::initializer_list<std::pair<double, const State*>> terms) {
@@ -147,7 +150,10 @@ class Rk45 final : public Solver {
       if (norm <= 1) {
         if (last) {
           x = y;
-          return;  // a step cut short to land on `end` says nothing about the size to keep
+          // A step cut short to land on `end` says nothing about the size to keep; a whole one
+          // (a run whose clock follows next_step) does.
+          if (!cut) h_ = std::min(h * grow, cap);
+          return;
         }
         t += h;
         x = y;
@@ -163,6 +169,7 @@ class Rk45 final : public Solver {
     }
   }
   void restart() override { h_ = 0; }
+  double next_step() const override { return h_; }
   std::string_view name() const override { return "rk45"; }
 
  private:

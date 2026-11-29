@@ -76,11 +76,15 @@ class Implicit : public Solver {
       }
       t_ = kNone;
     }
+    // The step it proposed (next_step: a run following it): taken as one free step. Driven by a stop
+    // time instead, every step is clipped to the stop by a rounding hair, and SUNDIALS never grows it.
+    const bool own = offered_ > 0 && std::abs(dt - offered_) <= 1e-9 * offered_ && continues(x, t);
+    offered_ = 0;
     if (!continues(x, t)) {
       std::copy(x.begin(), x.end(), N_VGetArrayPointer(y_));
       check(start(t), "start");
     }
-    check(advance(t + dt), "step");
+    check(own ? free_step(t + dt) : advance(t + dt), "step");
     const sunrealtype* y = N_VGetArrayPointer(y_);
     std::copy(y, y + n_, x.begin());
     last_ = x;
@@ -88,12 +92,18 @@ class Implicit : public Solver {
   }
 
   void restart() override { t_ = kNone; }
+  double next_step() const override { return offered_ = std::isfinite(t_) ? current_step() : 0; }
 
  protected:
+  // The step SUNDIALS would try next.
+  virtual double current_step() const = 0;
   // Init (first) or reinit SUNDIALS at t from y_; set yp_ first if it needs it. A SUNDIALS flag.
   virtual int start(double t) = 0;
   // Integrate to `end` and stop there, y_ (and yp_) then holding the state at `end`. A SUNDIALS flag.
   virtual int advance(double end) = 0;
+  // One step of its own size, expected to reach `end`: y_ (and yp_) at `end`, the rest of the way
+  // under a stop time if it had to take a shorter one. A SUNDIALS flag.
+  virtual int free_step(double end) = 0;
   // Free the integrator (the state changed size).
   virtual void forget() = 0;
   virtual std::string flag_name(int flag) const = 0;
@@ -178,6 +188,7 @@ class Implicit : public Solver {
   State x_;     // f's argument
   State last_;  // the state the last step left
   double t_ = kNone;  // where the last step ended; NaN: the next one starts afresh
+  mutable double offered_ = 0;  // what next_step() proposed, until the next step
   std::string error_;
   std::exception_ptr thrown_;
 };
@@ -216,12 +227,24 @@ class Cvode final : public Implicit {
     return CVode(mem_, end, y_, &reached, CV_NORMAL);
   }
 
+  int free_step(double end) override {
+    check(CVodeClearStopTime(mem_), "stop time");
+    sunrealtype reached = 0;
+    check(CVode(mem_, end, y_, &reached, CV_ONE_STEP), "step");
+    if (reached < end - 1e-12 * std::max(1.0, std::abs(end))) return advance(end);
+    return CVodeGetDky(mem_, end, 0, y_);
+  }
+
   void forget() override {
     if (mem_) CVodeFree(&mem_);
     mem_ = nullptr;
   }
 
   std::string flag_name(int flag) const override { return taken_name(CVodeGetReturnFlagName(flag)); }
+  double current_step() const override {
+    sunrealtype h = 0;
+    return mem_ && CVodeGetCurrentStep(mem_, &h) == CV_SUCCESS ? h : 0;
+  }
 
   void* mem_ = nullptr;
 };
@@ -266,12 +289,25 @@ class Ida final : public Implicit {
     return IDASolve(mem_, end, &reached, y_, yp_, IDA_NORMAL);
   }
 
+  int free_step(double end) override {
+    check(IDAClearStopTime(mem_), "stop time");
+    sunrealtype reached = 0;
+    check(IDASolve(mem_, end, &reached, y_, yp_, IDA_ONE_STEP), "step");
+    if (reached < end - 1e-12 * std::max(1.0, std::abs(end))) return advance(end);
+    check(IDAGetDky(mem_, end, 1, yp_), "interpolation");
+    return IDAGetDky(mem_, end, 0, y_);
+  }
+
   void forget() override {
     if (mem_) IDAFree(&mem_);
     mem_ = nullptr;
   }
 
   std::string flag_name(int flag) const override { return taken_name(IDAGetReturnFlagName(flag)); }
+  double current_step() const override {
+    sunrealtype h = 0;
+    return mem_ && IDAGetCurrentStep(mem_, &h) == IDA_SUCCESS ? h : 0;
+  }
 
   void* mem_ = nullptr;
 };

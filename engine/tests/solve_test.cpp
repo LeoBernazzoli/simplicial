@@ -9,6 +9,7 @@
 #include <numbers>
 #include <stdexcept>
 #include <string>
+#include <vector>
 
 #include "paperboat/toolkit/model.hpp"
 #include "paperboat/toolkit/scene.hpp"
@@ -413,4 +414,101 @@ TEST_CASE("scene builders make protocol entities") {
 
   const Entity l = scene::line("l", {0, 0, 0}, {1, 1, 0}, "#f00");
   CHECK(l.to == scene::Vec{1, 1, 0});
+}
+
+namespace {
+
+// Integrates from 0 to `end` as a run on an adaptive solver does (Run::next_step): each step the
+// size the solver proposes (the first one `first`), the last one landing on `end`. Returns the steps.
+int follow(solve::Solver& solver, State& x, double end, const solve::Deriv& f, double first = 0.01) {
+  int n = 0;
+  for (double t = 0; t < end - 1e-12; ++n) {
+    double h = solver.next_step() > 0 ? solver.next_step() : first;
+    if (h > (end - t) * 0.99) h = end - t;
+    solver.step(x, t, h, f);
+    t += h;
+  }
+  return n;
+}
+
+struct Followed {
+  double error;
+  int steps;
+};
+
+}  // namespace
+
+TEST_CASE("an adaptive solver's error tracks its tolerance at the steps it picks") {
+  // Known solutions: decay x' = -x (e^-t at t = 5), the oscillator x'' = -x (cos t at t = 10).
+  struct Case {
+    const char* what;
+    State x0;
+    solve::Deriv f;
+    double end, exact;
+  };
+  const Case cases[] = {{"decay", {1}, [](double, const State& x) { return State{-x[0]}; }, 5, std::exp(-5.0)},
+                        {"oscillator", {1, 0}, oscillator, 10, std::cos(10.0)}};
+  for (const char* name : {"rk45", "cvode", "ida"}) {
+    if (!has(name)) continue;
+    for (const auto& c : cases) {
+      std::vector<Followed> runs;
+      for (const double rtol : {1e-3, 1e-6, 1e-9}) {
+        auto solver = solve::make(name, {.rtol = rtol, .atol = rtol * 1e-3});
+        State x = c.x0;
+        const int steps = follow(*solver, x, c.end, c.f);
+        runs.push_back({std::abs(x[0] - c.exact), steps});
+        INFO(name << " " << c.what << " rtol " << rtol << ": error " << runs.back().error << " in " << steps << " steps");
+        CHECK(runs.back().error <= 200 * rtol);  // a global error within a few hundred rtol
+      }
+      INFO(name << " " << c.what << ": errors " << runs[0].error << ", " << runs[1].error << ", " << runs[2].error << "; steps "
+                << runs[0].steps << ", " << runs[1].steps << ", " << runs[2].steps);
+      // Tighter is more accurate, in more steps: the tolerance is what decides, and the trace shows it.
+      CHECK(runs[0].error > 30 * runs[1].error);
+      CHECK(runs[1].error > 30 * runs[2].error);
+      CHECK(runs[0].steps < runs[1].steps);
+      CHECK(runs[1].steps < runs[2].steps);
+      CHECK(runs[0].error > 1e-6);  // a loose tolerance is visibly off
+    }
+  }
+}
+
+TEST_CASE("on a stiff system the implicit solvers take long steps where rk45 can't") {
+  // x' = -1000 (x - cos t), x(0) = 0: x = a (1000 cos t + sin t) - 1000 a e^-1000t, a = 1000 / (1000² + 1).
+  auto f = [](double t, const State& x) { return State{-1000 * (x[0] - std::cos(t))}; };
+  const double a = 1000 / (1000.0 * 1000 + 1), end = 10;
+  const double exact = a * (1000 * std::cos(end) + std::sin(end));
+  auto rk45 = solve::make("rk45", {.rtol = 1e-6, .atol = 1e-9});
+  State x = {0};
+  const int explicit_steps = follow(*rk45, x, end, f);
+  CHECK_THAT(x[0], WithinAbs(exact, 1e-5));
+  CHECK(explicit_steps > 2000);  // held to h ≲ 3.3 / 1000 by stability, not accuracy
+  for (const char* name : {"cvode", "ida"}) {
+    if (!has(name)) continue;
+    auto solver = solve::make(name, {.rtol = 1e-6, .atol = 1e-9});
+    State y = {0};
+    const int steps = follow(*solver, y, end, f);
+    INFO(name << ": " << steps << " steps, rk45 " << explicit_steps);
+    CHECK_THAT(y[0], WithinAbs(exact, 1e-4));
+    CHECK(steps * 5 < explicit_steps);
+  }
+}
+
+TEST_CASE("a fixed-step solver steps exactly by the step it is given") {
+  // rk4 with 4 sub-steps of a 0.2 s step: 4 evaluations at t, t + h/2 (twice) and t + h, h = 0.05.
+  std::vector<double> at;
+  auto f = [&](double t, const State& x) { at.push_back(t); return State{-x[0]}; };
+  auto rk4 = solve::make("rk4", {.sub_steps = 4});
+  State x = {1};
+  rk4->step(x, 1.0, 0.2, f);
+  REQUIRE(at.size() == 16);
+  for (int i = 0; i < 4; ++i) {
+    CHECK_THAT(at[4 * i], WithinAbs(1.0 + 0.05 * i, 1e-15));
+    CHECK_THAT(at[4 * i + 3], WithinAbs(1.0 + 0.05 * (i + 1), 1e-15));
+  }
+  CHECK(rk4->next_step() == 0);  // it has no step of its own: the run's clock decides
+  CHECK(solve::make("euler")->next_step() == 0);
+  auto rk45 = solve::make("rk45");
+  CHECK(rk45->next_step() == 0);  // none before its first step
+  rk45->step(x, 0, 0.01, f);
+  CHECK(rk45->next_step() > 0.01);  // an easy step: it would take a longer one next
 }

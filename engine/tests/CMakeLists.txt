@@ -77,6 +77,12 @@ if(TARGET paperboat_toolkit_opencv)
 endif()
 target_compile_definitions(paperboat_tests
   PRIVATE PAPERBOAT_TEST_DATA="${CMAKE_CURRENT_SOURCE_DIR}/data")
+# The e2e tests' solver station (web/e2e): a spring Model on a Scope, the rig's.
+add_executable(paperboat_solver_station solver-station/main.cpp)
+target_link_libraries(paperboat_solver_station PRIVATE paperboat::toolkit paperboat::core paperboat_warnings)
+target_include_directories(paperboat_solver_station PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
+target_compile_definitions(paperboat_solver_station
+  PRIVATE PAPERBOAT_DESCRIPTOR="${CMAKE_CURRENT_SOURCE_DIR}/solver-station/descriptor.toml" PAPERBOAT_TEST_DATA="${CMAKE_CURRENT_SOURCE_DIR}/data")
 # Toolkit plugins (pb#352): two tiny ones, one built for another paperboat.
 if(PAPERBOAT_SHARED_LIBS)
   foreach(plugin good bad)

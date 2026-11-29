@@ -48,6 +48,9 @@ class Model : public StationObject {
   // implicit solvers otherwise keep the history of the equations they started with.
   void restart();
 
+  // The step its solver would take next (solve::Solver::next_step): 0 for a fixed-step one.
+  double next_step() const { return solver_->next_step(); }
+
  protected:
   // For a model that changes its own state between steps (a bounce, a reset).
   solve::State& state() { return x_; }

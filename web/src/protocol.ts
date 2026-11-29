@@ -549,7 +549,7 @@ export type RunSettings = {
     atol?: number;
     /** Smallest sub-step, s, before rk45, cvode or ida gives up (0: automatic). */
     min_step?: number;
-    /** Largest rk45, cvode or ida sub-step, s (0: the clock step). */
+    /** Largest rk45, cvode or ida step, s (0: automatic, a fiftieth of the run). A run whose Models are all it computes (nothing wired into them, only monitors on their outputs) steps as their adaptive solver does, so its samples are the solver's accepted steps; with other blocks it keeps the clock step. */
     max_step?: number;
     /** rk45, cvode or ida sub-steps in one clock step before it gives up. */
     max_steps?: number;
