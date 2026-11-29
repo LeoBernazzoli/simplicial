@@ -67,6 +67,17 @@ test("no native or unstyled select anywhere on the page: dock, block params, Sco
     await clean("Compare's op", param("cmp", "op"));
     await mouse(param("cmp", "op"));
     await clean("Compare's op, open", `document.querySelector(".select-menu")`);
+    // the keys are the dropdown's (paperboat-ui#100): ↓ in its menu, then Delete on its well, never move or delete the block
+    const where = `document.querySelector('.react-flow__node[data-id="cmp"]').style.transform`;
+    const before = await run<string>(where);
+    await key("ArrowDown", "ArrowDown", 40);
+    await key("ArrowDown", "ArrowDown", 40);
+    await key("Escape", "Escape", 27);  // the menu closes; focus is back on the well
+    await until("the menu closed", `!document.querySelector(".select-menu")`);
+    await key("Delete", "Delete", 46);
+    await sleep(300);
+    assert.equal(await run<string>(where), before, "arrows in the op menu moved the Compare");
+    assert.match(await run<string>(`document.querySelector(".pg-flow .sum").textContent`), /4 blocks/, "Delete on the op well deleted the Compare");
     await key("Escape", "Escape", 27);
     await mouse(plate("v1"), 2);
     await clean("the Variable block's variable", param("v1", "name"));
