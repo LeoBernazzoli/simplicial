@@ -18,8 +18,8 @@ Default address: `ws://localhost:51301`.
 | `hello`        | `protocol: "paperboat/0"`, `engine: string`, `station?: { view: "scene" \| "graph" \| "web", page?: string, visible?: boolean, orientation?: "cube" \| "axes" }`, `run?: RunSettings` (its defaults), `toolkits?: ToolkitStatus[]`, `flows?: FlowType[]` (the flow types a sheet may be, #9) | on connect. `station.page` (web view only) is a path on the station's own port, over HTTP |
 | `catalog`      | `blocks: BlockDef[]`, `connectors?: Connectors` (see below), `objects?`, `board?` | on connect                   |
 | `scene`        | `entities: Entity[]`, `view?: View`         | on connect, and on reset     |
-| `graph.load`   | `graph: { flow?, nodes, edges }`            | on connect (starter graph)   |
-| `station.load` | `station: Station`                          | on connect, after `graph.load`, if the catalog has `objects` |
+| `graph.load`   | `graph: { flow?, nodes, edges }`            | on connect (starter graph), after `station.load` and `variables.load`: the starter is complete once it is here |
+| `station.load` | `station: Station`                          | on connect, before `graph.load`, if the station has a starter (its descriptor's `[station]`) |
 | `variables.load` | `variables: Variable[]`                   | on connect, before `graph.load`, if the station has default variables (its descriptor's `[[variables]]`) |
 | `variables.values` | `values: { name: value }`, `error?: string`, `at?: string` | on connect and after each `variables.set`: what every variable comes to (a formula's result), or why they don't hold (`at`: the variable or block at fault) |
 | `variables.remote` | `source: string`, `variables: Variable[]` | another app's live variables (Julix's session), on connect and whenever it sends them; empty once it disconnects. Read-only, never part of the flow |

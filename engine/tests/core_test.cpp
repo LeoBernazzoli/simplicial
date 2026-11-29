@@ -186,7 +186,7 @@ TEST_CASE("a session sends the handshake, checks station edits and runs") {
     });
     std::vector<std::string> types;
     for (const auto& m : sent) types.push_back(m["type"]);
-    CHECK(types == std::vector<std::string>{"hello", "catalog", "scene", "graph.load", "station.load"});
+    CHECK(types == std::vector<std::string>{"hello", "catalog", "scene", "station.load", "graph.load"});
 
     session.on_message(R"({"type": "station.set", "station": {"objects": [{"id": "x", "type": "nope"}]}})");
     CHECK(sent.back()["type"] == "log");

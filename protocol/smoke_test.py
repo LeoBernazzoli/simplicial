@@ -92,14 +92,15 @@ async def main() -> None:
 
     async with connect("localhost", args.port) as ws:
         # The handshake, up to graph.load: hello and catalog first, then the scene; a station
-        # with variables also sends variables.load and variables.values, in among them.
+        # with variables also sends variables.load and variables.values, in among them, and one with
+        # a starter station its station.load: graph.load comes last.
         first = {}
         while "graph.load" not in first:
             msg = await recv(ws)
             check(msg["type"] not in first or msg["type"] == "variables.values", f"{msg['type']} twice in the handshake")
             first[msg["type"]] = msg
         check(list(first)[:2] == ["hello", "catalog"], "hello, then catalog, come first")
-        check(set(first) <= {"hello", "catalog", "scene", "variables.load", "variables.values", "graph.load"},
+        check(set(first) <= {"hello", "catalog", "scene", "variables.load", "variables.values", "station.load", "graph.load"},
               f"unexpected handshake messages: {sorted(set(first))}")
         hello, catalog, loaded = first["hello"], first["catalog"], first["graph.load"]
         scene = first.get("scene", {"type": "missing", "entities": []})
@@ -122,8 +123,8 @@ async def main() -> None:
               f"starter graph of {len(starter['nodes'])} nodes")
 
         if catalog.get("objects"):
-            station = await recv(ws)
-            check(station["type"] == "station.load", "station.load after graph.load (catalog has objects)")
+            station = first.get("station.load", {"type": "missing"})
+            check(station["type"] == "station.load", "station.load before graph.load (catalog has objects)")
             ids = {o["id"] for o in station["station"]["objects"]}
             linked = [n["id"] for n in starter["nodes"] if blocks[n["type"]].get("linked")]
             check(all(i in ids for i in linked), "a linked block in the starter graph has no station object")

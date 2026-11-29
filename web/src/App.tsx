@@ -615,12 +615,12 @@ export function App() {
   const opening = useRef(false);
   useEffect(() => {
     const o = OPENING.open;
-    // the station's starter first (variables.load comes before graph.load, station.load right after it)
+    // the station's starter first: graph.load ends it (variables.load and station.load come before it), so no timer
     // a window opened on a file with no station of its own (Malachite's Open in Simplicial): straight to the flow's station
     const first = !OPENING.station && !OPENING.start && !WITHOUT;
     if (!o || opening.current || !(WITHOUT || first || (booted && state.engine && state.starter.graph))) return;
     opening.current = true;
-    const t = window.setTimeout(async () => {
+    void (async () => {
       try {
         const served = await getWorkspace();
         setWs(served.workspace);
@@ -637,8 +637,7 @@ export function App() {
       setPending(false);
       // asked once: a reload doesn't ask again (unsaved work comes back as Restore)
       window.history.replaceState(null, "", `?${toSearch({ station: OPENING.station, nostation: WITHOUT, ...(WITHOUT ? { open: o } : {}) }, location.search)}`);
-    }, WITHOUT || first ? 0 : 400);
-    return () => window.clearTimeout(t);
+    })();
   }, [booted, state.engine, state.starter.graph]); // eslint-disable-line react-hooks/exhaustive-deps -- once
   // E6: while the window waits for its station, what the station's start says (`/__paperboat/status`): failed, and why.
   const [startFailed, setStartFailed] = useState<Status | null>(null);

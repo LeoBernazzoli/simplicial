@@ -227,8 +227,9 @@ Session::Session(const Station& station, Send send, Remote remote, Live live)
     }
   }
   if (!s.variables.empty()) s.emit({{"type", "variables.load"}, {"variables", s.variables}});
-  s.emit({{"type", "graph.load"}, {"graph", json::parse(catalog.graph)}});
   if (!s.station.is_null()) s.emit({{"type", "station.load"}, {"station", s.station}});
+  // last: the starter is complete once it is here (the page opens a ?open= flow on it, #94)
+  s.emit({{"type", "graph.load"}, {"graph", json::parse(catalog.graph)}});
   if (!station.initial_psf.is_null() && station.initial_psf.is_object()) {
     s.emit({{"type", "psf.load"},
             {"name", station.initial_psf_name},
