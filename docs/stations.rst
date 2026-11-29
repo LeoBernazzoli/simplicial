@@ -102,6 +102,10 @@ The definition
    As for a C++ block. A block with ``"feedthrough": false`` answers ``current()`` with its outputs
    from its state alone, and takes its inputs in ``step`` after the pass.
 
+``interactive``
+   ``true`` for a block someone works or watches as it runs (a gamepad, a camera, a serial port):
+   a run as fast as it can is over before they could, so a flow with one runs live, in real time.
+
 ``links``, ``role``, ``block`` (an object)
    The slots other objects fill, ``"body"`` or ``"joint"``, and its linked block
    (``{"inputs", "outputs", "kind"}``, a probe by default), which has the object's id on the Flow.

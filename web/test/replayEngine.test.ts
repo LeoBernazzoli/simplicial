@@ -25,7 +25,7 @@ test("replay starts at the run's end, scrubs, steps and stops at the end (#284)"
   assert.equal(run.replay, null); // a finished run does not open a replay by itself
 
   const started = reduce(run, { type: "replay.start" });
-  assert.deepEqual(started.replay, { active: true, playing: false, time: 1, from: 0, to: 1, speed: 1 });
+  assert.deepEqual(started.replay, { active: true, playing: false, time: 1, from: 0, to: 1, speed: 1, loop: false });
 
   const sought = reduce(started, { type: "replay.seek", t: 0.4 });
   assert.equal(sought.replay?.time, 0.4);
@@ -79,4 +79,25 @@ test("an opened record becomes a replay, and its errors are named", () => {
   assert.deepEqual(r.replay && [r.replay.from, r.replay.to, r.replay.time], [0, 2, 2]);
   assert.deepEqual(r.sceneHistory.entitiesAt(2).cart.pos, [2, 0, 0]);
   assert.deepEqual(r.traces.valuesAt("sc", 1), { a: 4 });
+});
+
+test("a scrub or Play starts a replay of the finished run; a loop plays on from the start", () => {
+  const run = play([
+    { type: "run.started", run: "r1" },
+    { type: "signal", node: "sc", port: "a", t: 0, v: 1 },
+    { type: "signal", node: "sc", port: "a", t: 2, v: 3 },
+    { type: "run.finished", run: "r1", status: "done" },
+  ]);
+  assert.equal(reduce(run, { type: "replay.seek", t: 0.5 }).replay?.time, 0.5);  // a scrub on the timeline
+  const playing = reduce(run, { type: "replay.play", playing: true });
+  assert.deepEqual(playing.replay && [playing.replay.active, playing.replay.playing, playing.replay.time], [true, true, 0]);  // from the start
+  const fast = reduce(reduce(playing, { type: "replay.speed", speed: 10 }), { type: "replay.advance", dt: 0.1 });
+  assert.equal(fast.replay?.time, 1);  // 10×: 1 s of the run in 0.1 s
+  const looped = reduce(reduce(fast, { type: "replay.loop", loop: true }), { type: "replay.advance", dt: 0.15 });
+  assert.ok(Math.abs((looped.replay?.time ?? NaN) - 0.5) < 1e-9);  // past the end by 0.5 s: 0.5 s into the run again
+  assert.equal(looped.replay?.playing, true);
+  // a new run ends the replay
+  assert.equal(reduce(looped, { type: "run.started", run: "r2" }).replay, null);
+  // nothing sampled: nothing to replay
+  assert.equal(reduce(fresh(), { type: "replay.play", playing: true }).replay, null);
 });

@@ -150,6 +150,7 @@ export type ReplayAction =
   | { type: "replay.step"; direction: 1 | -1 }
   | { type: "replay.play"; playing: boolean }
   | { type: "replay.speed"; speed: number }
+  | { type: "replay.loop"; loop: boolean }
   | { type: "replay.advance"; dt: number }
   | { type: "replay.load"; record: ReplayRecord };
 
@@ -201,8 +202,10 @@ function replayAt(s: EngineState, t: number): ReplayState | null {
   const span = s.traces.span();
   if (!span) return null;
   const [from, to] = span;
-  return { active: true, playing: false, time: clampTime(t, from, to), from, to, speed: s.replay?.speed ?? 1 };
+  return { active: true, playing: false, time: clampTime(t, from, to), from, to, speed: s.replay?.speed ?? 1, loop: s.replay?.loop ?? false };
 }
+/** The replay going on, else one at the run's end: a scrub, Play or a speed starts one. */
+const replayOf = (s: EngineState) => s.replay ?? replayAt(s, s.traces.span()?.[1] ?? 0);
 
 export function reduce(s: EngineState, m: Action): EngineState {
   switch (m.type) {
@@ -267,7 +270,7 @@ export function reduce(s: EngineState, m: Action): EngineState {
       return { ...s, varValues: { ...s.varValues, ...m.values } };
     case "scene.patch": {
       // During a run, keep the patch on the run clock: that is what replay puts back (#284).
-      if (s.run?.status === "running") s.sceneHistory.add(s.run.simTime ?? 0, m.entities);
+      if (s.run?.status === "running") s.sceneHistory.add(m.t ?? s.run.simTime ?? 0, m.entities);
       const entities = { ...s.entities };
       for (const p of m.entities) if (entities[p.id]) entities[p.id] = { ...entities[p.id], ...p };
       return { ...s, entities };
@@ -345,27 +348,39 @@ export function reduce(s: EngineState, m: Action): EngineState {
     case "replay.exit":
       return s.replay ? { ...s, replay: null } : s;
     case "replay.seek": {
-      if (!s.replay) return s;
-      return { ...s, replay: { ...s.replay, playing: false, time: clampTime(m.t, s.replay.from, s.replay.to) } };
+      const r = replayOf(s);
+      return r ? { ...s, replay: { ...r, playing: false, time: clampTime(m.t, r.from, r.to) } } : s;
     }
     case "replay.step": {
-      if (!s.replay) return s;
+      const r = replayOf(s);
+      if (!r) return s;
       const dt = s.traces.step(s.runDefaults.dt ?? 0.01);
-      return { ...s, replay: { ...s.replay, playing: false, time: clampTime(s.replay.time + m.direction * dt, s.replay.from, s.replay.to) } };
+      return { ...s, replay: { ...r, playing: false, time: clampTime(r.time + m.direction * dt, r.from, r.to) } };
     }
     case "replay.play": {
-      if (!s.replay) return s;
+      const r = replayOf(s);
+      if (!r) return s;
       // Play from where it is; at the end, play the run again from the start.
-      const atEnd = s.replay.time >= s.replay.to;
-      const time = m.playing && atEnd ? s.replay.from : s.replay.time;
-      return { ...s, replay: { ...s.replay, playing: m.playing, time } };
+      const atEnd = r.time >= r.to;
+      const time = m.playing && atEnd ? r.from : r.time;
+      return { ...s, replay: { ...r, playing: m.playing, time } };
     }
-    case "replay.speed":
-      return s.replay && Number.isFinite(m.speed) && m.speed > 0 ? { ...s, replay: { ...s.replay, speed: m.speed } } : s;
+    case "replay.speed": {
+      const r = replayOf(s);
+      return r && Number.isFinite(m.speed) && m.speed > 0 ? { ...s, replay: { ...r, speed: m.speed } } : s;
+    }
+    case "replay.loop": {
+      const r = replayOf(s);
+      return r ? { ...s, replay: { ...r, loop: m.loop } } : s;
+    }
     case "replay.advance": {
       if (!s.replay?.playing) return s;
-      const time = clampTime(s.replay.time + Math.max(0, m.dt) * s.replay.speed, s.replay.from, s.replay.to);
-      return { ...s, replay: { ...s.replay, time, playing: time < s.replay.to } };
+      const { from, to, loop } = s.replay;
+      const ahead = s.replay.time + Math.max(0, m.dt) * s.replay.speed;
+      // looping, past the end goes on from the start (by as much as it went past)
+      if (loop && ahead > to) return { ...s, replay: { ...s.replay, time: to > from ? from + ((ahead - from) % (to - from)) : from } };
+      const time = clampTime(ahead, from, to);
+      return { ...s, replay: { ...s.replay, time, playing: time < to } };
     }
     case "replay.load": {
       // A saved run takes the place of this session's history, and opens at its end.
@@ -384,7 +399,7 @@ export function reduce(s: EngineState, m: Action): EngineState {
       const said = m.record.run?.status;
       const status: RunState["status"] = said === "failed" || said === "cancelled" ? said : "done";
       const run: RunState = { id: m.record.run?.id ?? "record", progress: 1, status, startedAt: m.record.run?.started, simTime: to };
-      return { ...s, run, replay: { active: true, playing: false, time: to, from, to, speed: s.replay?.speed ?? 1 }, traceVersion: s.traceVersion + 1 };
+      return { ...s, run, replay: { active: true, playing: false, time: to, from, to, speed: s.replay?.speed ?? 1, loop: s.replay?.loop ?? false }, traceVersion: s.traceVersion + 1 };
     }
     default: {
       const type = (m as { type?: unknown }).type;
@@ -570,6 +585,7 @@ export function useEngine(url: string) {
     step: (direction: 1 | -1) => dispatch({ type: "replay.step", direction }),
     play: (playing: boolean) => dispatch({ type: "replay.play", playing }),
     speed: (speed: number) => dispatch({ type: "replay.speed", speed }),
+    loop: (loop: boolean) => dispatch({ type: "replay.loop", loop }),
     load: (record: ReplayRecord) => dispatch({ type: "replay.load", record }),
   };
 

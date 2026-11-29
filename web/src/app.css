@@ -84,6 +84,18 @@ body { background: var(--surface-ground); color: var(--text); font: var(--size-s
 .dock .run-status { display: inline-flex; align-items: center; gap: 7px; font: var(--size-xs) var(--font-mono); padding-left: 4px; }
 .dock .run-status.status-running { color: var(--accent-text); }
 .dock .run-status.status-failed { color: var(--danger-text); }
+/* The replay bar: the dock's look, standing just above it wherever the mode puts the dock */
+.dock.replay-bar { transform: translate(-50%, calc(-100% - 8px)); gap: 8px; width: min(560px, calc(100% - 24px)); }
+.replay-bar .replay-time { font: var(--size-xs) var(--font-mono); font-variant-numeric: tabular-nums; }
+.replay-bar .replay-time i { font-style: normal; color: var(--text-muted); }
+.replay-bar select { appearance: none; width: 52px; text-align: right; cursor: pointer; }
+.replay-bar .key[aria-pressed="true"] { color: var(--accent-text); }
+.replay-line { position: relative; flex: 1; min-width: 80px; height: 18px; cursor: pointer; touch-action: none; border-radius: 2px; }
+.replay-line::before, .replay-line i.done { content: ""; position: absolute; left: 0; top: 50%; height: 3px; margin-top: -1.5px; border-radius: 2px; }
+.replay-line::before { right: 0; background: var(--line); }
+.replay-line i.done { background: var(--accent); }
+.replay-line i.thumb { position: absolute; top: 50%; width: 11px; height: 11px; margin: -5.5px 0 0 -5.5px; border-radius: 50%; background: var(--surface-raised); border: 1.5px solid var(--accent); }
+.replay-line:focus-visible { outline: 2px solid var(--focus, var(--accent)); outline-offset: 2px; }
 
 /* Variables: shared by the Station and the Flow, so a card beside the pages, never a page */
 .vnone { flex: 1; }

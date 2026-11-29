@@ -196,6 +196,9 @@ struct BlockDef {
   // may set its own, and a descriptor entry overrides it (`flows = [...]`). The palette offers
   // a block only on a sheet of a type it works in, and the engine refuses it on another.
   std::vector<std::string> flows = {};
+  // Someone works it during a run (a Key, a Switch: the UI's keys and clicks). A run as fast as it
+  // can is over before anyone could, so a flow with one runs live, in real time (run.hpp).
+  bool interactive = false;
 };
 
 // The definition in form `form` (that form's ports); `def` itself if it has no forms, or

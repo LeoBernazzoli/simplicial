@@ -73,7 +73,8 @@ void add_choice(Registry& registry) {
            .params = {{.id = "initial", .default_value = 0.0, .type = "number"},
                       {.id = "options", .default_value = 0.0, .type = "text", .default_text = "Negroni, Spritz"}},
            .instrument = "choice",
-           .description = "Pick one option on the Board; outputs its index and name."};
+           .description = "Pick one option on the Board; outputs its index and name.",
+           .interactive = true};
   t.make = [](const Values& p, const Config& config) {
     auto it = config.find("options");
     return std::make_unique<Choice>(split_options(it == config.end() ? "Negroni, Spritz" : it->second),

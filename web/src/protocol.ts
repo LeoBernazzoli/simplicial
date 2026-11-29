@@ -535,7 +535,7 @@ export type RunSettings = {
   duration?: number;
   /** Clock step, s. */
   dt?: number;
-  /** Times real time (1: as the clock goes; 0: as fast as it can). */
+  /** Times real time (1: as the clock goes; 0: as fast as it can, the engine's default: the page then replays the run on a timeline). A flow with an interactive block (a Key, a Switch, a Speaker), a tunable variable, or no end (duration 0) runs at 1× when this is 0, and says so with a run.speed. */
   speed?: number;
   /** The run's solver: what a block or station object whose own solver is auto integrates with. cvode and ida (implicit, for stiff systems) need an engine built with SUNDIALS. */
   solver?: "rk4" | "rk45" | "rk2" | "euler" | "discrete" | "cvode" | "ida";
@@ -771,6 +771,8 @@ export type ServerMsg =
   }
   | {
     type: "scene.patch";
+    /** The run clock, s, of the state it brings (during a run). A replay puts the Station back at it. */
+    t?: number;
     entities: EntityPatch[];
   }
   | {

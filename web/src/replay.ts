@@ -18,10 +18,12 @@ export type ReplayState = {
   to: number;
   /** Playback speed: sim seconds per wall second. */
   speed: number;
+  /** At the end, play on from the start. */
+  loop: boolean;
 };
 
-/** The speeds the dock offers, as RunOptions does for live pacing. */
-export const REPLAY_SPEEDS = [0.25, 0.5, 1, 2, 5] as const;
+/** The speeds the replay bar offers (times real time), as the run dock does for a run's pacing. */
+export const REPLAY_SPEEDS = [0.1, 0.5, 1, 2, 10] as const;
 
 /** One frame of station changes, at the run clock when it arrived. */
 export type EntityFrame = { t: number; entities: EntityPatch[] };

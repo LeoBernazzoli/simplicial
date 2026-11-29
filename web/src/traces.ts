@@ -120,6 +120,17 @@ export class TraceStore {
     }
   }
 
+  /**
+   * The store as it was at `t` (a replay's playhead): each channel's samples up to it. A view, no copy: each cut
+   * buffer is the channel's own with a shorter `n`, so an instrument draws a replay as it draws a live run.
+   */
+  until(t: number): TraceStore {
+    const cut = Object.create(this) as TraceStore;
+    cut.channels = (node: string) => this.channels(node).map((c) =>
+      ({ ...c, buf: Object.create(c.buf, { n: { value: sampleAt(c.buf.t, c.buf.n, t) + 1 } }) as TraceBuffer }));
+    return cut;
+  }
+
   /** The monitors that have ever sent a sample. */
   nodes(): string[] {
     return [...this.byNode.keys()];

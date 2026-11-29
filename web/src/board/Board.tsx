@@ -123,6 +123,10 @@ export function Board({ state, send, monitors, layout, custom, onSave: commit, a
   }, [monitors, state]);
   const vars = useMemo(() => varValues(state.variables, state.varValues), [state.variables, state.varValues]);
   const scene = sceneOf(state);
+  // At a replay playhead, instruments see the run up to it: a Scope or Graph draws the traces so far, as live.
+  const replay = state.replay?.active ? state.replay : null;
+  const atPlayhead = useMemo(() => replay ? { ...state, traces: state.traces.until(replay.time), traceVersion: state.traceVersion + replay.time / (replay.to + 1) } : state,
+    [state, replay]);
 
   const grid = useRef<HTMLDivElement>(null);
   const drag = useRef<Drag | null>(null);
@@ -270,7 +274,7 @@ export function Board({ state, send, monitors, layout, custom, onSave: commit, a
                 onKeyDown={(e) => canEdit && arrow(e, { kind: "instrument", id: p.block, dx: 0, dy: 0 }, p)}
                 onDragStart={(e) => (spanning ? e.preventDefault() : startDrag(e, { kind: "instrument", id: p.block, col: p.col, row: p.row }))} onDragEnd={stop}>
                 <Renderer name={p.block} kind={m.kind} latest={value} idle={value === undefined} vector={vectorText(value, state.vectorComponents[p.block])}
-                  state={state} scene={scene} send={send} params={m.params as Record<string, ParamValue> | undefined} size={p.size} inputs={m.inputs ?? []} sources={m.sources ?? {}}
+                  state={atPlayhead} scene={scene} send={send} params={m.params as Record<string, ParamValue> | undefined} size={p.size} inputs={m.inputs ?? []} sources={m.sources ?? {}}
                   settings={p.settings} onSettings={(next) => commit(setSettings(arranged, p.block, next))} taps={taps} onTap={(id) => onTap(p.block, id)} />
                 {canEdit && (
                   <span className="cell-tools" onClick={(e) => e.stopPropagation()}>

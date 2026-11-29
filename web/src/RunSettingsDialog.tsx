@@ -6,7 +6,8 @@ import { Dialog, Key, NumberField, SettingRow, SettingsSection } from "@paperboa
 import type { RunSettings } from "./protocol.ts";
 import { changed, ENGINE, OPTION, READS, SOLVERS, solverOf, solversOf, type Solver, type SolverOption } from "./runSettings.ts";
 
-export const SPEEDS = [0.25, 0.5, 1, 2, 4, 0];
+/** A run's pacing, times real time: 0 is as fast as it can (the default: then replay it on the timeline), 1 real time. */
+export const SPEEDS = [0, 0.1, 0.5, 1, 2, 10];
 /** A row's hint, and the station's value when the flow's differs. */
 const hint = (text: string, mine: number | undefined, its: number | undefined, unit = "") =>
   mine === undefined || its === undefined || mine === its ? text : `${text} (the station's: ${its}${unit})`;
@@ -24,7 +25,7 @@ export function RunSettingsDialog({ defaults, value, onChange, onClose, name }: 
   const set = (change: RunSettings) => onChange(changed({ ...value, ...change }, defaults));
   const solver = solverOf(value, defaults);
   const clock = defaults.mode !== "once";
-  const duration = value.duration ?? defaults.duration ?? 10, speed = value.speed ?? defaults.speed ?? 1, dt = value.dt ?? defaults.dt ?? ENGINE.dt;
+  const duration = value.duration ?? defaults.duration ?? 10, speed = value.speed ?? defaults.speed ?? 0, dt = value.dt ?? defaults.dt ?? ENGINE.dt;
   const opt = (k: SolverOption) => value.solver_options?.[k] ?? defaults.solver_options?.[k] ?? ENGINE[k];
   const setOpt = (k: SolverOption, v: number) => set({ solver_options: { ...value.solver_options, [k]: v } });
   const own = Object.keys(value).length > 0;
@@ -43,9 +44,9 @@ export function RunSettingsDialog({ defaults, value, onChange, onClose, name }: 
           <SettingRow label="Length" hint={hint("0 runs until cancelled", value.duration, defaults.duration, " s")}>
             <NumberField className="well" aria-label="Run length, s" value={duration} valid={(v) => v >= 0} onChange={(v) => set({ duration: v })} /><small className="unit">s</small>
           </SettingRow>
-          <SettingRow label="Speed" hint={hint("Times real time; during a run it changes the run at once", value.speed, defaults.speed ?? 1, "×")}>
+          <SettingRow label="Speed" hint={hint("As fast as it can, then replay it on the timeline; or paced, times real time. During a run it changes the run at once. A flow with a Key, a Switch, a Speaker or a tunable variable, or one run until cancelled, runs live, in real time", value.speed, defaults.speed ?? 0, "×")}>
             <select className="well" aria-label="Speed" value={speed} onChange={(e) => set({ speed: Number(e.target.value) })}>
-              {SPEEDS.map((x) => <option key={x} value={x}>{x === 0 ? "as fast as it can" : `${x}×`}</option>)}
+              {SPEEDS.map((x) => <option key={x} value={x}>{x === 0 ? "as fast as it can" : x === 1 ? "1× (real time)" : `${x}×`}</option>)}
             </select><small className="unit" />
           </SettingRow>
           <SettingRow label="Clock step" hint={hint("How often blocks run and monitors sample", value.dt, defaults.dt ?? ENGINE.dt, " s")}>

@@ -62,14 +62,18 @@ struct Session::State {
   // taken in that time, instead of a message each (a run as fast as it can sent ~19,000 a second
   // and the page could not keep up). Slower samples go out one by one, as they come. What a pass
   // also sends as state rides along: the newest run.progress, and the scene.patch entities merged
-  // by id. Anything else sends the batch first, so the order holds. The flusher sends a batch
-  // that a pause left.
+  // by id, a patch per kFrame of *sim* time (each stamped with its run clock), so a run as fast as
+  // it can still leaves the Station's motion for a replay. Anything else sends the batch first, so
+  // the order holds. The flusher sends a batch that a pause left.
   static constexpr auto kBatch = std::chrono::milliseconds(30);
   std::mutex out;  // the batch, and the order of what goes out
   std::vector<json> batch;
   std::optional<json> progress;      // the newest run.progress of the batch
-  json patched = json::array();      // the batch's scene.patch entities, merged by id
+  static constexpr double kFrame = 1.0 / 30;  // s of sim time a scene.patch merges
+  json patched = json::array();      // the batch's scene.patch entities since patched_from, merged by id
   std::map<std::string, std::size_t> patched_at;
+  std::optional<double> patched_from, patched_t;  // the run clock of the first and last patch merged
+  std::vector<json> patches;         // the batch's earlier merged patches, in order
   std::chrono::steady_clock::time_point batch_since;
   std::atomic<std::thread::id> sender{};  // the thread inside send(): its close can't tear this down
   /** Marks this thread as the sender while `out` is held. */
@@ -101,13 +105,25 @@ struct Session::State {
   }
 
   /** Send what the batch holds: one sample as itself, more as one `signals` (call with `out` held). */
-  bool pending() const { return !batch.empty() || progress || !patched.empty(); }
+  bool pending() const { return !batch.empty() || progress || !patched.empty() || !patches.empty(); }
+  /** The merged patch into `patches`, stamped with the run clock of the last one in it. */
+  void close_patch() {
+    if (patched.empty()) return;
+    json msg = {{"type", "scene.patch"}, {"entities", std::move(patched)}};
+    if (patched_t) msg["t"] = *patched_t;
+    patches.push_back(std::move(msg));
+    patched = json::array();
+    patched_at.clear();
+    patched_from.reset();
+    patched_t.reset();
+  }
   void flush() {
     if (!batch.empty() && !closed) send(batch.size() == 1 ? batch.front().dump() : json{{"type", "signals"}, {"list", std::move(batch)}}.dump());
     batch.clear();
-    if (!patched.empty() && !closed) send(json{{"type", "scene.patch"}, {"entities", std::move(patched)}}.dump());
-    patched = json::array();
-    patched_at.clear();
+    close_patch();
+    for (auto& p : patches)
+      if (!closed) send(p.dump());
+    patches.clear();
     if (progress && !closed) send(progress->dump());
     progress.reset();
   }
@@ -124,6 +140,10 @@ struct Session::State {
       } else if (type == "run.progress") {
         progress = msg;
       } else {
+        const std::optional<double> t = msg.contains("t") && msg["t"].is_number() ? std::optional(msg["t"].get<double>()) : std::nullopt;
+        if (t && patched_from && *t - *patched_from >= kFrame) close_patch();
+        if (t && !patched_from) patched_from = t;
+        if (t) patched_t = t;
         for (const auto& entity : msg.value("entities", json::array())) {
           const std::string id = entity.value("id", "");
           if (auto at = patched_at.find(id); at != patched_at.end()) {

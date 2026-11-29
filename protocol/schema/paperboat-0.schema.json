@@ -1314,6 +1314,10 @@
         "type": {
           "const": "scene.patch"
         },
+        "t": {
+          "type": "number",
+          "description": "The run clock, s, of the state it brings (during a run). A replay puts the Station back at it."
+        },
         "entities": {
           "type": "array",
           "items": {
@@ -3053,7 +3057,7 @@
         "speed": {
           "type": "number",
           "minimum": 0,
-          "description": "Times real time (1: as the clock goes; 0: as fast as it can)."
+          "description": "Times real time (1: as the clock goes; 0: as fast as it can, the engine's default: the page then replays the run on a timeline). A flow with an interactive block (a Key, a Switch, a Speaker), a tunable variable, or no end (duration 0) runs at 1× when this is 0, and says so with a run.speed."
         },
         "solver": {
           "type": "string",

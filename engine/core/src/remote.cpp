@@ -146,6 +146,7 @@ tk::BlockDef block_def(const std::string& name, const Def& d) {
   def.outputs = ports_from_json(where(name, "outputs"), d.value("outputs", Def()));
   def.params = params_from_json(where(name, "params"), d.value("params", Def()));
   def.feedthrough = d.value("feedthrough", true);
+  def.interactive = d.value("interactive", false);
   def.elementwise = d.value("elementwise", false);
   def.description = d.value("description", "");
   if (d.contains("flows")) def.flows = d["flows"].get<std::vector<std::string>>();

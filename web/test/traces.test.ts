@@ -71,3 +71,15 @@ test("a record loads channels back into the store", () => {
   assert.deepEqual(s.valuesAt("sc", 1), { a: 3, c: [5] });
   assert.deepEqual(s.channels("sc").map((c) => [c.id, c.unit]), [["a", undefined], ["c.x", "m"]]);
 });
+
+test("until(t): every channel's samples up to a replay's playhead, as a view", () => {
+  const store = new TraceStore();
+  for (let i = 0; i <= 10; i++) store.add({ node: "sc", port: "a", t: i / 10, v: i });
+  const cut = store.until(0.45);
+  const [c] = cut.channels("sc");
+  assert.deepEqual(Array.from(c.buf.times), [0, 0.1, 0.2, 0.3, 0.4]);
+  assert.equal(c.buf.last, 4);
+  assert.equal(store.channels("sc")[0].buf.n, 11);  // the store keeps every sample
+  assert.equal(store.until(-1).channels("sc")[0].buf.n, 0);  // before the first: nothing yet
+  assert.deepEqual(cut.valuesAt("sc", 1), { a: 10 });  // the rest is the store's own
+});

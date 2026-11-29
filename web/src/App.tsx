@@ -49,6 +49,7 @@ import { fileItems, MENUS, MODES, NO_STATION, PAGES, PANES, registry, type Mode,
 import { applyOverrides, buildProject, diff, mergeOverrides, relPath, stationOf, upgrade, type Misfit } from "./project.ts";
 import { useProject } from "./projectSession.ts";
 import { SettingsWindow } from "./SettingsWindow.tsx";
+import { ReplayBar } from "./ReplayBar.tsx";
 import { RunSettingsDialog, SPEEDS } from "./RunSettingsDialog.tsx";
 import { Toolkits } from "./Toolkits.tsx";
 import { changed } from "./runSettings.ts";
@@ -126,7 +127,7 @@ const fmt = (v: unknown) => (typeof v === "number" ? String(Number(v.toPrecision
 
 /** How long and how fast the next run goes, beside Run (legacy RunOptions): the station's defaults until changed; ∞ (0 s) runs until cancelled. */
 function RunOptions({ defaults, value, onChange }: { defaults: RunSettings; value: RunSettings; onChange: (v: RunSettings) => void }) {
-  const duration = value.duration ?? defaults.duration ?? 10, speed = value.speed ?? defaults.speed ?? 1;
+  const duration = value.duration ?? defaults.duration ?? 10, speed = value.speed ?? defaults.speed ?? 0;
   const [draft, setDraft] = useState(lengthText(duration));
   useEffect(() => setDraft(lengthText(duration)), [duration]);
   const finite = useRef(duration || defaults.duration || 10); // what ∞ goes back to
@@ -140,7 +141,7 @@ function RunOptions({ defaults, value, onChange }: { defaults: RunSettings; valu
       <Key size="sm" kind="quiet" className="run-forever" aria-pressed={duration === 0} aria-label="Run until cancelled"
         title={duration === 0 ? `Back to ${finite.current} s` : "Run until cancelled (∞)"} onClick={() => set({ duration: duration === 0 ? finite.current : 0 })}>∞</Key>
       <label>at</label>
-      <select aria-label="Speed" value={speed} title="Times real time; during a run, it changes the run at once" onChange={(e) => set({ speed: Number(e.target.value) })}>
+      <select aria-label="Speed" value={speed} title="max: as fast as it can, then replay it; else times real time (1×: real time). During a run, it changes the run at once" onChange={(e) => set({ speed: Number(e.target.value) })}>
         {SPEEDS.map((x) => <option key={x} value={x}>{x === 0 ? "max" : `${x}×`}</option>)}
       </select>
     </span>
@@ -148,7 +149,7 @@ function RunOptions({ defaults, value, onChange }: { defaults: RunSettings; valu
 }
 
 export function App() {
-  const { state, send, log, open: openFlow } = useEngine(URL_);
+  const { state, send, log, open: openFlow, replay } = useEngine(URL_);
   const notes = useToasts();
   useNews(state, notes.show);
   const [theme, setTheme] = useState<Theme>(() => readStored("paperboat.theme", isTheme) ?? "system");
@@ -696,7 +697,7 @@ export function App() {
   const cancel = () => send({ type: "run.cancel" });
   /** The next run's settings (the run dock's, Run settings…): a new speed reaches the run in progress at once. */
   const setRun = (next: RunSettings) => {
-    const speed = (s: RunSettings) => s.speed ?? state.runDefaults.speed ?? 1;
+    const speed = (s: RunSettings) => s.speed ?? state.runDefaults.speed ?? 0;
     if (running && speed(next) !== speed(runSettings)) send({ type: "run.speed", speed: speed(next) });
     setRunSettings(next);
   };
@@ -782,11 +783,16 @@ export function App() {
     : status === "failed" ? (state.failed.length ? `${state.failed[0]} failed` : "failed")
     : status === "done" ? `done · ${elapsed}` : status;
 
+  // a finished clock run on the timeline (ReplayBar.tsx): above the dock, after it in the page
+  const span = !running && state.runDefaults.mode === "clock" && state.run ? state.traces.span() : null;
   const dock = (
-    <Dock canRun={!whyNot} whyNot={whyNot} running={running} status={status} statusText={statusText} onRun={run} onCancel={cancel}
-      optionsSlot={state.runDefaults.mode === "clock" && (
-        <RunOptions defaults={state.runDefaults} value={runSettings} onChange={setRun} />
-      )} />
+    <>
+      <Dock canRun={!whyNot} whyNot={whyNot} running={running} status={status} statusText={statusText} onRun={run} onCancel={cancel}
+        optionsSlot={state.runDefaults.mode === "clock" && (
+          <RunOptions defaults={state.runDefaults} value={runSettings} onChange={setRun} />
+        )} />
+      {span && span[1] > span[0] && <ReplayBar replay={state.replay} span={span} controls={replay} />}
+    </>
   );
   const [hoverVar, setHoverVar] = useState<string | null>(null); // the Variables row the pointer is on: its blocks are marked
   // what a param can be bound to: the flow's variables, then Julix's live ones they don't hide (the station resolves them so)

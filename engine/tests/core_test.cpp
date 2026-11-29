@@ -1168,7 +1168,7 @@ TEST_CASE("a tunable variable reaches the Variable block and bound params during
 
 TEST_CASE("variables.set during a run goes to the run, not to the scene") {
   const auto& catalog = tune_catalog();
-  const core::Station station{.engine = "test", .catalog = &catalog, .run = {.dt = 0.01, .duration = 0.6, .emit_every = 1, .real_time = true}};
+  const core::Station station{.engine = "test", .catalog = &catalog, .run = {.dt = 0.01, .duration = 0.6, .emit_every = 1, .real_time = true, .speed = 1}};
   std::vector<json> sent;
   std::mutex mutex;
   core::Session session(station, [&](const std::string& text) {
@@ -1676,4 +1676,112 @@ TEST_CASE("a block on the auto solver follows the run's solver: no 'changes noth
   CHECK(std::ranges::none_of(out.messages, [](const json& m) {
     return m["type"] == "log" && m.value("text", "").find("the solver settings change nothing") != std::string::npos;
   }));
+}
+
+TEST_CASE("a run goes as fast as it can by default; a flow with an interactive block runs live") {
+  CHECK(core::RunSettings{}.speed == 0);
+  const core::Station station{.engine = "test", .catalog = &rig::catalog(), .run = {.duration = 0.5}};
+  const auto timed = [&](const json& graph) {
+    Collected out;
+    const auto start = std::chrono::steady_clock::now();
+    REQUIRE(core::run("r", graph, starter_station(), station, out.emit(), nullptr, {}) == "done");
+    return std::pair{std::chrono::duration<double>(std::chrono::steady_clock::now() - start).count(), out};
+  };
+  // The starter (a PD loop): 0.5 s of sim time at once, and no run.speed.
+  const auto [fast, quiet] = timed(starter_graph());
+  CHECK(fast < 0.25);
+  CHECK(std::ranges::none_of(quiet.messages, [](const json& m) { return m["type"] == "run.speed"; }));
+  // With a Switch someone may flip: in real time, and the UI hears why.
+  json keyed = starter_graph();
+  keyed["nodes"].push_back({{"id", "switch-1"}, {"type", "switch"}});
+  const auto [live, said] = timed(keyed);
+  CHECK(live > 0.4);
+  CHECK(std::ranges::any_of(said.messages, [](const json& m) { return m["type"] == "run.speed" && m["speed"] == 1.0; }));
+  CHECK(std::ranges::any_of(said.messages, [](const json& m) {
+    return m["type"] == "log" && m.value("text", "").find("running live, in real time: the flow has interactive blocks (Switch)") == 0;
+  }));
+  // …unless it is commented out.
+  keyed["nodes"].back()["commented"] = true;
+  CHECK(timed(keyed).first < 0.25);
+}
+
+TEST_CASE("at max, a Speaker, a tunable variable or a run without end runs live") {
+  const auto said = [](const std::vector<json>& messages, const std::string& why) {
+    return std::ranges::any_of(messages, [](const json& m) { return m["type"] == "run.speed" && m["speed"] == 1.0; }) &&
+           std::ranges::any_of(messages, [&](const json& m) { return m["type"] == "log" && m.value("text", "") == "running live, in real time: " + why; });
+  };
+  const core::Station station{.engine = "test", .catalog = &rig::catalog(), .run = {.duration = 0.3}};
+  {  // heard as it plays
+    Collected out;
+    json graph = starter_graph();
+    graph["nodes"].push_back({{"id", "speaker-1"}, {"type", "speaker"}});
+    REQUIRE(core::run("r", graph, starter_station(), station, out.emit(), nullptr, {}) == "done");
+    CHECK(said(out.messages, "the flow has interactive blocks (Speaker)"));
+  }
+  {  // tuned from the Variables card as it runs
+    Collected out;
+    const json variables = json::array({{{"name", "k"}, {"type", "number"}, {"value", 1}, {"tunable", true}}});
+    REQUIRE(core::run("r", starter_graph(), starter_station(), station, out.emit(), nullptr, {}, nullptr, variables) == "done");
+    CHECK(said(out.messages, "the flow has tunable variables (k)"));
+  }
+  {  // until cancelled: paced, not a stream without end
+    Collected out;
+    const core::Station forever{.engine = "test", .catalog = &rig::catalog(), .run = {.duration = 0}};
+    std::stop_source stop;
+    std::jthread cancel([&] {
+      std::this_thread::sleep_for(std::chrono::milliseconds(300));
+      stop.request_stop();
+    });
+    REQUIRE(core::run("r", starter_graph(), starter_station(), forever, out.emit(), nullptr, stop.get_token()) == "cancelled");
+    CHECK(said(out.messages, "it runs until cancelled"));
+    double last = 0;
+    for (const auto& m : out.messages)
+      if (m["type"] == "signal") last = m["t"];
+    CHECK(last < 1);  // about 0.3 s of sim time in 0.3 s, not hundreds
+  }
+}
+
+TEST_CASE("a run at max keeps the Station's motion: a scene.patch per 1/30 s of sim time, stamped") {
+  const core::Station station{.engine = "test", .catalog = &rig::catalog(), .run = {.duration = 2, .real_time = true}};
+  std::vector<json> sent;
+  std::mutex mutex;
+  core::Session session(station, [&](const std::string& text) {
+    std::lock_guard lock(mutex);
+    receive(sent, text);
+  });
+  session.on_message(R"({"type": "graph.run", "graph": )" + rig::catalog().graph + R"(, "station": )" + rig::catalog().station + "}");
+  for (int i = 0; i < 500; ++i) {
+    {
+      std::lock_guard lock(mutex);
+      if (!sent.empty() && sent.back()["type"] == "run.finished") break;
+    }
+    std::this_thread::sleep_for(std::chrono::milliseconds(10));
+  }
+  std::lock_guard lock(mutex);
+  REQUIRE(sent.back()["type"] == "run.finished");
+  std::vector<double> at;
+  for (const auto& m : sent)
+    if (m["type"] == "scene.patch") at.push_back(m.value("t", -1.0));
+  INFO(at.size() << " scene.patch");
+  CHECK(at.size() >= 45);  // 2 s at 1/30 s, give or take the 0.04 s between frames
+  CHECK(at.size() <= 70);
+  CHECK(std::ranges::is_sorted(at));
+  CHECK(at.front() >= 0);
+  CHECK(at.back() > 1.9);
+}
+
+TEST_CASE("a scene.patch is stamped with the end of the step it shows, also on adaptive steps") {
+  // The spring's body is at x = cos t: a patch's position matches its own t, never a step ahead.
+  for (const auto& settings : {json{{"solver", "rk4"}}, json{{"solver", "rk45"}, {"solver_options", {{"rtol", 1e-9}, {"atol", 1e-12}}}}}) {
+    const auto run = spring_run(settings);
+    int patches = 0;
+    for (const auto& m : run.messages) {
+      if (m["type"] != "scene.patch") continue;
+      ++patches;
+      const double t = m["t"];
+      for (const auto& e : m["entities"])
+        if (e["id"] == "spring-1/body") CHECK_THAT(e["pos"][0].get<double>(), WithinAbs(std::cos(t), 1e-6));
+    }
+    CHECK(patches > 10);
+  }
 }

@@ -99,6 +99,9 @@ page ── paperboat/0 ── simplicial-engine host <station> ── paperboat
     (Station, Runs, Canvas), Hub while in one, Shortcuts; no Editor, there is no editor pane); Run settings…
     (`RunSettingsDialog.tsx` on the kit's `Dialog` and Settings' rows; `runSettings.ts`, pure and tested: the solvers the
     engine announced, the options each reads, and `changed`, what a flow keeps: only what differs from the station's);
+    the replay bar (`ReplayBar.tsx`, above the run dock once a clock run has samples: play, scrub, speed, loop over
+    `engine.ts`'s `replay`; the Board hands its instruments `traces.until(playhead)`, so a Scope or Graph draws a replay
+    as it draws a live run; a run goes as fast as it can by default, a flow with an interactive block live at 1×);
     Toolkits… (`Toolkits.tsx`: the kit's `PackageWindow` and `PackagePanel` over `toolkits.status`; `toolkit.install`,
     `toolkit.uninstall`, `toolkit.versions` and `station.restart` are the station's); Manage runtimes… (`POST
     /__paperboat/launcher`: `paperboat launcher --page runtimes`, the Launcher on its Runtimes page, paperboat#69). It holds the Flow's blocks and wires (what `graph.run` sends, `toGraph`), their undo (the

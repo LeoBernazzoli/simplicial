@@ -354,6 +354,7 @@ std::string Run::go(const json& graph_given, const json& station_given, const js
     return finish("failed");
   }
   emit_(scene_message(objects_, state_.get(), spec_.view));
+  live();
   const auto is_model = [](const StationItem& item) { return dynamic_cast<const toolkit::Model*>(item.instance.get()) != nullptr; };
   // The solver advances Models and blocks whose `solver` is auto (a Lag, an Integrator): a station
   // whose objects step themselves (x += v·dt) and no such block can't follow a solver or tolerance
@@ -376,7 +377,7 @@ std::string Run::go(const json& graph_given, const json& station_given, const js
   solver_steps_ = !state_ && !objects_.empty() && std::ranges::all_of(objects_, is_model) &&
                   std::ranges::all_of(g_.nodes, [](const auto& entry) {
                     const Node& n = entry.second;
-                    return n.commented || n.object || (n.def.kind == toolkit::Kind::Monitor && n.def.outputs.empty());
+                    return n.commented || n.object || (n.def.kind == toolkit::Kind::Monitor && n.def.outputs.empty() && !n.def.interactive);
                   }) &&
                   std::ranges::none_of(g_.wires, [&](const auto& wire) { return g_.nodes.at(wire.first.first).object != nullptr; });
   // An adaptive run solver held to the clock step: say why, or the tolerances seem to do nothing.
@@ -526,6 +527,26 @@ void Run::at_time(double t) {
   if (keys_now_) keys_ = keys_now_();
   if (tune_now_)
     if (const auto list = tune_now_()) tune(*list);
+}
+
+void Run::live() {
+  if (settings_.speed > 0 || !settings_.real_time) return;
+  std::string why;
+  for (const auto& [id, node] : g_.nodes)
+    if (node.def.interactive && !node.commented && why.find(node.def.label) == std::string::npos)
+      why += (why.empty() ? "" : ", ") + node.def.label;
+  if (!why.empty()) why = "the flow has interactive blocks (" + why + ")";
+  std::string tunable;  // tuned from the Variables card as it runs (#75)
+  if (variables_given_.is_array())
+    for (const auto& v : variables_given_)
+      if (v.value("tunable", false) && !v.contains("expr")) tunable += (tunable.empty() ? "" : ", ") + v.value("name", std::string{});
+  if (!tunable.empty()) why += (why.empty() ? "" : "; ") + ("the flow has tunable variables (" + tunable + ")");
+  // until cancelled, as fast as it can would stream without end, with nothing to replay until then
+  if (why.empty() && settings_.duration <= 0) why = "it runs until cancelled";
+  if (why.empty()) return;
+  settings_.speed = 1;
+  emit_({{"type", "run.speed"}, {"run", id_}, {"speed", 1.0}});
+  log("info", "running live, in real time: " + why);
 }
 
 double Run::next_step(double left) {
@@ -1063,7 +1084,8 @@ void Run::frame(const json& samples, std::optional<double> progress) {
   if (state_)
     for (const auto& e : entities_json(state_->patch())) patch.push_back(e);
   for (const auto& e : scene_of_blocks(blocks())) patch.push_back(e);
-  if (!patch.empty()) emit_({{"type", "scene.patch"}, {"entities", patch}});
+  // the state after advance(): the end of the step just taken, not its start (an adaptive step is long)
+  if (!patch.empty()) emit_({{"type", "scene.patch"}, {"t", sample_time(ctx_.t + ctx_.dt)}, {"entities", patch}});
   if (progress) emit_({{"type", "run.progress"}, {"run", id_}, {"fraction", *progress}});
   if (settings_.real_time) {
     take_speed();

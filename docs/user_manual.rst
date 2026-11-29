@@ -58,8 +58,18 @@ Run
 
 Live monitoring: progress, plots and logs.
 
+**Run and replay.** A run goes **as fast as it can** by default: it computes the whole run, and the
+Scope, the Graph and the Station show where it ended. Then the **replay bar** above the run dock
+plays it back on a timeline: play and pause, drag the line (or ← and →, a sample at a time; Home and
+End) to scrub, the replay's speed (0.1× to 10×), loop, and **Done** to go back to where the run ended.
+The Board's instruments, the Station page and the 3D view follow the playhead. To watch a run as it
+goes instead, pace it: the dock's speed (**at**) is **max** (as fast as it can), or times real time:
+0.1×, 0.5×, **1× (real time)**, 2×, 10×. At max, a run is paced in real time anyway, and the
+Console says why, when it is meant to be worked or heard as it goes: a flow with a Key, a Key Hold,
+a Switch, a Choice or a Speaker, a flow with a tunable variable, or a run until cancelled (∞).
+
 **Run settings.** Run › Run settings… says how the next run goes: its **length** (0 runs until
-cancelled), its **speed** (times real time, or as fast as it can; during a run, a new speed changes
+cancelled), its **speed** (as fast as it can, or times real time; during a run, a new speed changes
 the run at once) and its **clock step** (how often blocks run and monitors sample), then the
 **solver** every block and station object whose own solver is auto integrates with, and that
 solver's options (the tolerances and steps of RK45, CVODE and IDA; the sub-steps of RK4, RK2 and
