@@ -31,7 +31,7 @@ export const port = () => 40000 + Math.floor(Math.random() * 20000);
 /** A page over CDP: evaluate, wait for, type, press. */
 export async function connect(debug: number) {
   let url = "";
-  for (let i = 0; i < 120 && !url; i++) {
+  for (let i = 0; i < 240 && !url; i++) {  // a minute: a loaded machine starts Chromium slowly
     await sleep(250);
     try { url = ((await (await fetch(`http://127.0.0.1:${debug}/json`)).json()) as { type: string; webSocketDebuggerUrl: string }[]).find((t) => t.type === "page")?.webSocketDebuggerUrl ?? ""; } catch { /* not up yet */ }
   }
