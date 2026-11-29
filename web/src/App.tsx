@@ -220,6 +220,7 @@ export function App() {
   const [pending, setPending] = useState(!!OPENING.open);  // ?open= is on its way: no Start page meanwhile
   const [filePick, setFilePick] = useState<"open" | "save" | "find" | null>(null);
   const [ask, setAsk] = useState<null | "open" | "connect" | "connect-open" | "folder" | "file" | "copy-to">(null);
+  const [openTypes, setOpenTypes] = useState<readonly string[]>(TYPES);  // what Open file… offers: flows and stations, or (the station picker's) stations
   const [unsaved, setUnsaved] = useState<{ closing?: string; then: () => void } | null>(null);
   const finding = useRef<{ doc: StationFlow | StationFlow0; at: OpenedFile } | null>(null);  // what Find the station… is for
   const loadRecent = () => void getRecent().then((r) => setRecent(r.recent ?? []), () => {});
@@ -435,17 +436,18 @@ export function App() {
   const newHub = () => notes.show({ title: "New hubs are made in Malachite", detail: "or with paperboat hub new <name>" });
   const askConnect = async (thenOpen = false) => { setHubs(await listHubs()); setAsk(thenOpen ? "connect-open" : "connect"); };
   /** Open file…: in a hub, our picker over it; outside one, a local file or a hub (Malachite installed), else a local file. */
-  const openFile = async () => {
+  const openFile = async (types: readonly string[] = TYPES) => {
+    setOpenTypes(types);
     const known = await listHubs();
     setHubs(known);
     if (ws?.kind === "hub") return setFilePick("open");
     if (known.length) return setAsk("open");
-    void openLocal();
+    void openLocal(types);
   };
-  const openLocal = async () => {
+  const openLocal = async (types = openTypes) => {
     const sh = shell();
     if (!sh) return setAsk("file");
-    const p = await sh.pickFile([...TYPES], "Open a flow or a station");
+    const p = await sh.pickFile([...types], types.includes("psf") ? "Open a flow or a station" : "Open a station");
     if (p) openPath(p);
   };
   /** A file on this computer (its absolute path): its folder, or the hub that holds it, becomes the workspace, then it opens. */
@@ -463,6 +465,7 @@ export function App() {
   const openIn = async (root: Root, path: string) => {
     setFilePick(null);
     if (path.endsWith(".pst")) {
+      if (!state.engine) return void switchTo({ ...root, path }, null);  // no station yet (Choose a station's Open .pst…): straight to it
       const st = listedAt(root, path)?.station ?? (await listHub(root).then(() => listedAt(root, path)?.station, () => undefined));
       if (st?.name === state.engine) return newProject();
       return project.tell({
@@ -877,7 +880,8 @@ export function App() {
         </div>
       </>}
 
-      {(picker || (!booted && retrying && !startFailed && !OPENING.start && !pending)) && <StationPicker current={URL_} wait={!booted} onClose={() => setPicker(false)} />}
+      {(picker || (!booted && retrying && !startFailed && !OPENING.start && !pending)) && <StationPicker current={URL_} wait={!booted} onClose={() => setPicker(false)}
+        onOpenPst={() => void openFile(["pst"])} recentPst={recent.filter((e) => e.kind === "file" && e.path.endsWith(".pst")).map((e) => e.path)} onRecent={openPath} />}
       {about && <About app="simplicial" role="Visual flow, station and block-diagram simulation" version={__VERSION__}
         info={[state.engine ? `engine ${state.version ?? "?"} · protocol paperboat/0 · station ${state.engine}` : "no station", __COMMIT__ && `commit ${__COMMIT__}`].filter(Boolean).join(" · ")}
         repo="paperboatlab/simplicial" credits={CREDITS} onClose={() => setAbout(false)} />}
@@ -901,11 +905,11 @@ export function App() {
         placeholder={search.at ? "Add a block here" : "Search commands, blocks, variables and stations"} />}
       {filePick === "find" && finding.current?.at.hub && <OpenFile what="its station" types={["pst"]} hub={hubOf(finding.current.at.hub)} list={() => listHub({ hub: finding.current!.at.hub! })}
         onOpen={(p) => foundIt({ hub: finding.current!.at.hub! }, p)} onClose={() => setFilePick(null)} />}
-      {filePick === "open" && wsHub && <OpenFile what="a flow or a station" types={TYPES} hub={wsHub} list={() => listHub({ hub: wsHub.id })} describe={describe}
+      {filePick === "open" && wsHub && <OpenFile what={openTypes.includes("psf") ? "a flow or a station" : "a station"} types={openTypes} hub={wsHub} list={() => listHub({ hub: wsHub.id })} describe={describe}
         byParent={{ label: "By station", orphans: "No station" }} onOpen={(p) => void openIn({ hub: wsHub.id }, p)} onClose={() => setFilePick(null)} />}
       {filePick === "save" && wsHub && <SaveFile what="the flow" types={["psf"]} hub={wsHub} list={() => listHub({ hub: wsHub.id })} name={file ? stem(file.path) : state.engine}
         onSave={(p) => void saveIn({ hub: wsHub.id }, p)} onClose={() => setFilePick(null)} />}
-      {ask === "open" && <AskOpen what="a flow or a station" types={TYPES} hubs={hubs.length} onLocal={() => { setAsk(null); void openLocal(); }}
+      {ask === "open" && <AskOpen what={openTypes.includes("psf") ? "a flow or a station" : "a station"} types={openTypes} hubs={hubs.length} onLocal={() => { setAsk(null); void openLocal(); }}
         onConnect={() => setAsk("connect-open")} onClose={() => setAsk(null)} />}
       {(ask === "connect" || ask === "connect-open") && <ConnectHub app="Simplicial" hubs={hubs} opening={opener.opening} onNew={newHub} onClose={() => setAsk(null)}
         onConnect={(id) => { setAsk(null); connect(id, ask === "connect-open"); }} />}

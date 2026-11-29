@@ -89,7 +89,7 @@ no Save.
 
 - **General**: the theme, Light, Dark or System (it follows your computer's), and the interface scale, Compact (75 %), Default or Large (125 %), which sizes text, icons and keys alike. Both
   apply to every Paperboat app and are the ones they all start in next time.
-- **Simplicial**: **Station**, the one this window is on, with Choose a station… and Toolkits…; **Runs**, the
+- **Simplicial**: **Station**, the one this window is on, with Choose a station… (it opens by itself when Simplicial starts with no file, and its Open .pst… opens a station package) and Toolkits…; **Runs**, the
   station's run defaults, with Run settings… (what a flow changes is kept in its file); **Canvas**,
   the Flow's minimap in Navigator, on or off.
 - **Hub**, while Simplicial works in a hub: its name and folder, Switch hub… and Close hub. The hub's

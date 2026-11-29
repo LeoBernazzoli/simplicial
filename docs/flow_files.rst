@@ -103,5 +103,7 @@ a path stays inside it, never through a dot entry, and only a ``.psf`` is writte
    Julix's variables as this server has them: ``{"source", "variables"}``, as a station's
    ``/variables.remote``. Julix finds the server by its record in ``<tmp>/paperboat-runtime``
    (``station-<port>.json`` with ``"page": true``, which no station list shows) and sends it
-   ``variables.set`` with its ``source`` on a WebSocket, as it does a station. The page shows them with
-   no station, and hands them to the station it connects to.
+   ``variables.set`` with its ``source`` on a WebSocket at the record's ``ws_url``
+   (``/__paperboat/share``), as it does a station. The server closes a WebSocket at any other path, so a
+   page that takes it for its station (Simplicial started with no file) sees nothing answers and asks
+   for one (#88). The page shows them with no station, and hands them to the station it connects to.

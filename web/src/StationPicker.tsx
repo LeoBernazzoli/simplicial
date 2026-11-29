@@ -1,16 +1,22 @@
 // Choose a station (a window in the centre): over the splash while no station answers, and from File any
-// time. It lists the stations it finds (the recent ones and this machine's station ports); an address
-// opens any other.
+// time. It lists the stations it finds (the recent ones and this machine's station ports) and the .pst files opened
+// lately; an address opens any other, Open .pst… a station package (Articula's Export station…).
 import { useEffect, useState } from "react";
 import { Dialog, Key } from "@paperboatlab/ui";
+import { baseName } from "@paperboatlab/ui/workspace";
 import { candidates, openStation, probe, recent, toAddress, type Found } from "./stations.ts";
 
-export function StationPicker({ current, wait, onClose }: {
+export function StationPicker({ current, wait, onClose, onOpenPst, recentPst = [], onRecent }: {
   /** The station this page is on, or trying. */
   current: string;
   /** No station yet: it can't be closed. */
   wait?: boolean;
   onClose: () => void;
+  /** Open .pst…: the app's Open file…, stations only. */
+  onOpenPst?: () => void;
+  /** The .pst files opened lately (their paths), most recent first, and opening one. */
+  recentPst?: string[];
+  onRecent?: (path: string) => void;
 }) {
   const [round, setRound] = useState(0);
   const { found, looking } = useStations(true, round, current);
@@ -21,6 +27,7 @@ export function StationPicker({ current, wait, onClose }: {
     <Dialog title="Choose a station" wait={wait} className="stations-window" onClose={() => { if (!wait) onClose(); }}
       actions={<>
         <Key kind="quiet" busy={looking} disabled={looking} onClick={() => setRound((r) => r + 1)}>Look again</Key>
+        {onOpenPst && <Key kind="quiet" onClick={onOpenPst}>Open .pst…</Key>}
         <span className="grow" />
         {!wait && <Key onClick={onClose}>Cancel</Key>}
       </>}>
@@ -31,6 +38,12 @@ export function StationPicker({ current, wait, onClose }: {
             <span className="stations-name">{f.name}</span>
             <span className="stations-url">{f.url.replace(/^ws:\/\//, "")}</span>
             {f.url === current && <span className="tag">this page</span>}
+          </button>
+        ))}
+        {onRecent && recentPst.map((p) => (
+          <button key={p} type="button" role="option" aria-selected={false} className="stations-row" title={p} onClick={() => onRecent(p)}>
+            <span className="stations-name">{baseName(p)}</span>
+            <span className="stations-url">.pst, opened lately</span>
           </button>
         ))}
         {looking ? <span className="stations-note">Looking on this machine</span>

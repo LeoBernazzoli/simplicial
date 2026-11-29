@@ -175,7 +175,8 @@ page ── paperboat/0 ── simplicial-engine host <station> ── paperboat
   - `e2e/`: end to end (`npm run e2e`): the scratchpad station and the page server from `engine/build`, the built page in a
     headless Chromium over CDP (`harness.ts`): open a flow from a folder, edit it, save it, reopen it; bind params to a flow
     variable and to Julix's from the variable list, and run with them (`variables.test.ts`); Julix's variables with no
-    station, then on a station started later (`julix.test.ts`). `PAPERBOAT_NO_SCRATCHPAD` keeps the page server from
+    station, then on a station started later (`julix.test.ts`); Choose a station with no file, a station picked from it
+    and Open .pst… on a package, and none for a .psf (`picker.test.ts`). `PAPERBOAT_NO_SCRATCHPAD` keeps the page server from
     starting a scratchpad that outlives the test (#71). Skipped without an engine build, a page build or a browser.
 
 ## 3. Invariants
@@ -197,7 +198,8 @@ page ── paperboat/0 ── simplicial-engine host <station> ── paperboat
    the pass. A live client's variables (`variables.set` with a `source`: Julix, plans/2026-11-27_00-15) are the
    server's, not a session's flow (each connection's list kept apart and merged, since every Julix window
    connects: julix#44; `LiveLists` in `serve.cpp`). The page's server keeps the same merge: it writes a record
-   (`station-<port>.json` with `"page": true`, which no station list has) so Julix finds it as it finds a station, and
+   (`station-<port>.json` with `"page": true`, which no station list has; its `ws_url` is `/__paperboat/share`, and a
+   WebSocket at any other path is closed, so the page's own never takes it for a station, #88) so Julix finds it as it finds a station, and
    the page hands its list to its station (#80). Every resolve (the station's show, a run, a tuned list, an analysis) takes the
    flow's own first and `toolkit::with_live` adds the live ones under the names left, so they never reach a flow file.
 7. **Threads.** The session handles messages on the socket thread and runs each `Run` on a

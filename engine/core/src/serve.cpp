@@ -348,6 +348,9 @@ struct LiveLists {
 
 }  // namespace
 
+// Where Julix shares into the page's server (its record's ws_url); the page itself is never a station.
+constexpr const char* kSharePath = "/__paperboat/share";
+
 int serve_files(const fs::path& dir, int port, const std::string& host, const fs::path& folder) {
   ix::initNetSystem();
   std::error_code ec;
@@ -368,8 +371,11 @@ int serve_files(const fs::path& dir, int port, const std::string& host, const fs
   // (/__paperboat/variables.remote) and hands them to its station, a later one too.
   std::mutex live_mutex;
   LiveLists live;
-  server.setOnClientMessageCallback([&](std::shared_ptr<ix::ConnectionState> conn, ix::WebSocket&, const ix::WebSocketMessagePtr& msg) {
+  server.setOnClientMessageCallback([&](std::shared_ptr<ix::ConnectionState> conn, ix::WebSocket& ws, const ix::WebSocketMessagePtr& msg) {
     const std::string& id = conn->getId();
+    // Julix comes to the record's path; anything else is a page taking this server for its station: it isn't one, and
+    // the close lets the page say so (Choose a station)
+    if (msg->type == ix::WebSocketMessageType::Open && msg->openInfo.uri != kSharePath) return ws.close(4404, "not a station");
     std::lock_guard lock(live_mutex);
     if (msg->type == ix::WebSocketMessageType::Close) {
       live.drop(id);
@@ -456,7 +462,7 @@ int serve_files(const fs::path& dir, int port, const std::string& host, const fs
   page.engine = "page";
   page.page = true;
   page.cwd = fs::current_path(ec);
-  page.ws_url = "ws://127.0.0.1:" + std::to_string(port);
+  page.ws_url = "ws://127.0.0.1:" + std::to_string(port) + kSharePath;
   StationManager::register_running_station(page);
   static int page_port = 0;
   page_port = port;
