@@ -4,13 +4,14 @@
 // and places are edited here and sent to the station (`station.set`). A linked object's block is on the Flow.
 import { Key, RemoveKey, valueText } from "@paperboatlab/ui";
 import { BlockCard, ParamRow, PortHandle } from "@paperboatlab/ui/canvas";
-import { SceneView, type Entity, type View } from "@paperboatlab/ui/stage";
+import type { Entity, View } from "@paperboatlab/ui/stage";
 import {
   Background, Position, ReactFlow, ReactFlowProvider, applyNodeChanges, type Connection, type Edge, type Node, type NodeChange, type NodeProps,
 } from "@xyflow/react";
 import { useContext, useEffect, useMemo, useState } from "react";
 import { Vars } from "../flow/flowContexts.ts";
 import type { ObjectDef, Overrides, ParamValue, Station, StationObject } from "../protocol.ts";
+import { Scene3D } from "./Scene3D.ts";
 import { entitiesOf, graphPos, objectOfEntity, propValue, resetProp, setLink, setPos, setProp } from "./stationEdits.ts";
 
 type Props = {
@@ -42,7 +43,7 @@ export function StationPage({ station, defs, scene, view, grid, mode, locked, on
       {mode === "3d" ? (
         <>
           {/* the stage's camera is placed from the view at mount: a new view remounts it */}
-          <SceneView key={JSON.stringify(view)} view={view} grid={grid} entities={scene}
+          <Scene3D key={JSON.stringify(view)} view={view} grid={grid} entities={scene}
             onPick={(e) => setPicked(objectOfEntity(e, station))} selected={entitiesOf(picked, ids)} />
           {object && station && (
             <Properties object={object} def={defOf(object)} station={station} locked={locked} onChange={onChange} onBlock={onBlock} onClose={() => setPicked(null)}

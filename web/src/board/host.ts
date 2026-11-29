@@ -12,6 +12,8 @@ import type { Size } from "./boardLayout.ts";
 export type { Channel } from "../traces.ts";
 export type { InstrumentSettings, ParamValue } from "../protocol.ts";
 export type { Size } from "./boardLayout.ts";
+/** The Station's 3D view (the kit's SceneView), which says so in place when WebGL can't start (#102). */
+export { Scene3D } from "../station/Scene3D.ts";
 
 /** An output a monitor can be wired to ("+ tap"): an id the host understands, and what to show. */
 export type TapPort = { id: string; label: string; unit?: string };

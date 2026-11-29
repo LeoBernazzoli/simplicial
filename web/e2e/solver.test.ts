@@ -14,7 +14,7 @@ const SOLVER = path.join(BUILD, "tests/paperboat_solver_station");
 const skip = missing || (!fs.existsSync(SOLVER) && "no solver station (PAPERBOAT_BUILD_TESTS)");
 
 /** The solver station, the page's server and a browser on the station's starter, its Board shown. */
-async function onStation(name: string, body: (page: Awaited<ReturnType<typeof connect>>, shot: (name: string) => Promise<void>) => Promise<void>) {
+async function onStation(name: string, body: (page: Awaited<ReturnType<typeof connect>>, shot: (name: string) => Promise<void>) => Promise<void>, before = "") {
   const tmp = fs.mkdtempSync(path.join(process.env.SIMPLICIAL_E2E_TMP ?? os.tmpdir(), `simplicial-e2e-${name}-`));
   const folder = path.join(tmp, "flows"), profile = path.join(tmp, "profile");
   fs.mkdirSync(folder);
@@ -40,6 +40,7 @@ async function onStation(name: string, body: (page: Awaited<ReturnType<typeof co
       fs.writeFileSync(path.join(shots, `${what}.png`), Buffer.from(result?.data ?? "", "base64"));
     };
     for (let i = 0; i < 80; i++) { try { await fetch(`http://127.0.0.1:${web}/`); break; } catch { await sleep(250); } }
+    if (before) await cmd("Page.addScriptToEvaluateOnNewDocument", { source: before });
     await cmd("Page.navigate", { url: `http://127.0.0.1:${web}/?station=ws://localhost:${station}` });
     await until("the station's starter", `document.querySelector('.dock .key:not([disabled])')?.textContent.includes("Run")`, 40000);
     await key("3", "Digit3", 51, 1);  // Alt 3: the Board
@@ -177,3 +178,19 @@ test("a run goes as fast as it can, then replays and scrubs; paced at 2× it tak
   assert.ok(paced > 1.6 && paced < 3.2, `4 s of sim time at 2× ran in ${paced} s`);
   await shot("paced-2x");
 }));
+
+// No WebGL (#102: no GPU, a VM, remote desktop): canvases get no WebGL context, as Chromium's when it can't start one.
+const NO_WEBGL = `{ const get = HTMLCanvasElement.prototype.getContext;
+  HTMLCanvasElement.prototype.getContext = function (kind, ...rest) { return /webgl/.test(kind) ? null : get.call(this, kind, ...rest); }; }`;
+
+test("without WebGL only the 3D view says so: the Board's Scope draws a run", { skip, timeout: 180_000 }, () => onStation("no-webgl", async (page, shot) => {
+  const { run, until } = page;
+  await timedRun(page);
+  await until("the Scope's trace", `document.querySelector(".pg-board .scope canvas")`);
+  await settled(page);
+  await page.key("1", "Digit1", 49, 1);  // Alt 1: the Station
+  await until("the 3D view's message", `document.querySelector(".pg-station [role=status]")?.textContent.includes("3D view unavailable: WebGL could not start")`);
+  assert.equal(await run<boolean>(`!!document.querySelector(".pg-station canvas")`), false);
+  await sleep(800);  // the page slides in
+  await shot("no-webgl-station");
+}, NO_WEBGL));

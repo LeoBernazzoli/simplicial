@@ -119,6 +119,7 @@ body { background: var(--surface-ground); color: var(--text); font: var(--size-s
 .wire-remove { position: absolute; pointer-events: all; }
 .canvas-empty { position: absolute; inset: 0; margin: 0; display: grid; place-items: center; font-size: var(--size-sm); color: var(--text-muted); pointer-events: none; }
 .canvas-empty .kbd { margin-right: 6px; }
+.scene-off { padding: 16px; text-align: center; }
 /* the minimap: Navigator only, bottom-right; a sunken well, blocks grey, running in the accent, failed red, the view the clear window */
 .flow-canvas .react-flow__minimap { width: 160px; height: 100px; margin: 12px; background: var(--surface-sunken); border: 1px solid var(--line); border-radius: var(--radius-sm); overflow: hidden; }
 .flow-canvas .react-flow__minimap svg { display: block; width: 160px; height: 100px; }
