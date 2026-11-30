@@ -106,7 +106,10 @@ RK45's max step comes out smooth with Refine 4, Simulink's default for ode45), a
 draws at its multiples only (0: at the solver's steps). Neither changes what the run computes.
 The Console lists what runs at which, and **View › Sample times** outlines each block on the Flow
 in its sample time's colour, as Simulink does (continuous black, discrete red, constant magenta).
-A Step flow's blocks get theirs too, at the Step flow's clock. The Continuous blocks come with every station, as Simulink's
+A Step flow's blocks get theirs too: its steps tick at the clock, and the run's solver integrates
+its continuous blocks, a story's only while a path is at it (they hold while none is). A story runs
+for exactly its **seconds** (a step of the run ends there), and its **until** is an event: the run
+ends a step where until turns positive, and the story leaves right there. The Continuous blocks come with every station, as Simulink's
 Continuous library: Integrator (with limits and a reset), Derivative, Transfer function,
 Zero-pole-gain, State space, PID and Transport delay. A loop through continuous blocks with
 no state in it fails the run, naming it. Objects that step themselves follow only the clock step, and the

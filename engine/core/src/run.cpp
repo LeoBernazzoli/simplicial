@@ -321,6 +321,7 @@ std::string Run::go(const json& graph_given, const json& station_given, const js
     for (auto& [gid, story] : g_.stories) {
       // A story's pass: its blocks, once. Its monitors' latest samples wait for the next frame,
       // except Scopes, which are instruments and sample every pass.
+      story.step->until_now = [this, node = &g_.nodes.at(gid)] { return toolkit::get_or(inputs_of(*node), "until"); };
       story.step->pass = [this, order = nodes_of(story.order)] {
         const json rest = emit_scope_samples(pass_over(order));
         std::map<std::string, std::vector<json>> latest;  // this pass's samples, by monitor
@@ -342,6 +343,10 @@ std::string Run::go(const json& graph_given, const json& station_given, const js
             auto& node = g_.nodes.at(id);
             const auto call = calling(id);
             if (node.block) node.block = make_block(node);
+            if (node.block && std::ranges::any_of(continuous_, [&](const Continuous& c) { return c.block == &node; })) {
+              node.block->integrated();  // its fresh state is the run's from here (#126)
+              if (solver_) solver_->restart();
+            }
             if (node.monitor) node.monitor = node.entry->make(node.params, node.text);
             outputs_[id].clear();
           }
@@ -548,7 +553,8 @@ void Run::live() {
 
 void Run::sample_times() {
   if (settings_.mode != RunSettings::Mode::Clock) return;
-  // A Step flow keeps the clock (its steps tick at it): its blocks are labelled, not integrated.
+  // A Step flow keeps the clock (its steps tick at it); its blocks, its stories' too, are integrated by the
+  // run's solver (a story's only while a path is at it, #126). Its Models step themselves.
   const bool steps = g_.has_steps;
   using Ids = std::set<std::string, std::less<>>;
   const auto add = [](std::string& list, const std::string& what) {
@@ -603,7 +609,7 @@ void Run::sample_times() {
            (((n.commented || n.block->stateless()) && n.def.cacheable != false) || n.def.sample_time == "continuous");
   };
   for (auto& [id, n] : g_.nodes)
-    if (n.block && !n.commented && n.block->states() > 0 && !steps) states.insert(id);
+    if (n.block && !n.commented && n.block->states() > 0) states.insert(id);
   // What a continuous state reaches, through blocks: a loop there must be solved at every minor step.
   Ids reached = states;
   for (bool more = true; more;) {
@@ -630,7 +636,9 @@ void Run::sample_times() {
   for (const auto& id : g_.order)
     if (const auto r = g_.nodes.at(id).block && !steps ? own_rate(g_.nodes.at(id)) : std::nullopt) inherited[id] = *r;
   std::vector<std::string> evaluated;  // the continuous nodes, in order
-  for (const auto& id : g_.order) {
+  std::vector<std::string> all = g_.order;  // and a Step flow's stories' blocks, each story's in its order
+  for (const auto& [gid, story] : g_.stories) all.insert(all.end(), story.order.begin(), story.order.end());
+  for (const auto& id : all) {
     Node& n = g_.nodes.at(id);
     if (n.commented && n.comment_mode == "out") continue;
     if (n.object) {
@@ -646,8 +654,10 @@ void Run::sample_times() {
     // wired, or an f(t) of other inputs only, it is a function of its inputs and inherits, as Simulink's Fcn.
     const bool has_t = std::ranges::any_of(n.def.inputs, [](const toolkit::PortDef& p) { return p.id == "t"; });
     const bool clock = n.def.sample_time == "continuous" && (has_t ? !g_.wires.contains({id, "t"}) : n.def.inputs_from.empty());
-    if (n.block->states() > 0 && !n.commented && !steps) {
-      continuous_.push_back({.block = &n, .size = n.block->states()});
+    if (n.block->states() > 0 && !n.commented) {
+      const auto in_story = g_.story_of.find(id);
+      continuous_.push_back({.block = &n, .story = in_story == g_.story_of.end() ? nullptr : g_.stories.at(in_story->second).step,
+                             .size = n.block->states()});
       n.block->integrated();  // its step() now gives outputs only
     } else if (const auto r = steps || n.commented ? std::nullopt : own_rate(n)) {  // discrete, at its own hits
       own_rate_[id] = *r;
@@ -694,8 +704,10 @@ void Run::sample_times() {
     kind(id, "continuous");
   }
   emit_({{"type", "run.sample_times"}, {"run", id_}, {"nodes", kinds}});
-  if (!steps)
-    for (const auto& id : evaluated) continuous_nodes_.push_back(&g_.nodes.at(id));
+  for (const auto& id : evaluated) {
+    continuous_nodes_.push_back(&g_.nodes.at(id));
+    if (const auto s = g_.story_of.find(id); s != g_.story_of.end()) story_of_node_[&g_.nodes.at(id)] = g_.stories.at(s->second).step;
+  }
   // What a Scope or Graph logs between major steps: the continuous blocks and the monitors (discrete outputs hold).
   if (!steps && (settings_.refine > 1 || settings_.output_step > 0)) {
     const std::set<std::string, std::less<>> fast_ids(evaluated.begin(), evaluated.end());
@@ -721,11 +733,9 @@ void Run::sample_times() {
                       (fixed.empty() ? std::string() : "; constant: " + fixed) + " (the run steps from hit to hit)");
     return;
   }
-  if (steps) {  // its steps tick at the clock, and so do all its blocks
+  if (steps)  // its steps tick at the clock, and so do its discrete blocks
     log("info", "sample times, at the Step flow's clock (every " + std::string(clock) + "): continuous: " + fast +
                     (slow.empty() ? std::string() : "; discrete: " + slow) + (fixed.empty() ? std::string() : "; constant: " + fixed));
-    return;
-  }
   // The minor steps evaluate only what a continuous state's derivatives read; the rest of the
   // continuous blocks (a chain to a Scope) take their values at the major steps, exact there.
   Ids needed;  // seeded with what the states' own inputs come from
@@ -742,6 +752,7 @@ void Run::sample_times() {
   for (const auto& [to, from] : g_.wires)
     if ((needed.contains(to.first) || states.contains(to.first)) && !continuous.contains(from.first)) held_.push_back({from, std::nullopt});
   if (!continuous_.empty()) solver_ = toolkit::solve::make(settings_.solver, settings_.solver_options);
+  if (steps) return;
   log("info", "sample times: continuous, at " + settings_.solver + "'s steps: " + fast +
                   (hits_ ? "; discrete, every " + std::string(clock) + " (" + settings_.solver + "'s steps stop at each)" +
                                (slow.empty() ? std::string() : ": " + slow)
@@ -763,12 +774,17 @@ toolkit::solve::State Run::derivatives(double t, const toolkit::solve::State& x)
   ctx_.t = t;
   put_states(x);
   for (Node* node : minor_) {
+    if (asleep(node)) continue;  // in a story no path is at: it holds
     const auto call = calling(node->id);
     give_outputs(*node);
   }
   toolkit::solve::State dx;
   dx.reserve(x.size());
   for (const auto& c : continuous_) {
+    if (c.story && !c.story->active()) {  // a story no path is at: its states hold
+      dx.insert(dx.end(), c.size, 0.0);
+      continue;
+    }
     const auto& id = c.model ? (c.linked ? c.linked->id : std::string()) : c.block->id;
     const auto call = calling(id);
     const auto part = c.model ? c.model->derivatives(t, c.model->x(), c.linked ? inputs_of(*c.linked) : toolkit::Values{})
@@ -808,6 +824,14 @@ double Run::next_step(double t, double left) {
     h = next - t;
   }
   if (left > 0 && h > left) h = left;
+  return h;
+}
+
+double Run::story_step(double t) {
+  const Rate grid{.period = settings_.dt, .offset = 0};
+  double h = hit(grid, t) ? settings_.dt : next_hit(grid, t) - t;
+  for (const auto& [gid, story] : g_.stories)
+    if (const auto end = story.step->ends_at(); end && *end > t + 1e-9 * std::max(1.0, t)) h = std::min(h, *end - t);
   return h;
 }
 
@@ -1495,7 +1519,12 @@ std::optional<std::string> Run::advance() {
   // step there, located by bisection.
   std::vector<std::pair<std::size_t, std::size_t>> events;  // (continuous_ index, its event) at the step's end
   if (crossings_ && continuous_blocks_) {
+    // Watching changes nothing the run computes: a story's outputs (no pass outside it gives them again) are
+    // put back after.
+    std::vector<std::pair<Node*, toolkit::Values>> kept;
+    for (const auto& [n, story] : story_of_node_) kept.emplace_back(const_cast<Node*>(n), *n->out);
     auto g0 = crossings(t0, x0);
+    if (rest_side_.size() != g0.size()) rest_side_.clear();  // a story came or went: other functions
     // a function the last event left at zero (a Model reset its state there: a ball on the floor) is on the side it
     // came from, so it crosses again when it goes back over (the ball falling once more), not when it moves off zero
     // the other way (the bounce)
@@ -1558,6 +1587,7 @@ std::optional<std::string> Run::advance() {
         log("warn", who + " chatters at " + when + " (a Zeno point: ever closer events): from here it is taken at each step's end");
       }
     }
+    for (auto& [n, out] : kept) *n->out = std::move(out);
   }
   if (!logged_.empty()) {
     log_between(t0, ctx_.dt, x0, f0, x1);
@@ -1582,13 +1612,20 @@ toolkit::solve::State Run::crossings(double t, const toolkit::solve::State& x) {
   ctx_.t = t;
   if (!x.empty()) put_states(x);
   for (Node* n : continuous_nodes_) {
+    if (asleep(n)) continue;
     const auto call = calling(n->id);
     give_outputs(*n);
   }
   toolkit::solve::State g;
   crossing_owner_.clear();
+  // a story's `until`, while a path is at it: it leaves where until turns positive (#126)
+  for (auto& [gid, story] : g_.stories)
+    if (story.step->until() && story.step->active()) {
+      g.push_back(toolkit::get_or(inputs_of(g_.nodes.at(gid)), "until") > 0 ? 1.0 : -1.0);
+      crossing_owner_.emplace_back(kNoModel, 0);
+    }
   for (Node* n : continuous_nodes_)
-    if (n->block)
+    if (n->block && !asleep(n))
       for (const double v : n->block->zero_crossings(inputs_of(*n))) {
         g.push_back(v);
         crossing_owner_.emplace_back(kNoModel, 0);

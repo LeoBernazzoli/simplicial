@@ -75,6 +75,9 @@ class Run {
   // pass then sees it as the step since the last one, as dt always was.
   // `t`: the run clock now. A block's own sample time (Rate) forces a major step at each of its hits.
   double next_step(double t, double left);
+  // A Step flow's next step from `t`: the clock step (back onto its grid after an event), ending at an
+  // active story's end (#126).
+  double story_step(double t);
   // Every signal block outside stories, once, in order. Returns the monitors' samples
   // (signal messages, sent by frame()).
   json pass();
@@ -214,6 +217,7 @@ class Run {
     toolkit::Model* model = nullptr;  // a Model's state, else
     Node* block = nullptr;            // a block's continuous states
     const Node* linked = nullptr;     // the Model's linked block, if it has one: its inputs
+    const StoryStep* story = nullptr; // the story it is in, if any: integrated only while it is active
     std::size_t size = 0;
     toolkit::solve::State scratch = {};  // its part of a minor step's state, reused
   };
@@ -234,6 +238,11 @@ class Run {
   // to watch (until it has none); whose each is ((continuous_ index, event) for a Model's, kNoModel for a
   // block's); and those the last event left at zero.
   std::vector<Node*> continuous_nodes_;
+  std::map<const Node*, const StoryStep*> story_of_node_;  // a continuous node's story: evaluated while it is active
+  bool asleep(const Node* n) const {
+    const auto s = story_of_node_.find(n);
+    return s != story_of_node_.end() && !s->second->active();
+  }
   bool crossings_ = true;
   static constexpr std::size_t kNoModel = static_cast<std::size_t>(-1);
   std::vector<std::pair<std::size_t, std::size_t>> crossing_owner_;

@@ -785,15 +785,16 @@ import = ["step", "base", "signal", "math", "board"]
 
   Collected out;
   CHECK(core::run("r", graph({"over", "y"}, 0), nullptr, station, out.emit(), nullptr, {}) == "done");
-  // ramp passes 0.45 on the pass at t = 0.5; `until` reads it a clock step later.
-  CHECK_THAT(left_at(out), WithinAbs(0.6, 1e-9));
+  // ramp passes 0.45 at t = 0.45: an event (#126), so drive leaves there, between clock steps, after a pass
+  // there, and `after` starts then (its first frame on the clock, at 0.5).
+  CHECK_THAT(left_at(out), WithinAbs(0.5, 1e-9));
   CHECK(out.last_signal("force") == 0.0);                  // released: unwired once drive is over
-  CHECK_THAT(out.last_signal("result"), WithinAbs(1.2, 1e-9));  // held: drive's last estimate
+  CHECK_THAT(out.last_signal("result"), WithinAbs(0.9, 1e-9));  // held: drive's estimate at the crossing, 2 · 0.45
 
   // `seconds` is then a time limit: a condition that never comes still ends the story.
   Collected limited;
   CHECK(core::run("r", graph({"wait", "y"}, 0.3), nullptr, station, limited.emit(), nullptr, {}) == "done");
-  CHECK_THAT(left_at(limited), WithinAbs(0.2, 1e-9));
+  CHECK_THAT(left_at(limited), WithinAbs(0.3, 1e-9));  // exactly its 0.3 s after it started at 0 (#126)
 
   // A release that isn't the story's output is refused, naming the story.
   core::StationObjects none;
@@ -2359,8 +2360,9 @@ TEST_CASE("an Integrator inside a story integrates while the story runs, for its
   const auto run = sample_run(graph, {{"solver", "rk45"}}, 10);
   const auto& g = run.by_node.at("g");
   REQUIRE_FALSE(g.empty());
-  // From the clock step after Start (t = 0.01 s), 1 for its 1.5 s: y = t − 0.01 while it runs, then its
-  // output at its last pass (1.49) held while the Wait runs.
+  // From Start (t = 0), 1 for its 1.5 s, integrated by the run's solver: y = t at each pass, and the Graph
+  // outside reads it from the story's last pass (t − 0.01); its last pass is at 1.49 s, and it leaves exactly at
+  // 1.5 s; that output holds while the Wait runs.
   CHECK_THAT(g.back().second, WithinAbs(1.49, 1e-9));
   for (const auto& [t, v] : g)
     if (t > 0.005 && t < 1.5 - 1e-9) REQUIRE_THAT(v, WithinAbs(t - 0.01, 1e-9));
@@ -2567,4 +2569,64 @@ TEST_CASE("an Integrator's reset is an event: on an adaptive solver it lands whe
   const auto run = sample_run(graph, {{"solver", "rk45"}, {"solver_options", {{"rtol", 1e-9}, {"atol", 1e-12}}}}, 2);
   CHECK(std::ranges::any_of(run.by_node.at("g"), [](const auto& s) { return std::abs(s.first - 1.03) < 1e-9; }));
   CHECK_THAT(run.by_node.at("g").back().second, WithinAbs(2 - 1.03, 1e-9));
+}
+
+TEST_CASE("a story's until is an event: it leaves exactly where until turns, its integrated output there (#126)") {
+  // Start → [Number 1 → Integrator → Threshold 0.7345 → until] → Wait 0.3 s → Stop, on rk45 and rk4:
+  // the story leaves where y crosses 0.7345, between clock steps; its output holds that value.
+  const json graph = {{"nodes",
+                       {{{"id", "start"}, {"type", "start"}},
+                        {{"id", "one"}, {"type", "constant"}},
+                        {{"id", "int"}, {"type", "integrator"}},
+                        {{"id", "over"}, {"type", "threshold"}, {"params", {{"level", 0.7345}}}},
+                        {{"id", "wait"}, {"type", "wait"}, {"params", {{"seconds", 0.3}}}},
+                        {{"id", "stop"}, {"type", "stop"}},
+                        {{"id", "g"}, {"type", "graph"}}}},
+                      {"edges",
+                       {{{"from", {"start", "next"}}, {"to", {"fill", "in"}}},
+                        {{"from", {"fill", "next"}}, {"to", {"wait", "in"}}},
+                        {{"from", {"wait", "next"}}, {"to", {"stop", "in"}}},
+                        {{"from", {"one", "y"}}, {"to", {"int", "u"}}},
+                        {{"from", {"int", "y"}}, {"to", {"over", "u"}}},
+                        {{"from", {"over", "y"}}, {"to", {"fill", "until"}}},
+                        {{"from", {"int", "y"}}, {"to", {"g", "in"}}}}},
+                      {"groups", {{{"id", "fill"}, {"kind", "story"}, {"nodes", {"one", "int", "over"}}}}}};
+  for (const auto& settings : {json{{"solver", "rk45"}}, json{{"solver", "rk4"}}}) {
+    INFO(settings.dump());
+    const auto run = sample_run(graph, settings, 5);
+    const auto& g = run.by_node.at("g");
+    REQUIRE_FALSE(g.empty());
+    CHECK_THAT(g.back().second, WithinAbs(0.7345, 1e-9));  // held where it left: at the crossing, not a step past it
+    // a step of the run ends at the crossing, t = 0.7345 (from Start at 0), between clock steps
+    CHECK(std::ranges::any_of(g, [](const auto& s) { return std::abs(s.first - 0.7345) < 1e-9; }));
+  }
+}
+
+TEST_CASE("a story's continuous states hold while no path is at it, and go on when one comes back (#126)") {
+  // Start → Repeat ×2 → [Number 1 → Integrator, 0.5 s] → Wait 0.25 s → back to Repeat → Stop: y climbs 0.5 in
+  // each visit, and holds through the Wait.
+  const json graph = {{"nodes",
+                       {{{"id", "start"}, {"type", "start"}},
+                        {{"id", "rep"}, {"type", "repeat"}, {"params", {{"times", 2}}}},
+                        {{"id", "one"}, {"type", "constant"}},
+                        {{"id", "int"}, {"type", "integrator"}},
+                        {{"id", "wait"}, {"type", "wait"}, {"params", {{"seconds", 0.25}}}},
+                        {{"id", "stop"}, {"type", "stop"}},
+                        {{"id", "g"}, {"type", "graph"}}}},
+                      {"edges",
+                       {{{"from", {"start", "next"}}, {"to", {"rep", "in"}}},
+                        {{"from", {"rep", "loop"}}, {"to", {"climb", "in"}}},
+                        {{"from", {"climb", "next"}}, {"to", {"wait", "in"}}},
+                        {{"from", {"wait", "next"}}, {"to", {"rep", "in"}}},
+                        {{"from", {"rep", "done"}}, {"to", {"stop", "in"}}},
+                        {{"from", {"one", "y"}}, {"to", {"int", "u"}}},
+                        {{"from", {"int", "y"}}, {"to", {"g", "in"}}}}},
+                      {"groups", {{{"id", "climb"}, {"kind", "story"}, {"nodes", {"one", "int"}}, {"params", {{"seconds", 0.5}}}}}}};
+  const auto run = sample_run(graph, {{"solver", "rk45"}}, 5);
+  const auto& g = run.by_node.at("g");
+  REQUIRE_FALSE(g.empty());
+  // its last pass each visit is a clock step before its end: 0.49, then from its state 0.5 on, 0.99
+  CHECK_THAT(g.back().second, WithinAbs(0.99, 1e-9));
+  const auto held = std::ranges::count_if(g, [](const auto& s) { return std::abs(s.second - 0.49) < 1e-9; });
+  CHECK(held > 20);  // through the Wait (0.25 s at 0.01 s), not climbing
 }

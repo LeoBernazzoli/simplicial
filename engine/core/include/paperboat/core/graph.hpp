@@ -7,6 +7,7 @@
 #include <functional>
 #include <map>
 #include <memory>
+#include <algorithm>
 #include <optional>
 #include <string>
 #include <utility>
@@ -53,34 +54,49 @@ struct Node {
 // A fresh instance of a signal block `node` (as it was made: lanes, if it runs as lanes).
 std::unique_ptr<toolkit::Block> make_block(const Node& node);
 
-// A story group's step: when a path arrives it runs the story's blocks (`pass`, set by
-// the run) once per clock step for `seconds` (0: once), then leaves by "next". With its
-// `until` input wired it leaves as soon as `until` is positive, and `seconds` is a time
-// limit (0: none). Their outputs keep their last values, so what comes after reads the
-// story's results, except those the group releases (`on_leave` drops them).
+// A story group's step: when a path arrives it runs the story's blocks (`pass`, set by the run) at
+// every step of the run for `seconds` (0: once), then leaves by "next" exactly `seconds` after it arrived
+// (the run's steps stop there, ends_at); the run's solver integrates the story's continuous blocks only
+// while it is active (#126). With its `until` input wired it leaves as soon as `until` is positive after
+// a pass (an event: the run ends a step where it turns, and the story leaves there), and `seconds` is a
+// time limit (0: none). Their outputs keep their last values, so what comes after reads the story's results, except
+// those the group releases (`on_leave` drops them).
 class StoryStep final : public toolkit::Step {
  public:
   StoryStep(double seconds, bool until) : seconds_(seconds), until_(until) {}
   std::function<void()> pass;
   std::function<void()> on_enter;  // set by the run for a story that starts afresh
   std::function<void()> on_leave;  // set by the run for a story that releases outputs
-  void enter(const toolkit::Context&, const toolkit::Values&) override {
-    elapsed_ = 0;
+  std::function<double()> until_now;  // its `until` input after a pass (set by the run); else as the tick had it
+  void enter(const toolkit::Context& ctx, const toolkit::Values&) override {
+    entered_ = ctx.t;
+    active_ = true;
     if (on_enter) on_enter();
   }
   std::string tick(const toolkit::Context& ctx, const toolkit::Values& in) override {
-    if (pass) pass();
-    elapsed_ += ctx.dt;
-    const bool timed_out = elapsed_ >= seconds_ - ctx.dt / 2;
-    const bool done = until_ ? toolkit::get_or(in, "until") > 0 || (seconds_ > 0 && timed_out) : timed_out;
-    if (done && on_leave) on_leave();
+    // its time is up: it leaves at its end, exactly (it ran a pass at every step before)
+    bool done = seconds_ > 0 && ctx.t - entered_ >= seconds_ - 1e-9 * std::max(1.0, seconds_);
+    if (!done) {
+      if (pass) pass();
+      done = until_ ? (until_now ? until_now() : toolkit::get_or(in, "until")) > 0 : seconds_ <= 0;  // seconds 0: once
+    }
+    if (done) {
+      active_ = false;
+      if (on_leave) on_leave();
+    }
     return done ? "next" : "";
   }
+  // A path is at it (its continuous states are integrated; else they hold).
+  bool active() const { return active_; }
+  // While active, the time its `seconds` end: a step of the run ends there.
+  std::optional<double> ends_at() const { return active_ && seconds_ > 0 ? std::optional(entered_ + seconds_) : std::nullopt; }
+  bool until() const { return until_; }
 
  private:
   double seconds_;
   bool until_;  // its `until` input is wired
-  double elapsed_ = 0;
+  double entered_ = 0;
+  bool active_ = false;
 };
 
 // A story group: blocks that run as one step of a Step flow (see StoryStep).

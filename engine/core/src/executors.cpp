@@ -113,9 +113,10 @@ class Steps final : public Executor {
     std::set<std::string> busy;
     std::optional<std::string> stopped;
 
+    double t = 0, framed = 0;
+    bool fixed = true;  // every step so far the clock step: t is k·dt, as it always was
     for (int k = 0;; ++k) {
       if (run.cancelled()) return "cancelled";
-      const double t = k * s.dt;
       run.at_time(t);
       const json samples = run.pass();
 
@@ -205,14 +206,22 @@ class Steps final : public Executor {
       }
 
       run.store_step_outputs();
+      // the next step: the clock's, ending at a story's end (its seconds) or sooner at an event (an until)
+      run.context().dt = run.story_step(t);
       const auto domain_ended = run.advance();
+      const double taken = run.context().dt;
+      fixed = fixed && taken == s.dt;
       const bool over = stopped || domain_ended ||
                         (paths.empty() && std::ranges::none_of(g.hats, [&](const std::string& h) {
                            return g.nodes.at(h).step->may_start();
                          }));
       // How far through its time limit: the run may end sooner (Stop, every path ended).
       const auto progress = s.duration > 0 ? std::optional(std::min(1.0, t / s.duration)) : std::nullopt;
-      if (k % s.emit_every == 0 || over) run.frame(samples, progress);
+      // a frame every emit_every clock steps, or that much sim time once events set the steps
+      if ((fixed ? k % s.emit_every == 0 : t - framed >= s.emit_every * s.dt - 1e-9) || over) {
+        run.frame(samples, progress);
+        framed = t;
+      }
       char at[64];
       std::snprintf(at, sizeof at, " at t = %.2f s", t);
       if (stopped) {
@@ -227,12 +236,13 @@ class Steps final : public Executor {
         run.log("info", std::string("every path ended") + at);
         break;
       }
-      if (s.duration > 0 && t >= s.duration) {
+      if (s.duration > 0 && t >= s.duration - 1e-9 * std::max(1.0, s.duration)) {
         char limit[64];
         std::snprintf(limit, sizeof limit, "stopped after %g s", s.duration);
         run.log("info", limit);
         break;
       }
+      t = fixed ? (k + 1) * s.dt : t + taken;
     }
     return "done";
   }
