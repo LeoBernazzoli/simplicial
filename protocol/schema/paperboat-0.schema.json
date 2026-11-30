@@ -3358,12 +3358,6 @@
           "type": "string",
           "description": "A number's unit (m, N, rad\u2026)."
         },
-        "source": {
-          "enum": [
-            "mx"
-          ],
-          "description": "UI only: a live variable broadcast by Squero Studio MX, not saved in the flow file (unused: the page keeps live variables apart, variables.remote)."
-        },
         "min": {
           "type": "number"
         },

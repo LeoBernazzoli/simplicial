@@ -261,44 +261,9 @@ Built-in class table:
 - Causal ports connect output → input only; input → input and output → output are rejected with clear word messages (e.g. `an output joins only an input`). Inside connectors of a composite model connect through.
 - Multiple wires may meet at one port; 3 or more wires render a 4px filled junction dot.
 
-## squero/0
+## Articula's protocol
 
-Squero Studio OM communicates with its server (`squero-om` / `paperboat squero`) over a dedicated WebSocket using protocol `squero/0`, distinct from `paperboat/0`.
-
-The server hosts one long-lived `omc` process with serialized execution. Plain expressions pass through `allowed()` which permits only safe model introspection and mutation calls (`loadModel`, `loadFile`, `getClassNames`, `getComponents`, `getIconAnnotation`, `getDiagramAnnotation`, `getConnectionCount`, `getNthConnection`, `checkModel`, `addComponent`, `deleteComponent`, `addConnection`, `deleteConnection`, `setComponentModifierValue`, `list`, `dumpXMLDAE`, `buildModelFMU`, `getVersion`, etc.). Arbitrary system commands (`system()`, `runScript()`) are rejected.
-
-### Status Pushes
-
-On connection and whenever compiler state changes, the server pushes:
-```jsonc
-{ "op": "status", "state": "ready" | "checking" | "failed", "version": "1.27.0~dev-5-g5f1d2c5" }
-```
-
-### Operations
-
-Each request is an object with an `id` and `op`; replies return `{ id, ok: true, result }` or `{ id, ok: false, error: "…" }`.
-
-- **`omc`**: Evaluates an allowed OpenModelica expression:
-  - Request: `{ "id": 1, "op": "omc", "expr": "getClassNames()" }`
-  - Reply: `{ "id": 1, "ok": true, "result": "{Modelica}" }`
-- **`open`**: Opens the target `.mo` file specified at startup (default `./Untitled.mo`):
-  - Request: `{ "id": 2, "op": "open" }`
-  - Reply: `{ "id": 2, "ok": true, "result": { "file": "Untitled.mo", "model": "Untitled" } }`
-- **`save`**: Saves the active user model to its `.mo` file on disk (`save(model)`). Refuses the Modelica Standard Library (Studio edits only user files):
-  - Request: `{ "id": 3, "op": "save", "model": "Untitled" }`
-  - Reply: `{ "id": 3, "ok": true, "result": { "file": "Untitled.mo" } }`
-- **`icon`**: Retrieves the imported visual icon, connectors, and conversion notices for a Modelica class (`paperboat modelica icon`):
-  - Request: `{ "id": 4, "op": "icon", "class": "Modelica.Electrical.Analog.Basic.Resistor" }`
-  - Reply: `{ "id": 4, "ok": true, "result": { "icon": { ... }, "connectors": { ... }, "notice": null } }`
-- **`set_icon`**: Converts an `IconDef` into a Modelica `Icon(graphics)` annotation (the inverse of the importer; updates `g` and plate size):
-  - Request: `{ "id": 5, "op": "set_icon", "model": "Untitled", "icon": { ... } }`
-  - Reply: `{ "id": 5, "ok": true, "result": {} }`
-- **`generate`**: Generates a Paperboat C++ station (`<model>-cpp/`) via ODE compilation or FMU export. When `dry` is true, writes nothing to disk and returns virtual files in `result.files`. Emits streaming progress notifications (`{ "op": "progress", "id": 6, "stage": "check"|"flatten"|"generate"|"build", "fraction": 0.0..1.0 }`) before the final reply:
-  - Request: `{ "id": 6, "op": "generate", "source": "Untitled.mo", "model": "Untitled", "out": "untitled-cpp", "dry": true }`
-  - Reply: `{ "id": 6, "ok": true, "result": { "model": "Untitled", "path": "ode", "reason": "ODE: no events, no torn systems, no external functions", "out": "untitled-cpp", "notices": [], "files": { ... } } }`
-- **`simulate`**: Runs a quick check simulation with omc (500 intervals) and returns time and variable series:
-  - Request: `{ "id": 7, "op": "simulate", "model": "Untitled", "stop": 1.0, "vars": ["R1.i", "R1.v"] }`
-  - Reply: `{ "id": 7, "ok": true, "result": { "t": [0.0, ...], "series": { "R1.i": [...], "R1.v": [...] }, "names": ["R1.i", "R1.v", ...] } }`
+Articula, the OpenModelica editor, talks to its own server over `articula/0`, a separate WebSocket protocol that isn't part of `paperboat/0`. Its operations are in Articula's [ARCHITECTURE.md](https://github.com/paperboatlab/articula/blob/main/ARCHITECTURE.md) and its `server/src/server.cpp`.
 
 ## Station objects
 

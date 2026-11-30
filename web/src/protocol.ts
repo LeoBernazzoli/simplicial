@@ -570,8 +570,6 @@ export type Variable = {
   expr?: string;
   /** A number's unit (m, N, rad…). */
   unit?: string;
-  /** UI only: a live variable broadcast by Squero Studio MX, not saved in the flow file (unused: the page keeps live variables apart, variables.remote). */
-  source?: "mx";
   min?: number;
   max?: number;
   /** How much one nudge in the UI changes it. */
