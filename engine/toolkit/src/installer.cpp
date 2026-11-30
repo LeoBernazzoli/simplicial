@@ -854,7 +854,7 @@ ToolkitResult build_plugin(const ToolkitEntry& entry, const std::vector<ToolkitE
 
 // A toolkit's web part (web/index.ts(x), or <block>/web/index.ts(x)) bundled into <toolkit>/web-dist as
 // one ES module that `paperboat start` serves and the web app imports at startup, with React and the
-// UI kit (@paperboat/shared) left to the app: an installed toolkit has no node_modules to bundle them from (pb#353). Needs Node's npx; without it the blocks work and only their instruments are missing.
+// UI kit (@paperboatlab/ui) left to the app: an installed toolkit has no node_modules to bundle them from (pb#353). Needs Node's npx; without it the blocks work and only their instruments are missing.
 void bundle_web(const ToolkitEntry& entry, const fs::path& root, const ToolkitLog& log) {
   const fs::path dir = toolkit_dir(root, entry.name);
   std::error_code ec;
@@ -881,7 +881,7 @@ void bundle_web(const ToolkitEntry& entry, const fs::path& root, const ToolkitLo
   std::string out;
   const int rc = run_cmd({"npx", "--yes", "esbuild@0.25.12", entry_file.string(), "--bundle", "--format=esm", "--jsx=automatic",
                           "--minify", "--log-level=error", "--external:react", "--external:react/jsx-runtime",
-                          "--external:react-dom", "--external:@paperboat/shared", "--external:@paperboat/shared/*",
+                          "--external:react-dom", "--external:@paperboatlab/ui", "--external:@paperboatlab/ui/*",
                           "--outfile=" + (dir / "web-dist" / "index.js").string()},
                          dir, {}, nullptr, &out);
   fs::remove(entry_file, ec);
