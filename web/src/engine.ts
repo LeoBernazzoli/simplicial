@@ -251,8 +251,12 @@ export function reduce(s: EngineState, m: Action): EngineState {
       return { ...s, toolkits: m.toolkits };
     case "catalog":
       return { ...s, blocks: m.blocks, connectors: m.connectors ?? {}, objects: m.objects ?? [], board: m.board, analyses: m.analyses ?? [] };
-    case "scene":
-      return { ...s, entities: Object.fromEntries(m.entities.map((e) => [e.id, e])), view: m.view ?? s.view };
+    case "scene": {
+      const entities = Object.fromEntries(m.entities.map((e) => [e.id, e]));
+      // A run's scene comes after its run.started: its replay starts from it, as its patches say only what changed (#126).
+      if (s.run?.status === "running") s.sceneHistory.reset(entities);
+      return { ...s, entities, view: m.view ?? s.view };
+    }
     case "graph.load":
       return { ...s, loaded: m.graph, starter: { ...s.starter, graph: m.graph } };
     case "station.load":

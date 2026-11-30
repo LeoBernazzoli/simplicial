@@ -104,3 +104,21 @@ test("a scrub or Play starts a replay of the finished run; a loop plays on from 
   // nothing sampled: nothing to replay
   assert.equal(reduce(fresh(), { type: "replay.play", playing: true }).replay, null);
 });
+
+test("a run's replay starts from its own scene, which comes after run.started: patches say only what changed (#126)", () => {
+  const arm = (x: number) => ({ id: "arm", shape: "box", pos: [x, 0, 0], size: [1, 1, 1], color: "#888888" });
+  const lamp = (on: boolean) => ({ id: "lamp", shape: "box", pos: [0, 0, 0], size: [1, 1, 1], color: on ? "#ff0000" : "#888888" });
+  const s = play([
+    { type: "run.started", run: "r1" },
+    { type: "scene", entities: [arm(0), lamp(false)] },
+    { type: "scene.patch", t: 1, entities: [{ id: "arm", pos: [5, 0, 0] }, { id: "lamp", color: "#ff0000" }] },
+    { type: "run.finished", run: "r1", status: "done" },
+    { type: "run.started", run: "r2" },
+    { type: "scene", entities: [arm(0), lamp(false)] },
+    { type: "scene.patch", t: 2, entities: [{ id: "arm", pos: [1, 0, 0] }] },
+  ] as ServerMsg[]);
+  const at1 = s.sceneHistory.entitiesAt(1);
+  assert.deepEqual(at1.arm.pos, [0, 0, 0], "before it moved in this run: where this run's scene put it");
+  assert.equal(at1.lamp.color, "#888888", "off, as this run started");
+  assert.deepEqual(s.sceneHistory.entitiesAt(2).arm.pos, [1, 0, 0]);
+});

@@ -72,6 +72,7 @@ class Run {
   // (signal messages, sent by frame()).
   json pass();
   json pass_over(const std::vector<std::string>& order);
+  json pass_over(const std::vector<Node*>& order);
   // A Scope (or a Graph) is an instrument: its samples go out on every pass, not once per frame. This
   // sends those and returns the other monitors' samples for frame().
   json emit_scope_samples(json samples);
@@ -98,7 +99,8 @@ class Run {
 
   // The block at node `node` is being called (see Calling).
   [[nodiscard]] Calling calling(std::string_view node) { return {ctx_, node, failed_}; }
-  toolkit::Values inputs_of(const Node& node);
+  // Its inputs now (a buffer of its own, valid until it is asked again). Unconnected ones are absent.
+  const toolkit::Values& inputs_of(const Node& node);
 
   // True once the user cancelled; logs it. The executor then returns "cancelled".
   bool cancelled();
@@ -221,6 +223,9 @@ class Run {
   // How the run's solver took part (run.finished.integrated): "none", "clock" or "solver"; "" before it is known.
   std::string integrated_;
   std::unique_ptr<toolkit::solve::Solver> solver_;  // the run's, over every continuous state
+  // Each entity as the page last had it (the scene, then the patches): frames send what changed.
+  std::map<std::string, json, std::less<>> shown_;
+  json changed(json patch);
   std::chrono::steady_clock::time_point last_lag_warn_{};
   toolkit::Context ctx_;
   json graph_given_;               // as the UI sent it, references and all (to resolve again when a variable is tuned)
@@ -232,7 +237,10 @@ class Run {
   StationObjects objects_;
   std::unique_ptr<toolkit::DomainState> state_;
   Graph g_;
-  std::map<std::string, toolkit::Values> outputs_;
+  std::map<std::string, toolkit::Values> outputs_;  // an entry per node, never erased: Node::out points into it
+  std::vector<Node*> order_;  // g_.order's nodes
+  void plan();
+  std::vector<Node*> nodes_of(const std::vector<std::string>& ids);
   std::map<std::string, std::vector<json>> story_samples_;  // monitor → its latest story pass's samples, until the next frame
 };
 

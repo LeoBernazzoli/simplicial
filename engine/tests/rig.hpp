@@ -37,6 +37,18 @@ struct Slider final : tk::StationObject {
   double mass, max_force, x, v = 0;
 };
 
+// A top that turns for its first half second, then stands upright again (rot back to zero): what a scene
+// patch sends for a field an entity stops sending (#126).
+struct Spinner final : tk::StationObject {
+  explicit Spinner(const tk::Values&) {}
+  tk::Values read() const override { return {}; }
+  void step(const tk::Context& ctx, const tk::Values&) override { t = ctx.t + ctx.dt; }
+  std::vector<tk::Entity> entities(const std::string& id, double z) const override {
+    return {{.id = id + "/top", .shape = "box", .pos = {0, 0, z}, .rot = {0, t < 0.5 ? t : 0.0, 0}}};
+  }
+  double t = 0;
+};
+
 // A mass on a spring as a Model (model.hpp): the run's solver advances it. x'' = force - k·x from
 // x0 at rest: unforced, x = x0·cos(√k t).
 struct Spring final : tk::Model {
@@ -205,6 +217,7 @@ inline const tk::Registry& registry() {
                 .links = {},
                 .block = tk::BlockDef{.type = "spring", .label = "Spring", .kind = tk::Kind::Source,
                                       .inputs = {{"force"}}, .outputs = {{"x"}, {"v"}}}}));
+    out.add(tk::define_object<Spinner>("rig", {.type = "spinner", .label = "Spinner", .role = "body", .props = {}, .links = {}}));
     return out;
   }();
   return r;

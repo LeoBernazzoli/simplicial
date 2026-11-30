@@ -317,11 +317,12 @@ std::string Run::go(const json& graph_given, const json& station_given, const js
     if (spec_.state) state_ = spec_.state();
     ctx_.state = state_.get();
     g_ = prepare_graph(graph_json, *spec_.catalog, objects_);
+    plan();
     for (auto& [gid, story] : g_.stories) {
       // A story's pass: its blocks, once. Its monitors' latest samples wait for the next frame,
       // except Scopes, which are instruments and sample every pass.
-      story.step->pass = [this, order = &story.order] {
-        const json rest = emit_scope_samples(pass_over(*order));
+      story.step->pass = [this, order = nodes_of(story.order)] {
+        const json rest = emit_scope_samples(pass_over(order));
         std::map<std::string, std::vector<json>> latest;  // this pass's samples, by monitor
         for (const auto& sample : rest) latest[sample["node"]].push_back(sample);
         for (auto& [node, list] : latest) story_samples_[node] = std::move(list);
@@ -342,7 +343,7 @@ std::string Run::go(const json& graph_given, const json& station_given, const js
             const auto call = calling(id);
             if (node.block) node.block = make_block(node);
             if (node.monitor) node.monitor = node.entry->make(node.params, node.text);
-            outputs_.erase(id);
+            outputs_[id].clear();
           }
         };
       }
@@ -354,7 +355,11 @@ std::string Run::go(const json& graph_given, const json& station_given, const js
     emit_(log_msg("error", std::string("invalid graph: ") + err.what()));
     return finish("failed");
   }
-  emit_(scene_message(objects_, state_.get(), spec_.view));
+  {
+    const json first = scene_message(objects_, state_.get(), spec_.view);
+    for (const auto& e : first["entities"]) shown_[e.value("id", "")] = e;
+    emit_(first);
+  }
   live();
   const auto is_model = [](const StationItem& item) { return dynamic_cast<const toolkit::Model*>(item.instance.get()) != nullptr; };
   // The solver advances Models and blocks whose `solver` is auto (a Lag, an Integrator): a station
@@ -858,23 +863,44 @@ bool Run::change_param(Node& node, const toolkit::ParamDef& def, double value) {
   return false;
 }
 
-toolkit::Values Run::inputs_of(const Node& node) {
-  toolkit::Values in;  // unconnected inputs stay absent and read as 0
-  for (const auto& port : node.def.inputs) {
-    auto wire = g_.wires.find({node.id, port.id});
-    if (wire == g_.wires.end()) continue;
-    const auto& from = outputs_[wire->second.first];
-    if (auto v = from.find(wire->second.second); v != from.end()) {
-      if (const auto mismatch = toolkit::vector_value_mismatch(port, v->second))
-        throw GraphError(node.id, "input " + node.id + "." + port.id + " " + *mismatch);
-      in[port.id] = v->second;
+// Every node's outputs, wiring and loop as pointers, and g_.order as nodes: what a pass reads every step.
+void Run::plan() {
+  for (auto& [id, n] : g_.nodes) n.out = &outputs_[id];
+  for (auto& [id, n] : g_.nodes) {
+    n.wired.clear();
+    for (const auto& port : n.def.inputs)
+      if (const auto wire = g_.wires.find({id, port.id}); wire != g_.wires.end())
+        n.wired.push_back({.port = &port, .from = &outputs_[wire->second.first], .from_port = wire->second.second});
+    if (const auto loop = g_.loops.find(id); loop != g_.loops.end()) n.loop = &loop->second;
+  }
+  order_ = nodes_of(g_.order);
+}
+
+std::vector<Node*> Run::nodes_of(const std::vector<std::string>& ids) {
+  std::vector<Node*> out;
+  out.reserve(ids.size());
+  for (const auto& id : ids) out.push_back(&g_.nodes.at(id));
+  return out;
+}
+
+const toolkit::Values& Run::inputs_of(const Node& node) {
+  auto& in = node.in;  // unconnected inputs stay absent and read as 0
+  for (const auto& w : node.wired) {
+    const auto v = w.from->find(w.from_port);
+    if (v == w.from->end()) {
+      in.erase(w.port->id);
+      continue;
     }
+    if (const auto mismatch = toolkit::vector_value_mismatch(*w.port, v->second))
+      throw GraphError(node.id, "input " + node.id + "." + w.port->id + " " + *mismatch);
+    if (const auto at = in.find(w.port->id); at != in.end()) at->second = v->second;
+    else in.emplace(w.port->id, v->second);
   }
   return in;
 }
 
 json Run::pass() {
-  json samples = pass_over(g_.order);
+  json samples = pass_over(order_);
   commit_variables();  // between passes, so every block saw the same variables this one
   return emit_scope_samples(std::move(samples));
 }
@@ -895,7 +921,9 @@ json Run::emit_scope_samples(json samples) {
   return rest;
 }
 
-json Run::pass_over(const std::vector<std::string>& order) {
+json Run::pass_over(const std::vector<std::string>& order) { return pass_over(nodes_of(order)); }
+
+json Run::pass_over(const std::vector<Node*>& order) {
   json samples = json::array();
   // What an instrument shows, `in` of `shown`, as `signal` samples. `port` is the output it
   // came from, for a vector's component names.
@@ -954,9 +982,10 @@ json Run::pass_over(const std::vector<std::string>& order) {
     const auto it = std::ranges::find(source.def.outputs, wire->second.second, &toolkit::PortDef::id);
     return it == source.def.outputs.end() ? nullptr : &*it;
   };
-  for (const auto& id : order) {
-    if (const auto loop = g_.loops.find(id); loop != g_.loops.end()) solve_loop(loop->second);
-    auto& node = g_.nodes.at(id);
+  for (Node* at : order) {
+    auto& node = *at;
+    const auto& id = node.id;
+    if (node.loop) solve_loop(*node.loop);
     const auto call = calling(id);
     if (node.commented && node.comment_mode == "through") {
       give_outputs(node);
@@ -965,7 +994,7 @@ json Run::pass_over(const std::vector<std::string>& order) {
     if (node.object || node.block) {
       give_outputs(node);
     } else {  // a monitor: what it shows is its "value" output, or its input
-      auto in = inputs_of(node);
+      auto in = inputs_of(node);  // a copy: the monitor's shown value goes in
       if (node.def.sample_per_input) {  // one sample per wired input, tagged with it
         for (const auto& p : node.def.inputs)
           if (const auto v = in.find(p.id); v != in.end()) sample(node, {{"in", v->second}}, source_port(id, p.id), p.id);
@@ -980,22 +1009,21 @@ json Run::pass_over(const std::vector<std::string>& order) {
     if (!node.def.instrument.empty() && !node.def.outputs.empty()) {
       const auto& port = node.def.outputs.front();
       toolkit::Values shown;
-      if (const auto it = outputs_[id].find(port.id); it != outputs_[id].end()) shown["in"] = it->second;
+      if (const auto it = node.out->find(port.id); it != node.out->end()) shown["in"] = it->second;
       sample(node, shown, &port);
     }
   }
   // Blocks without feedthrough take this pass's inputs now that every block has run.
-  for (const auto& id : order) {
-    auto& node = g_.nodes.at(id);
+  for (Node* at : order) {
+    auto& node = *at;
     if (!node.block || node.def.feedthrough || node.commented) continue;
-    const auto call = calling(id);
+    const auto call = calling(node.id);
     node.block->step(ctx_, inputs_of(node));
   }
   return samples;
 }
 
 void Run::give_outputs(Node& node) {
-  const auto& id = node.id;
   if (node.commented && node.comment_mode == "through") {
     toolkit::Values in = inputs_of(node);
     toolkit::Values out;
@@ -1010,15 +1038,15 @@ void Run::give_outputs(Node& node) {
         }
       }
     }
-    outputs_[id] = std::move(out);
+    *node.out = std::move(out);
   } else if (node.object) {
-    outputs_[id] = node.object->read();
+    *node.out = node.object->read();
   } else if (!node.def.feedthrough) {
-    outputs_[id] = node.block->outputs();  // its inputs come after the pass
+    *node.out = node.block->outputs();  // its inputs come after the pass
   } else {
-    outputs_[id] = node.block->step(ctx_, inputs_of(node));
+    *node.out = node.block->step(ctx_, inputs_of(node));
   }
-  validate_vector_outputs(node, outputs_[id]);
+  validate_vector_outputs(node, *node.out);
 }
 
 void Run::solve_loop(const Loop& loop) {
@@ -1284,6 +1312,7 @@ void Run::frame(const json& samples, std::optional<double> progress) {
   if (state_)
     for (const auto& e : entities_json(state_->patch())) patch.push_back(e);
   for (const auto& e : scene_of_blocks(blocks())) patch.push_back(e);
+  patch = changed(std::move(patch));
   // the state after advance(): the end of the step just taken, not its start (an adaptive step is long)
   if (!patch.empty()) emit_({{"type", "scene.patch"}, {"t", sample_time(ctx_.t + ctx_.dt)}, {"entities", patch}});
   if (progress) emit_({{"type", "run.progress"}, {"run", id_}, {"fraction", *progress}});
@@ -1291,6 +1320,33 @@ void Run::frame(const json& samples, std::optional<double> progress) {
     take_speed();
     pace();
   }
+}
+
+// A patch of what changed since the scene or the last patch, field by field (#126): a mesh that only
+// moves sends its pos and rot, not its vertices, every frame. A field an entity dropped goes back to its
+// default (entity_json leaves out a zero rot, a unit scale). `patch` holds whole entities (entity_json of
+// each, what objects, the domain's patch() and blocks give): a field it lacks is a default, never "unchanged".
+json Run::changed(json patch) {
+  static const json defaults = {{"rot", {0, 0, 0}}, {"scale", {1, 1, 1}}, {"range", {0, 0}}};
+  json out = json::array();
+  for (auto& e : patch) {
+    const std::string id = e.value("id", "");
+    auto [last, fresh] = shown_.try_emplace(id, json());
+    if (fresh) {
+      last->second = e;
+      out.push_back(std::move(e));
+      continue;
+    }
+    json delta = {{"id", id}};
+    for (const auto& [key, value] : e.items())
+      if (key != "id" && (!last->second.contains(key) || last->second[key] != value)) delta[key] = value;
+    for (const auto& [key, value] : last->second.items())
+      if (!e.contains(key) && defaults.contains(key) && value != defaults[key]) delta[key] = defaults[key];
+    if (delta.size() == 1) continue;
+    last->second = std::move(e);
+    out.push_back(std::move(delta));
+  }
+  return out;
 }
 
 void Run::take_speed() {

@@ -1807,6 +1807,47 @@ TEST_CASE("a scene.patch is stamped with the end of the step it shows, also on a
     CHECK(patches > 10);
   }
 }
+
+TEST_CASE("a scene.patch sends a field an entity stops sending as its default: a rot back to zero (#126)") {
+  Collected out;
+  const core::Station spec{.engine = "test", .catalog = &spring_catalog(), .run = {.duration = 1, .real_time = false}};
+  REQUIRE(core::run("r", json{{"nodes", json::array()}, {"edges", json::array()}}, json{{"objects", {{{"id", "s"}, {"type", "spinner"}}}}},
+                    spec, out.emit(), nullptr, {}) == "done");
+  json top;  // the page's: the scene, then every patch over it
+  for (const auto& m : out.messages) {
+    if (m["type"] == "scene")
+      for (const auto& e : m["entities"]) top = e;
+    if (m["type"] == "scene.patch")
+      for (const auto& e : m["entities"]) top.update(e);
+  }
+  CHECK(top["rot"] == json::array({0, 0, 0}));  // upright again, not left turned at 0.49
+}
+
+TEST_CASE("a scene.patch sends what changed since the scene, field by field: a moving body its pos alone (#126)") {
+  const auto run = spring_run({{"solver", "rk4"}});
+  const auto scene = std::ranges::find_if(run.messages, [](const json& m) { return m["type"] == "scene"; });
+  REQUIRE(scene != run.messages.end());
+  json body;  // the page's spring body: the scene's, then every patch over it
+  for (const auto& e : (*scene)["entities"])
+    if (e["id"] == "spring-1/body") body = e;
+  REQUIRE(body.contains("size"));
+  int patches = 0;
+  double last = 0;
+  for (const auto& m : run.messages) {
+    if (m["type"] != "scene.patch") continue;
+    last = m["t"];
+    for (const auto& e : m["entities"]) {
+      REQUIRE(e["id"] == "spring-1/body");  // what doesn't move (nothing here) isn't sent
+      CHECK(e.size() == 2);                 // id and pos: shape, size and colour went once, in the scene
+      CHECK(e.contains("pos"));
+      body.update(e);
+      ++patches;
+    }
+  }
+  CHECK(patches > 10);
+  CHECK_THAT(body["pos"][0].get<double>(), WithinAbs(std::cos(last), 1e-6));  // where the last patch put it
+  CHECK(body["shape"] == "box");
+}
 namespace {
 
 // The spring's force from a Gain on x (k = -0.5): x'' = -1.5x, x = cos(√1.5 t). A Gain is
@@ -2159,4 +2200,29 @@ TEST_CASE("a Step flow's signal blocks get sample times too, at the Step flow's 
   CHECK(run.times == json{{"sine", {{"kind", "continuous"}}}, {"k", {{"kind", "constant"}}}});
   CHECK(run.logged("sample times, at the Step flow's clock (every 0.01 s): continuous: Sine; constant: Number"));
   for (const auto& [t, v] : run.by_node.at("g")) REQUIRE(std::abs(t * 100 - std::round(t * 100)) < 1e-6);  // on the clock
+}
+
+// Not run by default (`paperboat_tests "[bench]"`): the engine's own cost per block per step, for #126's
+// performance work. 20 chains of a Sine through 15 Gains to a Graph (340 blocks), 20,000 clock steps.
+TEST_CASE("bench: 340 blocks for 20,000 clock steps", "[.][bench]") {
+  json nodes = json::array(), edges = json::array();
+  for (int c = 0; c < 20; ++c) {
+    const std::string s = "s" + std::to_string(c);
+    nodes.push_back({{"id", s}, {"type", "sine"}});
+    std::string last = s;
+    for (int i = 0; i < 15; ++i) {
+      const std::string g = "g" + std::to_string(c) + "_" + std::to_string(i);
+      nodes.push_back({{"id", g}, {"type", "gain"}});
+      edges.push_back({{"from", {last, "y"}}, {"to", {g, "u"}}});
+      last = g;
+    }
+    nodes.push_back({{"id", "o" + std::to_string(c)}, {"type", "graph"}});
+    edges.push_back({{"from", {last, "y"}}, {"to", {"o" + std::to_string(c), "in"}}});
+  }
+  std::size_t messages = 0;
+  const core::Station spec{.engine = "test", .catalog = &sample_catalog(), .run = {.dt = 0.001, .duration = 20, .real_time = false}};
+  const auto start = std::chrono::steady_clock::now();
+  REQUIRE(core::run("r", json{{"nodes", nodes}, {"edges", edges}}, json{{"objects", json::array()}}, spec, [&](const json&) { ++messages; }, nullptr, {}) == "done");
+  const double s = std::chrono::duration<double>(std::chrono::steady_clock::now() - start).count();
+  WARN("340 blocks × 20,000 steps in " << s << " s: " << s / 340 / 20000 * 1e9 << " ns per block per step; " << messages << " messages");
 }

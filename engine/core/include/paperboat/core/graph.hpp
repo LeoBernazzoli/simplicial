@@ -18,6 +18,8 @@ namespace paperboat::core {
 
 using PortRef = std::pair<std::string, std::string>;  // (node id, port id)
 
+struct Loop;
+
 struct Node {
   std::string id;
   const toolkit::CatalogEntry* entry = nullptr;
@@ -35,6 +37,17 @@ struct Node {
   std::string comment_mode = "out";  // "out" (omitted from execution) or "through" (bypassed)
   std::string comment = {};          // user notes or documentation
   bool in_loop = false;              // one of an algebraic loop's blocks (Graph::loops)
+  // Its wiring, resolved once when a run starts (Run::plan, #126), so a step looks nothing up by name:
+  // its outputs, each wired input's source, the algebraic loop solved before it, and its inputs' buffer.
+  struct Wired {
+    const toolkit::PortDef* port;
+    const toolkit::Values* from;
+    std::string from_port;
+  };
+  toolkit::Values* out = nullptr;
+  std::vector<Wired> wired = {};
+  const Loop* loop = nullptr;
+  mutable toolkit::Values in = {};
 };
 
 // A fresh instance of a signal block `node` (as it was made: lanes, if it runs as lanes).
