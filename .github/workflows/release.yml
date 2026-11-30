@@ -54,8 +54,8 @@ jobs:
   journeys:
     needs: tarball
     permissions: { contents: read }
-    uses: paperboatlab/paperboat-examples/.github/workflows/journeys.yml@f8695032d9078b30a75eccab951f5bfd1e90c9f4
-    with: { app: simplicial, artifacts: release, ref: f8695032d9078b30a75eccab951f5bfd1e90c9f4 }  # the same pin: the specs that go with the workflow
+    uses: paperboatlab/paperboat-examples/.github/workflows/journeys.yml@1c8be6861351a28787a2ca57825d89489c39a6bd
+    with: { app: simplicial, artifacts: release, ref: 1c8be6861351a28787a2ca57825d89489c39a6bd }  # the same pin: the specs that go with the workflow
 
   publish:
     needs: journeys
