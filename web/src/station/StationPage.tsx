@@ -2,7 +2,7 @@
 // picks the object a part belongs to and its properties float over the view's corner; the Graph view shows the objects
 // and joints as the kit's cards with their link slots as ports, a wire from an object's body fills a slot. Props, links
 // and places are edited here and sent to the station (`station.set`). A linked object's block is on the Flow.
-import { Key, RemoveKey, valueText } from "@paperboatlab/ui";
+import { Key, RemoveKey, Select, valueText } from "@paperboatlab/ui";
 import { BlockCard, ParamRow, PortHandle } from "@paperboatlab/ui/canvas";
 import type { Entity, View } from "@paperboatlab/ui/stage";
 import {
@@ -89,13 +89,11 @@ function Properties({ object, def, station, locked, onChange, onBlock, onClose, 
           );
         })}
         {(def?.links ?? []).map((slot) => (
-          <label key={slot} className="flink">
+          <div key={slot} className="flink">
             <span>{slot}</span>
-            <select className="well" value={object.links?.[slot] ?? ""} disabled={locked} onChange={(e) => onChange(setLink(station, object.id, slot, e.target.value || null))}>
-              <option value="">none</option>
-              {station.objects.filter((o) => o.id !== object.id).map((o) => <option key={o.id}>{o.id}</option>)}
-            </select>
-          </label>
+            <Select label={`${slot} link`} size="sm" value={object.links?.[slot] ?? ""} disabled={locked} onChange={(to) => onChange(setLink(station, object.id, slot, to || null))}
+              options={[{ value: "", label: "none" }, ...station.objects.filter((o) => o.id !== object.id).map((o) => ({ value: o.id, label: o.id }))]} />
+          </div>
         ))}
       </div>
       {def?.block && (

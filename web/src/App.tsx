@@ -14,7 +14,7 @@
 // Start page fills the bay. In a hub, Open and Save as are our picker over it; outside one, the system's dialogs in a
 // Paperboat window (`shell()`), else a typed path and a download. Recent and the theme are the store every app shares.
 import {
-  About, AppMark, ConsoleWindow, Dialog, Dock, ExampleBanner, Icon, Key, MenuBar, Notifications, PageRail, Panel, PanelsKey, Search, Segmented, Spinner, Splash, Tabs,
+  About, AppMark, ConsoleWindow, Dialog, Dock, Select, ExampleBanner, Icon, Key, MenuBar, Notifications, PageRail, Panel, PanelsKey, Search, Segmented, Spinner, Splash, Tabs,
   Toasts, WindowKeys, exampleCommands, exampleFromUrl, isEnabled, isScale, readStored, typeLine, typing, ownKeys, useScale, useShortcuts, useTheme, useToasts, valueText, writeStored,
   type Credit, type Example, type PaneRect, type Scale, type SearchItem, type Theme, type Toast,
 } from "@paperboatlab/ui";
@@ -141,9 +141,8 @@ function RunOptions({ defaults, value, onChange }: { defaults: RunSettings; valu
       <Key size="sm" kind="quiet" className="run-forever" aria-pressed={duration === 0} aria-label="Run until cancelled"
         title={duration === 0 ? `Back to ${finite.current} s` : "Run until cancelled (∞)"} onClick={() => set({ duration: duration === 0 ? finite.current : 0 })}>∞</Key>
       <label>at</label>
-      <select aria-label="Speed" value={speed} title="max: as fast as it can, then replay it; else times real time (1×: real time). During a run, it changes the run at once" onChange={(e) => set({ speed: Number(e.target.value) })}>
-        {SPEEDS.map((x) => <option key={x} value={x}>{x === 0 ? "max" : `${x}×`}</option>)}
-      </select>
+      <Select label="Speed" value={speed} title="max: as fast as it can, then replay it; else times real time (1×: real time). During a run, it changes the run at once"
+        onChange={(speed) => set({ speed })} options={SPEEDS.map((x) => ({ value: x, label: x === 0 ? "max" : `${x}×` }))} />
     </span>
   );
 }

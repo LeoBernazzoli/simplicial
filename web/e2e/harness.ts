@@ -80,3 +80,11 @@ export async function connect(debug: number) {
   await cmd("Emulation.setDeviceMetricsOverride", { width: 1440, height: 900, deviceScaleFactor: 1, mobile: false });
   return { cmd, run, until, click, mouse, key, errors, close: () => ws.close() };
 }
+
+/** Picks `item` in the kit Select labelled `label` (the first in `within`), as a person does: its well, then the menu's item. */
+export async function choose(page: Awaited<ReturnType<typeof connect>>, label: string, item: string, within = "document") {
+  await page.mouse(`${within}.querySelector('button.select[aria-label="${label}"]')`);
+  await page.until(`${label}'s menu`, `document.querySelector(".select-menu")`);
+  await page.mouse(`[...document.querySelectorAll(".select-menu .menu-item")].find((i) => i.firstElementChild.textContent.trim() === ${JSON.stringify(item)})`);
+  await page.until(`${label}'s menu closed`, `!document.querySelector(".select-menu")`);
+}
