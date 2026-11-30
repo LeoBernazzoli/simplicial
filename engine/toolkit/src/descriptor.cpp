@@ -2,6 +2,7 @@
 #include "paperboat/toolkit/variables.hpp"
 
 #include <algorithm>
+#include <iostream>
 #include <fstream>
 #include <initializer_list>
 #include <map>
@@ -727,6 +728,12 @@ Catalog load_descriptor(std::string_view toml_text, const Registry& registry, co
   // A subsystem's or story's In and Out blocks: any flow can group blocks, so every catalog that
   // has blocks has them, last.
   if (!imports.empty() && !registry.package("group").empty() && std::ranges::find(imports, "group") == imports.end()) imports.push_back("group");
+  // The built-in continuous blocks (#126: Integrator, PID, Transfer function…), first whatever the import
+  // order: a toolkit's block of the same type (the control toolkit had these) is skipped, and says so.
+  if (!imports.empty() && !registry.package("continuous").empty()) {
+    std::erase(imports, "continuous");
+    imports.insert(imports.begin(), "continuous");
+  }
   for (const auto& package : imports) {
     const auto templates = registry.package(package);
     const auto station = registry.objects(package);
@@ -743,7 +750,12 @@ Catalog load_descriptor(std::string_view toml_text, const Registry& registry, co
     }
     if (package != catalog.domain) group_order.push_back(package);
     for (const Template* t : templates) {
-      if (t->abstract || catalog.find(t->def.type)) continue;  // a parent only
+      if (t->abstract) continue;  // a parent only
+      if (const auto* had = catalog.find(t->def.type)) {
+        if (had->group == "continuous" && package != "continuous")
+          std::cerr << package << "'s " << t->def.type << " is built in now: the engine's is used (" << t->name << " is skipped)\n";
+        continue;
+      }
       catalog.entries.push_back({.def = t->def, .from = t, .config = t->config, .group = package});
     }
     for (const StationTemplate* t : station) {

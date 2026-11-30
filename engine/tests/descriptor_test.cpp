@@ -2,6 +2,9 @@
 #include <cstdlib>
 #include <filesystem>
 #include <fstream>
+#include <iostream>
+#include <memory>
+#include <sstream>
 #include <string>
 #include <vector>
 
@@ -144,12 +147,13 @@ defaults = { k = -1 }
   // The domain's own package ("test": motor, bird) comes without being imported.
   // (signal's abstract parent, generator, isn't imported: it is only a parent)
   CHECK(catalog.entries.size() == 2 + tk::builtins().package("math").size() + tk::builtins().package("signal").size() - 1 +
-                                     tk::builtins().package("step").size() + tk::builtins().package("group").size());
+                                     tk::builtins().package("step").size() + tk::builtins().package("group").size() +
+                                     tk::builtins().package("continuous").size());
   CHECK(catalog.find("generator") == nullptr);
   CHECK(catalog.find("gain")->def.params.at(0).default_value == -1.0);  // not replaced by the import
   CHECK(catalog.find("sine") != nullptr);
   CHECK(catalog.find("when") != nullptr);
-  CHECK(catalog.find("pid") == nullptr);  // control wasn't imported
+  CHECK(catalog.find("pid")->group == "continuous");  // built in (#126): with every catalog, as group's are
   CHECK(catalog.find("key") == nullptr);  // nor base
   CHECK(catalog.find("inport") != nullptr);  // a subsystem's In and Out come with every catalog
   CHECK(catalog.find("outport")->group == "group");
@@ -443,7 +447,8 @@ defaults = { level = 0.3 }
   CHECK(msg["blocks"][1]["kind"] == "probe");
   CHECK(msg["blocks"][1]["group"] == "test");
   CHECK(msg["blocks"][1]["params"] == nlohmann::json::array());
-  const auto& threshold = msg["blocks"][2];
+  // (the built-in continuous blocks come with every catalog: find it by its type)
+  const auto& threshold = *std::ranges::find_if(msg["blocks"], [](const nlohmann::json& b) { return b["type"] == "threshold"; });
   CHECK(threshold["type"] == "threshold");
   CHECK(threshold["group"] == "math");
   CHECK(threshold["kind"] == "function");
@@ -795,4 +800,25 @@ view = { compact = true, icon = { g = [{ t = "rect", x = 15, y = 35, w = 70, h =
   CHECK_THROWS_WITH(
       tk::load_descriptor(descriptor("[[blocks]]\nuse = \"math/gain\"\nview = { icon = \"svg\" }\n"), reg),
       ContainsSubstring("icon must be a table"));
+}
+
+TEST_CASE("the built-in continuous blocks win over a toolkit's of the same type, whatever the import order, and say so (#126)") {
+  // A toolkit as the control toolkit was: its own integrator.
+  tk::Registry registry = tk::builtins();
+  tk::Template theirs;
+  theirs.name = "control/integrator";
+  theirs.def = {.type = "integrator", .label = "Their integrator", .inputs = {{"u"}}, .outputs = {{"y"}}};
+  theirs.make = [](const tk::Values&, const tk::Config&) -> std::unique_ptr<tk::Block> { return nullptr; };
+  registry.add(std::move(theirs));
+  for (const std::string imports : {R"(["control", "math"])", R"(["math", "control", "continuous"])"}) {
+    std::stringstream said;
+    auto* was = std::cerr.rdbuf(said.rdbuf());
+    const auto catalog = tk::load_descriptor("domain = \"x\"\nimport = " + imports + "\n", registry);
+    std::cerr.rdbuf(was);
+    INFO(imports);
+    REQUIRE(catalog.find("integrator") != nullptr);
+    CHECK(catalog.find("integrator")->group == "continuous");
+    CHECK(catalog.find("integrator")->def.label == "Integrator");
+    CHECK(said.str() == "control's integrator is built in now: the engine's is used (control/integrator is skipped)\n");
+  }
 }

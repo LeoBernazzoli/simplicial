@@ -307,7 +307,7 @@ TEST_CASE("an elementwise block on a list that changes length: stateless lanes f
   CHECK(vec(gain->step(ctx, {{"u", tk::Vector{}}}).at("y")) == tk::Vector{});  // no items in, none out
   CHECK(vec(gain->step(ctx, {{"u", tk::Vector{4}}}).at("y")) == tk::Vector{12});
 
-  auto pid = lanes("pid", {{"kp", 1}, {"ki", 1}, {"kd", 0}});
+  auto pid = lanes("test_pid", {{"kp", 1}, {"ki", 1}, {"kd", 0}});
   CHECK_NOTHROW(pid->step(ctx, {{"e", tk::Vector{1, 1}}}));
   CHECK_THROWS_WITH(pid->step(ctx, {{"e", tk::Vector{1, 1, 1}}}),
                     ContainsSubstring("input e has 3 values, but had 2: this block keeps a state per element"));

@@ -96,7 +96,9 @@ trace. With no continuous state, there is nothing for the tolerances to control,
 solver takes its max step, as Simulink's does: a Sine into a Scope on RK45 is drawn every max step.
 The Console lists what runs at which, and **View › Sample times** outlines each block on the Flow
 in its sample time's colour, as Simulink does (continuous black, discrete red, constant magenta).
-A Step flow's blocks get theirs too, at the Step flow's clock. A loop through continuous blocks with
+A Step flow's blocks get theirs too, at the Step flow's clock. The Continuous blocks come with every station, as Simulink's
+Continuous library: Integrator (with limits and a reset), Derivative, Transfer function,
+Zero-pole-gain, State space, PID and Transport delay. A loop through continuous blocks with
 no state in it fails the run, naming it. Objects that step themselves follow only the clock step, and the
 Console says so when a solver setting can't reach anything. Each row says what the station's default is; a change applies as made, and the flow keeps
 only what differs from its station in its file. **Reset to the station's** drops them all. The run

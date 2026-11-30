@@ -139,7 +139,7 @@ TEST_CASE("an Integrator in a vector loop knows its length from the wires: one s
   Out out;
   const json g = {{"nodes",
                    {node("a", "constant", {{"value", 1}}), node("b", "constant", {{"value", 2}}), node("c", "constant", {{"value", 3}}),
-                    node("u", "mux", {{"names", "a b c"}}), node("e", "sum", {{"signs", "+-"}}), node("x", "integrator"),
+                    node("u", "mux", {{"names", "a b c"}}), node("e", "sum", {{"signs", "+-"}}), node("x", "test_integrator"),
                     node("show", "display")}},
                   {"edges",
                    {wire("a", "y", "u", "a"), wire("b", "y", "u", "b"), wire("c", "y", "u", "c"), wire("u", "y", "e", "a"),
@@ -152,7 +152,7 @@ TEST_CASE("an Integrator in a vector loop knows its length from the wires: one s
 
 TEST_CASE("a vector of a length known only at run time can't feed a block without feedthrough") {
   Out out;
-  const json g = {{"nodes", {node("t", "text"), node("s", "split"), node("x", "integrator")}},
+  const json g = {{"nodes", {node("t", "text"), node("s", "split"), node("x", "test_integrator")}},
                   {"edges", {wire("t", "y", "s", "text"), wire("s", "vector", "x", "u")}}};
   const auto* split = catalog().find("split");
   REQUIRE(split != nullptr);

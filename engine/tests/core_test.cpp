@@ -4,6 +4,7 @@
 #include <chrono>
 #include <cmath>
 #include <functional>
+#include <fstream>
 #include <map>
 #include <numbers>
 #include <tuple>
@@ -931,7 +932,7 @@ TEST_CASE("a feedback loop through a block without feedthrough runs; an unsolvab
   // object closes it: the integrator gives its state before it reads its input.
   const json loop = {
       {"nodes",
-       {{{"id", "int"}, {"type", "integrator"}, {"params", {{"initial", 1.0}}}},
+       {{{"id", "int"}, {"type", "test_integrator"}, {"params", {{"initial", 1.0}}}},
         {{"id", "k"}, {"type", "gain"}, {"params", {{"k", -2.0}}}},
         {{"id", "plot"}, {"type", "graph"}}}},
       {"edges",
@@ -1055,7 +1056,7 @@ nodes = [
   { id = "live", type = "variable", params = { name = "g" } },
   { id = "held", type = "variable", params = { name = "h" } },
   { id = "gain", type = "gain", params = { k = { var = "g" } } },
-  { id = "pid", type = "pid", params = { kp = { var = "g" } } },
+  { id = "pid", type = "test_pid", params = { kp = { var = "g" } } },
   { id = "lag", type = "lag", params = { tau = { var = "g" } } },
   { id = "see-live", type = "display" }, { id = "see-held", type = "display" },
   { id = "see-gain", type = "display" }, { id = "see-pid", type = "display" },
@@ -1998,7 +1999,7 @@ TEST_CASE("an algebraic loop runs at the hits unless a continuous state reaches 
   CHECK(ran(nodes, json::array({{{"from", {"step-1", "y"}}, {"to", {"s1", "a"}}}, {{"from", {"g1", "y"}}, {"to", {"s1", "b"}}},
                                 {{"from", {"s1", "y"}}, {"to", {"g1", "u"}}}})));
   // x into Sum ↔ a discrete PID: the loop has state, solved at the hits
-  CHECK(ran(json::array({{{"id", "s1"}, {"type", "sum"}}, {{"id", "pd"}, {"type", "pid"}, {"params", {{"kp", 0.5}}}}}),
+  CHECK(ran(json::array({{{"id", "s1"}, {"type", "sum"}}, {{"id", "pd"}, {"type", "test_pid"}, {"params", {{"kp", 0.5}}}}}),
             json::array({{{"from", {"spring-1", "x"}}, {"to", {"s1", "a"}}}, {{"from", {"pd", "u"}}, {"to", {"s1", "b"}}},
                          {{"from", {"s1", "y"}}, {"to", {"pd", "e"}}}})));
 }
@@ -2006,7 +2007,7 @@ TEST_CASE("an algebraic loop runs at the hits unless a continuous state reaches 
 TEST_CASE("cvode around a discrete PID starts afresh at each hit its output changes (#109 review)") {
   // The rig's PID (discrete: Δe/dt, Σe·dt) on x drives the spring: its output jumps at every hit, and
   // BDF history from before a jump is no history for after it.
-  const json nodes = json::array({{{"id", "pid"}, {"type", "pid"}, {"params", {{"kp", -2}, {"ki", -0.5}, {"kd", -0.5}}}}});
+  const json nodes = json::array({{{"id", "pid"}, {"type", "test_pid"}, {"params", {{"kp", -2}, {"ki", -0.5}, {"kd", -0.5}}}}});
   const json edges = json::array({{{"from", {"spring-1", "x"}}, {"to", {"pid", "e"}}}, {{"from", {"pid", "u"}}, {"to", {"spring-1", "force"}}}});
   const double reference = spring_run({{"solver", "rk45"}, {"solver_options", {{"rtol", 1e-12}, {"atol", 1e-15}}}}, nodes, edges).x.back();
   for (const std::string solver : {"cvode", "ida"}) {
@@ -2069,7 +2070,12 @@ const tk::Catalog& sample_catalog() {
 Samples sample_run(const json& graph, const json& settings, double duration = 10) {
   Collected out;
   const core::Station spec{.engine = "test", .catalog = &sample_catalog(), .run = {.duration = duration, .real_time = false}};
-  REQUIRE(core::run("r", graph, json{{"objects", json::array()}}, spec, out.emit(), nullptr, {}, settings) == "done");
+  const auto status = core::run("r", graph, json{{"objects", json::array()}}, spec, out.emit(), nullptr, {}, settings);
+  std::string errors;  // why, when it failed
+  for (const auto& m : out.messages)
+    if (m["type"] == "log" && m.value("level", "") == "error") errors += m.value("text", "") + "\n";
+  INFO(errors);
+  REQUIRE(status == "done");
   Samples s;
   s.messages = out.messages;
   for (const auto& m : out.messages) {
@@ -2225,4 +2231,138 @@ TEST_CASE("bench: 340 blocks for 20,000 clock steps", "[.][bench]") {
   REQUIRE(core::run("r", json{{"nodes", nodes}, {"edges", edges}}, json{{"objects", json::array()}}, spec, [&](const json&) { ++messages; }, nullptr, {}) == "done");
   const double s = std::chrono::duration<double>(std::chrono::steady_clock::now() - start).count();
   WARN("340 blocks × 20,000 steps in " << s << " s: " << s / 340 / 20000 * 1e9 << " ns per block per step; " << messages << " messages");
+}
+
+// ---- Built-in continuous blocks (#126 b) ----
+
+namespace {
+
+// `nodes` → a graph `g` on `port` of `from`, on the scratchpad-like catalog, with these run settings.
+Samples continuous_run(json nodes, json edges, const std::string& from, const json& settings, double duration = 4) {
+  nodes.push_back({{"id", "g"}, {"type", "graph"}});
+  edges.push_back({{"from", {from, "y"}}, {"to", {"g", "in"}}});
+  return sample_run({{"nodes", nodes}, {"edges", edges}}, settings, duration);
+}
+double worst(const Samples& s, const std::function<double(double)>& exact, const std::string& node = "g") {
+  double w = 0;
+  for (const auto& [t, v] : s.by_node.at(node)) w = std::max(w, std::abs(v - exact(t)));
+  return w;
+}
+json rk45(double rtol) { return {{"solver", "rk45"}, {"solver_options", {{"rtol", rtol}, {"atol", rtol * 1e-3}}}}; }
+
+}  // namespace
+
+TEST_CASE("the owner's tone.psf (a Sine into the control toolkit's Integrator) runs on the built-in one: 1 − cos, within rtol (#126)") {
+  // Saved against simplicial-toolkit-control 0.2.0's integrator: the same type and params, now built in.
+  std::ifstream file(std::string(PAPERBOAT_TEST_DATA) + "/tone.psf");
+  const json psf = json::parse(file);
+  const double gain = 2, freq = 0.5, w = 2 * std::numbers::pi * freq;
+  const auto exact = [&](double t) { return gain * (1 - std::cos(w * t)) / w; };  // ∫ gain·sin(wt)
+  // f(t) alone into an Integrator: rk45 is exact well within rtol at its largest step
+  for (const double rtol : {1e-3, 1e-6, 1e-9}) {
+    Collected out;
+    const core::Station spec{.engine = "test", .catalog = &sample_catalog(), .run = {.duration = 1, .real_time = false}};
+    json settings = psf["run"];
+    settings["solver_options"] = {{"rtol", rtol}, {"atol", rtol * 1e-3}};
+    REQUIRE(core::run("r", psf["flow"], json{{"objects", json::array()}}, spec, out.emit(), nullptr, {}, settings, psf["variables"]) == "done");
+    double err = 0;
+    int n = 0;
+    for (const auto& m : out.messages) {
+      if (m["type"] != "signal" || m["node"] != "graph-out") continue;
+      err = std::max(err, std::abs(m["v"].get<double>() - exact(m["t"])));
+      ++n;
+    }
+    INFO("rtol " << rtol << ": error " << err << " in " << n << " samples");
+    CHECK(n > 10);
+    CHECK(err < 100 * rtol);
+  }
+}
+
+TEST_CASE("Integrator: limits hold it, a rising reset puts it back to its initial value (#126)") {
+  // sin(πt) into an Integrator limited to [-1, 0.5]: (1 − cos πt)/π until it reaches 0.5, held there
+  // while u > 0 (to t = 1), then down from 0.5: at t = 2, 0.5 − 2/π.
+  const json limited = json::array({{{"id", "sine"}, {"type", "sine"}, {"params", {{"frequency", 0.5}}}},
+                                    {{"id", "int"}, {"type", "integrator"}, {"params", {{"limit", 1}, {"lower", -1}, {"upper", 0.5}}}}});
+  const json wire = json::array({{{"from", {"sine", "y"}}, {"to", {"int", "u"}}}});
+  for (const auto& settings : {json{{"solver", "rk4"}}, rk45(1e-8)}) {
+    const auto run = continuous_run(limited, wire, "int", settings, 2);
+    INFO(settings.dump());
+    double top = -1, at2 = 0;
+    for (const auto& [t, v] : run.by_node.at("g")) {
+      top = std::max(top, v);
+      if (std::abs(t - 2) < 1e-9) at2 = v;
+      if (t > 0.75 && t < 1) CHECK_THAT(v, WithinAbs(0.5, 1e-9));  // held at the limit
+    }
+    CHECK_THAT(top, WithinAbs(0.5, 1e-12));
+    CHECK_THAT(at2, WithinAbs(0.5 - 2 / std::numbers::pi, 2e-3));  // the limit's corner costs a step of accuracy
+  }
+  // A Number 1 into an Integrator reset by a Step at 1 s: y = t, then t − 1.
+  const json reset = json::array({{{"id", "one"}, {"type", "constant"}},
+                                  {{"id", "at"}, {"type", "step"}, {"params", {{"at", 1}}}},
+                                  {{"id", "int"}, {"type", "integrator"}}});
+  const json wires = json::array({{{"from", {"one", "y"}}, {"to", {"int", "u"}}}, {{"from", {"at", "y"}}, {"to", {"int", "reset"}}}});
+  const auto run = continuous_run(reset, wires, "int", {{"solver", "rk4"}}, 2);
+  // reset at the 1 s hit: its output (no feedthrough) shows it from the next sample
+  CHECK(worst(run, [](double t) { return t < 1 + 1e-9 ? t : t - 1; }) < 1e-9);
+}
+
+TEST_CASE("Transfer function, zero-pole-gain, state space and derivative: their step and ramp responses, within rtol (#126)") {
+  const auto through = [](const json& block) {
+    return continuous_run(json::array({{{"id", "one"}, {"type", "step"}, {"params", {{"at", 0}}}}, block}),
+                          json::array({{{"from", {"one", "y"}}, {"to", {block["id"], "u"}}}}), block["id"], rk45(1e-9), 4);
+  };
+  const auto lag = [](double t) { return 1 - std::exp(-t); };  // 1/(s + 1)
+  CHECK(worst(through({{"id", "tf"}, {"type", "transfer_fn"}, {"params", {{"num", "1"}, {"den", "1 1"}}}}), lag) < 1e-6);
+  CHECK(worst(through({{"id", "zp"}, {"type", "zpk"}, {"params", {{"poles", "-1"}, {"gain", 1}}}}), lag) < 1e-6);
+  // state space takes and gives vectors: a Mux in, a Demux out
+  const json ss = {{"nodes",
+                    {{{"id", "one"}, {"type", "step"}, {"params", {{"at", 0}}}},
+                     {{"id", "in"}, {"type", "mux"}, {"params", {{"names", "a"}}}},
+                     {{"id", "ss"}, {"type", "state_space"}, {"params", {{"A", "-1"}, {"B", "1"}, {"C", "1"}, {"D", "0"}}}},
+                     {{"id", "out"}, {"type", "demux"}, {"params", {{"names", "a"}}}},
+                     {{"id", "g"}, {"type", "graph"}}}},
+                   {"edges",
+                    {{{"from", {"one", "y"}}, {"to", {"in", "a"}}},
+                     {{"from", {"in", "y"}}, {"to", {"ss", "u"}}},
+                     {{"from", {"ss", "y"}}, {"to", {"out", "u"}}},
+                     {{"from", {"out", "a"}}, {"to", {"g", "in"}}}}}};
+  CHECK(worst(sample_run(ss, rk45(1e-9), 4), lag) < 1e-6);
+  // a Ramp's derivative through s/(τs + 1): 1 − e^(−t/τ) (realized on the solver; Tustin, its default, is discrete)
+  const auto ramp = continuous_run(json::array({{{"id", "r"}, {"type", "ramp"}}, {{"id", "d"}, {"type", "derivative"}, {"params", {{"tau", 0.1}, {"realize", "solver"}}}}}),
+                                   json::array({{{"from", {"r", "y"}}, {"to", {"d", "u"}}}}), "d", rk45(1e-9), 2);
+  CHECK(worst(ramp, [](double t) { return 1 - std::exp(-t / 0.1); }) < 1e-5);
+}
+
+TEST_CASE("Transport delay: the input delay seconds ago, its initial value until then; the hits exact (#126)") {
+  const auto run = continuous_run(json::array({{{"id", "sine"}, {"type", "sine"}}, {{"id", "late"}, {"type", "transport_delay"}, {"params", {{"delay", 0.25}}}}}),
+                                  json::array({{{"from", {"sine", "y"}}, {"to", {"late", "u"}}}}), "late", {{"solver", "rk4"}}, 2);
+  CHECK(run.by_node.at("g").size() == 201);
+  CHECK(worst(run, [](double t) { return t < 0.25 - 1e-9 ? 0.0 : std::sin(2 * std::numbers::pi * (t - 0.25)); }) < 1e-9);
+  CHECK(run.times["late"]["kind"] == "discrete");  // it takes its input at the hits
+}
+
+TEST_CASE("an Integrator inside a story integrates while the story runs, for its seconds, and holds after (#126)") {
+  const json graph = {{"nodes",
+                       {{{"id", "start"}, {"type", "start"}},
+                        {{"id", "one"}, {"type", "constant"}},
+                        {{"id", "int"}, {"type", "integrator"}},
+                        {{"id", "wait"}, {"type", "wait"}, {"params", {{"seconds", 0.5}}}},
+                        {{"id", "stop"}, {"type", "stop"}},
+                        {{"id", "g"}, {"type", "graph"}}}},
+                      {"edges",
+                       {{{"from", {"start", "next"}}, {"to", {"ramp-up", "in"}}},
+                        {{"from", {"ramp-up", "next"}}, {"to", {"wait", "in"}}},
+                        {{"from", {"wait", "next"}}, {"to", {"stop", "in"}}},
+                        {{"from", {"one", "y"}}, {"to", {"int", "u"}}},
+                        {{"from", {"int", "y"}}, {"to", {"g", "in"}}}}},
+                      {"groups", {{{"id", "ramp-up"}, {"kind", "story"}, {"nodes", {"one", "int"}}, {"params", {{"seconds", 1.5}}}}}}};
+  const auto run = sample_run(graph, {{"solver", "rk45"}}, 10);
+  const auto& g = run.by_node.at("g");
+  REQUIRE_FALSE(g.empty());
+  // From the clock step after Start (t = 0.01 s), 1 for its 1.5 s: y = t − 0.01 while it runs, then its
+  // output at its last pass (1.49) held while the Wait runs.
+  CHECK_THAT(g.back().second, WithinAbs(1.49, 1e-9));
+  for (const auto& [t, v] : g)
+    if (t > 0.005 && t < 1.5 - 1e-9) REQUIRE_THAT(v, WithinAbs(t - 0.01, 1e-9));
+  CHECK(g.back().first > 1.9);                          // sampled through the Wait too
 }

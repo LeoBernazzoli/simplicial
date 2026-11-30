@@ -180,14 +180,14 @@ inline const tk::Registry& registry() {
     tk::Registry out = tk::builtins();
     out.add(tk::define_block<Pd>("rig", {.type = "pd", .label = "PD", .inputs = {{"e"}}, .outputs = {{"u"}},
                                          .params = {{.id = "kp", .default_value = 4}, {.id = "kd", .default_value = 3}}}));
-    auto pid = tk::define_block<TestPid>("control", {.type = "pid", .label = "PID", .inputs = {{"e"}}, .outputs = {{"u"}},
+    auto pid = tk::define_block<TestPid>("control", {.type = "test_pid", .label = "PID", .inputs = {{"e"}}, .outputs = {{"u"}},
                                                      .params = {{.id = "kp", .default_value = 1}, {.id = "ki", .default_value = 0}, {.id = "kd", .default_value = 0}}});
     pid.def.elementwise = true;
     out.add(std::move(pid));
     out.add(tk::define_block<ContinuousPid>("control", {.type = "cpid", .label = "Continuous PID", .inputs = {{"e"}}, .outputs = {{"u"}},
                                                         .params = {{.id = "kp", .default_value = 1}, {.id = "ki", .default_value = 0},
                                                                    {.id = "kd", .default_value = 0}, {.id = "n", .default_value = 100}}}));
-    auto integ = tk::define_block<TestIntegrator>("control", {.type = "integrator", .label = "Integrator", .inputs = {{"u"}}, .outputs = {{"y"}},
+    auto integ = tk::define_block<TestIntegrator>("control", {.type = "test_integrator", .label = "Integrator", .inputs = {{"u"}}, .outputs = {{"y"}},
                                                              .params = {{.id = "initial", .default_value = 0}, {.id = "solver", .type = "text", .default_text = "auto"}}});
     integ.def.feedthrough = false;
     integ.def.elementwise = true;

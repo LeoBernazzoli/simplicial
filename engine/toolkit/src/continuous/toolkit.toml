@@ -1,0 +1,7 @@
+# Continuous blocks, as Simulink's Continuous library (#126): Integrator, Derivative, Transfer function,
+# State space, Zero-pole-gain, PID and Transport delay. On the run's solver (auto) their states are the
+# run's to integrate, at its minor steps. Built in, and imported first: a toolkit's block of the same type
+# (the control toolkit had these) is skipped, the Console says so once.
+name = "continuous"
+# Signal flows (and a story's blocks, which are a Signal flow): imported by every catalog, it adds no flow type.
+flows = ["signal"]

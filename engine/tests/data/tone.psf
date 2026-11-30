@@ -1,0 +1,102 @@
+{
+  "paperboat": 1,
+  "station": {
+    "name": "scratchpad"
+  },
+  "variables": [
+    {
+      "name": "gain",
+      "type": "number",
+      "value": 2
+    },
+    {
+      "name": "freq",
+      "type": "number",
+      "value": 0.5
+    }
+  ],
+  "flow": {
+    "flow": "signal",
+    "nodes": [
+      {
+        "id": "sine",
+        "type": "sine",
+        "params": {
+          "amplitude": {
+            "var": "gain"
+          },
+          "frequency": {
+            "var": "freq"
+          }
+        },
+        "pos": [
+          0,
+          0
+        ]
+      },
+      {
+        "id": "integrator",
+        "type": "integrator",
+        "params": {},
+        "pos": [
+          240,
+          0
+        ]
+      },
+      {
+        "id": "graph-in",
+        "type": "graph",
+        "params": {},
+        "pos": [
+          240,
+          140
+        ]
+      },
+      {
+        "id": "graph-out",
+        "type": "graph",
+        "params": {},
+        "pos": [
+          480,
+          0
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": [
+          "sine",
+          "y"
+        ],
+        "to": [
+          "integrator",
+          "u"
+        ]
+      },
+      {
+        "from": [
+          "sine",
+          "y"
+        ],
+        "to": [
+          "graph-in",
+          "in"
+        ]
+      },
+      {
+        "from": [
+          "integrator",
+          "y"
+        ],
+        "to": [
+          "graph-out",
+          "in"
+        ]
+      }
+    ]
+  },
+  "run": {
+    "duration": 1,
+    "solver": "rk45"
+  }
+}
