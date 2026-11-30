@@ -41,6 +41,7 @@ struct StartingStation {
   int64_t started_at_ms = 0;
   int64_t updated_at_ms = 0;
   std::string error;  // when failed
+  std::vector<std::string> missing = {};  // failed: the optional toolkits it needs that aren't installed (the page offers them)
 };
 
 struct StationRunOptions {

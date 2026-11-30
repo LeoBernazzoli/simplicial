@@ -722,11 +722,16 @@ void StationManager::write_start_record(StartingStation& b) {
   std::error_code ec;
   made_runtime_dir();
   b.updated_at_ms = now_ms();
-  if (b.started_at_ms == 0) b.started_at_ms = b.updated_at_ms;
+  if (b.started_at_ms == 0) {  // a new start: it replaces what earlier ones on its port left (a failure kept for its Install)
+    b.started_at_ms = b.updated_at_ms;
+    for (const auto& old : list_starting_stations())
+      if (old.port == b.port && old.pid != b.pid) remove_start_record(old.pid);
+  }
   json doc = {{"name", b.name}, {"dir", b.dir.string()}, {"port", b.port}, {"pid", b.pid},
               {"state", b.state}, {"stage", b.stage}, {"started_at_ms", b.started_at_ms},
               {"updated_at_ms", b.updated_at_ms}};
   if (!b.error.empty()) doc["error"] = b.error;
+  if (!b.missing.empty()) doc["missing"] = b.missing;
   // Written whole, then renamed into place: a reader never sees half a record.
   const fs::path path = start_record_path(b.pid);
   const fs::path tmp = path.string() + ".tmp";
@@ -766,11 +771,15 @@ std::vector<StartingStation> StationManager::list_starting_stations() {
         b.started_at_ms = doc.value("started_at_ms", int64_t{0});
         b.updated_at_ms = doc.value("updated_at_ms", int64_t{0});
         b.error = doc.value("error", "");
+        b.missing = doc.value("missing", std::vector<std::string>{});
       } catch (...) {
         b.pid = 0;  // unreadable: pruned below
       }
       // A failed start is kept a minute (its process has usually exited); any other dies with its process.
-      const bool stale = b.state == "failed" ? now - b.updated_at_ms > kFailedKeptMs : (b.pid <= 0 || !ProcessRunner::is_alive(b.pid));
+      // One that failed for toolkits it needs stays until a later start on its port replaces it (write_start_record):
+      // the wait screen offers to install them, and the install route reads them from it, however long that takes.
+      const bool stale = b.state == "failed" ? b.missing.empty() && now - b.updated_at_ms > kFailedKeptMs
+                                             : (b.pid <= 0 || !ProcessRunner::is_alive(b.pid));
       if (stale) {
         std::error_code rm;
         fs::remove(path, rm);
@@ -803,6 +812,7 @@ std::string StationManager::status_json(std::string_view filter) {
     json one = {{"name", b.name}, {"state", b.state}, {"stage", b.stage}, {"port", b.port}, {"pid", b.pid},
                 {"dir", b.dir.string()}, {"elapsed", std::round(static_cast<double>(now - b.started_at_ms) / 100.0) / 10.0}};
     if (!b.error.empty()) one["error"] = b.error;
+    if (!b.missing.empty()) one["missing"] = b.missing;
     list.push_back(std::move(one));
   }
   const int64_t now_s = now / 1000;
@@ -1367,6 +1377,23 @@ int StationManager::run_station(const fs::path& path_or_domain, const StationRun
     forget.keep = true;
     return 1;
   };
+
+  // The optional toolkits it declares (toolkit_requirements.toml, its descriptor's imports): one not installed
+  // fails here, named, before a build fails on it in CMake's output, and the page offers to install it.
+  if (!is_prebuilt_wb) {
+    fs::path root = toolkit::find_repo_root(dir);
+    if (root.empty()) root = toolkit::find_repo_root();
+    for (const auto& t : toolkit::list_toolkits(root, dir))
+      if (t.required && !t.installed) start.missing.push_back(t.name);
+    if (!start.missing.empty()) {
+      std::string names, commands;
+      for (const auto& n : start.missing) {
+        names += (names.empty() ? "" : n == start.missing.back() ? " and " : ", ") + n;
+        commands += (commands.empty() ? "" : "; ") + ("simplicial toolkit install " + n);
+      }
+      return failed("needs the " + names + " toolkit" + (start.missing.size() > 1 ? "s" : "") + ", not installed (" + commands + ")");
+    }
+  }
 
   if (kind == StationKind::Cpp) {
     if (opts.build && !is_prebuilt_wb) {

@@ -944,6 +944,30 @@ TEST_CASE("paperboat status: a start's stage, its failure, and stale records pru
   clear(me.pid);
   clear(dead.pid);
   CHECK(status("pb332-demo").empty());
+
+  // Failed two minutes ago for toolkits it needs (#122): kept for the wait screen's Install, unlike a plain failure;
+  // a new start on its port replaces it.
+  const auto old_record = [](int pid, int port, const nlohmann::json& missing) {
+    const int64_t then = std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::system_clock::now().time_since_epoch()).count() - 120'000;
+    nlohmann::json doc = {{"name", "pb122"}, {"dir", "/tmp/pb122"}, {"port", port}, {"pid", pid}, {"state", "failed"}, {"stage", "prepare"},
+                          {"started_at_ms", then}, {"updated_at_ms", then}, {"error", "needs the control toolkit"}};
+    if (!missing.empty()) doc["missing"] = missing;
+    std::ofstream(StationManager::start_record_path(pid)) << doc.dump() << '\n';
+  };
+  old_record(999921, 59333, nlohmann::json::array({"control"}));
+  old_record(999922, 59334, nlohmann::json::array());
+  const auto kept = status("59333");
+  REQUIRE(kept.size() == 1);
+  CHECK(kept[0]["missing"] == nlohmann::json::array({"control"}));
+  CHECK(status("59334").empty());  // a plain failure: gone after a minute
+  StartingStation again{.name = "pb122", .dir = "/tmp/pb122", .port = 59333, .pid = static_cast<int>(getpid()),
+                        .state = "building", .stage = "prepare", .started_at_ms = 0, .updated_at_ms = 0, .error = {}};
+  StationManager::write_start_record(again);
+  CHECK_FALSE(std::filesystem::exists(StationManager::start_record_path(999921)));
+  auto now_at = status("59333");
+  REQUIRE(now_at.size() == 1);
+  CHECK(now_at[0]["state"] == "building");
+  clear(again.pid);
 }
 
 TEST_CASE("Installed package discovers sibling scratchpad binary when engine/scratchpad is absent") {

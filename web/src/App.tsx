@@ -55,7 +55,7 @@ import { Toolkits } from "./Toolkits.tsx";
 import { changed } from "./runSettings.ts";
 import {
   clearRecent, findStation, getRecent, getSettings, getWorkspace, listedAt, listExamples, listHub, listHubs, copyExample, manageRuntimes, openExample, openInMalachite, readFlow, rootOf, type Served, saveScale, saveTheme, setWorkspace,
-  startStation, stationLog, stationStatus, stem, TYPES, writeFlow, type Finding, type HubEntry, type OpenedFile, type Place, type Root, type Status, type Which,
+  installMissing, startStation, stationLog, stationStatus, stem, TYPES, writeFlow, type Finding, type HubEntry, type OpenedFile, type Place, type Root, type Status, type Which,
 } from "./hubs.ts";
 import { apartNote, fromSearch, lookedList, movedNote, named, startOf, toSearch, versionNote, type Note } from "./stationLink.ts";
 import type { BoardLayout, RunSettings, StationFlow, StationFlow0, StationRef } from "./protocol.ts";
@@ -123,6 +123,8 @@ const FIT_DOCK: FitViewOptions = { padding: { top: "32px", left: "32px", right: 
 const LOCKED = "A run is in progress: cancel it to edit the flow";
 /** Why nothing in an example's window can be edited or saved (paperboat#75): it opened where it is. */
 const READ_ONLY = "An example is read-only: copy it to change it";
+/** Names in words: "a", "a and b", "a, b and c". */
+const words = (names: string[]) => names.length < 2 ? names.join("") : `${names.slice(0, -1).join(", ")} and ${names.at(-1)}`;
 const fmt = (v: unknown) => (typeof v === "number" ? String(Number(v.toPrecision(4))).replace("-", "−") : String(v));
 
 /** How long and how fast the next run goes, beside Run (legacy RunOptions): the station's defaults until changed; ∞ (0 s) runs until cancelled. */
@@ -640,6 +642,8 @@ export function App() {
   }, [booted, state.engine, state.starter.graph]); // eslint-disable-line react-hooks/exhaustive-deps -- once
   // E6: while the window waits for its station, what the station's start says (`/__paperboat/status`): failed, and why.
   const [startFailed, setStartFailed] = useState<Status | null>(null);
+  const [installing, setInstalling] = useState<string[] | null>(null);  // the toolkits the wait screen's Install is installing
+  const needs = startFailed?.missing?.length ? startFailed.missing : null;
   useEffect(() => {
     if (booted || WITHOUT || !PORT) return;
     const t = window.setInterval(() => void stationStatus().then((all) => {
@@ -843,11 +847,17 @@ export function App() {
 
       {!booted ? (
         <>
-          <Splash app="simplicial" ready={!!state.engine} onReady={() => setBooted(true)} onLog={showLog} failed={!!startFailed}
-            onRetry={OPENING.start ? () => void switchTo(OPENING.start!, OPENING.open ?? null, { use: OPENING.use }) : undefined}
-            say={startFailed ? `${startFailed.name} didn't start` : retrying ? "Waiting for the station" : "Connecting to the station"}
-            detail={startFailed ? startFailed.error ?? "see the log" : retrying ? `${URL_} · retrying` : URL_} />
-          {startFailed && OPENING.open && (
+          <Splash app="simplicial" ready={!!state.engine} onReady={() => setBooted(true)} onLog={showLog} failed={!!startFailed && !installing}
+            onRetry={OPENING.start && !needs ? () => void switchTo(OPENING.start!, OPENING.open ?? null, { use: OPENING.use }) : undefined}
+            say={installing ? `Installing the ${words(installing)} toolkit${installing.length > 1 ? "s" : ""}` : startFailed ? `${startFailed.name} didn't start` : retrying ? "Waiting for the station" : "Connecting to the station"}
+            detail={installing ? "Built once, then the station starts" : startFailed ? startFailed.error ?? "see the log" : retrying ? `${URL_} · retrying` : URL_} />
+          {needs && !installing && (
+            <div className="splash-more"><Key kind="primary" onClick={() => {
+              setInstalling(needs);
+              void installMissing(PORT!).then(() => setStartFailed(null), (e) => failed(`Can't install ${words(needs)}`, e)).finally(() => setInstalling(null));
+            }}>Install {words(needs)}</Key></div>
+          )}
+          {startFailed && !needs && OPENING.open && (
             <div className="splash-more"><Key kind="quiet" onClick={() => { location.search = toSearch({ open: OPENING.open, nostation: true }, location.search); }}>Open without a station</Key></div>
           )}
         </>

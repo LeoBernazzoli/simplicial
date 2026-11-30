@@ -19,6 +19,8 @@ for lib in "$stage"/lib*; do
   ls "$lib"/libpaperboat_* > /dev/null 2>&1 || continue  # a static engine has none
   mkdir -p "$top/${lib##*/}" && cp -a "$lib"/libpaperboat_* "$top/${lib##*/}/"
 done
+# the notices that travel with the runtime: the engine's licence and its bundled libraries' (SUNDIALS, Boost.Math, pocketfft)
+mkdir -p "$top/share/doc" && cp -r "$stage/share/doc/." "$top/share/doc/"
 rm -rf "$stage"
 # the SDK (lib/cmake/Paperboat, headers, static libraries): C++ stations build against it, as
 # Articula's exported ones do; the engine finds it beside its own bin/ (installer sdk_dir)
