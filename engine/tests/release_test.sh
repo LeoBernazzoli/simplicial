@@ -8,7 +8,7 @@ here=$build/release-test
 rm -rf "$here" && mkdir -p "$here/lab" "$here/elsewhere" "$here/rt"
 "$(dirname "$0")/../../scripts/pack.sh" "$here/simplicial" "$build"
 export PAPERBOAT_RUNTIME_DIR="$here/rt" PAPERBOAT_HOME="$here/home"  # this test's stations only
-port=$((40000 + $$ % 20000))
+port=$((20000 + $$ % 10000))  # below the ephemeral range (32768+), clear of Paperboat's own (30471, 513xx, 592xx)
 (cd "$here/elsewhere" && exec "$here/simplicial/bin/paperboat-scratchpad" --port $port) > "$here/running.log" 2>&1 &
 running=$!
 trap 'kill $running 2>/dev/null' EXIT

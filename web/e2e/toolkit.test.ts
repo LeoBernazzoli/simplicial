@@ -54,6 +54,13 @@ test("a station that needs a toolkit not installed: its start says so before a b
     const refused = await install(other);
     assert.equal(refused.status, 502);
     assert.match(await refused.text(), /nosuchtoolkit: unknown toolkit/);
+    // answered, the failure is gone before the restart writes its own record (a status read in between saw "failed"):
+    // one whose toolkit is there already (builtin) needs no install, so the route restarts it at once
+    const again = port(), answered = path.join(run, "starting-999998.json");
+    fs.writeFileSync(answered, JSON.stringify({ name: "x", dir: station, port: again, pid: 999998, state: "failed", stage: "prepare",
+      started_at_ms: now, updated_at_ms: now, error: "needs", missing: ["builtin"] }));
+    assert.equal((await install(again)).status, 200);
+    assert.equal(fs.existsSync(answered), false, "the answered failure's record is still there");
 
     // the install stood in for: what the page asks of its server, kept for the test
     await cmd("Page.addScriptToEvaluateOnNewDocument", { source: `{ const real = window.fetch; window.asked = [];

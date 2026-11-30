@@ -26,7 +26,10 @@ export const missing = !fs.existsSync(ENGINE) || !fs.existsSync(STATION) ? "no e
   : !fs.existsSync(PAGE) ? "no page build (npm run build)" : !browser() ? "no Chromium" : false;
 
 export const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
-export const port = () => 40000 + Math.floor(Math.random() * 20000);
+// 20000-29999: below Linux's ephemeral range (32768-60999), where a port may be an outgoing connection's and a server
+// then can't bind it, and clear of Paperboat's own (the page server's 30471, stations' 51301-51399, Squero's 592xx):
+// `web start` frees its port first, which would stop a running page server there
+export const port = () => 20000 + Math.floor(Math.random() * 10000);
 
 /** A page over CDP: evaluate, wait for, type, press. */
 export async function connect(debug: number) {

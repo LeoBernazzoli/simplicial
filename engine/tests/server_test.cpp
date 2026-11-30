@@ -74,7 +74,8 @@ struct Client {
 TEST_CASE("live variables from several clients are merged; an empty list or a close takes only that client's") {
   ix::initNetSystem();
   static const core::Station station{.engine = "test", .catalog = &rig::catalog()};
-  const int port = 52000 + static_cast<int>(std::chrono::steady_clock::now().time_since_epoch().count() % 900);
+  // below the ephemeral range (32768+) and clear of Paperboat's own ports (30471, 513xx, 592xx)
+  const int port = 22000 + static_cast<int>(std::chrono::steady_clock::now().time_since_epoch().count() % 900);
   core::Server server(station, port);
   REQUIRE(server.start().empty());
   {

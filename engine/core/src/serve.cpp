@@ -180,6 +180,8 @@ ix::HttpResponsePtr station_route(const std::string& path, const ix::HttpRequest
         return respond(502, "text/plain", name + ": " + r.message + "\n");
       }
     }
+    // the failure is answered: gone now, not when the new start writes its record, so nothing reads it in between
+    StationManager::remove_start_record(failed->pid);
     const int pid = ProcessRunner::run_detached({platform::exe_path().string(), "start", failed->dir.string(), "--port", port}, {}, {}, start_log(std::stoi(port)));
     if (pid <= 0) return respond(500, "text/plain", "can't start " + failed->name + "\n");
     return respond(200, "application/json", json{{"port", std::stoi(port)}}.dump());
