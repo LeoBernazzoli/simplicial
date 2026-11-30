@@ -7,7 +7,7 @@ const HANDLE = ".react-flow__handle";
 /**
  * Says which way each port on the Flow canvas goes (#204): every dot's hover title and accessible
  * name lead with "Input" or "Output" (and its type), and so does the hover title of a block's port
- * row. The dots are drawn by `PortHandle` in @paperboat/shared, so this adds the words to the DOM it
+ * row. The dots are drawn by `PortHandle` in @paperboatlab/ui/canvas, so this adds the words to the DOM it
  * renders: what React wrote (a unit hint, why a wire won't fit, a compact plate's port label) is
  * kept after the direction, and is picked up again whenever React changes it. Connector ports
  * (`.ip`, acausal: both ways at once) are left as they are.

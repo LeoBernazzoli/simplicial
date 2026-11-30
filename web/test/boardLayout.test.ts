@@ -1,4 +1,4 @@
-// The Board's layout (from paperboat-shared test/boardLayout.test.ts): sizes, settings, the automatic order, tabs.
+// The Board's layout (first written for the legacy kit): sizes, settings, the automatic order, tabs.
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { arrange, layoutOf, setSettings } from "../src/board/boardLayout.ts";
