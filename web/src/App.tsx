@@ -15,7 +15,7 @@
 // Paperboat window (`shell()`), else a typed path and a download. Recent and the theme are the store every app shares.
 import {
   About, AppMark, ConsoleWindow, Dialog, Dock, Select, ExampleBanner, Icon, Key, MenuBar, Notifications, PageRail, Panel, PanelsKey, Search, Segmented, Spinner, Splash, Tabs,
-  Toasts, WindowKeys, exampleCommands, exampleFromUrl, isEnabled, isScale, readStored, typeLine, typing, ownKeys, useScale, useShortcuts, useTheme, useToasts, valueText, writeStored,
+  Toasts, WindowKeys, exampleCommands, exampleFromUrl, isEnabled, isScale, isTheme, readStored, typeLine, typing, ownKeys, useScale, useShortcuts, useTheme, useToasts, valueText, writeStored,
   type Credit, type Example, type PaneRect, type Scale, type SearchItem, type Theme, type Toast,
 } from "@paperboatlab/ui";
 import { useUndo } from "@paperboatlab/ui/canvas";
@@ -83,7 +83,6 @@ const CREDITS: Credit[] = [
   ["pocketfft", "the FFT", "BSD-3-Clause", "https://github.com/mreineck/pocketfft"],
 ];
 
-const isTheme = (v: unknown): v is Theme => v === "light" || v === "dark" || v === "system";
 const isMode = (v: unknown): v is Mode => MODES.includes(v as Mode);
 const isPage = (v: unknown): v is Page => PAGES.includes(v as Page);
 const isHidden = (v: unknown): v is Record<Mode, Pane[]> => !!v && typeof v === "object" && MODES.every((m) => Array.isArray((v as Record<string, unknown>)[m]));
