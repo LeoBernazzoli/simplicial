@@ -1,27 +1,35 @@
 // End to end: a run on the solver station (engine/tests/solver-station: a spring that is a Model, on a Scope, on RK45).
 // The solver reaches the trace: a loose relative tolerance and a tight one draw different traces, the same one twice
 // the same trace. A run goes as fast as it can, then replays on the timeline: scrubbing moves the Scope; paced at 2×,
-// a run takes half its sim time. SIMPLICIAL_E2E_SHOTS=<folder> keeps a screenshot of each step.
+// a run takes half its sim time. On the scratchpad: Run settings disables what changes nothing (no block there follows the
+// solver), and with a continuous Integrator installed, max step and sub-steps change the trace.
+// SIMPLICIAL_E2E_SHOTS=<folder> keeps a screenshot of each step.
 import assert from "node:assert/strict";
 import { spawn, type ChildProcess } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { test } from "node:test";
-import { browser, BUILD, connect, ENGINE, missing, port, ROOT, sleep } from "./harness.ts";
+import { browser, BUILD, connect, ENGINE, missing, port, ROOT, sleep, STATION } from "./harness.ts";
 
 const SOLVER = path.join(BUILD, "tests/paperboat_solver_station");
 const skip = missing || (!fs.existsSync(SOLVER) && "no solver station (PAPERBOAT_BUILD_TESTS)");
 
-/** The solver station, the page's server and a browser on the station's starter, its Board shown. */
-async function onStation(name: string, body: (page: Awaited<ReturnType<typeof connect>>, shot: (name: string) => Promise<void>) => Promise<void>, before = "") {
+// The scratchpad with a toolkit installed whose Integrator is in continuous form, as the control toolkit's (tests/plugins/continuous.cpp).
+const TOOLKITS = path.join(BUILD, "tests/e2e-toolkits");
+const skipScratch = missing || (!fs.existsSync(TOOLKITS) && "no e2e toolkit (PAPERBOAT_BUILD_TESTS, shared libraries)");
+
+/** A station (the solver station, or the scratchpad on `flow`), the page's server and a browser on it, its Board shown. */
+async function onStation(name: string, body: (page: Awaited<ReturnType<typeof connect>>, shot: (name: string) => Promise<void>) => Promise<void>,
+  on: { bin?: string; flow?: object; env?: Record<string, string>; before?: string } = {}) {
   const tmp = fs.mkdtempSync(path.join(process.env.SIMPLICIAL_E2E_TMP ?? os.tmpdir(), `simplicial-e2e-${name}-`));
   const folder = path.join(tmp, "flows"), profile = path.join(tmp, "profile");
   fs.mkdirSync(folder);
-  const env = { ...process.env, PAPERBOAT_HOME: path.join(tmp, "home"), PAPERBOAT_ROOT: ROOT, PAPERBOAT_BIN: "/bin/false" };
+  if (on.flow) fs.writeFileSync(path.join(folder, "flow.psf"), JSON.stringify({ paperboat: 1, station: { name: "scratchpad" }, ...on.flow }));
+  const env = { ...process.env, PAPERBOAT_HOME: path.join(tmp, "home"), PAPERBOAT_ROOT: ROOT, PAPERBOAT_BIN: "/bin/false", ...on.env };
   const [station, web, debug] = [port(), port(), port()];
   const kids: ChildProcess[] = [
-    spawn(SOLVER, ["--port", String(station)], { cwd: folder, env, stdio: "ignore" }),
+    spawn(on.bin ?? SOLVER, ["--port", String(station)], { cwd: folder, env, stdio: "ignore" }),
     spawn(ENGINE, ["web", "start", "--port", String(web), "--host", "127.0.0.1", "--folder", folder], { cwd: folder, env, stdio: "ignore" }),
   ];
   const [bin, pre] = browser()!;
@@ -40,9 +48,10 @@ async function onStation(name: string, body: (page: Awaited<ReturnType<typeof co
       fs.writeFileSync(path.join(shots, `${what}.png`), Buffer.from(result?.data ?? "", "base64"));
     };
     for (let i = 0; i < 80; i++) { try { await fetch(`http://127.0.0.1:${web}/`); break; } catch { await sleep(250); } }
-    if (before) await cmd("Page.addScriptToEvaluateOnNewDocument", { source: before });
-    await cmd("Page.navigate", { url: `http://127.0.0.1:${web}/?station=ws://localhost:${station}` });
+    if (on.before) await cmd("Page.addScriptToEvaluateOnNewDocument", { source: on.before });
+    await cmd("Page.navigate", { url: `http://127.0.0.1:${web}/?station=ws://localhost:${station}${on.flow ? "&open=:flow.psf" : ""}` });
     await until("the station's starter", `document.querySelector('.dock .key:not([disabled])')?.textContent.includes("Run")`, 40000);
+    if (on.flow) await until("the flow", `document.querySelector(".pg-flow .sum")?.textContent.startsWith("flow.psf")`, 40000);
     await key("3", "Digit3", 51, 1);  // Alt 3: the Board
     await until("the Scope", `document.querySelector(".pg-board .scope")`);
     await body(page, shot);
@@ -193,4 +202,62 @@ test("without WebGL only the 3D view says so: the Board's Scope draws a run", { 
   assert.equal(await run<boolean>(`!!document.querySelector(".pg-station canvas")`), false);
   await sleep(800);  // the page slides in
   await shot("no-webgl-station");
-}, NO_WEBGL));
+}, { before: NO_WEBGL }));
+
+/** Opens Run settings, does `set` there, closes it, runs, and gives the Scope's picture once it has drawn the run. */
+async function runWith(page: Page, set: () => Promise<void>) {
+  await page.click(".menubar .menu-title", "Run");
+  await page.click(".menu .menu-item", "Run settings");
+  await page.until("Run settings", `document.querySelector(".run-settings")`);
+  await set();
+  await page.key("Escape", "Escape", 27);
+  await page.until("Run settings closed", `!document.querySelector(".run-settings")`);
+  await timedRun(page);
+  return settled(page);
+}
+/** Sets a Run settings number field as a person types it. */
+const typeIn = async (page: Page, label: string, value: string) => {
+  await page.run(`document.querySelector('.run-settings input[aria-label="${label}"]').select()`);
+  await page.cmd("Input.insertText", { text: value });
+  await page.key("Tab", "Tab", 9);
+};
+const SOLVER_PICK = (value: string) => `(() => {
+  const s = document.querySelector('.run-settings select[aria-label="Solver"]');
+  Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, "value").set.call(s, ${JSON.stringify(value)});
+  s.dispatchEvent(new Event("change", { bubbles: true }));
+})()`;
+const sineOn = (via: object[], edges: object[]) => ({
+  flow: { nodes: [{ id: "sine", type: "sine", params: { frequency: 0.5 }, pos: [0, 0] }, ...via, { id: "scope", type: "scope", pos: [400, 0] }], edges },
+  run: { duration: 4, dt: 0.2 },
+});
+
+test("the scratchpad: max step and sub-steps change the trace of a block that follows the solver", { skip: skipScratch, timeout: 240_000 }, () => onStation("scratch-solver", async (page, shot) => {
+  const at = async (solver: string, label: string, value: string) => {
+    const picture = await runWith(page, async () => {
+      await page.run(SOLVER_PICK(solver));
+      await page.until(label, `document.querySelector('.run-settings input[aria-label="${label}"]')`);
+      await typeIn(page, label, value);
+    });
+    await shot(`scratch-${solver}-${label}-${value}`);
+    return picture;
+  };
+  const coarse = await at("rk45", "Max step", "1"), fine = await at("rk45", "Max step", "0.05");
+  assert.notEqual(coarse, fine, "a smaller max step draws another trace");
+  const one = await at("euler", "Sub-steps", "1"), many = await at("euler", "Sub-steps", "20");
+  assert.notEqual(one, many, "more sub-steps draw another trace");
+  // nothing there is disabled: the run had something to integrate
+  await runWith(page, async () => assert.equal(await page.run<boolean>(`!!document.querySelector(".run-settings .solver-unused")`), false));
+}, {
+  bin: STATION, env: { PAPERBOAT_TOOLKIT_PATH: TOOLKITS },
+  flow: sineOn([{ id: "int", type: "integrator", pos: [200, 0] }], [{ from: ["sine", "y"], to: ["int", "u"] }, { from: ["int", "y"], to: ["scope", "a"] }]),
+}));
+
+test("the scratchpad: with nothing for the solver, Run settings disables it and says why", { skip: missing, timeout: 180_000 }, () => onStation("scratch-unused", async (page) => {
+  await timedRun(page);
+  await runWith(page, async () => {
+    await page.until("the reason", `document.querySelector(".run-settings .solver-unused")`);
+    assert.match(await page.run<string>(`document.querySelector(".run-settings .solver-unused").textContent`), /nothing for the solver to integrate/);
+    assert.equal(await page.run<boolean>(`document.querySelector('.run-settings select[aria-label="Solver"]').disabled`), true);
+    assert.equal(await page.run<boolean>(`[...document.querySelectorAll(".run-settings .set-row input")].filter((i) => !i.closest(".set-row").textContent.match(/Length|Clock step/)).every((i) => i.disabled)`), true);
+  });
+}, { bin: STATION, flow: sineOn([], [{ from: ["sine", "y"], to: ["scope", "a"] }]) }));

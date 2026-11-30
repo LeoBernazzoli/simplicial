@@ -102,6 +102,13 @@ if(PAPERBOAT_SHARED_LIBS)
       RUNTIME_OUTPUT_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/plugins/${plugin}")
     add_dependencies(paperboat_tests paperboat_plugin_${plugin_name})
   endforeach()
+  # the scratchpad e2e's installed toolkit (web/e2e/solver.test.ts: PAPERBOAT_TOOLKIT_PATH), kept out of plugins/ (plugin_test counts those)
+  add_library(paperboat_plugin_continuoustest SHARED plugins/continuous.cpp)
+  target_link_libraries(paperboat_plugin_continuoustest PRIVATE paperboat::toolkit)
+  set_target_properties(paperboat_plugin_continuoustest PROPERTIES
+    LIBRARY_OUTPUT_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/e2e-toolkits/continuoustest"
+    RUNTIME_OUTPUT_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/e2e-toolkits/continuoustest")
+  add_dependencies(paperboat_tests paperboat_plugin_continuoustest)
   target_sources(paperboat_tests PRIVATE plugin_test.cpp)
   target_compile_definitions(paperboat_tests PRIVATE PAPERBOAT_TEST_PLUGINS="${CMAKE_CURRENT_BINARY_DIR}/plugins")
 endif()

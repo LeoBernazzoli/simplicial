@@ -36,7 +36,7 @@ Default address: `ws://localhost:51301`.
 | `frame`        | `node: string`, `t: number`, `view?: [xmin, ymin, xmax, ymax]`, `shapes?: FrameShape[]`, `field?: FrameField` | A live picture a block draws (`Context::frame`; a pendulum, a velocity field, a deformed shape), at most ~20 a second per block, and its latest always at the end of a block in a run-once and of the run. See [Frames](#frames) |
 | `log`          | `level: "info" \| "warn" \| "error"`, `text`, `node?: string` | any time. `node`: the block or station object that wrote it, or that failed |
 | `toolkits.status` | `toolkits: ToolkitStatus[]`              | when an optional toolkit's installation or busy state changes. `ToolkitStatus.blocks` lists the block types a toolkit provides (from `toolkits.toml`), so the UI names the toolkit to install for a missing block |
-| `run.finished` | `run: string`, `status: "done" \| "failed" \| "cancelled"` | when a run ends |
+| `run.finished` | `run: string`, `status: "done" \| "failed" \| "cancelled"`, `integrated?: "none" \| "clock" \| "solver"` (how the solver took part) | when a run ends |
 | `analysis.result` | `id: string`, `analysis: string`, `result?: unknown`, `error?: string` | the answer to `analysis.request` (pb#370): the analysis's own result (its toolkit's panel reads it), or why there is none |
 
 ## UI → Station

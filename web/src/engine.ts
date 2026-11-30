@@ -15,6 +15,8 @@ export type RunState = {
   speed?: number;
   /** Where the run was (wall clock, ms, and its own clock) when it took that speed: pacing goes on from there. */
   pacedFrom?: { at: number; simTime?: number; progress: number };
+  /** How its solver took part (run.finished.integrated): Run settings says what changes nothing. */
+  integrated?: "none" | "clock" | "solver";
 };
 
 export type EngineState = {
@@ -298,7 +300,7 @@ export function reduce(s: EngineState, m: Action): EngineState {
       return s.run?.id === m.run ? { ...s, run: { ...s.run, progress: m.fraction } } : s;
     case "run.finished":
       // What never got its turn (the run failed or was cancelled first) is no longer waiting.
-      return s.run?.id === m.run ? { ...s, run: { ...s.run, status: m.status }, active: [], queued: [] } : s;
+      return s.run?.id === m.run ? { ...s, run: { ...s.run, status: m.status, integrated: m.integrated }, active: [], queued: [] } : s;
     case "run.speed":
       // The run took a new speed (#219): from here on it paces at it.
       if (!s.run || s.run.status !== "running" || (m.run !== undefined && m.run !== s.run.id)) return s;

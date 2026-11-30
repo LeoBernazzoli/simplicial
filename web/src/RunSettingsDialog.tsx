@@ -12,7 +12,7 @@ export const SPEEDS = [0, 0.1, 0.5, 1, 2, 10];
 const hint = (text: string, mine: number | undefined, its: number | undefined, unit = "") =>
   mine === undefined || its === undefined || mine === its ? text : `${text} (the station's: ${its}${unit})`;
 
-export function RunSettingsDialog({ defaults, value, onChange, onClose, name }: {
+export function RunSettingsDialog({ defaults, value, onChange, onClose, name, integrated }: {
   /** The station's (hello.run). */
   defaults: RunSettings;
   /** The flow's own: what differs from `defaults`. */
@@ -21,6 +21,8 @@ export function RunSettingsDialog({ defaults, value, onChange, onClose, name }: 
   onClose: () => void;
   /** The station's name, beside the title. */
   name?: string;
+  /** How the last run's solver took part (run.finished.integrated): none disables the solver's rows, and says why. */
+  integrated?: "none" | "clock" | "solver";
 }) {
   const set = (change: RunSettings) => onChange(changed({ ...value, ...change }, defaults));
   const solver = solverOf(value, defaults);
@@ -29,6 +31,9 @@ export function RunSettingsDialog({ defaults, value, onChange, onClose, name }: 
   const opt = (k: SolverOption) => value.solver_options?.[k] ?? defaults.solver_options?.[k] ?? ENGINE[k];
   const setOpt = (k: SolverOption, v: number) => set({ solver_options: { ...value.solver_options, [k]: v } });
   const own = Object.keys(value).length > 0;
+  const unused = clock && integrated === "none";
+  // an adaptive solver held to the clock (discrete blocks): a max step above the clock step changes nothing
+  const held = integrated === "clock" && READS[solver].includes("max_step");
   return (
     <Dialog title="Run settings" tags={[name]} className="run-settings" wide onClose={onClose}
       actions={<>
@@ -55,16 +60,18 @@ export function RunSettingsDialog({ defaults, value, onChange, onClose, name }: 
         </SettingsSection>
       )}
       <SettingsSection title="Solver">
+        {unused && <p className="settings-note solver-unused">The last run had nothing for the solver to integrate: no station object is a Model and no block's solver is auto, so every block stepped itself once per clock step. The solver and its options change nothing here; the clock step does. Add a block that integrates (an Integrator, a PID, a transfer function) and run again.</p>}
         <SettingRow label="Solver" hint={SOLVERS.find(([s]) => s === solver)?.[2]}>
-          <select className="well" aria-label="Solver" value={solver} onChange={(e) => set({ solver: e.target.value as Solver })}>
+          <select className="well" aria-label="Solver" value={solver} disabled={unused} onChange={(e) => set({ solver: e.target.value as Solver })}>
             {solversOf(defaults).map((s) => <option key={s} value={s}>{SOLVERS.find(([x]) => x === s)![1]}</option>)}
           </select><small className="unit" />
         </SettingRow>
         {READS[solver].map((k) => {
           const o = OPTION[k];
+          const why = k === "max_step" && held ? `. The last run's steps stopped at every clock step (${dt} s: discrete blocks, or a Step flow, hold it to the clock), so only a max step below that changes it` : "";
           return (
-            <SettingRow key={k} label={o.label} hint={hint(`${o.hint}${o.zero ? `; 0: ${o.zero}` : ""}`, value.solver_options?.[k], defaults.solver_options?.[k] ?? ENGINE[k], o.unit ? ` ${o.unit}` : "")}>
-              <NumberField className="well" aria-label={o.label} value={opt(k)} valid={o.valid} onChange={(v) => setOpt(k, v)} /><small className="unit">{o.unit}</small>
+            <SettingRow key={k} label={o.label} hint={hint(`${o.hint}${o.zero ? `; 0: ${o.zero}` : ""}${why}`, value.solver_options?.[k], defaults.solver_options?.[k] ?? ENGINE[k], o.unit ? ` ${o.unit}` : "")}>
+              <NumberField className="well" aria-label={o.label} value={opt(k)} valid={o.valid} disabled={unused} onChange={(v) => setOpt(k, v)} /><small className="unit">{o.unit}</small>
             </SettingRow>
           );
         })}

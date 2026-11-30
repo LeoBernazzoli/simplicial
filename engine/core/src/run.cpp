@@ -366,9 +366,9 @@ std::string Run::go(const json& graph_given, const json& station_given, const js
                             (std::ranges::any_of(n.def.params, [](const toolkit::ParamDef& p) { return p.id == "solver"; }) &&
                              (text == n.text.end() || text->second.empty() || text->second == "auto")));
   });
+  const bool follows = std::ranges::any_of(objects_, is_model) || auto_block;
   if (settings_.mode == RunSettings::Mode::Clock &&
-      (settings_.solver != spec_.run.solver || !(settings_.solver_options == spec_.run.solver_options)) &&
-      std::ranges::none_of(objects_, is_model) && !auto_block)
+      (settings_.solver != spec_.run.solver || !(settings_.solver_options == spec_.run.solver_options)) && !follows)
     log("warn", "the solver settings change nothing here: no station object is a Model and no block follows the run's "
                 "solver (they step themselves every clock step, so only the clock step changes them)");
   try {
@@ -377,6 +377,10 @@ std::string Run::go(const json& graph_given, const json& station_given, const js
     fail(err.node, err.what());
     return finish("failed");
   }
+  // the major steps are the solver's only when it is adaptive and no discrete block holds them to the clock
+  const bool adaptive = settings_.solver == "rk45" || settings_.solver == "cvode" || settings_.solver == "ida";
+  integrated_ = settings_.mode != RunSettings::Mode::Clock || !follows ? "none"
+                : !continuous_.empty() && !hits_ && adaptive ? "solver" : "clock";
   try {
     auto executor = spec_.executor ? spec_.executor(g_, settings_) : nullptr;
     if (!executor) executor = default_executor(g_, settings_);
@@ -414,7 +418,9 @@ std::string Run::finish(const std::string& status) {
       if (auto values = format_values(item.instance->read()); !values.empty()) emit_(log_msg("info", item.id + ": " + values));
     if (settings_.duration > 0) emit_({{"type", "run.progress"}, {"run", id_}, {"fraction", 1.0}});
   }
-  emit_({{"type", "run.finished"}, {"run", id_}, {"status", status}});
+  json done = {{"type", "run.finished"}, {"run", id_}, {"status", status}};
+  if (!integrated_.empty()) done["integrated"] = integrated_;
+  emit_(done);
   return status;
 }
 

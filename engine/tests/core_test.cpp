@@ -1607,6 +1607,25 @@ TEST_CASE("the Console says when no station object follows the solver settings")
   }));
 }
 
+TEST_CASE("run.finished says how the solver took part, for Run settings") {
+  const auto integrated = [](const std::vector<json>& messages) {
+    const auto done = std::ranges::find_if(messages, [](const json& m) { return m["type"] == "run.finished"; });
+    REQUIRE(done != messages.end());
+    return done->value("integrated", std::string("(absent)"));
+  };
+  // the rig's slider steps itself: nothing for the solver
+  Collected out;
+  const core::Station station{.engine = "test", .catalog = &rig::catalog(), .run = {.duration = 0.1, .real_time = false}};
+  core::run("r", starter_graph(), starter_station(), station, out.emit(), nullptr, {}, {{"solver", "rk45"}});
+  CHECK(integrated(out.messages) == "none");
+  // a spring Model: rk45's own steps; rk4's, or rk45 beside a discrete PD, at the clock
+  CHECK(integrated(spring_run({{"solver", "rk45"}}).messages) == "solver");
+  CHECK(integrated(spring_run({{"solver", "rk4"}}).messages) == "clock");
+  CHECK(integrated(spring_run({{"solver", "rk45"}}, json::array({{{"id", "pd"}, {"type", "pd"}}}),
+                              json::array({{{"from", {"spring-1", "x"}}, {"to", {"pd", "e"}}}, {{"from", {"pd", "u"}}, {"to", {"spring-1", "force"}}}}))
+            .messages) == "clock");
+}
+
 TEST_CASE("a feedback loop through a block keeps the clock step on an adaptive solver") {
   // The rig's PD on x drives the spring's force. P: x'' = -1.5x, x = cos(√1.5 t). D: x'' = -0.5x' - x,
   // ζ = 0.25. A block holds its output for a whole step, so the step stays the clock step: the loop

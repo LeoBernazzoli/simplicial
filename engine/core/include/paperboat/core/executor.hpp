@@ -216,6 +216,8 @@ class Run {
   // the held discrete outputs the minor steps read, and their value at the last hit
   std::vector<std::pair<PortRef, std::optional<toolkit::Value>>> held_;
   bool hits_ = false;               // discrete blocks: every major step is a sample hit (the clock step)
+  // How the run's solver took part (run.finished.integrated): "none", "clock" or "solver"; "" before it is known.
+  std::string integrated_;
   std::unique_ptr<toolkit::solve::Solver> solver_;  // the run's, over every continuous state
   std::chrono::steady_clock::time_point last_lag_warn_{};
   toolkit::Context ctx_;
