@@ -88,11 +88,9 @@ export type BoardProps = {
   onBlock: (id: string) => void;
   taps: readonly TapPort[];
   onTap: (monitor: string, id: string) => void;
-  /** Room kept at the foot for the run dock floating over the Board. */
-  dock?: boolean;
 };
 
-export function Board({ state, send, monitors, layout, custom, onSave: commit, arrange, tab: openTab, onTab, onBlock, taps, onTap, dock }: BoardProps) {
+export function Board({ state, send, monitors, layout, custom, onSave: commit, arrange, tab: openTab, onTab, onBlock, taps, onTap }: BoardProps) {
   const root = useRef<HTMLDivElement>(null);
   const [width, setWidth] = useState(0);
   useLayoutEffect(() => {
@@ -201,7 +199,7 @@ export function Board({ state, send, monitors, layout, custom, onSave: commit, a
   const area = (p: { col: number; row: number; w: number; h: number }): CSSProperties => ({ gridColumn: `${p.col + 1} / span ${p.w}`, gridRow: `${p.row + 1} / span ${p.h}` });
 
   return (
-    <div ref={root} className={`board${dock ? " docked" : ""}`} onClick={() => setPicked(null)}>
+    <div ref={root} className="board" onClick={() => setPicked(null)}>
       {arrange && (
         <ArrangeBar arranged={arranged} tab={tab} tabs={tabs} canEdit={canEdit} custom={custom} commit={commit} onTab={onTab}
           onAdd={(kind) => { commit(addDecoration(arranged, kind, tab)); setPicked(arranged.decorations.length); }}

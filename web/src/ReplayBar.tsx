@@ -1,7 +1,8 @@
 // The replay bar: a finished run on a timeline. A run goes as fast as it can by default; this plays it back at any
 // speed: play and pause, scrub (drag the line, or ← → a sample at a time), the speed, loop, and back to the run's end.
 // The Board (its Scope and Graph traces cut at the playhead), the Station page and the 3D view follow the playhead
-// (engine.ts `replay`, `sceneOf`). Floats just above the run dock, on its look; the kit's keys and icons.
+// (engine.ts `replay`, `sceneOf`). In the run dock (its controls slot), on a row of its own: never over the page.
+// A new run, or Esc, leaves it.
 import { useRef } from "react";
 import { Key } from "@paperboatlab/ui";
 import type { ReplayState } from "./replay.ts";
@@ -28,7 +29,7 @@ export function ReplayBar({ replay, span, controls }: { replay: ReplayState | nu
   };
   const digits = to - from < 10 ? 2 : 1;
   return (
-    <div className="dock replay-bar" role="group" aria-label="Replay">
+    <div className="replay-bar" role="group" aria-label="Replay" title="Esc or a new run leaves the replay">
       <Key size="sm" kind="quiet" round icon={playing ? "debug-pause" : "play"} label={playing ? "Pause the replay" : "Replay the run"} onClick={() => controls.play(!playing)} />
       <span className="replay-time" aria-label="Replay time">{time.toFixed(digits)} <i>/</i> {to.toFixed(digits)} s</span>
       <div ref={line} className="replay-line" role="slider" tabIndex={0} aria-label="Replay position, s" aria-valuemin={from} aria-valuemax={to} aria-valuenow={time}
@@ -50,7 +51,6 @@ export function ReplayBar({ replay, span, controls }: { replay: ReplayState | nu
         </select>
       </span>
       <Key size="sm" kind="quiet" round icon="debug-restart" label={loop ? "Loop: on" : "Loop: off"} aria-pressed={loop} onClick={() => controls.loop(!loop)} />
-      {replay && <Key size="sm" kind="quiet" onClick={controls.exit} title="Leave the replay: the Board and the Station as the run left them">Done</Key>}
     </div>
   );
 }

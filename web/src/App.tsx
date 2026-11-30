@@ -733,11 +733,12 @@ export function App() {
     setSearch({ at: at ?? mouse.current ?? { x: r.left + r.width / 2 - 200, y: r.top + r.height / 3 } });
   };
   const flowInView = (mode !== "navigator" || shownPage === "flow") && !(mode === "lookout" && hid("fl"));
-  // Esc cancels a run (once nothing floats: menus, the Console and the search take Esc first); / is quick add
+  // Esc cancels a run, else leaves a replay (once nothing floats: menus, the Console and the search take Esc first); / is quick add
   useEffect(() => {
     const on = (e: KeyboardEvent) => {
       if (!booted || typing(e.target) || ownKeys(e.target) || e.ctrlKey || e.metaKey || e.altKey) return;
       if (e.key === "Escape" && running) { e.preventDefault(); cancel(); }
+      else if (e.key === "Escape" && state.replay) { e.preventDefault(); replay.exit(); }
       else if (e.key === "/" && !search) { e.preventDefault(); quickAdd(); }
     };
     addEventListener("keydown", on);
@@ -782,16 +783,14 @@ export function App() {
     : status === "failed" ? (state.failed.length ? `${state.failed[0]} failed` : "failed")
     : status === "done" ? `done · ${elapsed}` : status;
 
-  // a finished clock run on the timeline (ReplayBar.tsx): above the dock, after it in the page
+  // a finished clock run on the timeline (ReplayBar.tsx): in the dock, a row of its own
   const span = !running && state.runDefaults.mode === "clock" && state.run ? state.traces.span() : null;
   const dock = (
-    <>
-      <Dock canRun={!whyNot} whyNot={whyNot} running={running} status={status} statusText={statusText} onRun={run} onCancel={cancel}
-        optionsSlot={state.runDefaults.mode === "clock" && (
-          <RunOptions defaults={state.runDefaults} value={runSettings} onChange={setRun} />
-        )} />
-      {span && span[1] > span[0] && <ReplayBar replay={state.replay} span={span} controls={replay} />}
-    </>
+    <Dock canRun={!whyNot} whyNot={whyNot} running={running} status={status} statusText={statusText} onRun={run} onCancel={cancel}
+      optionsSlot={state.runDefaults.mode === "clock" && (
+        <RunOptions defaults={state.runDefaults} value={runSettings} onChange={setRun} />
+      )}
+      controlsSlot={span && span[1] > span[0] && <ReplayBar replay={state.replay} span={span} controls={replay} />} />
   );
   const [hoverVar, setHoverVar] = useState<string | null>(null); // the Variables row the pointer is on: its blocks are marked
   // what a param can be bound to: the flow's variables, then Julix's live ones they don't hide (the station resolves them so)
@@ -925,7 +924,7 @@ export function App() {
                     {arranging ? "Done" : "Arrange"}
                   </Key>}>
                   <Board state={state} send={send} monitors={monitors} layout={layout} custom={!!saved} onSave={saveBoard} arrange={arranging}
-                    tab={tab} onTab={setTab} onBlock={(id) => { go("flow"); pick(id); }} taps={taps} onTap={tap} dock={mode !== "commander"} />
+                    tab={tab} onTab={setTab} onBlock={(id) => { go("flow"); pick(id); }} taps={taps} onTap={tap} />
                 </Panel>
                 {mode === "lookout" && dock}
               </div>
