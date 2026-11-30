@@ -18,7 +18,7 @@ void add_saturation(Registry& registry) {
         double lo = get_or(p, "min"), hi = get_or(p, "max");
         return std::make_unique<Stateless>(
             [=](const Context&, const Values& in) { return Values{{"y", std::min(std::max(get_or(in, "u"), lo), hi)}}; },
-            [=](const Values& in) { return std::vector<double>{get_or(in, "u") - lo, get_or(in, "u") - hi}; });
+            [=](const Context&, const Values& in) { return std::vector<double>{get_or(in, "u") - lo, get_or(in, "u") - hi}; });
       },
       "Keeps its input between a minimum and a maximum.", {.compact = true, .glyph = "clamp", .value = "{min}…{max}", .icon = clamp_icon()}));
 }

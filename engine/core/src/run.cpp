@@ -707,6 +707,7 @@ void Run::sample_times() {
   for (const auto& id : evaluated) {
     continuous_nodes_.push_back(&g_.nodes.at(id));
     if (const auto s = g_.story_of.find(id); s != g_.story_of.end()) story_of_node_[&g_.nodes.at(id)] = g_.stories.at(s->second).step;
+    if (const Node& n = g_.nodes.at(id); n.block && std::isfinite(n.block->next_breakpoint(0))) breakpoint_nodes_.push_back(&g_.nodes.at(id));
   }
   // What a Scope or Graph logs between major steps: the continuous blocks and the monitors (discrete outputs hold).
   if (!steps && (settings_.refine > 1 || settings_.output_step > 0)) {
@@ -771,6 +772,7 @@ void Run::put_states(const toolkit::solve::State& x) {
 }
 
 toolkit::solve::State Run::derivatives(double t, const toolkit::solve::State& x) {
+  const Minor inside(ctx_);
   ctx_.t = t;
   put_states(x);
   for (Node* node : minor_) {
@@ -812,18 +814,27 @@ bool Run::hit(const Rate& r, double t) {
 
 double Run::next_step(double t, double left) {
   double h = base_step(t, left);
-  if (rates_.empty()) return h;
-  // the hits of every rate are forced major steps (#126), and with nothing continuous or on the clock, the run
-  // steps from hit to hit; on the clock, to its next multiple
-  double next = std::numeric_limits<double>::infinity();
-  for (const auto& r : rates_) next = std::min(next, next_hit(r, t));
-  if (hits_ || continuous_blocks_) {
-    if (hits_) h = next_hit({.period = settings_.dt, .offset = 0}, t) - t;
-    h = std::min(h, next - t);
-  } else {
-    h = next - t;
+  if (!rates_.empty()) {
+    // the hits of every rate are forced major steps (#126), and with nothing continuous or on the clock, the run
+    // steps from hit to hit; on the clock, to its next multiple
+    double next = std::numeric_limits<double>::infinity();
+    for (const auto& r : rates_) next = std::min(next, next_hit(r, t));
+    if (hits_ || continuous_blocks_) {
+      if (hits_) h = next_hit({.period = settings_.dt, .offset = 0}, t) - t;
+      h = std::min(h, next - t);
+    } else {
+      h = next - t;
+    }
+    if (left > 0 && h > left) h = left;
   }
-  if (left > 0 && h > left) h = left;
+  return to_breakpoint(t, h);
+}
+
+// A step `h` from `t`, ended at the nearest block breakpoint (a Pulse's edge, #158 review): every step the solver
+// takes comes through here, from a flow (next_step) or a Step flow (story_step).
+double Run::to_breakpoint(double t, double h) const {
+  for (Node* n : breakpoint_nodes_)
+    if (!asleep(n)) h = std::min(h, n->block->next_breakpoint(t) - t);
   return h;
 }
 
@@ -832,7 +843,7 @@ double Run::story_step(double t) {
   double h = hit(grid, t) ? settings_.dt : next_hit(grid, t) - t;
   for (const auto& [gid, story] : g_.stories)
     if (const auto end = story.step->ends_at(); end && *end > t + 1e-9 * std::max(1.0, t)) h = std::min(h, *end - t);
-  return h;
+  return to_breakpoint(t, h);
 }
 
 double Run::base_step(double t, double left) {
@@ -1058,6 +1069,7 @@ void Run::log_between(double t0, double h, const toolkit::solve::State& x0, cons
   const auto f1 = x1.empty() ? toolkit::solve::State{} : derivatives(t0 + h, x1);
   toolkit::solve::State x(x1.size());
   logging_ = true;
+  const Minor inside(ctx_);
   for (const double tau : at) {
     if (!x1.empty()) {
       const double s = (tau - t0) / h, s2 = s * s, s3 = s2 * s;
@@ -1609,6 +1621,7 @@ std::optional<std::string> Run::advance() {
 // Every continuous block evaluated at (t, x), then their zero crossings and the Models' events, in order;
 // crossing_owner_ says whose each is.
 toolkit::solve::State Run::crossings(double t, const toolkit::solve::State& x) {
+  const Minor inside(ctx_);
   ctx_.t = t;
   if (!x.empty()) put_states(x);
   for (Node* n : continuous_nodes_) {
@@ -1626,7 +1639,7 @@ toolkit::solve::State Run::crossings(double t, const toolkit::solve::State& x) {
     }
   for (Node* n : continuous_nodes_)
     if (n->block && !asleep(n))
-      for (const double v : n->block->zero_crossings(inputs_of(*n))) {
+      for (const double v : n->block->zero_crossings(ctx_, inputs_of(*n))) {
         g.push_back(v);
         crossing_owner_.emplace_back(kNoModel, 0);
       }

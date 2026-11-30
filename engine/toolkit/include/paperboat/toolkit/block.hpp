@@ -5,6 +5,7 @@
 
 #include <array>
 #include <functional>
+#include <limits>
 #include <map>
 #include <memory>
 #include <optional>
@@ -439,6 +440,9 @@ struct Context {
   void frame(const Frame& picture) const {
     if (frame_fn) (*frame_fn)(node, picture);
   }
+  // (Last, so code that lists the fields in order still builds.) The solver is trying a point inside a step (a minor step, a zero crossing being located, a logged point):
+  // a block with modes (a Relay's on or off) keeps them, changing them only at a major step (#126).
+  bool minor = false;
 };
 
 // A block's linear model at an operating point (pb#370), for analyses outside the flows:
@@ -504,11 +508,16 @@ class Block {
   virtual void set_state(const std::vector<double>& /*x*/) {}
   virtual std::vector<double> derivatives(const Context& /*ctx*/, const Values& /*in*/) const { return {}; }
 
-  // Zero crossings (#114, #126, Simulink's zero-crossing detection): signals of its inputs `in` (and its
-  // state) whose sign changes where its output has a corner or a jump (Saturation: u − max, u − min; Abs: u;
+  // Zero crossings (#114, #126, Simulink's zero-crossing detection): signals of its inputs `in`, its state
+  // and the time ctx.t (a Pulse's edges) whose sign changes where its output has a corner or a jump (Saturation: u − max, u − min; Abs: u;
   // a limited Integrator: y − upper, y − lower). A run on a solver locates a change inside a step and ends
   // the step there, so the solver never steps over the corner. None (the default): it has none.
-  virtual std::vector<double> zero_crossings(const Values& /*in*/) const { return {}; }
+  virtual std::vector<double> zero_crossings(const Context& /*ctx*/, const Values& /*in*/) const { return {}; }
+
+  // Breakpoints (#158 review, Simulink's): the next time after `t` where its output jumps on its own, known ahead
+  // (a Pulse's next edge). A run on a solver ends a step there, as at a rate's hit, so no step holds a whole pulse
+  // that a crossing would miss. Infinity (the default): none.
+  virtual double next_breakpoint(double /*t*/) const { return std::numeric_limits<double>::infinity(); }
 };
 
 // One instance of a block on a Step flow's path (a block with step ports). A path is at

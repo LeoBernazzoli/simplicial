@@ -1,0 +1,7 @@
+# Discrete blocks, as Simulink's Discrete library (#126): Unit delay, Zero-order hold, Discrete integrator,
+# Relay and Rate transition. A sample_time > 0 (with sample_offset) is a rate of its own: the block runs at
+# offset + k·sample_time only, every hit a step of the run. Built in, and imported first: a toolkit's block of
+# the same type (the control toolkit had zoh, discrete_integrator and relay) is skipped, the Console says so.
+name = "discrete"
+# Signal flows (and a story's blocks, which are a Signal flow): imported by every catalog, it adds no flow type.
+flows = ["signal"]

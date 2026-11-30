@@ -148,7 +148,7 @@ defaults = { k = -1 }
   // (signal's abstract parent, generator, isn't imported: it is only a parent)
   CHECK(catalog.entries.size() == 2 + tk::builtins().package("math").size() + tk::builtins().package("signal").size() - 1 +
                                      tk::builtins().package("step").size() + tk::builtins().package("group").size() +
-                                     tk::builtins().package("continuous").size());
+                                     tk::builtins().package("continuous").size() + tk::builtins().package("discrete").size());
   CHECK(catalog.find("generator") == nullptr);
   CHECK(catalog.find("gain")->def.params.at(0).default_value == -1.0);  // not replaced by the import
   CHECK(catalog.find("sine") != nullptr);

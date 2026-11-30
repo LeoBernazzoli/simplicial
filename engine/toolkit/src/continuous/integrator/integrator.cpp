@@ -39,7 +39,7 @@ class Integrator : public Block {
   void integrated() override { integrated_ = true; }
   // its reset (the run ends a step where it rises, so it lands there, #156 review) and its limits, when it has
   // them (a step ends where it reaches one, #114)
-  std::vector<double> zero_crossings(const Values& in) const override {
+  std::vector<double> zero_crossings(const Context&, const Values& in) const override {
     const double reset = get_or(in, "reset") > 0 ? 1.0 : -1.0;
     if (!std::isfinite(upper_)) return {reset};
     return {reset, y_ - upper_, y_ - lower_};

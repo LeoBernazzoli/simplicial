@@ -42,6 +42,16 @@ class Calling {
   int exceptions_;
 };
 
+// While alive, the run is at a point inside a step (Context::minor): blocks with modes keep them.
+struct Minor {
+  explicit Minor(toolkit::Context& c) : ctx(c), was(c.minor) { ctx.minor = true; }
+  Minor(const Minor&) = delete;
+  Minor& operator=(const Minor&) = delete;
+  ~Minor() { ctx.minor = was; }
+  toolkit::Context& ctx;
+  bool was;
+};
+
 // A discrete sample time of its own (#126): hits at offset + k·period, s.
 struct Rate {
   double period = 0, offset = 0;
@@ -73,10 +83,11 @@ class Run {
   // next (Solver::next_step; with no continuous state, an adaptive solver's largest), at most max_step (0: a fiftieth of the run, as Simulink's auto) and
   // never past `left` (0: no end). The executor puts it in the context's dt for advance(); the next
   // pass then sees it as the step since the last one, as dt always was.
-  // `t`: the run clock now. A block's own sample time (Rate) forces a major step at each of its hits.
+  // `t`: the run clock now. A block's own sample time (Rate) forces a major step at each of its hits, and a
+  // block's breakpoint (a Pulse's edge) one there.
   double next_step(double t, double left);
   // A Step flow's next step from `t`: the clock step (back onto its grid after an event), ending at an
-  // active story's end (#126).
+  // active story's end (#126) or a block's breakpoint.
   double story_step(double t);
   // Every signal block outside stories, once, in order. Returns the monitors' samples
   // (signal messages, sent by frame()).
@@ -238,6 +249,7 @@ class Run {
   // to watch (until it has none); whose each is ((continuous_ index, event) for a Model's, kNoModel for a
   // block's); and those the last event left at zero.
   std::vector<Node*> continuous_nodes_;
+  std::vector<Node*> breakpoint_nodes_;  // the continuous ones with breakpoints (a Pulse on the clock): steps end there
   std::map<const Node*, const StoryStep*> story_of_node_;  // a continuous node's story: evaluated while it is active
   bool asleep(const Node* n) const {
     const auto s = story_of_node_.find(n);
@@ -266,6 +278,7 @@ class Run {
   std::vector<Rate> rates_;
   static bool hit(const Rate& r, double t);
   double base_step(double t, double left);
+  double to_breakpoint(double t, double h) const;
   // How the run's solver took part (run.finished.integrated): "none", "clock" or "solver"; "" before it is known.
   std::string integrated_;
   std::unique_ptr<toolkit::solve::Solver> solver_;  // the run's, over every continuous state
