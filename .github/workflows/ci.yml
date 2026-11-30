@@ -87,6 +87,11 @@ jobs:
     steps:
       - uses: actions/checkout@v5
       - run: python3 protocol/gen_ts.py --check
+      # every workflow parses: release.yml didn't after #125, and GitHub ran none of its jobs, a tag's included
+      - name: Workflows parse
+        run: |
+          python3 -c 'import yaml' 2>/dev/null || pip install --user --break-system-packages pyyaml
+          python3 scripts/check_workflows.py
 
   web:
     name: Page (typecheck, tests, build)
