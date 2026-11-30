@@ -1,7 +1,7 @@
 #pragma once
 
-// Optional external toolkits: declared in toolkits.toml at the repository root and installed on
-// demand into engine/toolkit/<name>. Stations may declare required toolkits in
+// Optional external toolkits: declared in the platform's toolkits.toml (paperboat's, the only registry:
+// toolkit_registry) and installed on demand into engine/toolkit/<name>. Stations may declare required toolkits in
 // toolkit_requirements.toml (or import/use them in descriptor.toml).
 
 #include <compare>
@@ -28,15 +28,13 @@ struct ToolkitEntry {
   std::string description;
   bool optional = true;
   bool builtin = false;
-  std::string engine;
-  std::string prefix;  // example folder prefix ("ocv" → ocv-01-…), from toolkits.toml
   bool installed = false;
   bool required = false;
   std::string version;
   std::vector<std::string> versions;
   std::string default_version;
   std::vector<std::string> blocks;  // block types it provides, from toolkits.toml
-  std::vector<std::string> needs;  // toolkits it requires built first, from toolkits.toml (`requires`)
+  std::vector<std::string> needs;  // toolkits it requires built first, from toolkits.toml
 };
 
 struct ToolkitInspectBlock {
@@ -111,8 +109,16 @@ std::vector<std::string> list_releases(const ToolkitEntry& entry, const ToolkitL
 // An installed toolkit is outdated when a newer release exists, or, installed from main ("dev"), when main moved on.
 bool toolkit_outdated(const ToolkitEntry& entry, const std::filesystem::path& repo_root = {});
 
-// Locate the Paperboat repository root (containing toolkits.toml and engine/toolkit).
+// Locate the engine's root: a checkout or a release folder (commands.toml and engine/toolkit), else the
+// installed share/paperboat.
 std::filesystem::path find_repo_root(const std::filesystem::path& hint = {});
+
+// The toolkit registry, the platform's toolkits.toml (simplicial#132): in $PAPERBOAT_DATA_DIR, else this
+// prefix's share/paperboat, else beside the paperboat CLI ($PAPERBOAT_BIN, else on PATH: its prefix's
+// share/paperboat or, a build, its own folder), else a paperboat checkout next to `repo_root`. Empty: none.
+std::filesystem::path toolkit_registry(const std::filesystem::path& repo_root = {});
+// What to say when there is none: where Simplicial looked and what to do.
+extern const char* const kNoToolkitRegistry;
 
 // Where toolkits are installed: <root>/engine/toolkit in a checkout (compiled into the engine), else
 // $PAPERBOAT_HOME/toolkits, where each is built as a plugin against the installed SDK (pb#354).
@@ -122,7 +128,8 @@ std::filesystem::path toolkit_dir(const std::filesystem::path& root, std::string
 // The installed SDK next to this binary: <prefix>/lib*/cmake/Paperboat, or empty in a build tree (pb#177).
 std::filesystem::path sdk_dir();
 
-// Parse toolkits.toml text or file. Throws DescriptorError on invalid TOML or missing fields.
+// Parse toolkits.toml text or file: its optional toolkits (base is the built-in one). Throws
+// DescriptorError on invalid TOML or missing fields.
 std::vector<ToolkitEntry> parse_toolkits_manifest(std::string_view toml_text);
 std::vector<ToolkitEntry> load_toolkits_manifest(const std::filesystem::path& manifest_path);
 
@@ -131,7 +138,8 @@ std::vector<ToolkitEntry> load_toolkits_manifest(const std::filesystem::path& ma
 std::vector<std::string> load_toolkit_requirements(const std::filesystem::path& station_dir,
                                                    const std::vector<ToolkitEntry>& known = {});
 
-// All toolkits from toolkits.toml with `installed` and `required` populated.
+// All toolkits from toolkits.toml with `installed` and `required` populated; the built-in one alone, said
+// once on stderr, when there is no registry.
 std::vector<ToolkitEntry> list_toolkits(const std::filesystem::path& repo_root = {},
                                         const std::filesystem::path& station_dir = {},
                                         bool fetch_versions = false);

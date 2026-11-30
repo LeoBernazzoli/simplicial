@@ -554,19 +554,25 @@ TEST_CASE("built-in templates carry their own descriptions") {
 
 TEST_CASE("toolkits manifest, requirements detection, and installer lifecycle") {
   namespace fs = std::filesystem;
+  // the platform's registry (#132): base is the built-in one, not an entry; needs and blocks per optional one
   const auto parsed = tk::parse_toolkits_manifest(R"(
 [[toolkits]]
+name = "base"
+kind = "base"
+repo = "https://github.com/paperboatlab/simplicial.git"
+
+[[toolkits]]
 name = "opencv"
+kind = "optional"
 repo = "https://github.com/paperboatlab/paperboat-toolkit-opencv.git"
 description = "Image blocks."
-optional = true
-engine = ">=0.1"
+needs = ["optimization"]
 blocks = ["gray", "canny"]
 )");
   REQUIRE(parsed.size() == 1);
   CHECK(parsed[0].name == "opencv");
   CHECK(parsed[0].optional);
-  CHECK(parsed[0].engine == ">=0.1");
+  CHECK(parsed[0].needs == std::vector<std::string>{"optimization"});
   CHECK(parsed[0].blocks == std::vector<std::string>{"gray", "canny"});
   CHECK(nlohmann::json::parse(tk::toolkits_json(parsed))[0]["blocks"] == nlohmann::json{"gray", "canny"});
 
@@ -590,10 +596,14 @@ description = "Quadratic and linear programs."
   fs::create_directories(station_dir);
   fs::create_directories(remote);
 
+  // the registry is the platform's, found through $PAPERBOAT_DATA_DIR (#132), never in the engine's root
+  const fs::path registry = tmp / "registry";
+  fs::create_directories(registry);
+  setenv("PAPERBOAT_DATA_DIR", registry.c_str(), 1);
   {
-    std::ofstream out(root / "toolkits.toml");
-    out << "[[toolkits]]\nname = \"opencv\"\nrepo = \"" << remote.string()
-        << "\"\ndescription = \"OpenCV toolkit\"\noptional = true\nengine = \">=0.1\"\n";
+    std::ofstream out(registry / "toolkits.toml");
+    out << "[[toolkits]]\nname = \"opencv\"\nkind = \"optional\"\nrepo = \"" << remote.string()
+        << "\"\ndescription = \"OpenCV toolkit\"\n";
   }
   {
     std::ofstream out(station_dir / "toolkit_requirements.toml");
@@ -653,7 +663,7 @@ description = "Quadratic and linear programs."
   const fs::path no_repo_root = tmp / "no-repo";
   fs::create_directories(no_repo_root / "engine" / "toolkit");
   {
-    std::ofstream out(no_repo_root / "toolkits.toml");
+    std::ofstream out(registry / "toolkits.toml");
     out << "[[toolkits]]\nname = \"optimization\"\n";
   }
   const auto no_source = tk::install_toolkit(
@@ -661,6 +671,17 @@ description = "Quadratic and linear programs."
   CHECK_FALSE(no_source.ok);
   CHECK(no_source.message.find("no source") != std::string::npos);
 
+  // No registry found: the built-in toolkit alone, and an install says why, not just "unknown"
+  fs::remove(registry / "toolkits.toml");
+  CHECK(tk::toolkit_registry(root).empty());
+  CHECK(tk::list_toolkits(root, station_dir).size() == 1);
+  // ...and the built-in packages a station imports are never toolkits to install
+  std::ofstream(station_dir / "descriptor.toml") << "import = [\"base\", \"signal\"]\n";
+  CHECK(tk::load_toolkit_requirements(station_dir, tk::list_toolkits(root, station_dir)) == std::vector<std::string>{"opencv"});
+  CHECK(tk::install_toolkit("opencv", "dev", root, {.source_dir = {}, .build_dir = {}, .skip_rebuild = true}, logger).message ==
+        tk::kNoToolkitRegistry);
+
+  unsetenv("PAPERBOAT_DATA_DIR");
   fs::remove_all(tmp, ec);
 }
 

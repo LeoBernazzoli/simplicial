@@ -1,6 +1,6 @@
 // Run › Toolkits…: the optional toolkits in the kit's package manager (PackageWindow, PackagePanel: "Julix shows Julia,
 // Simplicial its toolkits, Articula the Modelica libraries"), from legacy's Toolkits.tsx. The engine is the runtime, the
-// installed toolkits the environment, toolkits.toml the registry; installing, updating and removing are the station's
+// installed toolkits the environment, paperboat's toolkits.toml the registry; installing, updating and removing are the station's
 // (`toolkit.install`, `toolkit.uninstall`; `toolkits.status` says how it goes, the Console what it printed), and a
 // restart of the station picks the blocks up.
 import { newerRelease, PackagePanel, PackageWindow } from "@paperboatlab/ui/packages";
@@ -48,6 +48,10 @@ export function Toolkits({ toolkits, connected, version, station, send, onClose 
         }}
         registry={{
           title: "toolkits.toml", pickVersion: true, itemsLabel: `${items.length} ${items.length === 1 ? "toolkit" : "toolkits"}`,
+          // the registry is paperboat's (#132), never empty: none listed is none found
+          error: connected && items.length === 0
+            ? "No toolkit registry: Simplicial lists the toolkits from paperboat's toolkits.toml, not found on this computer. Install paperboat, or set PAPERBOAT_DATA_DIR to the folder that holds it."
+            : undefined,
           items: items.map((t) => ({
             name: t.name, latest: versionOf(t) ?? t.default ?? t.versions?.[0], description: t.description, repo: t.repo,
             versions: [...(t.versions ?? []), "dev"], facts: t.required && !t.installed ? ["missing: this station needs it"] : undefined,

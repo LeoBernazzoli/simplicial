@@ -1,4 +1,4 @@
-// Installer coverage for toolkit installation, across every entry in toolkits.toml.
+// Installer coverage for toolkit installation, across every entry in the toolkit registry (paperboat's toolkits.toml).
 //
 // Installing a toolkit is the one path that clones or copies into the tree, writes a marker,
 // keeps a backup, and then rebuilds the host; it runs once per toolkit and, when it fails,
@@ -6,9 +6,12 @@
 // remote, no network, and no dependency on the real checkout.
 
 #include <algorithm>
+#include <cstdlib>
 #include <filesystem>
 #include <fstream>
 #include <iterator>
+#include <map>
+#include <optional>
 #include <sstream>
 #include <string>
 #include <string_view>
@@ -27,6 +30,7 @@ using paperboat::toolkit::ToolkitEntry;
 using paperboat::toolkit::install_toolkit;
 using paperboat::toolkit::list_toolkits;
 using paperboat::toolkit::load_toolkits_manifest;
+using paperboat::toolkit::toolkit_registry;
 using paperboat::toolkit::uninstall_toolkit;
 
 namespace {
@@ -40,6 +44,28 @@ void write_file(const fs::path& path, std::string_view text) {
   out << text;
   REQUIRE(out.good());
 }
+
+// The registry the tests use: $PAPERBOAT_DATA_DIR (CI checks out paperboat's), a paperboat checkout beside this one,
+// or the installed paperboat's.
+std::vector<ToolkitEntry> registry() {
+  const fs::path path = toolkit_registry(kRepoRoot);
+  INFO("no toolkit registry: set PAPERBOAT_DATA_DIR to a paperboat checkout, or install paperboat");
+  REQUIRE_FALSE(path.empty());
+  return load_toolkits_manifest(path);
+}
+
+// A fixture's registry for one test: $PAPERBOAT_DATA_DIR at `dir`, put back after.
+struct DataDir {
+  std::string old;
+  bool had;
+  explicit DataDir(const fs::path& dir) {
+    const char* v = std::getenv("PAPERBOAT_DATA_DIR");
+    had = v != nullptr;
+    if (had) old = v;
+    setenv("PAPERBOAT_DATA_DIR", dir.c_str(), 1);
+  }
+  ~DataDir() { had ? setenv("PAPERBOAT_DATA_DIR", old.c_str(), 1) : unsetenv("PAPERBOAT_DATA_DIR"); }
+};
 
 std::string read_file(const fs::path& path) {
   std::ifstream in(path);
@@ -63,10 +89,8 @@ Fixture make_fixture(const fs::path& tmp, const ToolkitEntry& entry) {
   f.target = f.root / "engine" / "toolkit" / entry.name;
 
   std::ostringstream manifest;
-  manifest << "[[toolkits]]\nname = \"" << entry.name << "\"\nrepo = \"" << f.source.generic_string()
-           << "\"\ndescription = \"" << entry.description << "\"\noptional = true\nengine = \"" << entry.engine
-           << "\"\n";
-  if (!entry.prefix.empty()) manifest << "prefix = \"" << entry.prefix << "\"\n";
+  manifest << "[[toolkits]]\nname = \"" << entry.name << "\"\nkind = \"optional\"\nrepo = \"" << f.source.generic_string()
+           << "\"\ndescription = \"" << entry.description << "\"\n";
   manifest << "blocks = [";
   for (std::size_t i = 0; i < entry.blocks.size(); ++i) {
     manifest << (i ? ", " : "") << "\"" << entry.blocks[i] << "\"";
@@ -85,7 +109,7 @@ Fixture make_fixture(const fs::path& tmp, const ToolkitEntry& entry) {
   for (const auto& block : entry.blocks) {
     write_file(f.source / "src" / entry.name / block / (block + ".cpp"), "// fixture block\n");
   }
-  write_file(f.source / "examples" / (entry.prefix.empty() ? "demo" : entry.prefix + "-01-demo") / "descriptor.toml",
+  write_file(f.source / "examples" / "demo" / "descriptor.toml",
              "domain = \"" + entry.name + "\"\n");
   return f;
 }
@@ -116,8 +140,8 @@ HostBuild no_rebuild() {
 
 }  // namespace
 
-TEST_CASE("every toolkit in toolkits.toml installs, lists and uninstalls") {
-  const auto catalog = load_toolkits_manifest(kRepoRoot / "toolkits.toml");
+TEST_CASE("every toolkit in the registry installs, lists and uninstalls") {
+  const auto catalog = registry();
   REQUIRE_FALSE(catalog.empty());
 
   const fs::path tmp = fs::temp_directory_path() / "paperboat_toolkit_matrix";
@@ -128,6 +152,7 @@ TEST_CASE("every toolkit in toolkits.toml installs, lists and uninstalls") {
     DYNAMIC_SECTION("toolkit " << entry.name) {
       REQUIRE_FALSE(entry.blocks.empty());
       const Fixture fixture = make_fixture(tmp, entry);
+      const DataDir data(fixture.root);
 
       std::vector<std::string> log;
       const auto logger = [&](std::string_view level, std::string_view text) {
@@ -201,10 +226,10 @@ TEST_CASE("a toolkit installs what it requires first, and cannot be uninstalled 
   }
   // `app` links `lib`, as the control toolkit links the optimization one: one press installs both.
   write_file(root / "toolkits.toml",
-             "[[toolkits]]\nname = \"lib\"\nrepo = \"" + (tmp / "source-lib").generic_string() +
-                 "\"\noptional = true\nengine = \">=0.1\"\n"
-                 "[[toolkits]]\nname = \"app\"\nrepo = \"" + (tmp / "source-app").generic_string() +
-                 "\"\noptional = true\nengine = \">=0.1\"\nrequires = [\"lib\"]\n");
+             "[[toolkits]]\nname = \"lib\"\nkind = \"optional\"\nrepo = \"" + (tmp / "source-lib").generic_string() + "\"\n"
+             "[[toolkits]]\nname = \"app\"\nkind = \"optional\"\nrepo = \"" + (tmp / "source-app").generic_string() +
+                 "\"\nneeds = [\"lib\"]\n");
+  const DataDir data(root);
 
   std::vector<std::string> log;
   const auto logger = [&](std::string_view level, std::string_view text) {
@@ -252,7 +277,7 @@ TEST_CASE("the cmake a build was made with is taken from its cache, not from PAT
 }
 
 TEST_CASE("installing a toolkit rebuilds the host, and a broken host build fails the install") {
-  const auto catalog = load_toolkits_manifest(kRepoRoot / "toolkits.toml");
+  const auto catalog = registry();
   REQUIRE_FALSE(catalog.empty());
   const ToolkitEntry& entry = catalog.front();
 
@@ -261,6 +286,7 @@ TEST_CASE("installing a toolkit rebuilds the host, and a broken host build fails
   fs::remove_all(tmp, ec);
 
   const Fixture fixture = make_fixture(tmp, entry);
+  const DataDir data(fixture.root);
   const fs::path toolkit_file = fixture.target / "toolkit.toml";
   const fs::path host_src = tmp / "host-src";
   const fs::path host_build = tmp / "host-build";
@@ -302,51 +328,34 @@ TEST_CASE("installing a toolkit rebuilds the host, and a broken host build fails
   fs::remove_all(tmp, ec);
 }
 
-TEST_CASE("toolkits.toml advertises the blocks each installed toolkit provides") {
-  const auto catalog = load_toolkits_manifest(kRepoRoot / "toolkits.toml");
-  REQUIRE_FALSE(catalog.empty());
+TEST_CASE("the registry beside the paperboat on PATH: an absolute entry's executable, never `.` or a plain file (#132)") {
+  const fs::path tmp = fs::temp_directory_path() / "paperboat_registry_on_path";
+  std::error_code ec;
+  fs::remove_all(tmp, ec);
+  const auto command = [&](const fs::path& dir, bool executable) {
+    write_file(dir / "paperboat", "#!/bin/sh\n");
+    if (executable) fs::permissions(dir / "paperboat", fs::perms::owner_all, fs::perm_options::replace);
+    write_file(dir / "toolkits.toml", "toolkits = []\n");  // a build folder's layout: the registry beside it
+  };
+  command(tmp / "dot", true);
+  command(tmp / "plain", false);
+  command(tmp / "prefix" / "bin", false);
+  fs::permissions(tmp / "prefix" / "bin" / "paperboat", fs::perms::owner_all, fs::perm_options::replace);
+  fs::remove(tmp / "prefix" / "bin" / "toolkits.toml");
+  write_file(tmp / "prefix" / "share" / "paperboat" / "toolkits.toml", "toolkits = []\n");
 
-  for (const auto& entry : catalog) {
-    DYNAMIC_SECTION("toolkit " << entry.name) {
-      // The catalog is what the app lists before install: a toolkit with no blocks there looks
-      // empty, and after install only the registry knows better.
-      CHECK_FALSE(entry.blocks.empty());
-      auto sorted = entry.blocks;
-      std::ranges::sort(sorted);
-      CHECK(std::ranges::adjacent_find(sorted) == sorted.end());
-      for (const auto& block : entry.blocks) {
-        CHECK_FALSE(block.empty());
-        CHECK(std::ranges::all_of(block, [](unsigned char c) {
-          return (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || c == '_';
-        }));
-      }
-
-      // Only check the package itself when this checkout has it installed (optional toolkits
-      // are gitignored, so CI usually does not).
-      const fs::path toolkit_dir = kRepoRoot / "engine" / "toolkit" / entry.name;
-      if (!fs::is_regular_file(toolkit_dir / "toolkit.toml")) continue;
-      const fs::path blocks_dir = toolkit_dir / "src" / entry.name;
-      if (!fs::is_directory(blocks_dir)) continue;
-
-      // The engine's block-folder convention: src/<package>/<block>/<block>.cpp.
-      std::vector<std::string> folders;
-      for (const auto& item : fs::directory_iterator(blocks_dir)) {
-        if (!item.is_directory()) continue;
-        const std::string name = item.path().filename().string();
-        if (fs::is_regular_file(item.path() / (name + ".cpp"))) folders.push_back(name);
-      }
-      for (const auto& folder : folders) {
-        INFO("toolkit " << entry.name << " ships block \"" << folder << "\"");
-        CHECK(std::ranges::find(entry.blocks, folder) != entry.blocks.end());
-      }
-
-      // And the reverse, for packages that do not define blocks in TOML.
-      if (read_file(toolkit_dir / "toolkit.toml").find("definitions") == std::string::npos) {
-        for (const auto& block : entry.blocks) {
-          INFO("toolkit " << entry.name << " lists block \"" << block << "\"");
-          CHECK(fs::is_directory(blocks_dir / block));
-        }
-      }
-    }
+  std::map<std::string, std::optional<std::string>> saved;
+  for (const char* v : {"PAPERBOAT_DATA_DIR", "PAPERBOAT_BIN", "PATH"}) {
+    const char* old = std::getenv(v);
+    saved[v] = old ? std::optional<std::string>(old) : std::nullopt;
+    unsetenv(v);
   }
+  const fs::path cwd = fs::current_path();
+  fs::current_path(tmp / "dot");
+  setenv("PATH", (".:" + (tmp / "plain").string() + ":" + (tmp / "prefix" / "bin").string()).c_str(), 1);
+  const fs::path found = toolkit_registry(tmp / "root");  // no paperboat checkout beside this root
+  fs::current_path(cwd);
+  for (const auto& [v, old] : saved) old ? setenv(v.c_str(), old->c_str(), 1) : unsetenv(v.c_str());
+  CHECK(found == fs::weakly_canonical(tmp / "prefix" / "share" / "paperboat" / "toolkits.toml"));
+  fs::remove_all(tmp, ec);
 }

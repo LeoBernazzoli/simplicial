@@ -9,6 +9,7 @@
 #include <filesystem>
 #include <fstream>
 #include <functional>
+#include <iostream>
 #include <regex>
 #include <set>
 #include <sstream>
@@ -28,7 +29,7 @@ using nlohmann::json;
 namespace fs = std::filesystem;
 
 bool has_repo_markers(const fs::path& dir) {
-  return !dir.empty() && fs::is_regular_file(dir / "toolkits.toml") && fs::is_directory(dir / "engine" / "toolkit");
+  return !dir.empty() && fs::is_regular_file(dir / "commands.toml") && fs::is_directory(dir / "engine" / "toolkit");
 }
 
 fs::path walk_up(fs::path p) {
@@ -402,12 +403,64 @@ std::vector<std::string> list_releases(const ToolkitEntry& entry, const ToolkitL
   return parse_release_tags(out);
 }
 
-// An installed package: <prefix>/bin/paperboat with the registries in <prefix>/share/paperboat.
+// An installed package: <prefix>/bin/simplicial-engine with its files in <prefix>/share/paperboat.
 fs::path install_root() {
   const fs::path exe = platform::exe_path();
   if (exe.empty()) return {};
   const fs::path share = exe.parent_path().parent_path() / "share" / "paperboat";
-  return fs::is_regular_file(share / "toolkits.toml") ? share : fs::path{};
+  return fs::is_directory(share / "protocol") ? share : fs::path{};
+}
+
+const char* const kNoToolkitRegistry =
+    "no toolkit registry: Simplicial lists the optional toolkits from paperboat's toolkits.toml, not found here "
+    "(install paperboat, or set PAPERBOAT_DATA_DIR to the folder that holds it); only the built-in toolkits are listed";
+
+fs::path toolkit_registry(const fs::path& repo_root) {
+  std::error_code ec;
+  const auto in = [&](const fs::path& dir) { return !dir.empty() && fs::is_regular_file(dir / "toolkits.toml", ec); };
+  if (const char* d = std::getenv("PAPERBOAT_DATA_DIR"); d && *d) return in(d) ? fs::path(d) / "toolkits.toml" : fs::path{};
+  // a paperboat CLI's registry: <prefix>/share/paperboat when installed, its own folder when built
+  const auto beside = [&](const fs::path& exe) -> fs::path {
+    const fs::path bin = fs::weakly_canonical(exe, ec).parent_path();
+    for (const fs::path& dir : {bin.parent_path() / "share" / "paperboat", bin})
+      if (in(dir)) return dir / "toolkits.toml";
+    return {};
+  };
+  if (const fs::path exe = platform::exe_path(); !exe.empty())
+    if (const fs::path dir = exe.parent_path().parent_path() / "share" / "paperboat"; in(dir)) return dir / "toolkits.toml";
+  if (const char* b = std::getenv("PAPERBOAT_BIN"); b && *b)
+    if (auto p = beside(b); !p.empty()) return p;
+  if (const char* path = std::getenv("PATH")) {
+#ifdef _WIN32
+    constexpr char sep = ';';
+    const char* const names[] = {"paperboat.exe"};
+#else
+    constexpr char sep = ':';
+    const char* const names[] = {"paperboat"};
+#endif
+    // as a shell finds the command: absolute entries only (never `.`, a project folder), an executable file
+    const auto runnable = [&](const fs::path& f) {
+      return fs::is_regular_file(f, ec) && (fs::status(f, ec).permissions() & fs::perms::owner_exec) != fs::perms::none;
+    };
+    std::istringstream dirs(path);
+    for (std::string dir; std::getline(dirs, dir, sep);)
+      for (const char* name : names)
+        if (fs::path(dir).is_absolute() && runnable(fs::path(dir) / name))
+          if (auto p = beside(fs::path(dir) / name); !p.empty()) return p;
+  }
+  const fs::path root = repo_root.empty() ? find_repo_root() : repo_root;
+  if (!root.empty() && in(root.parent_path() / "paperboat")) return root.parent_path() / "paperboat" / "toolkits.toml";
+  return {};
+}
+
+// The registry's toolkits, or none with `why` set when there is no registry.
+static std::vector<ToolkitEntry> registry_entries(const fs::path& root, std::string* why = nullptr) {
+  const fs::path registry = toolkit_registry(root);
+  if (registry.empty()) {
+    if (why) *why = kNoToolkitRegistry;
+    return {};
+  }
+  return load_toolkits_manifest(registry);
 }
 
 fs::path find_repo_root(const fs::path& hint) {
@@ -471,16 +524,13 @@ std::vector<ToolkitEntry> parse_toolkits_manifest(std::string_view toml_text) {
     e.name = (*tbl)["name"].value_or(std::string{});
     e.repo = (*tbl)["repo"].value_or(std::string{});
     e.description = (*tbl)["description"].value_or(std::string{});
-    e.optional = (*tbl)["optional"].value_or(true);
-    e.engine = (*tbl)["engine"].value_or(std::string{});
-    e.prefix = (*tbl)["prefix"].value_or(std::string{});
     if (const auto* blocks = (*tbl)["blocks"].as_array()) {
       for (const auto& b : *blocks) {
         if (auto v = b.value<std::string>()) e.blocks.push_back(*v);
       }
     }
     // Another optional toolkit this one links: installing this one installs that first.
-    if (const auto* needed = (*tbl)["requires"].as_array()) {
+    if (const auto* needed = (*tbl)["needs"].as_array()) {
       for (const auto& r : *needed) {
         if (auto v = r.value<std::string>()) e.needs.push_back(*v);
       }
@@ -490,6 +540,7 @@ std::vector<ToolkitEntry> parse_toolkits_manifest(std::string_view toml_text) {
     if (e.name.empty()) {
       throw DescriptorError("toolkits[" + std::to_string(i) + "]: needs name");
     }
+    if ((*tbl)["kind"].value_or(std::string{"optional"}) == "base") continue;  // built in: list_toolkits' first entry
     out.push_back(std::move(e));
   }
   return out;
@@ -511,9 +562,11 @@ std::vector<std::string> load_toolkit_requirements(const fs::path& station_dir,
     if (!k.builtin) known_names.insert(k.name);
   }
 
+  // a built-in package (base, board, …) is never a toolkit to install, registry or none (#132)
+  const auto packages = builtins().packages();
   std::vector<std::string> reqs;
   auto add = [&](const std::string& name) {
-    if (name.empty() || name == "builtin") return;
+    if (name.empty() || name == "builtin" || std::ranges::find(packages, name) != packages.end()) return;
     if (!known_names.empty() && !known_names.contains(name)) return;
     if (std::ranges::find(reqs, name) == reqs.end()) reqs.push_back(name);
   };
@@ -582,10 +635,12 @@ std::vector<ToolkitEntry> list_toolkits(const fs::path& repo_root,
   builtin_entry.description = "Paperboat standard toolkit packages (" + pkg_list + ")";
 
   const fs::path root = repo_root.empty() ? find_repo_root(station_dir) : repo_root;
-  if (root.empty() || !fs::is_regular_file(root / "toolkits.toml")) {
-    return {std::move(builtin_entry)};
+  std::string why;
+  auto entries = root.empty() ? std::vector<ToolkitEntry>{} : registry_entries(root, &why);
+  if (!why.empty()) {
+    static std::once_flag said;
+    std::call_once(said, [&] { std::cerr << "simplicial: " << why << '\n'; });
   }
-  auto entries = load_toolkits_manifest(root / "toolkits.toml");
   const auto reqs = load_toolkit_requirements(station_dir, entries);
   for (auto& e : entries) {
     const fs::path target = toolkit_dir(root, e.name);
@@ -901,12 +956,11 @@ ToolkitResult install_toolkit(std::string_view name,
     return {false, "cannot install built-in toolkit"};
   }
   const fs::path root = repo_root.empty() ? find_repo_root() : repo_root;
-  if (root.empty() || !fs::is_regular_file(root / "toolkits.toml")) {
-    return {false, "cannot find toolkits.toml in repository root"};
-  }
-  const auto entries = load_toolkits_manifest(root / "toolkits.toml");
+  if (root.empty()) return {false, "cannot find the engine's root (engine/toolkit)"};
+  std::string why;
+  const auto entries = registry_entries(root, &why);
   const ToolkitEntry* entry = find_entry(entries, name);
-  if (!entry) return {false, "unknown toolkit \"" + std::string(name) + "\""};
+  if (!entry) return {false, why.empty() ? "unknown toolkit \"" + std::string(name) + "\"" : why};
   if (entry->builtin) return {false, "cannot install built-in toolkit"};
   // A checkout compiles toolkits into its engine; an installed paperboat builds each as a plugin (pb#354).
   const bool checkout = toolkits_dir(root) == root / "engine" / "toolkit";
@@ -930,7 +984,7 @@ ToolkitResult install_toolkit(std::string_view name,
     for (const auto& req : e.needs) {
       const ToolkitEntry* dependency = find_entry(entries, req);
       if (!dependency) {
-        error = "toolkit \"" + e.name + "\" requires \"" + req + "\", which toolkits.toml does not list";
+        error = "toolkit \"" + e.name + "\" requires \"" + req + "\", which the toolkit registry does not list";
         return;
       }
       if (!dependency->builtin && !installed(*dependency)) add(*dependency);
@@ -987,12 +1041,11 @@ ToolkitResult uninstall_toolkit(std::string_view name,
     return {false, "cannot uninstall built-in toolkit"};
   }
   const fs::path root = repo_root.empty() ? find_repo_root() : repo_root;
-  if (root.empty() || !fs::is_regular_file(root / "toolkits.toml")) {
-    return {false, "cannot find toolkits.toml in repository root"};
-  }
-  const auto entries = load_toolkits_manifest(root / "toolkits.toml");
+  if (root.empty()) return {false, "cannot find the engine's root (engine/toolkit)"};
+  std::string why;
+  const auto entries = registry_entries(root, &why);
   const ToolkitEntry* entry = find_entry(entries, name);
-  if (!entry) return {false, "unknown toolkit \"" + std::string(name) + "\""};
+  if (!entry) return {false, why.empty() ? "unknown toolkit \"" + std::string(name) + "\"" : why};
   if (entry->builtin) return {false, "cannot uninstall built-in toolkit"};
 
   const fs::path target_dir = toolkit_dir(root, entry->name);
@@ -1026,8 +1079,8 @@ ToolkitResult uninstall_toolkit(std::string_view name,
 std::vector<std::string> list_toolkit_versions(std::string_view name,
                                                const fs::path& repo_root) {
   const fs::path root = repo_root.empty() ? find_repo_root() : repo_root;
-  if (root.empty() || !fs::is_regular_file(root / "toolkits.toml")) return {};
-  const auto entries = load_toolkits_manifest(root / "toolkits.toml");
+  if (root.empty()) return {};
+  const auto entries = registry_entries(root);
   const ToolkitEntry* entry = find_entry(entries, name);
   if (!entry) return {};
 

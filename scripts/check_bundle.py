@@ -7,12 +7,13 @@ a combined work under that licence, so this checker fails on every trace of one:
 
     scripts/check_bundle.py --prefix <install tree>          # a `cmake --install` output
     scripts/check_bundle.py --archive <tar.gz|zip|whl|deb|rpm> ...
-    scripts/check_bundle.py --list                           # the names, from toolkits.toml
+    scripts/check_bundle.py --list                           # the names, from the toolkit registry
     scripts/check_bundle.py --self-test                      # the checker's own tests
 
-It reads the optional names from the root ``toolkits.toml`` and from any installed
-``engine/toolkit/<name>/toolkit.toml``: a toolkit counts as optional whether or not the catalog
-still mentions it. Exit 0 when clean, 1 when something would ship, 2 on a usage or tooling error.
+It reads the optional names from the toolkit registry (paperboat's ``toolkits.toml``:
+``$PAPERBOAT_DATA_DIR``, else a ``paperboat`` checkout beside this one) and from any installed
+``engine/toolkit/<name>/toolkit.toml``: a toolkit counts as optional whether or not the registry
+mentions it, or is found. Exit 0 when clean, 1 when something would ship, 2 on a usage or tooling error.
 """
 
 from __future__ import annotations
@@ -37,15 +38,25 @@ def repo_root() -> Path:
     return Path(__file__).resolve().parent.parent
 
 
-def optional_names(root: Path) -> set[str]:
-    """The optional package names, from the catalog and from installed toolkit manifests."""
+def registry(root: Path) -> Path:
+    """The toolkit registry, the platform's toolkits.toml (simplicial#132).
+
+    Only $PAPERBOAT_DATA_DIR and a sibling checkout, not the engine's whole lookup (toolkit_registry: an
+    installed paperboat, $PAPERBOAT_BIN, PATH) on purpose: this guards a build, so it reads the registry CI
+    clones beside it, and without one still catches every toolkit installed in engine/toolkit."""
+    data_dir = os.environ.get("PAPERBOAT_DATA_DIR")
+    return Path(data_dir) / "toolkits.toml" if data_dir else root.parent / "paperboat" / "toolkits.toml"
+
+
+def optional_names(root: Path, catalog: Path | None = None) -> set[str]:
+    """The optional package names, from the registry and from installed toolkit manifests."""
     names: set[str] = set()
 
-    catalog = root / "toolkits.toml"
+    catalog = catalog or registry(root)
     if catalog.is_file():
         data = tomllib.loads(catalog.read_text(encoding="utf-8"))
         for entry in data.get("toolkits", []):
-            if entry.get("optional") is True and entry.get("name"):
+            if entry.get("kind") == "optional" and entry.get("name"):
                 names.add(str(entry["name"]))
 
     # engine/toolkit/<name>/toolkit.toml: the install point. A toolkit is optional even if the
@@ -201,12 +212,12 @@ def self_test() -> int:
         tmp_path = Path(tmp)
         root = tmp_path / "root"
         (root / "engine" / "toolkit").mkdir(parents=True)
-        (root / "toolkits.toml").write_text(
-            '[[toolkits]]\nname = "zzmesh"\noptional = true\n'
-            '[[toolkits]]\nname = "zzbuilt"\noptional = false\n',
+        (tmp_path / "toolkits.toml").write_text(
+            '[[toolkits]]\nname = "zzmesh"\nkind = "optional"\n'
+            '[[toolkits]]\nname = "zzbuilt"\nkind = "base"\n',
             encoding="utf-8",
         )
-        names = optional_names(root)
+        names = optional_names(root, tmp_path / "toolkits.toml")
         assert names == {"zzmesh"}, f"optional_names: {names}"
 
         def tree(label: str, files: list[str]) -> Path:
@@ -222,7 +233,6 @@ def self_test() -> int:
             "clean",
             [
                 "bin/paperboat",
-                "share/paperboat/toolkits.toml",
                 "share/paperboat/protocol/smoke_test.py",
                 "include/paperboat/toolkit/block.hpp",
                 "lib/paperboat/python/paperboat/__init__.py",
@@ -268,7 +278,7 @@ def self_test() -> int:
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("--root", type=Path, default=repo_root(), help="the checkout that holds toolkits.toml")
+    parser.add_argument("--root", type=Path, default=repo_root(), help="the engine checkout (engine/toolkit)")
     parser.add_argument("--prefix", type=Path, help="an install tree (a `cmake --install` output)")
     parser.add_argument(
         "--archive", type=Path, action="extend", nargs="+", default=[], metavar="FILE",
@@ -284,7 +294,7 @@ def main() -> int:
     try:
         names = optional_names(args.root)
     except (OSError, tomllib.TOMLDecodeError) as error:
-        print(f"{args.root / 'toolkits.toml'}: {error}", file=sys.stderr)
+        print(f"{registry(args.root)}: {error}", file=sys.stderr)
         return 2
 
     if args.list:

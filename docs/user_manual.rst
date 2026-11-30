@@ -128,7 +128,9 @@ Julia and Python stations run (``paperboat launcher --page runtimes``).
 block library lists as not installed) opens the package manager: **toolkits**, the optional
 toolkits installed into the engine that serves the station, each with its version, Update when a
 newer release is out, and × to remove it (not one the station needs); **registry**, every toolkit
-``toolkits.toml`` lists, to search, read and add at a release (or ``dev``). Installing builds the
+paperboat's ``toolkits.toml`` lists, to search, read and add at a release (or ``dev``). Simplicial
+finds that file beside the ``paperboat`` command (or in ``$PAPERBOAT_DATA_DIR``); without it the
+registry says so and lists none. Installing builds the
 toolkit against the engine; the Console shows what it prints. **Restart station** brings its blocks
 in.
 

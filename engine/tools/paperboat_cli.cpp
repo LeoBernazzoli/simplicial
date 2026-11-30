@@ -1125,7 +1125,7 @@ int cmd_update(const std::vector<std::string_view>& args) {
   }
   const fs::path root = tk::find_repo_root();
   if (root.empty()) {
-    std::cerr << "paperboat update: needs a git checkout of paperboat (no toolkits.toml found from here)\n";
+    std::cerr << "paperboat update: needs a git checkout of paperboat (no engine root found from here)\n";
     return 1;
   }
   const auto log = [](std::string_view level, std::string_view text) {

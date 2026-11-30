@@ -9,7 +9,7 @@ import path from "node:path";
 import { test } from "node:test";
 import { browser, connect, ENGINE, missing, port, ROOT, sleep } from "./harness.ts";
 
-const TOOLKIT = "meshop";  // in toolkits.toml, optional; a checkout where it is installed skips this test
+const TOOLKIT = "meshop";  // in paperboat's toolkits.toml (the registry), optional; a checkout where it is installed skips this test
 const skip = missing || (fs.existsSync(path.join(ROOT, "engine/toolkit", TOOLKIT)) && `${TOOLKIT} is installed here`);
 
 test("a station that needs a toolkit not installed: its start says so before a build, and the wait screen offers Install", { skip, timeout: 120_000 }, async () => {

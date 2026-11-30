@@ -76,7 +76,7 @@ page ── paperboat/0 ── simplicial-engine host <station> ── paperboat
   other words go to the engine as typed). It calls the engine by path, never the platform's `paperboat` on PATH:
   `bin/simplicial-engine` in a release, `engine/build/tools/simplicial-engine` in a checkout; `PAPERBOAT_ROOT` is the app's
   folder. A `v*` tag's `release.yml` packs `simplicial-<version>.tar.gz`: bin/ (the engine static, libstdc++ static,
-  and `paperboat-scratchpad`), web/dist, protocol/, scripts/, commands.toml, toolkits.toml, icon.png (the kit's, for
+  and `paperboat-scratchpad`), web/dist, protocol/, scripts/, commands.toml, icon.png (the kit's, for
   the desktop entry) and an empty engine/toolkit/ (the root's markers).
 - `engine/scratchpad/`: the scratchpad station (the built-in toolkits, no domain).
 - `engine/tests/`: the Catch2 suite (`paperboat_tests`, run by `ctest`), its fixtures and the SDK test

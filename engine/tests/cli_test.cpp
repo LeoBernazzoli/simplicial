@@ -575,7 +575,7 @@ TEST_CASE("resolve_station_dir finds an installed toolkit example by prefix and 
   std::error_code ec;
   fs::remove_all(root, ec);
   fs::create_directories(example, ec);
-  std::ofstream(root / "toolkits.toml") << "[[toolkits]]\nname = \"opencv\"\nrepo = \"x\"\n";
+  std::ofstream(root / "commands.toml") << "";  // the engine root's marker, with engine/toolkit
   std::ofstream(example / "station.toml")
       << "[station]\nformat = 0\nname = \"ocv-01-parts-counter\"\nversion = \"0.1.0\"\n"
          "engine = \">=0.1\"\nlanguage = \"cpp\"\nrun = \"build/x\"\nport = 8781\n";
@@ -992,7 +992,7 @@ TEST_CASE("Installed package discovers sibling scratchpad binary when engine/scr
   const fs::path share_dir = prefix / "share" / "paperboat";
   fs::create_directories(bin_dir);
   fs::create_directories(share_dir);
-  std::ofstream(share_dir / "toolkits.toml") << "toolchains = []\n";
+  fs::create_directories(share_dir / "protocol");  // an installed engine's marker
   const fs::path installed_cli = bin_dir / "paperboat";
   fs::copy_file(cli, installed_cli, fs::copy_options::overwrite_existing);
 

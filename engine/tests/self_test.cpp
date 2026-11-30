@@ -38,13 +38,12 @@ struct EnvGuard {
 };
 
 // Build a minimal valid release .tar.gz archive (`paperboat-<ver>-Linux-x86_64.tar.gz`) containing a
-// runnable `bin/paperboat` and `share/paperboat/toolkits.toml`.
+// runnable `bin/paperboat` and `share/paperboat/protocol/`.
 fs::path make_release_archive(const fs::path& dir, std::string_view version, const fs::path& cli_bin) {
   const std::string top = "paperboat-" + std::string(version) + "-Linux-x86_64";
   const fs::path root = dir / "stage" / top;
   fs::create_directories(root / "bin");
-  fs::create_directories(root / "share" / "paperboat");
-  std::ofstream(root / "share" / "paperboat" / "toolkits.toml") << "toolkits = []\n";
+  fs::create_directories(root / "share" / "paperboat" / "protocol");
   if (!cli_bin.empty() && fs::is_regular_file(cli_bin)) {
     fs::copy_file(cli_bin, root / "bin" / "paperboat", fs::copy_options::overwrite_existing);
   } else {

@@ -25,7 +25,8 @@ cp -r "$cartpole" "$here/cart-pole"
 rm -rf "$here/cart-pole/build"
 port=$((20000 + $$ % 5000)) web=$((25000 + $$ % 5000))  # below the ephemeral range (32768+), clear of 30471, 513xx, 592xx
 "$app/simplicial-engine" start "$here/cart-pole" --port $port > "$here/start.log" 2>&1 && fail "the cart-pole started without its toolkits"
-grep -q "needs the optimization and control toolkits, not installed" "$here/start.log" || { cat "$here/start.log"; fail "the start didn't name the toolkits"; }
+# both named, in the registry's order (paperboat's toolkits.toml, #132)
+grep "toolkits, not installed" "$here/start.log" | grep "optimization" | grep -q "control" || { cat "$here/start.log"; fail "the start didn't name the toolkits"; }
 [ ! -d "$here/cart-pole/build" ] || fail "the start ran CMake"
 
 # the wait screen's Install: the page server installs what that start recorded, then starts it again on its port

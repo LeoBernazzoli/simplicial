@@ -72,7 +72,7 @@ test("the block library: toolkits on their shelves, search and Enter, a row's En
     })()`);
     await until("the dragged block on the Flow", `(${flowHead}).includes("2 blocks") && !${library}`);
 
-    // a toolkit not installed (toolkits.toml's, where the station has none installed): its head, how to install it
+    // a toolkit not installed (the registry's, where the station has none installed): its head, how to install it
     await click(".pg-flow .key", "Add block");
     await until("the block library", `document.querySelector(".tk-block")`);
     const absent = await run<string | null>(`document.querySelector('.lib-nav [role=group][aria-label="Not installed"] .tk-row')?.dataset.toolkit ?? null`);
