@@ -16,12 +16,15 @@ namespace paperboat::toolkit {
 class Stateless : public Block {
  public:
   using Fn = std::function<Values(const Context&, const Values&)>;
-  explicit Stateless(Fn fn) : fn_(std::move(fn)) {}
+  using Crossings = std::function<std::vector<double>(const Values&)>;
+  explicit Stateless(Fn fn, Crossings crossings = {}) : fn_(std::move(fn)), crossings_(std::move(crossings)) {}
   Values step(const Context& ctx, const Values& in) override { return fn_(ctx, in); }
   bool stateless() const override { return true; }
+  std::vector<double> zero_crossings(const Values& in) const override { return crossings_ ? crossings_(in) : std::vector<double>{}; }
 
  private:
   Fn fn_;
+  Crossings crossings_;
 };
 
 // A <package>/<type> function template with signal ports.

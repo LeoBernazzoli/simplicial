@@ -16,9 +16,8 @@ void add_absolute(Registry& registry) {
   add_pointwise(registry, make_template(
       "math", "absolute", "Absolute", {"u"}, {"y"}, {},
       [](const Values&, const Config&) {
-        return std::make_unique<Stateless>([](const Context&, const Values& in) {
-          return Values{{"y", std::abs(get_or(in, "u"))}};
-        });
+        return std::make_unique<Stateless>([](const Context&, const Values& in) { return Values{{"y", std::abs(get_or(in, "u"))}}; },
+                                           [](const Values& in) { return std::vector<double>{get_or(in, "u")}; });
       },
       "Computes the absolute value of u.", {.compact = true, .glyph = "abs", .icon = abs_icon()}));
 }

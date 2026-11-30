@@ -42,6 +42,8 @@ class Clock final : public Executor {
       const json samples = run.pass();  // blocks see dt as the step since the last pass
       run.context().dt = h;              // the step the station objects now take
       const auto ended = run.advance();
+      const double taken = run.context().dt;  // an event (a zero crossing) may end it sooner (#114)
+      fixed = fixed && taken == s.dt;
       const bool last = s.duration > 0 && (fixed ? k == steps : t >= s.duration - eps);
       const auto progress = s.duration > 0 ? std::optional(last ? 1.0 : std::min(1.0, t / s.duration)) : std::nullopt;
       // a frame every emit_every clock steps, or that much sim time when a solver sets the steps
@@ -55,7 +57,7 @@ class Clock final : public Executor {
         break;
       }
       if (last) break;
-      t = fixed ? (k + 1) * s.dt : t + h;
+      t = fixed ? (k + 1) * s.dt : t + taken;
     }
     return "done";
   }

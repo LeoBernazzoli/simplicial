@@ -43,9 +43,17 @@ class Model : public StationObject {
 
   // Whether its solver is the run's ("auto"): the run then integrates it with the flow's other
   // continuous states, evaluating continuous blocks at the solver's minor steps (#108).
-  // shortcut: the run then never calls step(), so a Model that changes its own state there (a
-  // bounce) should name a solver of its own, until the engine has events and zero crossings.
+  // A Model that changes its own state (a bounce, a reset) does it through events, below: the run
+  // then never calls step().
   bool follows_run() const { return follows_run_; }
+
+  // Events (#114, as Simulink's zero crossings and CVODE's rootfinding): functions of time, state and inputs
+  // whose sign change is an event. A run on its solver locates one inside a step, ends the step there, and
+  // calls on_event with the event's index, the time and the state there, which it may change (a bounce
+  // reverses a velocity); the solver then starts afresh. None (the default): it has none. A Model on a
+  // solver of its own steps itself and has no events located.
+  virtual solve::State events(double /*t*/, const solve::State& /*x*/, const Values& /*in*/) const { return {}; }
+  virtual void on_event(std::size_t /*which*/, double /*t*/, solve::State& /*x*/, const Values& /*in*/) {}
   // Its state, set by a run that integrates it (#108).
   void set_x(const solve::State& x) { x_.assign(x.begin(), x.end()); }
 

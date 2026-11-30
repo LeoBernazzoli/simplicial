@@ -64,6 +64,22 @@ struct Spring final : tk::Model {
   double k;
 };
 
+// A ball dropped from h0 onto the floor (#114): x = [height, velocity], x'' = −g. Its event is the floor
+// (height = 0); falling onto it, it bounces back at `e` times its speed.
+struct Ball final : tk::Model {
+  explicit Ball(const tk::Values& p) : Model({tk::get_or(p, "h0", 1), 0.0}), e(tk::get_or(p, "e", 0.8)) {}
+  tk::solve::State derivatives(double, const tk::solve::State& s, const tk::Values&) const override { return {s[1], -9.81}; }
+  tk::solve::State events(double, const tk::solve::State& s, const tk::Values&) const override { return {s[0]}; }
+  void on_event(std::size_t, double, tk::solve::State& s, const tk::Values&) override {
+    if (s[1] < 0) s = {0.0, -e * s[1]};
+  }
+  tk::Values read() const override { return {{"h", x()[0]}, {"v", x()[1]}}; }
+  std::vector<tk::Entity> entities(const std::string& id, double z) const override {
+    return {{.id = id + "/ball", .shape = "sphere", .pos = {0, x()[0], z}, .size = {0.1, 0.1, 0.1}}};
+  }
+  double e;
+};
+
 // A PID in continuous form (#108): u = kp·e + ki·∫e + kd·n·(e − z), z' = n·(e − z) (the derivative
 // through a first-order filter of bandwidth n). Its states are the run's to integrate: step() gives
 // u at them and never integrates.
@@ -213,6 +229,13 @@ inline const tk::Registry& registry() {
                 .links = {},
                 .block = tk::BlockDef{.type = "slider", .label = "Slider", .kind = tk::Kind::Source,
                                       .inputs = {{"force"}}, .outputs = {{"x"}, {"v"}}}}));
+    out.add(tk::define_object<Ball>(
+        "rig", {.type = "ball",
+                .label = "Ball",
+                .role = "body",
+                .props = {{.id = "h0", .default_value = 1}, {.id = "e", .default_value = 0.8}},
+                .links = {},
+                .block = tk::BlockDef{.type = "ball", .label = "Ball", .kind = tk::Kind::Source, .outputs = {{"h"}, {"v"}}}}));
     out.add(tk::define_object<Spring>(
         "rig", {.type = "spring",
                 .label = "Spring",

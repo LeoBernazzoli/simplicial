@@ -2503,3 +2503,68 @@ TEST_CASE("a discrete block on the clock runs at the clock's hits only, beside a
     REQUIRE_THAT(v, WithinAbs(tk < 0.005 ? 0.0 : 2 * tk - 0.01, 1e-9));
   }
 }
+
+TEST_CASE("events: a ball bounces at the floor exactly, its step ended at the crossing; the bounce's apex as e² h0 (#114)") {
+  Collected out;
+  const core::Station spec{.engine = "test", .catalog = &spring_catalog(), .run = {.duration = 6, .real_time = false}};
+  const json station = {{"objects", {{{"id", "ball"}, {"type", "ball"}, {"props", {{"h0", 1}, {"e", 0.8}}}}}}};
+  const json graph = {{"nodes", {{{"id", "ball"}, {"type", "ball"}}, {{"id", "g"}, {"type", "graph"}}}},
+                      {"edges", {{{"from", {"ball", "h"}}, {"to", {"g", "in"}}}}}};
+  REQUIRE(core::run("r", graph, station, spec, out.emit(), nullptr, {}, {{"solver", "rk45"}, {"solver_options", {{"rtol", 1e-9}, {"atol", 1e-12}, {"max_step", 0.02}}}}) == "done");
+  std::vector<std::pair<double, double>> h;
+  for (const auto& m : out.messages)
+    if (m["type"] == "signal" && m["node"] == "g") h.emplace_back(m["t"], m["v"]);
+  const double g = 9.81, t1 = std::sqrt(2 / g), v1 = g * t1, t2 = t1 + 2 * 0.8 * v1 / g;
+  double lowest = 1, apex = 0;
+  for (const auto& [t, v] : h) {
+    lowest = std::min(lowest, v);
+    if (t > t1 && t < t2) apex = std::max(apex, v);
+  }
+  CHECK(lowest > -1e-9);  // never through the floor, past its Zeno point (t1 (1 + e) / (1 − e) = 4.06 s) too
+  CHECK(std::abs(h.back().first - 6) < 1e-9);  // and the run goes on to its end
+  // the bounces come ever closer: from the tenth closer than 1e-6 s, taken at each step's end (#156 review)
+  CHECK(std::ranges::any_of(out.messages, [](const json& m) { return m.value("text", "").find("ball's event 0 chatters at") != std::string::npos; }));
+  // a step ends at each impact
+  CHECK(std::ranges::any_of(h, [&](const auto& s) { return std::abs(s.first - t1) < 1e-9; }));
+  CHECK(std::ranges::any_of(h, [&](const auto& s) { return std::abs(s.first - t2) < 1e-6; }));
+  CHECK_THAT(apex, WithinAbs(0.64, 1e-3));  // the steps' samples near the top of e² h0
+}
+
+TEST_CASE("zero crossings: a Saturation's corner and an Integrator's limit end a step exactly (#114)") {
+  // sin(πt) through a Saturation at 0.5: rk45 with no state steps every 0.2 s, but one ends at t = 1/6
+  const json sat = {{"nodes", {{{"id", "sine"}, {"type", "sine"}, {"params", {{"frequency", 0.5}}}},
+                               {{"id", "sat"}, {"type", "saturation"}, {"params", {{"min", -0.5}, {"max", 0.5}}}},
+                               {{"id", "g"}, {"type", "graph"}}}},
+                    {"edges", {{{"from", {"sine", "y"}}, {"to", {"sat", "u"}}}, {{"from", {"sat", "y"}}, {"to", {"g", "in"}}}}}};
+  const auto run = sample_run(sat, {{"solver", "rk45"}}, 2);
+  for (const double corner : {1.0 / 6, 5.0 / 6, 7.0 / 6, 11.0 / 6})
+    CHECK(std::ranges::any_of(run.by_node.at("g"), [&](const auto& s) { return std::abs(s.first - corner) < 1e-9; }));
+  // ∫ sin(πt) limited to 0.5: a step lands where it reaches the limit, so at t = 2 it is 0.5 − 2/π to the tolerance
+  const json limited = {{"nodes", {{{"id", "sine"}, {"type", "sine"}, {"params", {{"frequency", 0.5}}}},
+                                   {{"id", "int"}, {"type", "integrator"}, {"params", {{"limit", 1}, {"lower", -1}, {"upper", 0.5}}}},
+                                   {{"id", "g"}, {"type", "graph"}}}},
+                        {"edges", {{{"from", {"sine", "y"}}, {"to", {"int", "u"}}}, {{"from", {"int", "y"}}, {"to", {"g", "in"}}}}}};
+  const auto lim = sample_run(limited, {{"solver", "rk45"}, {"solver_options", {{"rtol", 1e-9}, {"atol", 1e-12}}}}, 2);
+  const double reach = std::acos(1 - std::numbers::pi / 2) / std::numbers::pi;  // (1 − cos πt)/π = 0.5
+  CHECK(std::ranges::any_of(lim.by_node.at("g"), [&](const auto& s) { return std::abs(s.first - reach) < 1e-8; }));
+  CHECK_THAT(lim.by_node.at("g").back().second, WithinAbs(0.5 - 2 / std::numbers::pi, 1e-6));
+}
+
+TEST_CASE("the run's state stays at its end: no solver step past the stop time (#114)") {
+  // the spring (x = cos t) on rk4: its last log says x at t = 10, not one step later (cos 10.01 = −0.8336)
+  const auto run = spring_run({{"solver", "rk4"}});
+  CHECK(std::ranges::any_of(run.logs, [](const json& m) { return m.value("text", "") == "spring-1: v = 0.544, x = -0.8391"; }));
+}
+
+TEST_CASE("an Integrator's reset is an event: on an adaptive solver it lands where the reset rises (#156 review)") {
+  // A Number 1 into an Integrator reset by a Step at 1.03 s, on rk45 (steps of 0.2 s): y = t − 1.03 after it, exactly
+  const json graph = {{"nodes", {{{"id", "one"}, {"type", "constant"}},
+                                 {{"id", "at"}, {"type", "step"}, {"params", {{"at", 1.03}}}},
+                                 {{"id", "int"}, {"type", "integrator"}},
+                                 {{"id", "g"}, {"type", "graph"}}}},
+                      {"edges", {{{"from", {"one", "y"}}, {"to", {"int", "u"}}}, {{"from", {"at", "y"}}, {"to", {"int", "reset"}}},
+                                 {{"from", {"int", "y"}}, {"to", {"g", "in"}}}}}};
+  const auto run = sample_run(graph, {{"solver", "rk45"}, {"solver_options", {{"rtol", 1e-9}, {"atol", 1e-12}}}}, 2);
+  CHECK(std::ranges::any_of(run.by_node.at("g"), [](const auto& s) { return std::abs(s.first - 1.03) < 1e-9; }));
+  CHECK_THAT(run.by_node.at("g").back().second, WithinAbs(2 - 1.03, 1e-9));
+}

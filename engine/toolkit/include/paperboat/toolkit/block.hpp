@@ -503,6 +503,12 @@ class Block {
   virtual std::vector<double> state() const { return {}; }
   virtual void set_state(const std::vector<double>& /*x*/) {}
   virtual std::vector<double> derivatives(const Context& /*ctx*/, const Values& /*in*/) const { return {}; }
+
+  // Zero crossings (#114, #126, Simulink's zero-crossing detection): signals of its inputs `in` (and its
+  // state) whose sign changes where its output has a corner or a jump (Saturation: u − max, u − min; Abs: u;
+  // a limited Integrator: y − upper, y − lower). A run on a solver locates a change inside a step and ends
+  // the step there, so the solver never steps over the corner. None (the default): it has none.
+  virtual std::vector<double> zero_crossings(const Values& /*in*/) const { return {}; }
 };
 
 // One instance of a block on a Step flow's path (a block with step ports). A path is at

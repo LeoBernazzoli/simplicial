@@ -11,7 +11,7 @@ On the run's solver (``auto``, the default) their states are the run's: it integ
 station's Models in one solver and evaluates what they read at its minor steps, so the tolerances
 decide their accuracy. A ``realize`` of ``tustin`` (the Derivative's default) makes a block discrete
 instead, at the clock step. ``transport_delay`` takes its input at the clock step and interpolates
-between those times.
+between those times, so a delay shorter than the clock step acts as one clock step.
 
 They were the control toolkit's (0.2.0) under the same types and params, so a flow saved with those
 blocks runs on these. A toolkit that still defines one of these types is skipped for that type, and

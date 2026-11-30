@@ -694,6 +694,8 @@ void Run::sample_times() {
     kind(id, "continuous");
   }
   emit_({{"type", "run.sample_times"}, {"run", id_}, {"nodes", kinds}});
+  if (!steps)
+    for (const auto& id : evaluated) continuous_nodes_.push_back(&g_.nodes.at(id));
   // What a Scope or Graph logs between major steps: the continuous blocks and the monitors (discrete outputs hold).
   if (!steps && (settings_.refine > 1 || settings_.output_step > 0)) {
     const std::set<std::string, std::less<>> fast_ids(evaluated.begin(), evaluated.end());
@@ -793,7 +795,7 @@ bool Run::hit(const Rate& r, double t) {
 }
 
 double Run::next_step(double t, double left) {
-  double h = base_step(left);
+  double h = base_step(t, left);
   if (rates_.empty()) return h;
   // the hits of every rate are forced major steps (#126), and with nothing continuous or on the clock, the run
   // steps from hit to hit; on the clock, to its next multiple
@@ -809,8 +811,11 @@ double Run::next_step(double t, double left) {
   return h;
 }
 
-double Run::base_step(double left) {
-  if (!continuous_blocks_ || hits_) return settings_.dt;
+double Run::base_step(double t, double left) {
+  // on the clock: its step, or back onto its grid after an event ended a step between its hits
+  const Rate grid{.period = settings_.dt, .offset = 0};
+  const double clock = hit(grid, t) ? settings_.dt : next_hit(grid, t) - t;
+  if (!continuous_blocks_ || hits_) return clock;
   // No continuous state: nothing for the tolerances to control, so an adaptive solver takes its
   // largest step, as Simulink's does (a fixed-step one, the clock step).
   const bool adaptive = settings_.solver == "rk45" || settings_.solver == "cvode" || settings_.solver == "ida";
@@ -820,7 +825,7 @@ double Run::base_step(double left) {
     h = std::min(h, o.max_step > 0 ? o.max_step : settings_.duration > 0 ? std::max(settings_.dt, settings_.duration / 50) : 50 * settings_.dt);
     if (left > 0 && h > left) h = left;
   } else {
-    h = settings_.dt;
+    h = clock;  // a fixed-step solver: the clock's
   }
   return h;
 }
@@ -1440,7 +1445,14 @@ std::optional<std::string> Run::advance() {
   }
   auto ended = state_ ? state_->step(ctx_) : std::nullopt;
   const double t0 = ctx_.t;
-  toolkit::solve::State x0, f0, x1;  // the step's ends, when it is logged inside (log_between)
+  // the run's end: its state stays there, never a solver step past it (#114)
+  // (what steps itself took its last update above, as Simulink's discrete states at the final time do)
+  if (settings_.duration > 0 && t0 >= settings_.duration - 1e-9 * std::max(1.0, settings_.duration)) {
+    ctx_.dt = 0;
+    return ended;
+  }
+  toolkit::solve::State x0, f0, x1;  // the step's ends, when it is logged inside (log_between) or has an event
+  const auto f = [this](double at, const toolkit::solve::State& s) { return derivatives(at, s); };
   if (!continuous_.empty()) {
     toolkit::solve::State x;
     for (const auto& c : continuous_) {
@@ -1469,21 +1481,128 @@ std::optional<std::string> Run::advance() {
     }
     if (changed) solver_->restart();
     const double t = ctx_.t;
-    if (!logged_.empty()) {
-      x0 = x;
+    x0 = x;
+    if (!logged_.empty() || crossings_) {
       f0 = derivatives(t, x0);
       put_states(x0);
     }
-    solver_->step(x, t, ctx_.dt, [this](double at, const toolkit::solve::State& s) { return derivatives(at, s); });
+    solver_->step(x, t, ctx_.dt, f);
     put_states(x);
     ctx_.t = t;
     x1 = std::move(x);
+  }
+  // Zero crossings (#114): a sign change of a block's or a Model's event function inside the step ends the
+  // step there, located by bisection.
+  std::vector<std::pair<std::size_t, std::size_t>> events;  // (continuous_ index, its event) at the step's end
+  if (crossings_ && continuous_blocks_) {
+    auto g0 = crossings(t0, x0);
+    // a function the last event left at zero (a Model reset its state there: a ball on the floor) is on the side it
+    // came from, so it crosses again when it goes back over (the ball falling once more), not when it moves off zero
+    // the other way (the bounce)
+    for (std::size_t i = 0; i < g0.size() && i < rest_side_.size(); ++i)
+      if (rest_side_[i] != 0 && g0[i] == 0) g0[i] = rest_side_[i] * 1e-300;
+    auto g1 = crossings(t0 + ctx_.dt, x1);
+    const auto owners = crossing_owner_;
+    crossings_ = !g1.empty();
+    const auto across = [](double a, double b) { return (a < 0 && b >= 0) || (a > 0 && b <= 0); };
+    // a function whose events chatter (a ball coming to rest: ever closer bounces, a Zeno point) no longer ends
+    // steps: it is taken at the end of a step it crossed in (#156 review), so the run goes on
+    const auto key = [&](std::size_t i) { return owners[i].first == kNoModel ? std::pair{kNoModel, i} : owners[i]; };
+    const auto cuts = [&](std::size_t i) { return !chatter_[key(i)].on; };
+    const auto crossed = [&](const toolkit::solve::State& a, const toolkit::solve::State& b) {
+      for (std::size_t i = 0; i < a.size() && i < b.size(); ++i)
+        if (cuts(i) && across(a[i], b[i])) return true;
+      return false;
+    };
+    rest_side_.assign(g1.size(), 0.0);
+    std::vector<bool> fired(g1.size(), false);
+    if (g0.size() == g1.size() && crossed(g0, g1)) {
+      const double h = ctx_.dt;
+      // the state at t0 + s: integrated afresh from the step's start (events are rare; exact to the tolerances)
+      const auto state_at = [&](double s) {
+        if (x0.empty()) return toolkit::solve::State{};
+        solver_->restart();
+        auto x = x0;
+        solver_->step(x, t0, s, f);
+        return x;
+      };
+      double lo = 0, hi = h;
+      for (int i = 0; i < 100 && hi - lo > 1e-12 * std::max(1.0, t0 + h); ++i) {
+        const double mid = (lo + hi) / 2;
+        (crossed(g0, crossings(t0 + mid, state_at(mid))) ? hi : lo) = mid;
+      }
+      x1 = state_at(hi);
+      const auto g = crossings(t0 + hi, x1);
+      for (std::size_t i = 0; i < g.size() && i < g0.size(); ++i) fired[i] = cuts(i) && across(g0[i], g[i]);
+      ctx_.dt = hi;  // the step taken: to the crossing
+      if (solver_) solver_->restart();
+    } else if (g0.size() == g1.size()) {
+      for (std::size_t i = 0; i < g1.size(); ++i) fired[i] = !cuts(i) && across(g0[i], g1[i]);  // chattering, at the step's end
+    }
+    for (std::size_t i = 0; i < fired.size(); ++i) {
+      if (!fired[i]) continue;
+      rest_side_[i] = g0[i] > 0 ? 1.0 : -1.0;
+      if (owners[i].first != kNoModel) events.push_back(owners[i]);
+      // ever closer events of one function: chattering (Simulink's consecutive zero crossings), from the tenth
+      auto& c = chatter_[key(i)];
+      const double at = t0 + ctx_.dt;
+      c.close = at - c.last < 1e-6 * std::max(1.0, at) ? c.close + 1 : 0;
+      c.last = at;
+      if (c.close >= 10 && !c.on) {
+        c.on = true;
+        char when[64];
+        std::snprintf(when, sizeof when, "%g s", at);
+        const auto& who = owners[i].first == kNoModel ? std::string("a block's zero crossing")
+                          : continuous_[owners[i].first].linked ? continuous_[owners[i].first].linked->id + "'s event " + std::to_string(owners[i].second)
+                                                                : std::string("a Model's event");
+        log("warn", who + " chatters at " + when + " (a Zeno point: ever closer events): from here it is taken at each step's end");
+      }
+    }
   }
   if (!logged_.empty()) {
     log_between(t0, ctx_.dt, x0, f0, x1);
     ctx_.t = t0;
   }
+  if (!x1.empty()) put_states(x1);
+  // A Model's events: it takes them at the crossing, changing its state (a bounce)
+  for (const auto& [c, which] : events) {
+    auto& item = continuous_[c];
+    auto x = item.model->x();
+    const auto call = calling(item.linked ? item.linked->id : std::string());
+    item.model->on_event(which, t0 + ctx_.dt, x, item.linked ? inputs_of(*item.linked) : toolkit::Values{});
+    item.model->set_x(x);
+  }
+  ctx_.t = t0;
   return ended;
+}
+
+// Every continuous block evaluated at (t, x), then their zero crossings and the Models' events, in order;
+// crossing_owner_ says whose each is.
+toolkit::solve::State Run::crossings(double t, const toolkit::solve::State& x) {
+  ctx_.t = t;
+  if (!x.empty()) put_states(x);
+  for (Node* n : continuous_nodes_) {
+    const auto call = calling(n->id);
+    give_outputs(*n);
+  }
+  toolkit::solve::State g;
+  crossing_owner_.clear();
+  for (Node* n : continuous_nodes_)
+    if (n->block)
+      for (const double v : n->block->zero_crossings(inputs_of(*n))) {
+        g.push_back(v);
+        crossing_owner_.emplace_back(kNoModel, 0);
+      }
+  for (std::size_t c = 0; c < continuous_.size(); ++c) {
+    const auto& item = continuous_[c];
+    if (!item.model) continue;
+    const auto e = item.model->events(t, item.model->x(), item.linked ? inputs_of(*item.linked) : toolkit::Values{});
+    for (std::size_t i = 0; i < e.size(); ++i) {
+      g.push_back(e[i]);
+      crossing_owner_.emplace_back(c, i);
+    }
+  }
+  return g;
 }
 
 void Run::frame(const json& samples, std::optional<double> progress) {

@@ -22,8 +22,8 @@ class TransportDelay final : public Block {
     const double u = get_or(in, "u");
     if (delay_ <= 0) return {{"y", u}};
     history_.emplace_back(ctx.t, u);
-    // shortcut: taken at the major steps and read for the next one at t + dt; a continuous history
-    // (read at the solver's minor steps) can come with zero crossings
+    // shortcut: taken at the major steps and read for the next one at t + dt, so a delay shorter than the
+    // clock step acts as one clock step; a continuous history (read at the solver's minor steps) can come later
     const double then = ctx.t + ctx.dt - delay_;
     while (history_.size() > 2 && history_[1].first <= then) history_.pop_front();
     y_ = at(then);

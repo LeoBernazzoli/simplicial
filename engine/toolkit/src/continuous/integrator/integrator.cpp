@@ -1,6 +1,7 @@
 // continuous/integrator: y' = u, as Simulink's Integrator: an initial value, optional limits, and a reset input.
 
 #include <algorithm>
+#include <cmath>
 #include <limits>
 #include <optional>
 #include <memory>
@@ -36,6 +37,13 @@ class Integrator : public Block {
   void set_state(const std::vector<double>& x) override { y_ = std::clamp(x.at(0), lower_, upper_); }
   std::vector<double> derivatives(const Context&, const Values& in) const override { return {rate(get_or(in, "u"))}; }
   void integrated() override { integrated_ = true; }
+  // its reset (the run ends a step where it rises, so it lands there, #156 review) and its limits, when it has
+  // them (a step ends where it reaches one, #114)
+  std::vector<double> zero_crossings(const Values& in) const override {
+    const double reset = get_or(in, "reset") > 0 ? 1.0 : -1.0;
+    if (!std::isfinite(upper_)) return {reset};
+    return {reset, y_ - upper_, y_ - lower_};
+  }
 
   Values step(const Context& ctx, const Values& in) override {
     // a reset's rising edge: back to the initial value (the run then starts its solver afresh)
