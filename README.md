@@ -37,11 +37,12 @@ Serve `web/dist/` and open it with `?station=ws://localhost:<port>` (a station s
 ## Check
 
 ```sh
+scripts/build.sh -DPAPERBOAT_BUILD_TESTS=ON && scripts/test.sh   # the engine (scripts/README.md: what CI runs)
 npm run typecheck && npm test
 npm run e2e         # open, edit, save, reopen, bind variables, run in a headless Chromium; needs engine/build and web/dist
 ```
 
-[ci.yml](.github/workflows/ci.yml) builds and tests the engine, runs the e2e on it, checks the protocol types and checks the page on every pull request.
+[ci.yml](.github/workflows/ci.yml) builds and tests the engine, runs the e2e on it, checks the protocol types and checks the page on every pull request; `check` on a bare host runs when a pull request touches the engine, CMake or packaging, and on main and nightly. Each step is a script in [scripts/](scripts/README.md).
 
 ## Licence
 
