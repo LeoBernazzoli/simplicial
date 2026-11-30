@@ -78,19 +78,26 @@ Euler). A fixed-step solver steps by the clock step. An adaptive one (RK45, CVOD
 own steps to meet its tolerances. As in Simulink, every block has a **sample time**:
 
 - **Continuous**: the station's Models (on the run's solver, ``auto``), blocks with continuous
-  states (an integrator, a continuous PID) and pure blocks fed by them (a Gain, a Sum, a
-  Saturation) or by nothing (a Sine). The run integrates their states with one solver and
-  evaluates these blocks at the solver's own minor steps, so a loop through them is as accurate
-  as the tolerances.
+  states (an integrator, a continuous PID), sources of time (a Sine, a Step, a Ramp, a Clock) and
+  pure blocks fed by any of them (a Gain, a Sum, a Saturation). The run integrates their states with
+  one solver and evaluates these blocks at the solver's own steps, minor ones too, so a loop through
+  them is as accurate as the tolerances, and a Sine is drawn at the solver's steps.
 - **Discrete**: blocks with a state, a clock, keys or randomness of their own (a PD on Δe/dt, an
   Interval, a Delay, a timer), objects that step themselves, and Models on a solver of their own.
   They run only at their sample hits, every clock step, and the solver's steps stop at each.
-- **Inherited**: a pure block fed only by discrete ones is discrete.
+- **Constant**: a Number or a Matrix, and pure blocks fed only by constants: they never change
+  during the run.
+- **Inherited**: a pure block (a Gain, a Sum) takes its inputs' sample time: continuous if any is,
+  else discrete if any is, else constant.
 
 With nothing discrete, the run's steps are the solver's (up to **Max step**; 0 is a fiftieth of the
 run), and the Scope and Graph sample at them: a tighter tolerance draws a finer, more accurate
-trace. The Console lists what runs at which, and a loop through continuous blocks with no state in
-it fails the run, naming it. Objects that step themselves follow only the clock step, and the
+trace. With no continuous state, there is nothing for the tolerances to control, so an adaptive
+solver takes its max step, as Simulink's does: a Sine into a Scope on RK45 is drawn every max step.
+The Console lists what runs at which, and **View › Sample times** outlines each block on the Flow
+in its sample time's colour, as Simulink does (continuous black, discrete red, constant magenta).
+A Step flow's blocks get theirs too, at the Step flow's clock. A loop through continuous blocks with
+no state in it fails the run, naming it. Objects that step themselves follow only the clock step, and the
 Console says so when a solver setting can't reach anything. Each row says what the station's default is; a change applies as made, and the flow keeps
 only what differs from its station in its file. **Reset to the station's** drops them all. The run
 dock's length and speed are the same settings.

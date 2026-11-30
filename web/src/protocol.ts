@@ -824,8 +824,18 @@ export type ServerMsg =
     type: "run.finished";
     run: string;
     status: RunStatus;
-    /** How the run's solver took part. none: nothing followed it (no station object is a Model, no block's solver is auto), so the solver settings changed nothing; only the clock step did. clock: it integrated, but its steps stopped at every clock step (a fixed-step solver, or discrete blocks), so a max step above the clock step changed nothing. solver: the run's steps were the adaptive solver's own. Absent: a run that failed before it started. */
+    /** How the run's solver took part. none: nothing followed it (no station object is a Model, no block's solver is auto, nothing in the flow is continuous: a Sine, an Integrator), so the solver settings changed nothing; only the clock step did. clock: it integrated, but its steps stopped at every clock step (a fixed-step solver, or discrete blocks), so a max step above the clock step changed nothing. solver: the run's steps were the adaptive solver's own. Absent: a run that failed before it started. */
     integrated?: "none" | "clock" | "solver";
+  }
+  | {
+    type: "run.sample_times";
+    run: string;
+    /** By node id. */
+    nodes: Record<string, {
+      kind: "continuous" | "discrete" | "constant";
+      /** discrete: its sample period, s */
+      period?: number;
+    }>;
   }
   | {
     type: "run.speed";

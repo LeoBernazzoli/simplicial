@@ -5,7 +5,7 @@ import { fileMenu } from "@paperboatlab/ui/workspace";
 import { fileItems, MENUS, registry, type Do, type View } from "../src/menus.ts";
 
 const view: View = { mode: "navigator", page: "flow", station: true, hidden: () => false, console: false, theme: "system", running: false, whyNot: "",
-  flow: { lock: "", undo: true, redo: false, copy: true, paste: false, arrange: true, picked: false }, board: false };
+  flow: { lock: "", undo: true, redo: false, copy: true, paste: false, arrange: true, picked: false }, board: false, sampleTimes: false };
 const calls: string[] = [];
 const act = new Proxy({} as Do, { get: (_, k) => (...a: unknown[]) => calls.push(`${String(k)}(${a.join(",")})`) });
 const find = (cs: ReturnType<typeof registry>, id: string) => cs.find((c) => c.id === id)!;
@@ -111,3 +111,11 @@ test("Choose a station… is in Run", () => {
   assert.equal(find(registry(view, act), "run.station").menu, "run");
 });
 
+
+test("View › Sample times toggles the Flow's overlay, checked while it is on (#126)", () => {
+  calls.length = 0;
+  find(registry(view, act), "view.sampleTimes").run();
+  assert.deepEqual(calls, ["sampleTimes()"]);
+  assert.equal(find(registry(view, act), "view.sampleTimes").checked, false);
+  assert.equal(find(registry({ ...view, sampleTimes: true }, act), "view.sampleTimes").checked, true);
+});

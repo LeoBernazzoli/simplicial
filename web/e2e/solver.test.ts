@@ -2,7 +2,8 @@
 // The solver reaches the trace: a loose relative tolerance and a tight one draw different traces, the same one twice
 // the same trace. A run goes as fast as it can, then replays on the timeline: scrubbing moves the Scope; paced at 2×,
 // a run takes half its sim time. On the scratchpad: Run settings disables what changes nothing (no block there follows the
-// solver), and with a continuous Integrator installed, max step and sub-steps change the trace.
+// solver), a Sine into a Scope follows the solver's steps (#126), and with a continuous Integrator installed, max step and
+// sub-steps change the trace.
 // SIMPLICIAL_E2E_SHOTS=<folder> keeps a screenshot of each step.
 import assert from "node:assert/strict";
 import { spawn, type ChildProcess } from "node:child_process";
@@ -243,6 +244,31 @@ test("the scratchpad: max step and sub-steps change the trace of a block that fo
   flow: sineOn([{ id: "int", type: "integrator", pos: [200, 0] }], [{ from: ["sine", "y"], to: ["int", "u"] }, { from: ["int", "y"], to: ["scope", "a"] }]),
 }));
 
+test("the scratchpad: a Sine into a Scope follows the solver, so max step changes its trace (#126)", { skip: missing, timeout: 240_000 }, () => onStation("scratch-sine", async (page, shot) => {
+  const at = async (label: string, value: string) => {
+    const picture = await runWith(page, async () => {
+      await choose(page, "Solver", "RK45", `document.querySelector(".run-settings")`);
+      await page.until(label, `document.querySelector('.run-settings input[aria-label="${label}"]')`);
+      assert.equal(await page.run<boolean>(`!!document.querySelector(".run-settings .solver-unused")`), false, "the solver isn't disabled: the Sine follows it");
+      await typeIn(page, label, value);
+    });
+    await shot(`scratch-sine-${label}-${value}`);
+    return picture;
+  };
+  const coarse = await at("Max step", "1"), fine = await at("Max step", "0.05");
+  assert.notEqual(coarse, fine, "a smaller max step draws the Sine more finely");
+  assert.equal(await at("Max step", "1"), coarse, "the same max step draws the same trace");
+  // View › Sample times: the Sine outlined as continuous on the Flow, and a legend
+  await page.key("2", "Digit2", 50, 1);  // Alt 2: the Flow
+  await page.until("the Flow", `document.querySelector('.react-flow__node[data-id="sine"]')`);
+  await page.click(".menubar .menu-title", "View");
+  await page.click(".menu .menu-item", "Sample times");
+  await page.until("the legend", `document.querySelector(".sample-legend")?.textContent.includes("Continuous")`);
+  assert.notEqual(await page.run<string>(`getComputedStyle(document.querySelector('.react-flow__node[data-id="sine"] > :first-child')).outlineStyle`), "none");
+  await sleep(800);  // the page slides in
+  await shot("scratch-sine-sample-times");
+}, { bin: STATION, flow: sineOn([], [{ from: ["sine", "y"], to: ["scope", "a"] }]) }));
+
 test("the scratchpad: with nothing for the solver, Run settings disables it and says why", { skip: missing, timeout: 180_000 }, () => onStation("scratch-unused", async (page) => {
   await timedRun(page);
   await runWith(page, async () => {
@@ -251,7 +277,10 @@ test("the scratchpad: with nothing for the solver, Run settings disables it and 
     assert.equal(await page.run<boolean>(`document.querySelector('.run-settings button.select[aria-label="Solver"]').disabled`), true);
     assert.equal(await page.run<boolean>(`[...document.querySelectorAll(".run-settings .set-row input")].filter((i) => !i.closest(".set-row").textContent.match(/Length|Clock step/)).every((i) => i.disabled)`), true);
   });
-}, { bin: STATION, flow: sineOn([], [{ from: ["sine", "y"], to: ["scope", "a"] }]) }));
+}, {
+  bin: STATION,  // a constant: nothing continuous in the flow
+  flow: { flow: { nodes: [{ id: "k", type: "constant", pos: [0, 0] }, { id: "scope", type: "scope", pos: [400, 0] }], edges: [{ from: ["k", "y"], to: ["scope", "a"] }] }, run: { duration: 4, dt: 0.2 } },
+}));
 
 /** Every visible control the run dock (with its replay keys) covers, or that covers one of the dock's: "" when none. */
 const OVERLAPS = `(() => {

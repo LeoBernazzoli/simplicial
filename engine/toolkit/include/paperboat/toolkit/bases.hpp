@@ -23,6 +23,7 @@ class Generator : public Block {
   // The signal at `t`.
   virtual double value(double t) const = 0;
   Values step(const Context& ctx, const Values& in) final;
+  bool stateless() const override { return true; }  // f(t)
 
  private:
   std::string output_;

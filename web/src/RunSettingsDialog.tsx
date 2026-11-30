@@ -59,7 +59,7 @@ export function RunSettingsDialog({ defaults, value, onChange, onClose, name, in
         </SettingsSection>
       )}
       <SettingsSection title="Solver">
-        {unused && <p className="settings-note solver-unused">The last run had nothing for the solver to integrate: no station object is a Model and no block's solver is auto, so every block stepped itself once per clock step. The solver and its options change nothing here; the clock step does. Add a block that integrates (an Integrator, a PID, a transfer function) and run again.</p>}
+        {unused && <p className="settings-note solver-unused">The last run had nothing for the solver to integrate: no station object is a Model and nothing in the flow is continuous (a Sine, a block that integrates), so every block ran once per clock step. The solver and its options change nothing here; the clock step does. Add a source of time (a Sine, a Ramp) or a block that integrates (an Integrator, a PID, a transfer function) and run again.</p>}
         <SettingRow label="Solver" hint={SOLVERS.find(([s]) => s === solver)?.[2]}>
           <Select label="Solver" value={solver} disabled={unused} onChange={(solver) => set({ solver })}
             options={solversOf(defaults).map((s) => ({ value: s, label: SOLVERS.find(([x]) => x === s)![1] }))} /><small className="unit" />

@@ -18,6 +18,7 @@ void add_matrix_constant(Registry& registry) {
   t.def.params = {{.id = "values", .type = "matrix", .default_text = "1 0; 0 1"}};
   t.def.description = "A matrix from its rows: \"1 2; 3 4\" (commas, newlines and brackets are welcome).";
   t.def.view = {.compact = true, .glyph = "[M]", .value = "{values}"};
+  t.def.sample_time = "constant";
   t.make = [](const Values&, const Config& text) {
     const Table matrix = parse_matrix(text.contains("values") ? text.at("values") : "1 0; 0 1", "values");
     return std::make_unique<Stateless>(

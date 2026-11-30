@@ -15,6 +15,7 @@ void add_constant(Registry& registry) {
         double value = get_or(p, "value");
         return std::make_unique<Stateless>([=](const Context&, const Values&) { return Values{{"y", value}}; });
       }, "A number you set.", {.compact = true, .glyph = "const", .value = "{value}", .icon = constant_icon()});
+  number.def.sample_time = "constant";
   registry.add(std::move(number));
 }
 

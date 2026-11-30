@@ -15,7 +15,8 @@ BlockDef generator_def(std::string type, std::string label, std::vector<ParamDef
           .kind = Kind::Function,
           .inputs = {{"t"}},
           .outputs = {{std::move(output)}},
-          .params = std::move(params)};
+          .params = std::move(params),
+          .sample_time = "continuous"};  // f(t): at every solver step
 }
 
 void Timed::enter(const Context& ctx, const Values& in) {

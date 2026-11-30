@@ -31,7 +31,7 @@ test("the run defaults in words", () => {
 
 test("Run settings… opens, and says why it can't without a station", () => {
   const view = { mode: "navigator", page: "flow", station: true, hidden: () => false, console: false, theme: "system", running: false, whyNot: "",
-    flow: { lock: "", undo: false, redo: false, copy: false, paste: false, arrange: false, picked: false }, board: false } as View;
+    flow: { lock: "", undo: false, redo: false, copy: false, paste: false, arrange: false, picked: false }, board: false, sampleTimes: false } as View;
   let opened = 0;
   const act = new Proxy({} as Do, { get: (_, k) => (k === "runSettings" ? () => opened++ : () => {}) });
   const c = registry(view, act).find((x) => x.id === "run.settings")!;

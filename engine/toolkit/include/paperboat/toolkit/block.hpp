@@ -199,6 +199,11 @@ struct BlockDef {
   // Someone works it during a run (a Key, a Switch: the UI's keys and clicks). A run as fast as it
   // can is over before anyone could, so a flow with one runs live, in real time (run.hpp).
   bool interactive = false;
+  // Its sample time, as Simulink's (#126): "continuous" (f(t): a Sine, a Clock; evaluated at every
+  // solver step, minor ones too), "constant" (a Constant: never changes during a run) or "" (from
+  // what it is: continuous states make it continuous, state of its own or a clock discrete, at the
+  // clock step; a pure block inherits from its inputs).
+  std::string sample_time = {};
 };
 
 // The definition in form `form` (that form's ports); `def` itself if it has no forms, or

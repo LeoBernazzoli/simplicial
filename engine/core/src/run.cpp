@@ -9,6 +9,7 @@
 #include <algorithm>
 #include <chrono>
 #include <cmath>
+#include <limits>
 #include <cstdint>
 #include <cstdio>
 #include <exception>
@@ -366,21 +367,24 @@ std::string Run::go(const json& graph_given, const json& station_given, const js
                             (std::ranges::any_of(n.def.params, [](const toolkit::ParamDef& p) { return p.id == "solver"; }) &&
                              (text == n.text.end() || text->second.empty() || text->second == "auto")));
   });
-  const bool follows = std::ranges::any_of(objects_, is_model) || auto_block;
-  if (settings_.mode == RunSettings::Mode::Clock &&
-      (settings_.solver != spec_.run.solver || !(settings_.solver_options == spec_.run.solver_options)) && !follows)
-    log("warn", "the solver settings change nothing here: no station object is a Model and no block follows the run's "
-                "solver (they step themselves every clock step, so only the clock step changes them)");
   try {
     sample_times();
   } catch (const GraphError& err) {
     fail(err.node, err.what());
     return finish("failed");
   }
+  // A continuous block (a Sine) is evaluated at the solver's steps, so it follows the solver too.
+  // (With no continuous state, the hits of a discrete block hold every step to the clock: nothing follows it then.)
+  const bool follows = std::ranges::any_of(objects_, is_model) || auto_block ||
+                       (continuous_blocks_ && !g_.has_steps && (!continuous_.empty() || !hits_));
+  if (settings_.mode == RunSettings::Mode::Clock &&
+      (settings_.solver != spec_.run.solver || !(settings_.solver_options == spec_.run.solver_options)) && !follows)
+    log("warn", "the solver settings change nothing here: no station object is a Model and no block follows the run's "
+                "solver (they step themselves every clock step, so only the clock step changes them)");
   // the major steps are the solver's only when it is adaptive and no discrete block holds them to the clock
   const bool adaptive = settings_.solver == "rk45" || settings_.solver == "cvode" || settings_.solver == "ida";
   integrated_ = settings_.mode != RunSettings::Mode::Clock || !follows ? "none"
-                : !continuous_.empty() && !hits_ && adaptive ? "solver" : "clock";
+                : continuous_blocks_ && !hits_ && adaptive ? "solver" : "clock";
   try {
     auto executor = spec_.executor ? spec_.executor(g_, settings_) : nullptr;
     if (!executor) executor = default_executor(g_, settings_);
@@ -538,7 +542,9 @@ void Run::live() {
 }
 
 void Run::sample_times() {
-  if (settings_.mode != RunSettings::Mode::Clock || g_.has_steps) return;  // a Step flow keeps the clock
+  if (settings_.mode != RunSettings::Mode::Clock) return;
+  // A Step flow keeps the clock (its steps tick at it): its blocks are labelled, not integrated.
+  const bool steps = g_.has_steps;
   using Ids = std::set<std::string, std::less<>>;
   const auto add = [](std::string& list, const std::string& what) {
     if (list.find(what) == std::string::npos) list += (list.empty() ? "" : ", ") + what;
@@ -547,27 +553,37 @@ void Run::sample_times() {
     return std::ranges::any_of(g_.wires, [&](const auto& w) { return w.first.first == id && from.contains(w.second.first); });
   };
   Ids continuous;                  // nodes whose outputs change between sample hits
+  Ids constant;                    // nodes whose outputs never change during the run
   std::vector<std::string> discrete;  // what runs on the hits, in words
   Ids states;                      // the continuous states' nodes: auto Models' linked blocks, blocks with states
+  json kinds = json::object();     // run.sample_times: each node's resolved sample time
+  const auto kind = [&](const std::string& id, std::string_view what) {
+    kinds[id] = what == "discrete" ? json{{"kind", "discrete"}, {"period", settings_.dt}} : json{{"kind", what}};
+  };
   for (auto& item : objects_) {
     auto* model = dynamic_cast<toolkit::Model*>(item.instance.get());
     const auto linked = g_.nodes.find(item.id);
     const bool passive = linked != g_.nodes.end() && linked->second.commented && linked->second.comment_mode == "out";
-    if (model && model->follows_run()) {
+    if (model && model->follows_run() && !steps) {
       const Node* from = linked != g_.nodes.end() && linked->second.object && !passive ? &linked->second : nullptr;
       continuous_.push_back({.model = model, .linked = from, .size = model->x().size()});
       continuous.insert(item.id);
       states.insert(item.id);
+      kind(item.id, "continuous");
     } else {
       discrete.push_back(item.id);  // it steps itself, or on a solver of its own, at the hits
+      kind(item.id, "discrete");
     }
   }
   if (state_) discrete.push_back("the station's domain");
+  if (steps) discrete.push_back("the Step flow");
+  // Pure: a function of its inputs (and of t, for a block declared continuous: a Sine, Now).
   const auto pure = [](const Node& n) {
-    return n.block && n.block->states() == 0 && (n.commented || n.block->stateless()) && n.def.cacheable != false;
+    return n.block && n.block->states() == 0 &&
+           (((n.commented || n.block->stateless()) && n.def.cacheable != false) || n.def.sample_time == "continuous");
   };
   for (auto& [id, n] : g_.nodes)
-    if (n.block && !n.commented && n.block->states() > 0) states.insert(id);
+    if (n.block && !n.commented && n.block->states() > 0 && !steps) states.insert(id);
   // What a continuous state reaches, through blocks: a loop there must be solved at every minor step.
   Ids reached = states;
   for (bool more = true; more;) {
@@ -589,7 +605,7 @@ void Run::sample_times() {
     }
     looped.insert(loop.blocks.begin(), loop.blocks.end());
   }
-  std::string fast, slow;  // in words: what runs at the solver's steps, what at the hits
+  std::string fast, slow, fixed;  // in words: what runs at the solver's steps, at the hits, never changes
   std::vector<std::string> evaluated;  // the continuous nodes, in order
   for (const auto& id : g_.order) {
     Node& n = g_.nodes.at(id);
@@ -602,23 +618,47 @@ void Run::sample_times() {
       continue;
     }
     if (!n.block) continue;  // a monitor: it samples the major steps
-    if (n.block->states() > 0 && !n.commented) {
+    const bool wired = std::ranges::any_of(g_.wires, [&](const auto& w) { return w.first.first == id; });
+    // Declared continuous, it reads the run clock: a Sine with its t unwired, Now, f(t) with t unwired. With t
+    // wired, or an f(t) of other inputs only, it is a function of its inputs and inherits, as Simulink's Fcn.
+    const bool has_t = std::ranges::any_of(n.def.inputs, [](const toolkit::PortDef& p) { return p.id == "t"; });
+    const bool clock = n.def.sample_time == "continuous" && (has_t ? !g_.wires.contains({id, "t"}) : n.def.inputs_from.empty());
+    if (n.block->states() > 0 && !n.commented && !steps) {
       continuous_.push_back({.block = &n, .size = n.block->states()});
       n.block->integrated();  // its step() now gives outputs only
-    } else if (!pure(n)) {  // state of its own, a clock, keys or randomness (cacheable false): a discrete block
+    } else if (!pure(n) || (n.block->states() > 0 && !n.commented)) {  // state of its own, a clock, keys or randomness (cacheable false): a discrete block
       discrete.push_back(n.def.label);
       add(slow, n.def.label);
+      kind(id, "discrete");
       continue;
-    } else if (looped.contains(id) ||
-               (std::ranges::any_of(g_.wires, [&](const auto& w) { return w.first.first == id; }) && !feeds(continuous, id))) {
+    } else if (looped.contains(id) || (wired && !clock && !feeds(continuous, id) && !std::ranges::all_of(g_.wires, [&](const auto& w) {
+                                         return w.first.first != id || constant.contains(w.second.first);
+                                       }))) {
       add(slow, n.def.label);  // inherited from discrete inputs, or a loop solved at the hits
+      kind(id, "discrete");
+      continue;
+    } else if (n.def.sample_time == "constant" || (!clock && !feeds(continuous, id))) {
+      constant.insert(id);  // a Constant, or inherited from constants only (or from nothing)
+      add(fixed, n.def.label);
+      kind(id, "constant");
       continue;
     }
     continuous.insert(id);
     evaluated.push_back(id);
     add(fast, n.def.label);
+    kind(id, "continuous");
   }
-  if (continuous_.empty()) return;  // nothing to integrate: every block runs on the clock, as it always has
+  emit_({{"type", "run.sample_times"}, {"run", id_}, {"nodes", kinds}});
+  continuous_blocks_ = !continuous.empty();
+  hits_ = !discrete.empty();
+  if (!continuous_blocks_) return;  // nothing continuous: every block runs on the clock, as it always has
+  char clock[48];
+  std::snprintf(clock, sizeof clock, "%g s", settings_.dt);
+  if (steps) {  // its steps tick at the clock, and so do all its blocks
+    log("info", "sample times, at the Step flow's clock (every " + std::string(clock) + "): continuous: " + fast +
+                    (slow.empty() ? std::string() : "; discrete: " + slow) + (fixed.empty() ? std::string() : "; constant: " + fixed));
+    return;
+  }
   // The minor steps evaluate only what a continuous state's derivatives read; the rest of the
   // continuous blocks (a chain to a Scope) take their values at the major steps, exact there.
   Ids needed;  // seeded with what the states' own inputs come from
@@ -634,14 +674,12 @@ void Run::sample_times() {
   // Held discrete outputs the minor steps read: when one changes at a hit, the solver starts afresh.
   for (const auto& [to, from] : g_.wires)
     if ((needed.contains(to.first) || states.contains(to.first)) && !continuous.contains(from.first)) held_.push_back({from, std::nullopt});
-  hits_ = !discrete.empty();
-  solver_ = toolkit::solve::make(settings_.solver, settings_.solver_options);
-  char clock[48];
-  std::snprintf(clock, sizeof clock, "%g s", settings_.dt);
+  if (!continuous_.empty()) solver_ = toolkit::solve::make(settings_.solver, settings_.solver_options);
   log("info", "sample times: continuous, at " + settings_.solver + "'s steps: " + fast +
                   (hits_ ? "; discrete, every " + std::string(clock) + " (" + settings_.solver + "'s steps stop at each)" +
                                (slow.empty() ? std::string() : ": " + slow)
-                         : std::string()));
+                         : std::string()) +
+                  (fixed.empty() ? std::string() : "; constant: " + fixed));
 }
 
 void Run::put_states(const toolkit::solve::State& x) {
@@ -677,8 +715,11 @@ toolkit::solve::State Run::derivatives(double t, const toolkit::solve::State& x)
 }
 
 double Run::next_step(double left) {
-  if (continuous_.empty() || hits_) return settings_.dt;
-  double h = solver_->next_step();
+  if (!continuous_blocks_ || hits_) return settings_.dt;
+  // No continuous state: nothing for the tolerances to control, so an adaptive solver takes its
+  // largest step, as Simulink's does (a fixed-step one, the clock step).
+  const bool adaptive = settings_.solver == "rk45" || settings_.solver == "cvode" || settings_.solver == "ida";
+  double h = solver_ ? solver_->next_step() : adaptive ? std::numeric_limits<double>::infinity() : 0;
   if (h > 0) {
     const auto& o = settings_.solver_options;
     h = std::min(h, o.max_step > 0 ? o.max_step : settings_.duration > 0 ? std::max(settings_.dt, settings_.duration / 50) : 50 * settings_.dt);

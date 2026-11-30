@@ -1519,13 +1519,56 @@
             "clock",
             "solver"
           ],
-          "description": "How the run's solver took part. none: nothing followed it (no station object is a Model, no block's solver is auto), so the solver settings changed nothing; only the clock step did. clock: it integrated, but its steps stopped at every clock step (a fixed-step solver, or discrete blocks), so a max step above the clock step changed nothing. solver: the run's steps were the adaptive solver's own. Absent: a run that failed before it started."
+          "description": "How the run's solver took part. none: nothing followed it (no station object is a Model, no block's solver is auto, nothing in the flow is continuous: a Sine, an Integrator), so the solver settings changed nothing; only the clock step did. clock: it integrated, but its steps stopped at every clock step (a fixed-step solver, or discrete blocks), so a max step above the clock step changed nothing. solver: the run's steps were the adaptive solver's own. Absent: a run that failed before it started."
         }
       },
       "required": [
         "type",
         "run",
         "status"
+      ],
+      "additionalProperties": false
+    },
+    "run.sample_times": {
+      "description": "When a run on a clock starts (#126): every block's and station object's sample time, resolved as Simulink's. continuous: evaluated at every solver step (f(t), continuous states and what they feed); discrete: at its sample hits, every `period` s; constant: never changes during the run. A monitor isn't listed (it samples the major steps). The Flow's sample-time overlay colours blocks by it.",
+      "type": "object",
+      "properties": {
+        "type": {
+          "const": "run.sample_times"
+        },
+        "run": {
+          "type": "string"
+        },
+        "nodes": {
+          "type": "object",
+          "description": "By node id.",
+          "additionalProperties": {
+            "type": "object",
+            "properties": {
+              "kind": {
+                "enum": [
+                  "continuous",
+                  "discrete",
+                  "constant"
+                ]
+              },
+              "period": {
+                "type": "number",
+                "exclusiveMinimum": 0,
+                "description": "discrete: its sample period, s"
+              }
+            },
+            "required": [
+              "kind"
+            ],
+            "additionalProperties": false
+          }
+        }
+      },
+      "required": [
+        "type",
+        "run",
+        "nodes"
       ],
       "additionalProperties": false
     },
@@ -1885,6 +1928,7 @@
             "run.started",
             "run.progress",
             "run.finished",
+            "run.sample_times",
             "run.speed",
             "signal",
             "signals",
@@ -2066,6 +2110,18 @@
           },
           "then": {
             "$ref": "#/$defs/run.finished"
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "const": "run.sample_times"
+              }
+            }
+          },
+          "then": {
+            "$ref": "#/$defs/run.sample_times"
           }
         },
         {

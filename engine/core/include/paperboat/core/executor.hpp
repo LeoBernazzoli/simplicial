@@ -63,8 +63,8 @@ class Run {
   // Sets the run clock and reads the keys held in the UI now.
   void at_time(double t);
   // The next major step: the clock step, which is every discrete block's sample hit; with
-  // continuous states and nothing discrete (sample_times), the step the run's solver would take
-  // next (Solver::next_step), at most max_step (0: a fiftieth of the run, as Simulink's auto) and
+  // anything continuous and nothing discrete (sample_times), the step the run's solver would take
+  // next (Solver::next_step; with no continuous state, an adaptive solver's largest), at most max_step (0: a fiftieth of the run, as Simulink's auto) and
   // never past `left` (0: no end). The executor puts it in the context's dt for advance(); the next
   // pass then sees it as the step since the last one, as dt always was.
   double next_step(double left);
@@ -195,11 +195,12 @@ class Run {
   std::chrono::steady_clock::time_point pace_wall_{};
   double pace_t_ = 0;
   bool paced_ = false;
-  // Sample times (#108, as Simulink's). Continuous: the Models on the run's solver, blocks with
-  // continuous states, and pure blocks fed by them (or by nothing: f(t)); the run integrates their
-  // states in one solver and evaluates those blocks at its minor steps. Discrete: the rest, which
-  // run only at sample hits (every clock step), forced major-step times. Inherited: a pure block
-  // fed only by discrete ones is discrete.
+  // Sample times (#108, #126, as Simulink's). Continuous: the Models on the run's solver, blocks with
+  // continuous states, blocks declared continuous (f(t): a Sine) and pure blocks fed by any of them;
+  // the run integrates their states in one solver and evaluates those blocks at its minor steps.
+  // Discrete: the rest, which run only at sample hits (every clock step), forced major-step times.
+  // Constant: declared (a Number), or fed only by constants. Inherited: a pure block takes its
+  // inputs' (continuous if any is, else discrete if any is, else constant). Sent as run.sample_times.
   struct Continuous {
     toolkit::Model* model = nullptr;  // a Model's state, else
     Node* block = nullptr;            // a block's continuous states
@@ -216,6 +217,7 @@ class Run {
   // the held discrete outputs the minor steps read, and their value at the last hit
   std::vector<std::pair<PortRef, std::optional<toolkit::Value>>> held_;
   bool hits_ = false;               // discrete blocks: every major step is a sample hit (the clock step)
+  bool continuous_blocks_ = false;  // anything continuous (a state, or f(t) as a Sine): it follows the solver's steps
   // How the run's solver took part (run.finished.integrated): "none", "clock" or "solver"; "" before it is known.
   std::string integrated_;
   std::unique_ptr<toolkit::solve::Solver> solver_;  // the run's, over every continuous state

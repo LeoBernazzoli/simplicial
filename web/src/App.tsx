@@ -40,6 +40,7 @@ import { openStation, remember } from "./stations.ts";
 import { useCanvasSync } from "./flow/canvasSync.ts";
 import { OnBlocks, RunStates, Vars } from "./flow/flowContexts.ts";
 import { FlowEditor, type FlowControls } from "./flow/FlowEditor.tsx";
+import { SampleTimes } from "./flow/SampleTimes.tsx";
 import { BlockLibrary } from "./flow/BlockLibrary.tsx";
 import { toFlow, toGraph } from "./flow/flowGraph.ts";
 import { canArrangeFlow } from "./flow/flowLayout.ts";
@@ -171,6 +172,7 @@ export function App() {
   }, []);
   const [minimap, setMinimap] = useState(() => readStored("simplicial.minimap", (v): v is boolean => typeof v === "boolean") ?? true);
   useEffect(() => writeStored("simplicial.minimap", minimap), [minimap]);
+  const [sampleOverlay, setSampleOverlay] = useState(false);  // View › Sample times
   const [settings, setSettings] = useState<string | null>(null); // the Settings window, on this page
   const [mode, setMode] = useState<Mode>(() => readStored("simplicial.mode", isMode) ?? "navigator");
   const [page, setPage] = useState<Page>(() => readStored("simplicial.page", isPage) ?? "flow");
@@ -718,13 +720,14 @@ export function App() {
       mode, page: shownPage, station, hidden: hid, console: consoleOpen, theme, running, whyNot,
       flow: { lock, undo: history.canUndo, redo: history.canRedo, copy: picked, paste: !!flow.current?.canPaste(), arrange: canArrangeFlow(nodes, level),
         picked: !lock && (nodes.some((n) => n.selected) || edges.some((e) => e.selected)) },
-      board: arranging,
+      board: arranging, sampleTimes: sampleOverlay,
     },
     {
       setMode, go, toggle, console: () => setConsoleOpen((o) => !o), setTheme: pickTheme, search: () => setSearch((s) => (s ? null : {})),
       run, cancel, station: () => setPicker(true), runSettings: WITHOUT ? undefined : () => setRunDialog(true), toolkits: WITHOUT ? undefined : () => setToolkits(true), runtimes: () => void manageRuntimes().catch((e) => failed("Can't open the Launcher", e)), report: () => window.open(ISSUES, "_blank", "noopener"), about: () => setAbout(true), shortcuts: () => setSettings("shortcuts"),
       undo: history.undo, redo: history.redo, cut: () => flow.current?.cut(), copy: () => flow.current?.copy(), paste: () => flow.current?.paste(),
       all: () => { go("flow"); flow.current?.selectAll(); }, arrange: () => void flow.current?.arrange(), arrangeBoard,
+      sampleTimes: () => setSampleOverlay((on) => !on),
     },
   ), ...exampleCommands(examples, (id) => void openExample(id, example ? opened?.to : ws?.root).catch((e) => failed("Can't open the example", e)))];
   useShortcuts(booted ? commands : []);
@@ -918,6 +921,7 @@ export function App() {
                     </Vars.Provider>
                     </OnBlocks.Provider>
                     </RunStates.Provider>
+                    {sampleOverlay && <SampleTimes times={state.sampleTimes} />}
                   </div>
                 </Panel>
               </div>
