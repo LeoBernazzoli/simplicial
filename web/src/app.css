@@ -12,8 +12,6 @@ body { background: var(--surface-ground); color: var(--text); font: var(--size-s
 /* the bar is the kit's (.win > .bar): the lockup, the menus, the open file centred, the right end */
 .bar { grid-column: 1 / -1; }
 .bar .menubar { margin-left: var(--space-2); }
-.bar .menu { min-width: 250px; }
-.bar .menu-item { white-space: nowrap; }
 .modes { margin-right: var(--space-2); }
 /* a bar out of room (#52, App's fitBar): the workspace well gives up its width first, from its width with room (--well)
    down to WELL_MIN, its name ending in an ellipsis; the rest keeps its own; then the view switch folds to its pictures */
@@ -294,9 +292,6 @@ input.port-pill-name:focus { outline: 2px solid var(--focus); }
 .bay > .pcol[hidden] { display: none; }
 .panel-head .sum .fname { font-weight: 500; color: var(--text); }
 .panel-head .sum .dirty { display: inline-block; width: 6px; height: 6px; margin-left: 6px; border-radius: 50%; background: var(--accent); vertical-align: 1px; }
-.open-facts { display: grid; grid-template-columns: auto 1fr; gap: 4px 12px; margin: 0; font: var(--size-2xs) var(--font-mono); }
-.open-facts dt { color: var(--text-muted); }
-.open-facts dd { margin: 0; overflow-wrap: anywhere; }
 
 /* The block library (flow/BlockLibrary.tsx, the Flow's Add block): the kit's toolkit list and block cards
    (@paperboatlab/ui/toolkits, as the Launcher's Toolkits page lists toolkits) in a dialog. While a card is dragged out,
@@ -309,7 +304,7 @@ input.port-pill-name:focus { outline: 2px solid var(--focus); }
 .lib-empty { margin: 24px 2px; font-size: var(--size-sm); color: var(--text-muted); }
 .lib-absent { max-width: 720px; display: flex; flex-direction: column; gap: var(--gutter); }
 .lib-foot { flex: none; display: flex; flex-wrap: wrap; gap: 4px 16px; padding: 10px 2px 12px; border-top: 1px solid var(--line); font-size: var(--size-meta); color: var(--text-muted); }
-.lib-foot kbd { font: var(--size-3xs) var(--font-mono); border: 1px solid var(--line); border-radius: 4px; padding: 0 5px; margin-right: 4px; }
+.lib-foot .kbd { margin-right: 4px; }
 body.lib-dragging .dialog-scrim:has(.block-library) { opacity: 0; pointer-events: none; transition: opacity var(--motion); }
 
 /* Run settings…: the controls in one column, a unit after each number */

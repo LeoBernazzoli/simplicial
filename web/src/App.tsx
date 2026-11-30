@@ -445,7 +445,7 @@ export function App() {
   /** The picker's preview of a flow or a station: its station, and where the flow points to it. */
   const describe = (e: FileEntry) => {
     const st = (e as HubEntry).station;
-    return st && <dl className="open-facts"><dt>station</dt><dd>{named(st)}</dd>{st.path && <><dt>at</dt><dd>{st.path}</dd></>}</dl>;
+    return st && <dl className="facts"><dt>station</dt><dd>{named(st)}</dd>{st.path && <><dt>at</dt><dd>{st.path}</dd></>}</dl>;
   };
   /** The station's starter again, no file. */
   const fresh = () => {

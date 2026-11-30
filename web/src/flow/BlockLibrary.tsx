@@ -115,7 +115,7 @@ export function BlockLibrary({ blocks, toolkits, used, onAdd, onClose, onToolkit
               <BlockSection key={g ?? "found"} title={g ?? undefined} count={g ? list.length : undefined}>{list.map((b) => card(b, i++))}</BlockSection>
             ))}
           </div>
-          <div className="lib-foot"><span><kbd>↑↓←→</kbd>choose</span><span><kbd>↵</kbd>add to the Flow</span><span>or drag onto the canvas</span><span><kbd>esc</kbd>close</span></div>
+          <div className="lib-foot"><span><kbd className="kbd">↑↓←→</kbd>choose</span><span><kbd className="kbd">↵</kbd>add to the Flow</span><span>or drag onto the canvas</span><span><kbd className="kbd">esc</kbd>close</span></div>
         </div>
       </div>
     </Dialog>
