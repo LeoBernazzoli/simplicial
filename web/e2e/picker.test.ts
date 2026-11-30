@@ -67,7 +67,7 @@ async function start(t: string, o: { daemon?: boolean | "broken"; example?: "cpp
   let daemon: ChildProcess | undefined;
   if (o.daemon) {
     Object.assign(env, { PAPERBOATD });
-    // HOME as the developer's: the runtimes' images (podman's) are theirs; the socket and the state are its own
+    // HOME as the developer's, podman the sandbox's (its images kept between runs); the socket and the state its own
     // broken: podman its only backend, and a podman whose `info` fails (the journeys' once: no pause process)
     const stub = path.join(tmp, "stub");
     if (o.daemon === "broken") {

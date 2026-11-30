@@ -64,7 +64,7 @@ jobs:
           gh release download v0.2.0-beta.9 -R paperboatlab/paperboat -p 'paperboat-cli-*.rpm'
           rpm2cpio paperboat-cli-*.rpm | cpio -idm
           cd "$GITHUB_WORKSPACE"
-          PAPERBOATD="$RUNNER_TEMP/pb/usr/bin/paperboatd" engine/build/tests/paperboat_tests "an example's station can't write into the example*"
+          PAPERBOATD="$RUNNER_TEMP/pb/usr/bin/paperboatd" scripts/sandbox.sh -- engine/build/tests/paperboat_tests "an example's station can't write into the example*"
       # end to end: the engine just built, the page, and the runner's Chrome
       - uses: actions/setup-node@v5
         with: { node-version: 22, cache: npm }

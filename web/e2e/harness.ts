@@ -10,6 +10,9 @@ import path from "node:path";
 process.env.PAPERBOAT_NO_SCRATCHPAD = "1";
 
 export const ROOT = path.resolve(import.meta.dirname, "../..");
+// every e2e: a station's runtime starts paperboatd (and its podman) when none runs, so a sandbox's own, never the
+// user's; refused outside one (`npm run e2e` runs in one: scripts/sandbox.sh --)
+if (spawnSync(path.join(ROOT, "scripts/sandbox.sh"), ["--check"], { stdio: "inherit" }).status !== 0) throw new Error("web/e2e: not in a sandbox: npm run e2e");
 export const BUILD = process.env.SIMPLICIAL_BUILD ?? path.join(ROOT, "engine/build");  // another checkout's, say
 export const ENGINE = path.join(BUILD, "tools/simplicial-engine");
 export const STATION = path.join(BUILD, "scratchpad/paperboat-scratchpad");

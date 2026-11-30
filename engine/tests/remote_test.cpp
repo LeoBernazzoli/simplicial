@@ -75,11 +75,19 @@ TEST_CASE("a runtime's definition reads into the engine's in each shorthand") {
 
 namespace {
 
-fs::path daemon() {
+fs::path found() {
   if (const char* d = std::getenv("PAPERBOATD"); d && *d) return d;
   for (const char* dir : {"/usr/bin", "/usr/local/bin"})
     if (fs::is_regular_file(fs::path(dir) / "paperboatd")) return fs::path(dir) / "paperboatd";
   return {};
+}
+
+// paperboatd, and the podman it starts runtimes in, of a sandbox's own, never the user's: refused outside one
+// (scripts/test.sh runs in one: scripts/sandbox.sh --)
+fs::path daemon() {
+  fs::path d = found();
+  if (!d.empty() && std::system("'" SIMPLICIAL_SANDBOX "' --check") != 0) FAIL("paperboatd is here but this is not a sandbox: run scripts/test.sh");
+  return d;
 }
 
 // <build>/tests/paperboat_tests -> <build>/tools/simplicial-engine
@@ -101,7 +109,7 @@ TEST_CASE("a Julia and a Python station run out of process and leave no runtime 
       {"PAPERBOAT_RUNTIME_DIR", (home / "run").string()}, {"PAPERBOAT_HOME", (home / "home").string()}, {"PAPERBOATD", paperboatd.string()}};
   // Started here, so it ends here: the engine finds its socket and starts none of its own.
   const fs::path socket = home / "run" / "control.sock";
-  const int daemon_pid = core::ProcessRunner::run_detached({paperboatd.string(), "--socket", socket.string()}, home, env, home / "paperboatd.log");
+  const int daemon_pid = core::ProcessRunner::run_detached({paperboatd.string(), "--socket", socket.string(), "--state", (home / "home" / "state").string()}, home, env, home / "paperboatd.log");
   REQUIRE(daemon_pid > 0);
   struct Stop {  // however the test ends: the daemon stops every runtime it started
     int pid;
@@ -246,7 +254,7 @@ TEST_CASE("an example's station can't write into the example, even natively by a
   const fs::path socket = home / "run" / "control.sock";
   auto daemon_env = env;
   daemon_env.emplace_back("PAPERBOAT_BACKENDS", "native");
-  const int daemon_pid = core::ProcessRunner::run_detached({paperboatd.string(), "--socket", socket.string()}, home, daemon_env, home / "paperboatd.log");
+  const int daemon_pid = core::ProcessRunner::run_detached({paperboatd.string(), "--socket", socket.string(), "--state", (home / "home" / "state").string()}, home, daemon_env, home / "paperboatd.log");
   REQUIRE(daemon_pid > 0);
   struct Stop {
     int pid;

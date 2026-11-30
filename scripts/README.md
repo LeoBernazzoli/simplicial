@@ -6,10 +6,12 @@ unless `JOBS` says otherwise (CI sets `JOBS=4`). A build goes through ccache whe
 | script | what | when |
 | --- | --- | --- |
 | `build.sh [<cmake args>]` | configure and build the engine into `engine/build` (`BUILD_DIR`, `BUILD_TYPE`, `TARGET`) | before the tests or the e2e: `scripts/build.sh -DPAPERBOAT_BUILD_TESTS=ON` |
-| `test.sh [<ctest args>]` | the engine's tests (ctest) | after `build.sh -DPAPERBOAT_BUILD_TESTS=ON` |
+| `test.sh [<ctest args>]` | the engine's tests (ctest), in a sandbox (`sandbox.sh --`); run directly or by ctest, `paperboat_tests` refuses outside one | after `build.sh -DPAPERBOAT_BUILD_TESTS=ON` |
 | `check_bare_host.sh` | `check` on a bare Fedora host: no websockets or jsonschema, the protocol's conformance, a new C++ station | in `fedora:43` (CI); it fails on a machine with either module |
 | `changed.sh <name>=<paths>...` | whether a group of paths changed since the base (`BASE`), as `<name>=true\|false` | CI's `Changed paths`: what a pull request must run |
 | `check_workflows.py` | every workflow parses as YAML and has jobs | CI (Protocol types current); before you push a workflow change |
 | `pack.sh <folder> [<build>]` | the release tarball's folder | release.yml |
 | `check_bundle.py` | no optional toolkit in a release artifact | `--help` |
 | `package_station.py` | pack and verify a station package (.pst) | `--help` |
+| `sandbox.sh -- <command>...` | a command against a private podman store, paperboatd (`PAPERBOAT_RUNTIME_DIR`), `PAPERBOAT_HOME`, `XDG_DATA_HOME`, `XDG_STATE_HOME`, `XDG_CONFIG_HOME`, `TMPDIR` and `HOME` (new hubs' `~/Documents/paperboat`, `XDG_DOCUMENTS_DIR`): the sandbox you are in, else this checkout's own in `~/.cache/pbs/<id>`, with its `XDG_RUNTIME_DIR` in `/run/user/<uid>/pb-sandbox` (paperboat's `scripts/sandbox.sh`, kept the same) | `npm test`, `npm run e2e` and `test.sh` run in it; a test that starts paperboatd refuses to run outside one (`sandbox.sh --check`) |
+| `sandbox-test.sh` | the guard's own test: with nothing set, `--check` refuses and `--` makes a sandbox where nothing is yours | `npm test` (`web/test/sandbox.test.ts`) |
