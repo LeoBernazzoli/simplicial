@@ -59,11 +59,11 @@ if(TARGET paperboat_toolkit_control AND NOT PAPERBOAT_SHARED_LIBS)
   target_compile_definitions(simplicial-engine PRIVATE PAPERBOAT_HAS_CONTROL)
 endif()
 
-# Installed layout: bin/paperboat and share/paperboat/{toolkits.toml,apps.toml,web/,cli/}. The binary finds
+# Installed layout: bin/paperboat and share/paperboat/{toolkits.toml,web/,cli/}. The binary finds
 # the registries at ../share/paperboat (toolkit::find_repo_root), so a package is relocatable.
 if(PROJECT_IS_TOP_LEVEL)
   install(TARGETS simplicial-engine RUNTIME DESTINATION bin COMPONENT runtime)
-  install(FILES ${CMAKE_CURRENT_SOURCE_DIR}/../../toolkits.toml ${CMAKE_CURRENT_SOURCE_DIR}/../../apps.toml
+  install(FILES ${CMAKE_CURRENT_SOURCE_DIR}/../../toolkits.toml
           DESTINATION share/paperboat COMPONENT runtime)
   # paperboat check's smoke and golden stages run these, from <root>/protocol (pb#177).
   install(FILES ${CMAKE_CURRENT_SOURCE_DIR}/../../protocol/smoke_test.py ${CMAKE_CURRENT_SOURCE_DIR}/../../protocol/golden.py

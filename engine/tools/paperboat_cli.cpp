@@ -32,7 +32,6 @@
 #include "paperboat/core/station_manager.hpp"
 #include "paperboat/core/process.hpp"
 #include "paperboat/core/remote.hpp"
-#include "paperboat/toolkit/apps.hpp"
 #include "paperboat/toolkit/descriptor.hpp"
 #include "paperboat/toolkit/platform.hpp"
 #include "paperboat/toolkit/self.hpp"
@@ -113,7 +112,7 @@ Start and stop (Paperboat and stations):
   stop [target | --all]      Without a target: Paperboat. Otherwise a station (port, name or folder).
                              --all stops every running station.
   restart [target]           Restart Paperboat or a station
-  list, ps [--json]          Everything running, with a KIND column: station, paperboat or squero
+  list, ps [--json]          Everything running, with a KIND column: station or paperboat
   status [<station|port>] [--json]
                              What each station is doing: building (prepare, configure, compile),
                              starting (launched, not answering yet), failed (and why: kept a
@@ -172,7 +171,7 @@ Optimization:
   std::cout << R"(
 Updating:
   update [--check] [--no-build] [--channel release|beta|dev|source]
-                             Update paperboat, its installed apps and toolkits, each on its channel
+                             Update paperboat and its toolkits, each on its channel
                              ([release] stable, beta prereleases, dev branch). --check only reports.
   use [<version> | --list] [--json]
                              List installed paperboat versions or switch the active one (installing
@@ -182,18 +181,6 @@ Dependencies:
   deps install [path]        Where a station's packages go: a Python or Julia station's live in its
                              runtime's package volume (paperboat package add <runtime> <package>
                              --project <path>). C++ dependencies stay with CMake/toolkits.
-
-Squero apps (from apps.toml):
-  squero list [--json]            The Squero apps and libraries, installed, a sibling checkout, or not (KIND)
-  squero install <name>[@<V>]     Clone a release (default: newest, else main) and build it. Deps resolve
-                                  in their apps.toml range (paperboat-shared@0.1); one installed outside it
-                                  fails the install, or with --force is reinstalled in range
-  squero update <name|--all>      Install the newest release of an installed Squero app or dep
-  squero uninstall <name>         Remove a Squero app or library
-  squero versions <name>          Release versions on GitHub, prereleases too, newest first
-  squero path <name>              The installed app's output folder
-  squero start|stop|restart <name> [--port <N>] [--daemon]
-                                  Start, stop or restart a Squero app
 
 Paperboat CLI & Launcher:
   launcher                   Open the Paperboat Launcher desktop app (if installed)
@@ -810,27 +797,11 @@ int cmd_stations(const std::vector<std::string_view>& args) {
   return 0;
 }
 
-// The first sentence of an app's description, for the one-line listings.
-std::string first_sentence(std::string text) {
-  if (const auto dot = text.find(". "); dot != std::string::npos) text.resize(dot);
-  if (!text.empty() && text.back() == '.') text.pop_back();
-  return text;
-}
-
 constexpr int kWebAppPort = 30471;
 
-// A Squero app (or library dep) from apps.toml: `target` is the name, or the command that launches it.
-// A path or a ./relative name is never one: that is a station folder.
-std::optional<tk::AppEntry> find_squero(std::string_view target) {
-  if (target.empty() || target.starts_with('.') || target.find_first_of("/\\") != std::string_view::npos) return std::nullopt;
-  for (auto& app : tk::list_apps())
-    if (app.name == target || (!app.launch.empty() && app.launch == target)) return app;
-  return std::nullopt;
-}
-
-// What is running, stations and squeros alike; `kind` says which.
+// What is running, stations and the web UI alike; `kind` says which.
 struct RunningItem {
-  std::string kind;  // "station" | "paperboat" | "squero"
+  std::string kind;  // "station" | "paperboat"
   std::string name;
   std::string detail;
   int port = 0;
@@ -852,8 +823,6 @@ std::vector<RunningItem> running_items() {
                      "http://localhost:" + std::to_string(port), {{"engine", ""}, {"domain", name}, {"ws_url", ""}}});
   };
   running_web("paperboat", "paperboat", "the Paperboat web UI", kWebAppPort);
-  for (const auto& a : tk::list_apps())
-    if (a.kind == "squero" && a.port > 0) running_web("squero", a.name, first_sentence(a.description), a.port);
   return items;
 }
 
@@ -876,7 +845,7 @@ int cmd_list(const std::vector<std::string_view>& args) {
   }
 
   if (items.empty()) {
-    std::cout << "Nothing is running. `paperboat start` starts Paperboat; `paperboat start <station>` a station; `paperboat squero start <name>` a Squero app.\n";
+    std::cout << "Nothing is running. `paperboat start` starts Paperboat; `paperboat start <station>` a station.\n";
     return 0;
   }
 
@@ -942,149 +911,6 @@ std::string target_of(const std::vector<std::string_view>& args) {
   return {};
 }
 
-std::vector<std::string_view> without(const std::vector<std::string_view>& args, std::string_view target) {
-  std::vector<std::string_view> rest;
-  bool dropped = false;
-  for (auto a : args) {
-    if (!dropped && a == target) dropped = true;
-    else rest.push_back(a);
-  }
-  return rest;
-}
-
-// --port N, else the program's own port from apps.toml.
-int port_of(const tk::AppEntry& app, const std::vector<std::string_view>& args) {
-  for (std::size_t i = 0; i + 1 < args.size(); ++i)
-    if (args[i] == "--port") return std::stoi(std::string(args[i + 1]));
-  return app.port;
-}
-
-int stop_squero(tk::AppEntry app, const std::vector<std::string_view>& args = {}) {
-  if (app.kind == "library") {
-    std::cerr << "error: " << app.name << " is a library, not a squero app\n";
-    return 1;
-  }
-  app.port = port_of(app, args);
-  if (app.port <= 0) {
-    std::cerr << "error: " << app.name << " has no port in apps.toml, so paperboat can't find it to stop it\n";
-    return 1;
-  }
-  if (!core::StationManager::is_port_listening(app.port)) {
-    std::cout << app.name << " is not running\n";
-    return 0;
-  }
-  const int pid = core::StationManager::find_pid_by_port(app.port);
-  core::StationManager::free_port(app.port, 2000);
-  if (core::StationManager::is_port_listening(app.port)) {
-    std::cerr << "error: could not stop " << app.name << " (pid " << pid << ", port " << app.port << ")\n";
-    return 1;
-  }
-  std::cout << "stopped " << app.name << " (pid " << pid << ", port " << app.port << ")\n";
-  return 0;
-}
-
-fs::path find_in_path(std::string_view name) {
-  if (name.empty()) return {};
-  const char* path_env = std::getenv("PATH");
-  if (!path_env) return {};
-  std::stringstream ss(path_env);
-  std::string dir;
-  std::error_code ec;
-#ifdef _WIN32
-  constexpr char delim = ';';
-#else
-  constexpr char delim = ':';
-#endif
-  while (std::getline(ss, dir, delim)) {
-    if (dir.empty()) continue;
-    const fs::path p = fs::path(dir) / name;
-    if (fs::is_regular_file(p, ec)) return p;
-#ifdef _WIN32
-    const fs::path p_exe = fs::path(dir) / (std::string(name) + ".exe");
-    if (fs::is_regular_file(p_exe, ec)) return p_exe;
-#endif
-  }
-  return {};
-}
-
-fs::path resolve_app_binary(const tk::AppEntry& app) {
-  const fs::path root = tk::find_repo_root();
-  std::error_code ec;
-  // 1. Sibling checkout
-  if (!root.empty()) {
-    const fs::path sibling = root.parent_path() / app.name;
-    const fs::path cand1 = sibling / app.launch;
-    if (fs::is_regular_file(cand1, ec)) return cand1;
-    const fs::path cand2 = sibling / "server" / "build" / fs::path(app.launch).filename();
-    if (fs::is_regular_file(cand2, ec)) return cand2;
-  }
-  // 2. Installed app directory
-  const fs::path cand3 = tk::apps_dir() / app.name / app.launch;
-  if (fs::is_regular_file(cand3, ec)) return cand3;
-  const fs::path cand4 = tk::apps_dir() / app.name / "server" / "build" / fs::path(app.launch).filename();
-  if (fs::is_regular_file(cand4, ec)) return cand4;
-  // 3. System PATH
-  fs::path in_path = find_in_path(app.launch);
-  if (!in_path.empty()) return in_path;
-  in_path = find_in_path(fs::path(app.launch).filename().string());
-  if (!in_path.empty()) return in_path;
-
-  return {};
-}
-
-// Run a Squero app in the foreground through its launch command, or --daemon: detached, with a log.
-int start_squero(const tk::AppEntry& app, std::vector<std::string_view> rest) {
-  if (app.launch.empty()) {
-    std::cerr << "error: " << app.name << " has no launch command in apps.toml\n";
-    return 1;
-  }
-  const auto daemon = std::ranges::find(rest, std::string_view("--daemon"));
-  const bool is_daemon = (daemon != rest.end());
-  if (const Command launch = find_command(app.launch)) {
-    if (!is_daemon) return launch(rest);
-    rest.erase(daemon);
-    std::vector<std::string> argv = {platform::exe_path().string(), "squero", "start", app.name};
-    for (auto a : rest) argv.emplace_back(a);
-    const fs::path log = platform::shared_tmp_dir() / ("paperboat-" + app.name + ".log");
-    const int pid = core::ProcessRunner::run_detached(argv, {}, {}, log);
-    if (pid <= 0) {
-      std::cerr << "error: could not start " << app.name << '\n';
-      return 1;
-    }
-    std::cout << "started " << app.name << " (pid " << pid << ", port " << port_of(app, rest) << ") · log " << log.string() << '\n';
-    return 0;
-  }
-
-  const fs::path bin = resolve_app_binary(app);
-  if (bin.empty()) {
-    std::cerr << "error: cannot find " << app.launch << " for " << app.name
-              << " (run `paperboat squero install " << app.name << "`)\n";
-    return 1;
-  }
-
-  if (is_daemon) rest.erase(daemon);
-  std::vector<std::string> argv = {bin.string()};
-  for (auto a : rest) argv.emplace_back(a);
-  // The app calls back into this paperboat (`squero-studio-mx`: `paperboat list`, `paperboat optimize`).
-  const std::vector<std::pair<std::string, std::string>> env = {{"PAPERBOAT_BIN", platform::exe_path().string()}};
-
-  if (is_daemon) {
-    const fs::path log = platform::shared_tmp_dir() / ("paperboat-" + app.name + ".log");
-    const int pid = core::ProcessRunner::run_detached(argv, {}, env, log);
-    if (pid <= 0) {
-      std::cerr << "error: could not start " << app.name << '\n';
-      return 1;
-    }
-    std::cout << "started " << app.name << " (pid " << pid << ", port " << port_of(app, rest) << ") · log " << log.string() << '\n';
-    return 0;
-  }
-
-  return core::ProcessRunner::run_stream(argv, {}, env, [](std::string_view stream, std::string_view line) {
-    if (stream == "stderr") std::cerr << line << '\n';
-    else std::cout << line << '\n';
-  });
-}
-
 int cmd_restart(const std::vector<std::string_view>& args) {
   const std::string target = target_of(args);
   if (target.empty()) return main_web("restart", args);
@@ -1104,14 +930,14 @@ int cmd_stop(const std::vector<std::string_view>& args) {
   return core::StationManager::stop_station(target, all) ? 0 : 1;
 }
 
-// start: no target is Paperboat (web UI + scratchpad); otherwise a station. Squero apps use `paperboat squero start`.
+// start: no target is Paperboat (web UI + scratchpad); otherwise a station.
 int cmd_start(const std::vector<std::string_view>& args) {
   const std::string target = target_of(args);
   if (target.empty()) return main_web("start", args);
   std::error_code ec;
   if (!fs::exists(target, ec) && !fs::exists(core::StationManager::resolve_station_dir(target), ec)) {
     std::cerr << "error: \"" << target << "\" is not a station\n"
-              << "  stations: `paperboat stations` (or a folder or .pst)   squero apps: `paperboat squero start <name>`\n";
+              << "  stations: `paperboat stations` (or a folder or .pst)\n";
     return 1;
   }
   return cmd_run(args);
@@ -1266,133 +1092,6 @@ int cmd_toolkit(const std::vector<std::string_view>& args) {
   return 0;
 }
 
-// paperboat squero: manage and run Squero apps (apps.toml).
-int cmd_squero(const std::vector<std::string_view>& args) {
-  if (args.empty()) {
-    std::cerr << "usage: paperboat squero <list|install|update|uninstall|versions|path|start|stop|restart> [name[@version]] [--version V] [--all] [--force] [--json]\n";
-    return 2;
-  }
-  const auto sub = args[0];
-  bool json_out = false;
-  bool all = false;
-  bool force = false;
-  std::string name;
-  std::string version;
-  for (std::size_t i = 1; i < args.size(); ++i) {
-    if (args[i] == "--json") json_out = true;
-    else if (args[i] == "--all") all = true;
-    else if (args[i] == "--force") force = true;
-    else if ((args[i] == "--version" || args[i] == "-v") && i + 1 < args.size()) version = std::string(args[++i]);
-    else if (args[i] == "--port" && i + 1 < args.size()) ++i;
-    else if (!args[i].starts_with("-") && name.empty()) name = std::string(args[i]);
-  }
-  if (const auto at = name.find('@'); at != std::string::npos) {  // name@version
-    version = name.substr(at + 1);
-    name.resize(at);
-  }
-
-  if (sub == "list") {
-    const auto list = tk::list_apps();
-    if (json_out) {
-      json arr = json::array();
-      for (const auto& a : list) {
-        json deps = json::array(), ranges = json::object();
-        for (const auto& d : a.deps) {
-          deps.push_back(d.name);
-          if (!d.range.empty()) ranges[d.name] = d.range;
-        }
-        arr.push_back({{"name", a.name}, {"repo", a.repo}, {"description", a.description},
-                       {"installed", a.installed}, {"checkout", a.checkout}, {"version", a.version}, {"deps", deps}, {"dep_ranges", ranges},
-                       {"built_with", a.built_with}, {"kind", a.kind}, {"launch", a.launch}, {"port", a.port},
-                       {"missing_prerequisites", a.installed ? std::string() : tk::missing_prerequisites(a.name)}});
-      }
-      std::cout << arr.dump(2) << '\n';
-      return 0;
-    }
-    if (list.empty()) std::cerr << "no apps (apps.toml not found in the repository root)\n";
-    std::cout << std::left << std::setw(20) << "NAME" << std::setw(9) << "KIND" << std::setw(15) << "VERSION" << "DESCRIPTION\n";
-    for (const auto& a : list) {
-      std::cout << std::left << std::setw(20) << a.name << std::setw(9) << a.kind << std::setw(15)
-                << (a.installed ? a.version : a.checkout ? "checkout" : "not installed") << a.description << '\n';
-      if (!a.installed) continue;
-      for (const auto& d : a.deps) {  // what it was built against, and whether the dep installed now still pairs
-        const auto it = std::ranges::find(list, d.name, &tk::AppEntry::name);
-        const std::string now = it != list.end() && it->installed ? it->version : "";
-        const std::string built = a.built_with.contains(d.name) ? a.built_with.at(d.name) : "";
-        std::string line = "with " + d.name + " " + (built.empty() ? "?" : built);
-        if (!d.range.empty()) line += " (needs " + d.range + ")";
-        if (now.empty()) line += "; it is not installed now";
-        else if (now != built) line += "; " + now + " is installed now";
-        if (!now.empty() && !tk::dep_satisfied(now, d, a.version))
-          line += ", outside the range: paperboat squero install " + a.name + (a.version == "dev" ? "" : "@" + a.version) +
-                  " --force";
-        std::cout << std::string(44, ' ') << line << '\n';
-      }
-    }
-    return 0;
-  }
-  if (sub == "update" && all) {
-    int failed = 0;
-    for (const auto& a : tk::list_apps()) {
-      if (!a.installed) continue;
-      const auto r = tk::install_app(a.name, {}, {}, [](std::string_view l, std::string_view t) {
-        (l == "error" ? std::cerr : std::cout) << "[" << l << "] " << t << '\n';
-      }, force);
-      if (!r.ok) std::cerr << "paperboat squero: " << r.message << '\n';
-      failed += !r.ok;
-    }
-    return failed ? 1 : 0;
-  }
-  if (name.empty()) {
-    std::cerr << "error: squero app name required (e.g. `paperboat squero " << sub << " squero-studio-om`)\n";
-    return 2;
-  }
-  if (sub == "start" || sub == "stop" || sub == "restart") {
-    const auto app = find_squero(name);
-    if (!app) {
-      std::cerr << "error: unknown squero app \"" << name << "\" (see `paperboat squero list`)\n";
-      return 1;
-    }
-    if (app->kind == "library") {
-      std::cerr << "error: " << app->name << " is a library, not a runnable squero app\n";
-      return 1;
-    }
-    auto rest = without(std::vector<std::string_view>(args.begin() + 1, args.end()), name);
-    if (sub == "start") return start_squero(*app, std::move(rest));
-    if (sub == "stop") return stop_squero(*app, rest);
-    if (const int rc = stop_squero(*app, rest); rc != 0) return rc;
-    rest.emplace_back("--daemon");
-    return start_squero(*app, std::move(rest));
-  }
-  if (sub == "versions") {
-    const auto versions = tk::list_app_versions(name, {}, true);
-    for (const auto& v : versions) std::cout << v << '\n';
-    if (versions.empty()) std::cerr << "no release tags for \"" << name << "\"; install takes main (\"dev\")\n";
-    return 0;
-  }
-  if (sub == "path") {
-    const auto out = tk::app_output(name);
-    if (out.empty()) {
-      std::cerr << "paperboat squero: \"" << name << "\" is not installed (paperboat squero install " << name << ")\n";
-      return 1;
-    }
-    std::cout << out.string() << '\n';
-    return 0;
-  }
-  const auto log = [](std::string_view level, std::string_view text) {
-    (level == "error" ? std::cerr : std::cout) << "[" << level << "] " << text << '\n';
-  };
-  tk::ToolkitResult res;
-  if (sub == "install" || sub == "add" || sub == "update") res = tk::install_app(name, version, {}, log, force);
-  else if (sub == "uninstall" || sub == "remove") res = tk::uninstall_app(name, {}, log);
-  else {
-    std::cerr << "error: unknown squero subcommand: " << sub << '\n';
-    return 2;
-  }
-  if (!res.ok) std::cerr << "paperboat squero: " << res.message << '\n';
-  return res.ok ? 0 : 1;
-}
-
 // The build directory of the running binary (engine/build/dev, engine/build, ...).
 fs::path running_build_dir(const fs::path& root) {
   fs::path p = platform::exe_path();
@@ -1402,10 +1101,10 @@ fs::path running_build_dir(const fs::path& root) {
 }
 
 // paperboat update [--check] [--no-build] [--channel release|beta|dev|source]: update paperboat
-// itself, then the apps `pkg` installed and the toolkits, each along the channel it is on.
+// itself, then the toolkits, each along the channel it is on.
 // paperboat itself: a managed install (under $PAPERBOAT_HOME) self-updates in C++ from GitHub Releases
-// or rebuilds its source checkout; a development checkout pulls (fast-forward only) with the sibling
-// checkouts of the apps in apps.toml and rebuilds what changed.
+// or rebuilds its source checkout; a development checkout pulls (fast-forward only) and rebuilds what
+// changed.
 int cmd_update(const std::vector<std::string_view>& args) {
   bool check_only = false;
   bool build = true;
@@ -1503,19 +1202,6 @@ int cmd_update(const std::vector<std::string_view>& args) {
     say("paperboat", std::string(tui::kVersion) + ", installed from a package; move to a per-user install that");
     std::cout << std::string(20, ' ') << "updates itself: paperboat update --channel release\n";
   }
-  for (const auto& app : tk::list_apps(root)) {  // after the pull, so a new apps.toml counts
-    const fs::path dir = root.parent_path() / app.name;
-    if (!checkout || !fs::exists(dir / ".git")) continue;  // not checked out here: `pkg` handles the installed copy
-    std::vector<std::string> app_changed;
-    sync(app.name, dir, app_changed);
-    if (build && !app_changed.empty() && !app.build.empty()) {
-      std::cout << "  building " << app.name << '\n';
-      if (const auto r = tk::build_app(app.name, dir, root, log); !r.ok) {
-        std::cerr << r.message << '\n';
-        ++failed;
-      }
-    }
-  }
 
   // 2. rebuild this repository's own binaries and console
   if (build && !changed.empty()) {
@@ -1526,24 +1212,8 @@ int cmd_update(const std::vector<std::string_view>& args) {
     step("cmake --build", {platform::cmake_command(running_build_dir(root)), "--build", running_build_dir(root).string(), "--parallel"}, root);
   }
 
-  // 3. apps installed by `paperboat squero`
-  for (const auto& app : tk::list_apps(root)) {
-    if (!app.installed) continue;
-    if (!tk::app_outdated(app.name, root)) {
-      say(app.name, "installed " + app.version + ", up to date");
-      continue;
-    }
-    say(app.name, "installed " + app.version + ", newer available");
-    if (check_only) continue;
-    if (const auto r = tk::install_app(app.name, {}, root, log); !r.ok) {
-      std::cerr << "paperboat update: " << r.message << '\n';
-      ++failed;
-    } else {
-      pulled = true;
-    }
-  }
 
-  // 4. toolkits: each one that moved on, rebuilt into the engine
+  // 3. toolkits: each one that moved on, rebuilt into the engine
   // ponytail: one engine build per updated toolkit; batch them if several update at once often.
   for (const auto& t : tk::list_toolkits(root)) {
     if (!t.installed || t.builtin) continue;
@@ -1858,7 +1528,7 @@ const std::vector<CommandSpec>& command_table() {
       {"build", cmd_build, "Compile a C++ station", {}, {}, {"--clean"}, "station"},
       {"rebuild", cmd_rebuild, "Clean and compile a C++ station", {}, {}, {}, "station"},
       {"stations", cmd_stations, "List the stations you can run", {}, {}, {"--json"}},
-      {"list", cmd_list, "List what is running (stations, paperboat, squero)", {"ps"}, {}, {"--json"}},
+      {"list", cmd_list, "List what is running (stations, paperboat)", {"ps"}, {}, {"--json"}},
       {"status", cmd_status, "What each station is doing: building (stage), starting, failed, running", {}, {}, {"--json"}, "station|port"},
       {"web", cmd_web, "Paperboat web UI: start, stop, restart, build", {},
        {"start", "stop", "restart", "build"}, {"--port", "--host", "--daemon"}},
@@ -1868,13 +1538,10 @@ const std::vector<CommandSpec>& command_table() {
        {"--fast", "--json", "--json-stream"}, "station"},
       {"pack", cmd_pack, "Package a station as .pst", {}, {}, {"--out", "--bundle-deps", "--json-stream"}, "station"},
       {"unpack", cmd_unpack, "Unpack and verify a .pst", {}, {}, {"--dir", "--json-stream"}, "pst"},
-      {"update", cmd_update, "Pull this repository and its app checkouts, rebuild", {}, {},
+      {"update", cmd_update, "Pull this repository and its toolkits, rebuild", {}, {},
        {"--check", "--no-build", "--channel"}},
       {"use", cmd_use, "List or switch installed paperboat runtime versions", {}, {},
        {"--list", "--json"}, "version"},
-      {"squero", cmd_squero, "Manage and run Squero apps from apps.toml", {},
-       {"list", "install", "update", "uninstall", "versions", "path", "start", "stop", "restart"},
-       {"--json", "--all", "--version", "--force", "--port", "--daemon"}},
       {"launcher", cmd_launcher, "Open the Paperboat Launcher desktop app", {"gui"}},
       {"top", cmd_top, "Process overview (Paperboat CLI)"},
       {"commands", cmd_commands, "The command table", {}, {}, {"--json"}},

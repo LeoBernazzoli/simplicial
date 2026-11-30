@@ -11,7 +11,7 @@
 #include <unistd.h>
 
 #include "paperboat/core/process.hpp"
-#include "paperboat/toolkit/apps.hpp"
+#include "paperboat/toolkit/self.hpp"
 #include "paperboat/toolkit/installer.hpp"
 #include "paperboat/toolkit/self.hpp"
 
@@ -45,7 +45,6 @@ fs::path make_release_archive(const fs::path& dir, std::string_view version, con
   fs::create_directories(root / "bin");
   fs::create_directories(root / "share" / "paperboat");
   std::ofstream(root / "share" / "paperboat" / "toolkits.toml") << "toolkits = []\n";
-  std::ofstream(root / "share" / "paperboat" / "apps.toml") << "apps = []\n";
   if (!cli_bin.empty() && fs::is_regular_file(cli_bin)) {
     fs::copy_file(cli_bin, root / "bin" / "paperboat", fs::copy_options::overwrite_existing);
   } else {
@@ -85,7 +84,6 @@ TEST_CASE("self: archive version parsing, channels, and home/bin paths") {
   env.set("PAPERBOAT_HOME", "/tmp/pb-self-home");
   env.set("PAPERBOAT_BIN_DIR", "/tmp/pb-self-bin");
   CHECK(tk::paperboat_home() == "/tmp/pb-self-home");
-  CHECK(tk::apps_dir() == "/tmp/pb-self-home/apps");
   CHECK(tk::self_dir() == "/tmp/pb-self-home/self");
   CHECK(tk::paperboat_bin_dir() == "/tmp/pb-self-bin");
   CHECK(tk::is_managed_install("/tmp/pb-self-home/self/0.1.5/bin/paperboat"));

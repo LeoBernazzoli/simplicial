@@ -5,7 +5,7 @@
 #include <exception>
 #include <set>
 
-#include "paperboat/toolkit/apps.hpp"
+#include "paperboat/toolkit/self.hpp"
 #include "paperboat/toolkit/platform.hpp"
 
 #if defined(_WIN32)
@@ -85,7 +85,7 @@ std::vector<fs::path> plugin_dirs() {
       if (to > from) dirs.emplace_back(s.substr(from, to - from));
     }
   }
-  dirs.push_back(apps_dir().parent_path() / "toolkits");
+  dirs.push_back(paperboat_home() / "toolkits");
   if (const fs::path exe = platform::exe_path(); !exe.empty()) {
     std::error_code ec;
     for (fs::path p = exe.parent_path(); !p.empty() && p != p.root_path(); p = p.parent_path()) {

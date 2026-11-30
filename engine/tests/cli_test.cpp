@@ -871,15 +871,17 @@ TEST_CASE("start, stop and restart are one command each, and run no longer alias
   CHECK(starts == 1);
 }
 
-TEST_CASE("start names what it could not find, and a library is not a squero app") {
+TEST_CASE("start names what it could not find; apps are the platform's, not the engine's (#131)") {
   const fs::path cli = find_cli();
   REQUIRE(fs::is_regular_file(cli));
   const auto missing = core::ProcessRunner::run_sync({cli.string(), "start", "no-such-thing-xyz"});
   CHECK(missing.exit_code == 1);
   CHECK(missing.stderr_text.find("is not a station") != std::string::npos);
-  const auto lib = core::ProcessRunner::run_sync({cli.string(), "squero", "start", "paperboat-shared"});
-  CHECK(lib.exit_code == 1);
-  CHECK(lib.stderr_text.find("is a library") != std::string::npos);
+  // `paperboat app` installs apps; the engine has no app manager and ships no apps.toml
+  const auto squero = core::ProcessRunner::run_sync({cli.string(), "squero", "list"});
+  CHECK(squero.exit_code != 0);
+  CHECK(squero.stderr_text.find("unknown command") != std::string::npos);
+  CHECK_FALSE(fs::exists(fs::path(PAPERBOAT_TEST_DATA) / ".." / ".." / ".." / "apps.toml"));
 }
 
 TEST_CASE("list --json says what kind each running thing is") {
@@ -888,7 +890,7 @@ TEST_CASE("list --json says what kind each running thing is") {
   const auto rows = nlohmann::json::parse(core::ProcessRunner::run_sync({cli.string(), "list", "--json"}).stdout_text);
   REQUIRE(rows.is_array());
   for (const auto& r : rows) {
-    CHECK((r["kind"] == "station" || r["kind"] == "paperboat" || r["kind"] == "squero"));
+    CHECK((r["kind"] == "station" || r["kind"] == "paperboat"));
     CHECK(r.contains("port"));
     CHECK(r.contains("pid"));
   }

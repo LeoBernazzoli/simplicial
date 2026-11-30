@@ -16,7 +16,6 @@ set(PAPERBOAT_TOOLKIT_CORE_SOURCES
   src/descriptor.cpp
   src/variables.cpp
   src/installer.cpp
-  src/apps.cpp
   src/self.cpp
   src/platform.cpp
   src/update.cpp

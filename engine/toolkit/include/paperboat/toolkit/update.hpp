@@ -1,7 +1,6 @@
 #pragma once
 
-// Updating git checkouts in place: the paperboat repository itself (`paperboat update`) and the
-// sibling app checkouts (paperboat-shared, squero-studio-om) next to it.
+// Updating git checkouts in place: the paperboat repository itself (`paperboat update`).
 
 #include <filesystem>
 #include <string>

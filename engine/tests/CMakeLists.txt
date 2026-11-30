@@ -53,7 +53,7 @@ add_executable(paperboat_tests
   list_test.cpp
   flow_type_test.cpp
   cli_test.cpp
-  apps_test.cpp
+  update_test.cpp
   self_test.cpp
   process_test.cpp
   hubs_test.cpp

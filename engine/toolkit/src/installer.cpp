@@ -18,7 +18,7 @@
 #include <toml++/toml.hpp>
 
 #include "paperboat/toolkit/descriptor.hpp"
-#include "paperboat/toolkit/apps.hpp"
+#include "paperboat/toolkit/self.hpp"
 #include "paperboat/toolkit/platform.hpp"
 
 namespace paperboat::toolkit {
@@ -433,7 +433,7 @@ fs::path toolkits_dir(const fs::path& root) {
   const auto sdk = [&](const char* lib) { return fs::is_regular_file(root / lib / "cmake" / "Paperboat" / "PaperboatConfig.cmake", ec); };
   if (const fs::path installed = install_root(); !root.empty() && ((!installed.empty() && fs::equivalent(root, installed, ec)) ||
                                                                    (!fs::exists(root / "engine" / "CMakeLists.txt", ec) && (sdk("lib") || sdk("lib64")))))
-    return apps_dir().parent_path() / "toolkits";
+    return paperboat_home() / "toolkits";
   return root / "engine" / "toolkit";
 }
 
@@ -1049,7 +1049,7 @@ std::vector<std::string> list_toolkit_versions(std::string_view name,
       versions.push_back(std::move(tag));
     }
   }
-  // Newest first, like `squero versions` (the launcher offers the first): by SemVer, so v0.1.10
+  // Newest first (the launcher offers the first): by SemVer, so v0.1.10
   // sorts above v0.1.2; tags that aren't versions go last, by name.
   std::ranges::sort(versions, [](const std::string& a, const std::string& b) {
     const auto va = parse_version(a), vb = parse_version(b);
