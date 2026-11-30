@@ -20,6 +20,9 @@ paperboat app open simplicial ~/flows       # or: bin/simplicial ~/flows --port 
 
 From a checkout (the engine built in `engine/build`, the page in `web/dist`): `paperboat app install simplicial --from .`.
 Pushing a tag `v<version>` (package.json's) publishes the release `app install` downloads ([release.yml](.github/workflows/release.yml), Linux x86_64).
+The release runs on Linux x86_64 with Ubuntu 24.04, Fedora 40 or newer (glibc 2.39 and the system's libstdc++,
+GLIBCXX 3.4.33); there is no macOS or Windows release yet. Optional toolkits (`simplicial toolkit install control`)
+install per user, in `$PAPERBOAT_HOME/toolkits`, as plugins the scratchpad loads after a restart.
 
 ## The page
 

@@ -24,6 +24,12 @@ jobs:
         run: cmake --build engine/build
       - name: Test
         run: ctest --test-dir engine/build --output-on-failure
+      # toolkits on a release install (#124): pack, `simplicial toolkit install control` (clones them and OSQP), a
+      # control PID on the scratchpad, then the cart-pole example built against the release's SDK
+      - name: Toolkits on a release install
+        run: |
+          git clone -q --depth 1 -b dev https://github.com/paperboatlab/paperboat-examples.git "$RUNNER_TEMP/examples"
+          engine/tests/release_toolkits_test.sh engine/build "$RUNNER_TEMP/examples/simplicial/02-cart-pole-cpp"
       # an example's read-only lease against a real paperboatd (paperboat#85): native only, so no image to pull
       - name: Read-only example (paperboatd 0.2.0-beta.9)
         env:

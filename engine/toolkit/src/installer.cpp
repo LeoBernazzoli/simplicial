@@ -426,13 +426,14 @@ fs::path find_repo_root(const fs::path& hint) {
 }
 
 fs::path toolkits_dir(const fs::path& root) {
-  // A checkout builds its toolkits into the engine; an installed paperboat keeps them per user and
-  // builds each one as a plugin against the installed SDK (pb#354): the root is then this binary's own
-  // share/paperboat.
-  if (const fs::path installed = install_root(); !installed.empty() && !root.empty()) {
-    std::error_code ec;
-    if (fs::equivalent(root, installed, ec)) return apps_dir().parent_path() / "toolkits";
-  }
+  // A checkout (the engine's sources) builds its toolkits into the engine; an installed paperboat, or an
+  // app's release folder (no engine sources, simplicial#124), keeps them per user and builds each one as a
+  // plugin against its SDK (pb#354), where the SDK's find_package and the scratchpad's loader look.
+  std::error_code ec;
+  const auto sdk = [&](const char* lib) { return fs::is_regular_file(root / lib / "cmake" / "Paperboat" / "PaperboatConfig.cmake", ec); };
+  if (const fs::path installed = install_root(); !root.empty() && ((!installed.empty() && fs::equivalent(root, installed, ec)) ||
+                                                                   (!fs::exists(root / "engine" / "CMakeLists.txt", ec) && (sdk("lib") || sdk("lib64")))))
+    return apps_dir().parent_path() / "toolkits";
   return root / "engine" / "toolkit";
 }
 

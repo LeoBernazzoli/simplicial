@@ -5,8 +5,9 @@ name: release
 # only the beta channel sees it. bin/simplicial runs bin/simplicial-engine (the engine's CLI, named
 # so it is never taken for the platform CLI); toolkits.toml and engine/toolkit/ mark the folder as
 # the engine's root (PAPERBOAT_ROOT).
-# ponytail: Linux x86_64 only (built on glibc 2.39, engine static, libstdc++ static); no optional toolkits
-# (they need the shared engine and its SDK): per-OS assets and a shared build when the CLI picks by platform.
+# The engine is shared (lib/, an $ORIGIN rpath), so a toolkit installed later is a plugin the scratchpad loads and a
+# C++ station links through the SDK (#124). It needs the system's libstdc++: Ubuntu 24.04, Fedora 40 or newer.
+# shortcut: Linux x86_64 only (no macOS or Windows asset); per-OS assets when the CLI picks one by platform.
 
 on:
   push:
@@ -28,8 +29,7 @@ jobs:
       - run: npm ci && npm run build
       - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends ninja-build
       - run: |
-          cmake -S engine -B engine/build -G Ninja -DCMAKE_BUILD_TYPE=Release -DPAPERBOAT_BUILD_TESTS=OFF \
-            -DPAPERBOAT_SHARED_LIBS=OFF -DPAPERBOAT_STATIC_RUNTIME=ON
+          cmake -S engine -B engine/build -G Ninja -DCMAKE_BUILD_TYPE=Release -DPAPERBOAT_BUILD_TESTS=OFF
           cmake --build engine/build  # everything: the SDK install below needs every library it lists
       - name: Pack
         run: |
@@ -60,6 +60,6 @@ jobs:
     steps:
       - uses: actions/download-artifact@v4
         with: { name: release }
-      - run: gh release create "$GITHUB_REF_NAME" simplicial-*.tar.gz --repo "$GITHUB_REPOSITORY" --generate-notes $(case $GITHUB_REF_NAME in *-*) echo --prerelease ;; esac)
+      - run: gh release create "$GITHUB_REF_NAME" simplicial-*.tar.gz --repo "$GITHUB_REPOSITORY" --generate-notes --notes "Linux x86_64: Ubuntu 24.04, Fedora 40 or newer (glibc 2.39 and the system's libstdc++, GLIBCXX 3.4.33)." $(case $GITHUB_REF_NAME in *-*) echo --prerelease ;; esac)
         env:
           GH_TOKEN: ${{ github.token }}
