@@ -141,7 +141,7 @@ page ── paperboat/0 ── simplicial-engine host <station> ── paperboat
   - `src/project.ts` (pure, tested): the flow file (`StationFlow`, format 1: plans/2026-11-26_12-55_psf_pst_rework.md):
     the diff from the station's starter (`diff`: overridden variables, objects changed, added, removed; the flow's own
     variables) and applying it back (`applyOverrides`: what no longer fits kept apart as `Misfit`s), format 0 read
-    (`upgrade`), building one (empty parts left out), checking one (`parseFlow`: what is wrong, and where), and what
+    (`upgrade`), building one (empty parts left out), checking one (`parseFlow`: what is wrong, and where; the kit's `@paperboatlab/ui/flowfile`, which Malachite reads a flow with too), and what
     the browser keeps (the unsaved work, per station). `src/projectSession.ts` (`useProject`): whether the project is
     saved (its snapshot against what was last opened or saved, once the canvas settles) and the restore offer after a
     reload. New flow is the station's starter (`starter` in `engine.ts`: the first `graph.load`, `station.load` and
