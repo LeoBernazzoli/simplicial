@@ -94,6 +94,10 @@ With nothing discrete, the run's steps are the solver's (up to **Max step**; 0 i
 run), and the Scope and Graph sample at them: a tighter tolerance draws a finer, more accurate
 trace. With no continuous state, there is nothing for the tolerances to control, so an adaptive
 solver takes its max step, as Simulink's does: a Sine into a Scope on RK45 is drawn every max step.
+**Output** says how Scopes and Graphs log a run, as Simulink's output options: **Refine** draws
+that many points per solver step, the continuous signals evaluated inside the step (a Sine at
+RK45's max step comes out smooth with Refine 4, Simulink's default for ode45), and **Output step**
+draws at its multiples only (0: at the solver's steps). Neither changes what the run computes.
 The Console lists what runs at which, and **View › Sample times** outlines each block on the Flow
 in its sample time's colour, as Simulink does (continuous black, discrete red, constant magenta).
 A Step flow's blocks get theirs too, at the Step flow's clock. The Continuous blocks come with every station, as Simulink's

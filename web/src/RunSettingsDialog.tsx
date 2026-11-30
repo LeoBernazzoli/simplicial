@@ -28,6 +28,7 @@ export function RunSettingsDialog({ defaults, value, onChange, onClose, name, in
   const solver = solverOf(value, defaults);
   const clock = defaults.mode !== "once";
   const duration = value.duration ?? defaults.duration ?? 10, speed = value.speed ?? defaults.speed ?? 0, dt = value.dt ?? defaults.dt ?? ENGINE.dt;
+  const refine = value.refine ?? defaults.refine ?? 1, outputStep = value.output_step ?? defaults.output_step ?? 0;
   const opt = (k: SolverOption) => value.solver_options?.[k] ?? defaults.solver_options?.[k] ?? ENGINE[k];
   const setOpt = (k: SolverOption, v: number) => set({ solver_options: { ...value.solver_options, [k]: v } });
   const own = Object.keys(value).length > 0;
@@ -55,6 +56,16 @@ export function RunSettingsDialog({ defaults, value, onChange, onClose, name, in
           </SettingRow>
           <SettingRow label="Clock step" hint={hint("How often blocks run and monitors sample", value.dt, defaults.dt ?? ENGINE.dt, " s")}>
             <NumberField className="well" aria-label="Clock step, s" value={dt} valid={(v) => v > 0} onChange={(v) => set({ dt: v })} /><small className="unit">s</small>
+          </SettingRow>
+        </SettingsSection>
+      )}
+      {clock && (
+        <SettingsSection title="Output">
+          <SettingRow label="Refine" hint={hint("How finely Scopes and Graphs draw: this many points per solver step, the continuous signals evaluated inside it (1: at the steps only)", value.refine, defaults.refine ?? 1)}>
+            <NumberField className="well" aria-label="Refine" value={refine} valid={(v) => Number.isInteger(v) && v >= 1 && v <= 1000} disabled={outputStep > 0} onChange={(v) => set({ refine: v })} /><small className="unit" />
+          </SettingRow>
+          <SettingRow label="Output step" hint={hint("Scopes and Graphs draw at its multiples only, the continuous signals evaluated there; 0: at the solver's steps", value.output_step, defaults.output_step ?? 0, " s")}>
+            <NumberField className="well" aria-label="Output step, s" value={outputStep} valid={(v) => v >= 0} onChange={(v) => set({ output_step: v })} /><small className="unit">s</small>
           </SettingRow>
         </SettingsSection>
       )}

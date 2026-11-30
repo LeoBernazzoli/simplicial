@@ -2366,3 +2366,61 @@ TEST_CASE("an Integrator inside a story integrates while the story runs, for its
     if (t > 0.005 && t < 1.5 - 1e-9) REQUIRE_THAT(v, WithinAbs(t - 0.01, 1e-9));
   CHECK(g.back().first > 1.9);                          // sampled through the Wait too
 }
+
+TEST_CASE("Refine: a Scope logs refine − 1 more points inside each major step, the continuous signals evaluated there (#126 c)") {
+  const auto exact = [](double t) { return std::sin(std::numbers::pi * t); };
+  // rk45 with no state steps every 0.2 s; refine 4 draws the Sine at every 0.05 s, exactly
+  const auto refined = sample_run(sine_to_graph, {{"solver", "rk45"}, {"refine", 4}});
+  const auto& g = refined.by_node.at("g");
+  CHECK(g.size() == 201);
+  for (std::size_t i = 0; i < g.size(); ++i) {
+    REQUIRE(std::abs(g[i].first - 0.05 * static_cast<double>(i)) < 1e-9);
+    REQUIRE(std::abs(g[i].second - exact(g[i].first)) < 1e-12);
+  }
+  // The spring Model (x = cos t): inside a step its state is interpolated (cubic Hermite), within that error at a
+  // 0.2 s step; the major steps' samples are the same as without refine (logging changes nothing the run computes).
+  const json loose = {{"solver", "rk45"}, {"solver_options", {{"rtol", 1e-8}, {"atol", 1e-11}, {"max_step", 0.2}}}};
+  json fine_settings = loose;
+  fine_settings["refine"] = 4;
+  const auto plain = spring_run(loose), fine = spring_run(fine_settings);
+  CHECK(fine.t.size() > 3 * plain.t.size());
+  double worst_inside = 0;
+  std::size_t matched = 0;
+  for (std::size_t i = 0; i < fine.t.size(); ++i) {
+    worst_inside = std::max(worst_inside, std::abs(fine.x[i] - std::cos(fine.t[i])));
+    for (std::size_t k = 0; k < plain.t.size(); ++k)
+      if (plain.t[k] == fine.t[i]) {
+        REQUIRE(plain.x[k] == fine.x[i]);
+        ++matched;
+      }
+  }
+  CHECK(matched == plain.t.size());
+  CHECK(worst_inside < 1e-4);  // cubic Hermite: h^4 / 384 the fourth derivative at h = 0.2
+}
+
+TEST_CASE("Output step: a Scope logs at its multiples only, inside the steps too; a discrete flow is decimated (#126 c)") {
+  const auto exact = [](double t) { return std::sin(std::numbers::pi * t); };
+  for (const auto& settings : {json{{"solver", "rk45"}, {"output_step", 0.05}},                                       // steps of 0.2 s
+                               json{{"solver", "rk45"}, {"output_step", 0.3}, {"solver_options", {{"max_step", 0.07}}}},  // steps across the grid
+                               json{{"solver", "rk4"}, {"output_step", 0.05}}}) {                                     // every 0.01 s
+    INFO(settings.dump());
+    const double step = settings["output_step"];
+    const auto run = sample_run(sine_to_graph, settings);
+    const auto& g = run.by_node.at("g");
+    CHECK(g.size() == static_cast<std::size_t>(std::lround(10 / step)) + 1);
+    for (std::size_t i = 0; i < g.size(); ++i) {
+      REQUIRE(std::abs(g[i].first - step * static_cast<double>(i)) < 1e-9);
+      REQUIRE(std::abs(g[i].second - exact(g[i].first)) < 1e-12);
+    }
+  }
+  // An Interval (discrete) into a Graph, every 0.1 s instead of every clock step
+  const json ticks = {{"nodes", {{{"id", "tick"}, {"type", "interval"}, {"params", {{"interval", 200}}}}, {{"id", "g"}, {"type", "graph"}}}},
+                      {"edges", {{{"from", {"tick", "y"}}, {"to", {"g", "in"}}}}}};
+  CHECK(sample_run(ticks, {{"output_step", 0.1}}).by_node.at("g").size() == 101);
+  // what isn't a setting is refused
+  Collected out;
+  const core::Station spec{.engine = "test", .catalog = &sample_catalog(), .run = {.duration = 1, .real_time = false}};
+  CHECK(core::run("r", sine_to_graph, json{{"objects", json::array()}}, spec, out.emit(), nullptr, {}, {{"refine", 0}}) == "failed");
+  CHECK(core::run("r", sine_to_graph, json{{"objects", json::array()}}, spec, out.emit(), nullptr, {}, {{"refine", 2.5}}) == "failed");
+  CHECK(core::run("r", sine_to_graph, json{{"objects", json::array()}}, spec, out.emit(), nullptr, {}, {{"output_step", -1}}) == "failed");
+}

@@ -220,6 +220,13 @@ class Run {
   std::vector<std::pair<PortRef, std::optional<toolkit::Value>>> held_;
   bool hits_ = false;               // discrete blocks: every major step is a sample hit (the clock step)
   bool continuous_blocks_ = false;  // anything continuous (a state, or f(t) as a Sine): it follows the solver's steps
+  // Logging inside a major step (#126 c, RunSettings::refine and output_step): the continuous blocks and the
+  // monitors, in order (empty: only the major steps are logged), and whether a pass is at such a point.
+  std::vector<Node*> logged_;
+  bool logging_ = false;
+  bool on_output_grid(double t) const;
+  void log_between(double t0, double h, const toolkit::solve::State& x0, const toolkit::solve::State& f0,
+                   const toolkit::solve::State& x1);
   // How the run's solver took part (run.finished.integrated): "none", "clock" or "solver"; "" before it is known.
   std::string integrated_;
   std::unique_ptr<toolkit::solve::Solver> solver_;  // the run's, over every continuous state

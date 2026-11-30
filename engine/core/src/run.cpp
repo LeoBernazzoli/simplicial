@@ -654,6 +654,14 @@ void Run::sample_times() {
     kind(id, "continuous");
   }
   emit_({{"type", "run.sample_times"}, {"run", id_}, {"nodes", kinds}});
+  // What a Scope or Graph logs between major steps: the continuous blocks and the monitors (discrete outputs hold).
+  if (!steps && (settings_.refine > 1 || settings_.output_step > 0)) {
+    const std::set<std::string, std::less<>> fast_ids(evaluated.begin(), evaluated.end());
+    for (const auto& id : g_.order) {
+      const Node& n = g_.nodes.at(id);
+      if (fast_ids.contains(id) || (!n.block && !n.object && !n.step && !(n.commented && n.comment_mode == "out"))) logged_.push_back(&g_.nodes.at(id));
+    }
+  }
   continuous_blocks_ = !continuous.empty();
   hits_ = !discrete.empty();
   if (!continuous_blocks_) return;  // nothing continuous: every block runs on the clock, as it always has
@@ -902,7 +910,56 @@ const toolkit::Values& Run::inputs_of(const Node& node) {
 json Run::pass() {
   json samples = pass_over(order_);
   commit_variables();  // between passes, so every block saw the same variables this one
+  if (!logged_.empty() && settings_.output_step > 0 && !on_output_grid(ctx_.t)) {  // only the output step's multiples
+    json rest = json::array();
+    for (auto& s : samples)
+      if (!is_scope_sample(s)) rest.push_back(std::move(s));
+    samples = std::move(rest);
+  }
   return emit_scope_samples(std::move(samples));
+}
+
+bool Run::on_output_grid(double t) const {
+  const double k = t / settings_.output_step;
+  return std::abs(k - std::round(k)) < 1e-9 * std::max(1.0, k);
+}
+
+// The Scopes' and Graphs' samples inside the major step [t0, t0 + h] (#126 c): `refine` − 1 evenly spaced,
+// or the multiples of `output_step` strictly inside. The continuous blocks are evaluated there, the states
+// interpolated between the step's ends (cubic Hermite, from their derivatives there); discrete outputs hold.
+void Run::log_between(double t0, double h, const toolkit::solve::State& x0, const toolkit::solve::State& f0,
+                      const toolkit::solve::State& x1) {
+  std::vector<double> at;
+  if (settings_.output_step > 0) {
+    const double step = settings_.output_step, eps = 1e-9 * std::max(1.0, (t0 + h) / step);
+    for (auto k = static_cast<long long>(std::floor(t0 / step)) + 1;; ++k) {
+      const double tau = static_cast<double>(k) * step;
+      if (tau / step >= (t0 + h) / step - eps) break;
+      if (tau / step > t0 / step + eps) at.push_back(tau);
+    }
+  } else {
+    for (int i = 1; i < settings_.refine; ++i) at.push_back(t0 + h * i / settings_.refine);
+  }
+  // never past the run's end (its last pass is there; the step after it is the solver's own, #114)
+  if (settings_.duration > 0) std::erase_if(at, [&](double tau) { return tau > settings_.duration * (1 + 1e-12); });
+  // a sliver of a step (the clock's rounding at the end) has nothing inside it
+  if (at.empty() || h <= 1e-9 * std::max(1.0, std::abs(t0))) return;
+  const auto f1 = x1.empty() ? toolkit::solve::State{} : derivatives(t0 + h, x1);
+  toolkit::solve::State x(x1.size());
+  logging_ = true;
+  for (const double tau : at) {
+    if (!x1.empty()) {
+      const double s = (tau - t0) / h, s2 = s * s, s3 = s2 * s;
+      for (std::size_t i = 0; i < x.size(); ++i)
+        x[i] = (2 * s3 - 3 * s2 + 1) * x0[i] + (s3 - 2 * s2 + s) * h * f0[i] + (-2 * s3 + 3 * s2) * x1[i] + (s3 - s2) * h * f1[i];
+      put_states(x);
+    }
+    ctx_.t = tau;
+    for (auto& sample : pass_over(logged_))
+      if (is_scope_sample(sample)) emit_(sample);
+  }
+  logging_ = false;
+  if (!x1.empty()) put_states(x1);
 }
 
 bool Run::is_scope_sample(const json& sample) const {
@@ -1013,8 +1070,9 @@ json Run::pass_over(const std::vector<Node*>& order) {
       sample(node, shown, &port);
     }
   }
-  // Blocks without feedthrough take this pass's inputs now that every block has run.
-  for (Node* at : order) {
+  // Blocks without feedthrough take this pass's inputs now that every block has run (not at a logged point
+  // inside a step: there they only give their outputs).
+  for (Node* at : logging_ ? std::vector<Node*>{} : order) {
     auto& node = *at;
     if (!node.block || node.def.feedthrough || node.commented) continue;
     const auto call = calling(node.id);
@@ -1267,6 +1325,8 @@ std::optional<std::string> Run::advance() {
     item.instance->step(ctx_, linked != g_.nodes.end() && linked->second.object && !passive ? inputs_of(linked->second) : toolkit::Values{});
   }
   auto ended = state_ ? state_->step(ctx_) : std::nullopt;
+  const double t0 = ctx_.t;
+  toolkit::solve::State x0, f0, x1;  // the step's ends, when it is logged inside (log_between)
   if (!continuous_.empty()) {
     toolkit::solve::State x;
     for (const auto& c : continuous_) {
@@ -1295,9 +1355,19 @@ std::optional<std::string> Run::advance() {
     }
     if (changed) solver_->restart();
     const double t = ctx_.t;
+    if (!logged_.empty()) {
+      x0 = x;
+      f0 = derivatives(t, x0);
+      put_states(x0);
+    }
     solver_->step(x, t, ctx_.dt, [this](double at, const toolkit::solve::State& s) { return derivatives(at, s); });
     put_states(x);
     ctx_.t = t;
+    x1 = std::move(x);
+  }
+  if (!logged_.empty()) {
+    log_between(t0, ctx_.dt, x0, f0, x1);
+    ctx_.t = t0;
   }
   return ended;
 }
@@ -1433,6 +1503,13 @@ RunSettings with_overrides(RunSettings base, const json& settings) {
   number("duration", base.duration, true);
   number("dt", base.dt, false);
   number("speed", base.speed, true);
+  number("output_step", base.output_step, true);
+  if (settings.contains("refine")) {
+    const auto& v = settings.at("refine");
+    if (!v.is_number_integer() || v.get<long long>() < 1 || v.get<long long>() > 1000)
+      throw std::invalid_argument("run setting refine must be a whole number, 1 to 1000");
+    base.refine = v.get<int>();
+  }
   if (settings.contains("solver")) {
     if (!settings.at("solver").is_string())
       throw std::invalid_argument("run setting solver must be a string");
@@ -1463,6 +1540,8 @@ RunSettings with_overrides(RunSettings base, const json& settings) {
     }
     toolkit::solve::check(into);
   }
+  if (base.output_step > 0 && base.duration > 0 && base.duration / base.output_step > 1e7)
+    throw std::invalid_argument("run settings: more than 10 million output points (duration / output_step)");
   if (base.duration > 0 && base.duration / base.dt > 1e7)
     throw std::invalid_argument("run settings: more than 10 million clock steps (duration / dt)");
   return base;
@@ -1475,7 +1554,8 @@ double checked_speed(const json& speed) {
 }
 
 json settings_json(const RunSettings& s) {
-  json j = {{"mode", s.mode == RunSettings::Mode::Once ? "once" : "clock"}, {"duration", s.duration}, {"dt", s.dt}, {"speed", s.speed}};
+  json j = {{"mode", s.mode == RunSettings::Mode::Once ? "once" : "clock"}, {"duration", s.duration}, {"dt", s.dt}, {"speed", s.speed},
+            {"refine", s.refine}, {"output_step", s.output_step}};
   if (!s.solver.empty()) {
     j["solver"] = s.solver;
   }

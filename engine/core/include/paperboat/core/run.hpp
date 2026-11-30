@@ -37,6 +37,11 @@ struct RunSettings {
   // ("rk4", "rk45", "rk2", "euler", "discrete", "cvode", "ida": solve::names()).
   std::string solver = "rk4";
   toolkit::solve::Options solver_options = {};
+  // How a Scope or Graph logs a run on a clock, as Simulink's output options (#126): at every major step,
+  // with `refine` − 1 more points inside each (continuous signals evaluated there, the states interpolated
+  // between the step's ends); or, with `output_step` > 0, at its multiples only.
+  int refine = 1;
+  double output_step = 0.0;
 };
 
 // `base` with a graph.run's `settings` on top (duration, dt, speed, solver, solver_options:

@@ -269,13 +269,28 @@ test("the scratchpad: a Sine into a Scope follows the solver, so max step change
   await shot("scratch-sine-sample-times");
 }, { bin: STATION, flow: sineOn([], [{ from: ["sine", "y"], to: ["scope", "a"] }]) }));
 
+test("the scratchpad: Refine draws a Sine at RK45's max step more finely, and Output step at its multiples (#126)", { skip: missing, timeout: 240_000 }, () => onStation("scratch-refine", async (page, shot) => {
+  const at = async (label: string, value: string) => {
+    const picture = await runWith(page, async () => {
+      await choose(page, "Solver", "RK45", `document.querySelector(".run-settings")`);
+      await page.until(label, `document.querySelector('.run-settings input[aria-label="${label}"]')`);
+      await typeIn(page, label, value);
+    });
+    await shot(`scratch-refine-${label}-${value}`);
+    return picture;
+  };
+  const one = await at("Refine", "1"), four = await at("Refine", "4");
+  assert.notEqual(one, four, "Refine 4 draws the Sine inside each step");
+  assert.notEqual(await at("Output step, s", "0.5"), four, "an output step of 0.5 s draws it coarser again");
+}, { bin: STATION, flow: sineOn([], [{ from: ["sine", "y"], to: ["scope", "a"] }]) }));
+
 test("the scratchpad: with nothing for the solver, Run settings disables it and says why", { skip: missing, timeout: 180_000 }, () => onStation("scratch-unused", async (page) => {
   await timedRun(page);
   await runWith(page, async () => {
     await page.until("the reason", `document.querySelector(".run-settings .solver-unused")`);
     assert.match(await page.run<string>(`document.querySelector(".run-settings .solver-unused").textContent`), /nothing for the solver to integrate/);
     assert.equal(await page.run<boolean>(`document.querySelector('.run-settings button.select[aria-label="Solver"]').disabled`), true);
-    assert.equal(await page.run<boolean>(`[...document.querySelectorAll(".run-settings .set-row input")].filter((i) => !i.closest(".set-row").textContent.match(/Length|Clock step/)).every((i) => i.disabled)`), true);
+    assert.equal(await page.run<boolean>(`[...document.querySelectorAll(".run-settings .set-row input")].filter((i) => !i.closest(".set-row").textContent.match(/Length|Clock step|Refine|Output step/)).every((i) => i.disabled)`), true);
   });
 }, {
   bin: STATION,  // a constant: nothing continuous in the flow

@@ -537,6 +537,10 @@ export type RunSettings = {
   dt?: number;
   /** Times real time (1: as the clock goes; 0: as fast as it can, the engine's default: the page then replays the run on a timeline). A flow with an interactive block (a Key, a Switch, a Speaker), a tunable variable, or no end (duration 0) runs at 1× when this is 0, and says so with a run.speed. */
   speed?: number;
+  /** How finely a Scope or Graph logs a run on a clock (#126, Simulink's Refine): refine − 1 more points inside each major step, the continuous signals evaluated there (1: at the major steps only, the default). */
+  refine?: number;
+  /** With more than 0, a Scope or Graph logs a run on a clock at the multiples of this step only, s (#126, Simulink's 'produce specified output only'), the continuous signals evaluated there; refine is then unused. 0: at the major steps. */
+  output_step?: number;
   /** The run's solver: what a block or station object whose own solver is auto integrates with. cvode and ida (implicit, for stiff systems) need an engine built with SUNDIALS. */
   solver?: "rk4" | "rk45" | "rk2" | "euler" | "discrete" | "cvode" | "ida";
   /** The solvers this engine has (solve::names()), the default first. In hello.run only: the UI offers these and hides the rest. */
