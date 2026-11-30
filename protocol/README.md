@@ -37,7 +37,7 @@ Default address: `ws://localhost:51301`.
 | `log`          | `level: "info" \| "warn" \| "error"`, `text`, `node?: string` | any time. `node`: the block or station object that wrote it, or that failed |
 | `toolkits.status` | `toolkits: ToolkitStatus[]`              | when an optional toolkit's installation or busy state changes. `ToolkitStatus.blocks` lists the block types a toolkit provides (from `toolkits.toml`), so the UI names the toolkit to install for a missing block |
 | `run.finished` | `run: string`, `status: "done" \| "failed" \| "cancelled"`, `integrated?: "none" \| "clock" \| "solver"` (how the solver took part) | when a run ends |
-| `run.sample_times` | `run: string`, `nodes: { [id]: { kind: "continuous" \| "discrete" \| "constant", period?: number } }` | when a run on a clock starts (#126): each block's and station object's sample time, resolved as Simulink's (a monitor isn't listed). The Flow's sample-time overlay colours blocks by it |
+| `run.sample_times` | `run: string`, `nodes: { [id]: { kind: "continuous" \| "discrete" \| "constant", period?: number, offset?: number } }` | when a run on a clock starts (#126): each block's and station object's sample time, resolved as Simulink's (a monitor isn't listed). The Flow's sample-time overlay colours blocks by it |
 | `analysis.result` | `id: string`, `analysis: string`, `result?: unknown`, `error?: string` | the answer to `analysis.request` (pb#370): the analysis's own result (its toolkit's panel reads it), or why there is none |
 
 ## UI → Station

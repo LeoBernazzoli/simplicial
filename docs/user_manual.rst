@@ -85,6 +85,12 @@ own steps to meet its tolerances. As in Simulink, every block has a **sample tim
 - **Discrete**: blocks with a state, a clock, keys or randomness of their own (a PD on Δe/dt, an
   Interval, a Delay, a timer), objects that step themselves, and Models on a solver of their own.
   They run only at their sample hits, every clock step, and the solver's steps stop at each.
+- **Discrete at a rate of its own**: a block with a **sample time** param (``sample_time`` > 0, s, and
+  ``sample_offset``) runs at offset + k·sample time only, as Simulink's Ts with an offset: its
+  outputs hold between its hits, its dt is the time since its last one, and every hit is a step of
+  the run. What it feeds inherits its rate. A flow with only such rates (nothing continuous, nothing
+  on the clock) steps from hit to hit. The overlay colours each rate, fastest first: red, green,
+  blue…
 - **Constant**: a Number or a Matrix, and pure blocks fed only by constants: they never change
   during the run.
 - **Inherited**: a pure block (a Gain, a Sum) takes its inputs' sample time: continuous if any is,

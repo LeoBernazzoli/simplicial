@@ -565,6 +565,21 @@ void Run::sample_times() {
   const auto kind = [&](const std::string& id, std::string_view what) {
     kinds[id] = what == "discrete" ? json{{"kind", "discrete"}, {"period", settings_.dt}} : json{{"kind", what}};
   };
+  const auto at_rate = [&](const std::string& id, const Rate& r) {
+    kinds[id] = {{"kind", "discrete"}, {"period", r.period}};
+    if (r.offset > 0) kinds[id]["offset"] = r.offset;
+  };
+  std::map<Rate, std::string> rated;  // in words: what runs at each rate of its own
+  // A block's own sample time (#126): its number param `sample_time` (s) > 0, with `sample_offset`.
+  const auto own_rate = [](const Node& n) -> std::optional<Rate> {
+    const auto number = [&](std::string_view p) {
+      const bool has = std::ranges::any_of(n.def.params, [&](const toolkit::ParamDef& d) { return d.id == p && d.type == "number"; });
+      return has ? toolkit::get_or(n.params, std::string(p), 0.0) : 0.0;
+    };
+    const double ts = number("sample_time");
+    if (!(ts > 0) || !std::isfinite(ts)) return std::nullopt;
+    return Rate{.period = ts, .offset = std::fmod(std::max(0.0, number("sample_offset")), ts)};
+  };
   for (auto& item : objects_) {
     auto* model = dynamic_cast<toolkit::Model*>(item.instance.get());
     const auto linked = g_.nodes.find(item.id);
@@ -611,6 +626,9 @@ void Run::sample_times() {
     looped.insert(loop.blocks.begin(), loop.blocks.end());
   }
   std::string fast, slow, fixed;  // in words: what runs at the solver's steps, at the hits, never changes
+  std::map<std::string, Rate, std::less<>> inherited;  // the rate a discrete node runs at: its own, or its inputs'
+  for (const auto& id : g_.order)
+    if (const auto r = g_.nodes.at(id).block && !steps ? own_rate(g_.nodes.at(id)) : std::nullopt) inherited[id] = *r;
   std::vector<std::string> evaluated;  // the continuous nodes, in order
   for (const auto& id : g_.order) {
     Node& n = g_.nodes.at(id);
@@ -631,7 +649,14 @@ void Run::sample_times() {
     if (n.block->states() > 0 && !n.commented && !steps) {
       continuous_.push_back({.block = &n, .size = n.block->states()});
       n.block->integrated();  // its step() now gives outputs only
+    } else if (const auto r = steps || n.commented ? std::nullopt : own_rate(n)) {  // discrete, at its own hits
+      own_rate_[id] = *r;
+      if (std::ranges::find(rates_, *r) == rates_.end()) rates_.push_back(*r);
+      add(rated[*r], n.def.label);
+      at_rate(id, *r);
+      continue;
     } else if (!pure(n) || (n.block->states() > 0 && !n.commented)) {  // state of its own, a clock, keys or randomness (cacheable false): a discrete block
+      on_clock_.insert(id);  // it runs at the clock's hits only
       discrete.push_back(n.def.label);
       add(slow, n.def.label);
       kind(id, "discrete");
@@ -639,8 +664,23 @@ void Run::sample_times() {
     } else if (looped.contains(id) || (wired && !clock && !feeds(continuous, id) && !std::ranges::all_of(g_.wires, [&](const auto& w) {
                                          return w.first.first != id || constant.contains(w.second.first);
                                        }))) {
-      add(slow, n.def.label);  // inherited from discrete inputs, or a loop solved at the hits
-      kind(id, "discrete");
+      // inherited from discrete inputs (a loop solved at the hits): their one rate, else the clock's
+      std::optional<Rate> one;
+      bool same = !looped.contains(id);
+      for (const auto& [to, from] : g_.wires) {
+        if (to.first != id || constant.contains(from.first)) continue;
+        const auto r = inherited.find(from.first);
+        if (r == inherited.end() || (one && !(*one == r->second))) same = false;
+        else one = r->second;
+      }
+      if (same && one) {
+        inherited[id] = *one;
+        add(rated[*one], n.def.label);
+        at_rate(id, *one);
+      } else {
+        add(slow, n.def.label);
+        kind(id, "discrete");
+      }
       continue;
     } else if (n.def.sample_time == "constant" || (!clock && !feeds(continuous, id))) {
       constant.insert(id);  // a Constant, or inherited from constants only (or from nothing)
@@ -664,9 +704,21 @@ void Run::sample_times() {
   }
   continuous_blocks_ = !continuous.empty();
   hits_ = !discrete.empty();
-  if (!continuous_blocks_) return;  // nothing continuous: every block runs on the clock, as it always has
   char clock[48];
   std::snprintf(clock, sizeof clock, "%g s", settings_.dt);
+  std::ranges::sort(rates_, [](const Rate& a, const Rate& b) { return a.period < b.period || (a.period == b.period && a.offset < b.offset); });
+  std::string at_rates;  // "; discrete, every 0.05 s: PD; discrete, every 0.2 s (offset 0.1 s): Delay"
+  for (const auto& r : rates_) {
+    char every[96];
+    std::snprintf(every, sizeof every, r.offset > 0 ? "%g s (offset %g s)" : "%g s", r.period, r.offset);
+    at_rates += "; discrete, every " + std::string(every) + ": " + rated[r];
+  }
+  if (!continuous_blocks_) {  // nothing continuous: every block runs at its hits, as it always has
+    if (!rates_.empty())
+      log("info", "sample times: discrete" + (slow.empty() ? std::string() : ", every " + std::string(clock) + ": " + slow) + at_rates +
+                      (fixed.empty() ? std::string() : "; constant: " + fixed) + " (the run steps from hit to hit)");
+    return;
+  }
   if (steps) {  // its steps tick at the clock, and so do all its blocks
     log("info", "sample times, at the Step flow's clock (every " + std::string(clock) + "): continuous: " + fast +
                     (slow.empty() ? std::string() : "; discrete: " + slow) + (fixed.empty() ? std::string() : "; constant: " + fixed));
@@ -692,7 +744,7 @@ void Run::sample_times() {
                   (hits_ ? "; discrete, every " + std::string(clock) + " (" + settings_.solver + "'s steps stop at each)" +
                                (slow.empty() ? std::string() : ": " + slow)
                          : std::string()) +
-                  (fixed.empty() ? std::string() : "; constant: " + fixed));
+                  at_rates + (fixed.empty() ? std::string() : "; constant: " + fixed));
 }
 
 void Run::put_states(const toolkit::solve::State& x) {
@@ -727,7 +779,37 @@ toolkit::solve::State Run::derivatives(double t, const toolkit::solve::State& x)
   return dx;
 }
 
-double Run::next_step(double left) {
+// The next hit of rate `r` after `t`.
+static double next_hit(const Rate& r, double t) {
+  const double eps = 1e-9 * std::max(1.0, std::abs(t) / r.period);
+  if (t < r.offset - eps * r.period) return r.offset;
+  const double k = std::floor((t - r.offset) / r.period + eps) + 1;
+  return r.offset + k * r.period;
+}
+
+bool Run::hit(const Rate& r, double t) {
+  const double k = (t - r.offset) / r.period;
+  return k > -1e-9 && std::abs(k - std::round(k)) < 1e-9 * std::max(1.0, k);
+}
+
+double Run::next_step(double t, double left) {
+  double h = base_step(left);
+  if (rates_.empty()) return h;
+  // the hits of every rate are forced major steps (#126), and with nothing continuous or on the clock, the run
+  // steps from hit to hit; on the clock, to its next multiple
+  double next = std::numeric_limits<double>::infinity();
+  for (const auto& r : rates_) next = std::min(next, next_hit(r, t));
+  if (hits_ || continuous_blocks_) {
+    if (hits_) h = next_hit({.period = settings_.dt, .offset = 0}, t) - t;
+    h = std::min(h, next - t);
+  } else {
+    h = next - t;
+  }
+  if (left > 0 && h > left) h = left;
+  return h;
+}
+
+double Run::base_step(double left) {
   if (!continuous_blocks_ || hits_) return settings_.dt;
   // No continuous state: nothing for the tolerances to control, so an adaptive solver takes its
   // largest step, as Simulink's does (a fixed-step one, the clock step).
@@ -1039,11 +1121,39 @@ json Run::pass_over(const std::vector<Node*>& order) {
     const auto it = std::ranges::find(source.def.outputs, wire->second.second, &toolkit::PortDef::id);
     return it == source.def.outputs.end() ? nullptr : &*it;
   };
+  // A block with a rate of its own runs only at its hits, its dt the time since its last one (#126).
+  // A discrete block on the clock likewise, at the clock's hits only: another rate's hit, or an event, between
+  // them is not its (#155 review); there it holds, and its dt is the clock step.
+  const bool clock_hit = hit({.period = settings_.dt, .offset = 0}, ctx_.t);
+  const auto off_hit = [&](const std::string& id) {
+    if (!clock_hit && on_clock_.contains(id)) return true;
+    const auto r = own_rate_.find(id);
+    return r != own_rate_.end() && !hit(r->second, ctx_.t);
+  };
+  struct OwnDt {  // its dt while it is called, then the pass's again
+    toolkit::Context& ctx;
+    double was;
+    OwnDt(toolkit::Context& c, std::optional<double> dt) : ctx(c), was(c.dt) {
+      if (dt) ctx.dt = *dt;
+    }
+    OwnDt(const OwnDt&) = delete;
+    OwnDt& operator=(const OwnDt&) = delete;
+    ~OwnDt() { ctx.dt = was; }
+  };
+  const auto own_dt = [&](const std::string& id) -> std::optional<double> {
+    if (on_clock_.contains(id)) return settings_.dt;
+    const auto r = own_rate_.find(id);
+    if (r == own_rate_.end()) return std::nullopt;
+    const auto last = last_hit_.find(id);
+    return last == last_hit_.end() ? r->second.period : ctx_.t - last->second;
+  };
   for (Node* at : order) {
     auto& node = *at;
     const auto& id = node.id;
     if (node.loop) solve_loop(*node.loop);
+    if (off_hit(id)) continue;
     const auto call = calling(id);
+    const OwnDt dt(ctx_, own_dt(id));
     if (node.commented && node.comment_mode == "through") {
       give_outputs(node);
       continue;
@@ -1074,10 +1184,14 @@ json Run::pass_over(const std::vector<Node*>& order) {
   // inside a step: there they only give their outputs).
   for (Node* at : logging_ ? std::vector<Node*>{} : order) {
     auto& node = *at;
-    if (!node.block || node.def.feedthrough || node.commented) continue;
+    if (!node.block || node.def.feedthrough || node.commented || off_hit(node.id)) continue;
     const auto call = calling(node.id);
+    const OwnDt dt(ctx_, own_dt(node.id));
     node.block->step(ctx_, inputs_of(node));
   }
+  if (!logging_)
+    for (Node* at : order)
+      if (own_rate_.contains(at->id) && !off_hit(at->id)) last_hit_[at->id] = ctx_.t;
   return samples;
 }
 

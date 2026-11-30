@@ -1530,7 +1530,7 @@
       "additionalProperties": false
     },
     "run.sample_times": {
-      "description": "When a run on a clock starts (#126): every block's and station object's sample time, resolved as Simulink's. continuous: evaluated at every solver step (f(t), continuous states and what they feed); discrete: at its sample hits, every `period` s; constant: never changes during the run. A monitor isn't listed (it samples the major steps). The Flow's sample-time overlay colours blocks by it.",
+      "description": "When a run on a clock starts (#126): every block's and station object's sample time, resolved as Simulink's. continuous: evaluated at every solver step (f(t), continuous states and what they feed); discrete: at its sample hits, every `period` s (at `offset` + k\u00b7period; a block with a sample time of its own, or what inherits it, has its own); constant: never changes during the run. A monitor isn't listed (it samples the major steps). The Flow's sample-time overlay colours blocks by it.",
       "type": "object",
       "properties": {
         "type": {
@@ -1556,6 +1556,11 @@
                 "type": "number",
                 "exclusiveMinimum": 0,
                 "description": "discrete: its sample period, s"
+              },
+              "offset": {
+                "type": "number",
+                "exclusiveMinimum": 0,
+                "description": "discrete: its hits' offset within the period, s (a block's own sample_offset; absent: 0)"
               }
             },
             "required": [

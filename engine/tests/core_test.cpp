@@ -2424,3 +2424,82 @@ TEST_CASE("Output step: a Scope logs at its multiples only, inside the steps too
   CHECK(core::run("r", sine_to_graph, json{{"objects", json::array()}}, spec, out.emit(), nullptr, {}, {{"refine", 2.5}}) == "failed");
   CHECK(core::run("r", sine_to_graph, json{{"objects", json::array()}}, spec, out.emit(), nullptr, {}, {{"output_step", -1}}) == "failed");
 }
+
+TEST_CASE("a block with a sample time of its own runs at its hits only, its dt its own; the run stops at every rate's hits (#126)") {
+  // A Ramp (slope 2) into a discrete PD on Δe/dt every 0.05 s, beside a PD on the clock (0.01 s): 2 = 0.1 / 0.05.
+  const json graph = {{"nodes",
+                       {{{"id", "ramp"}, {"type", "ramp"}, {"params", {{"slope", 2}}}},
+                        {{"id", "slow"}, {"type", "dpd"}, {"params", {{"kp", 0}, {"kd", 1}, {"sample_time", 0.05}}}},
+                        {{"id", "fast"}, {"type", "pd"}, {"params", {{"kp", 0}, {"kd", 1}}}},
+                        {{"id", "twice"}, {"type", "gain"}, {"params", {{"k", 2}}}},
+                        {{"id", "late"}, {"type", "dpd"}, {"params", {{"kp", 1}, {"kd", 0}, {"sample_time", 0.1}, {"sample_offset", 0.03}}}},
+                        {{"id", "g"}, {"type", "graph"}},
+                        {{"id", "h"}, {"type", "graph"}}}},
+                      {"edges",
+                       {{{"from", {"ramp", "y"}}, {"to", {"slow", "e"}}},
+                        {{"from", {"ramp", "y"}}, {"to", {"fast", "e"}}},
+                        {{"from", {"slow", "u"}}, {"to", {"twice", "u"}}},
+                        {{"from", {"twice", "y"}}, {"to", {"g", "in"}}},
+                        {{"from", {"ramp", "y"}}, {"to", {"late", "e"}}},
+                        {{"from", {"late", "u"}}, {"to", {"h", "in"}}}}}};
+  for (const auto& settings : {json{{"solver", "rk4"}}, json{{"solver", "rk45"}}}) {
+    INFO(settings.dump());
+    const auto run = sample_run(graph, settings, 2);
+    CHECK(run.times["slow"] == json{{"kind", "discrete"}, {"period", 0.05}});
+    CHECK(run.times["twice"] == json{{"kind", "discrete"}, {"period", 0.05}});  // inherited from the PD's rate
+    CHECK(run.times["late"] == json{{"kind", "discrete"}, {"period", 0.1}, {"offset", 0.03}});
+    CHECK(run.times["fast"] == json{{"kind", "discrete"}, {"period", 0.01}});
+    for (const auto& [t, v] : run.by_node.at("g"))
+      if (t > 0.04) REQUIRE_THAT(v, WithinAbs(4, 1e-9));  // 2 · Δe/dt, dt its own 0.05 s
+    // 'late' holds e = 2t from its last hit, 0.03 + 0.1k
+    for (const auto& [t, v] : run.by_node.at("h")) {
+      const double last = t < 0.03 - 1e-9 ? -1 : 0.03 + 0.1 * std::floor((t - 0.03) / 0.1 + 1e-9);
+      REQUIRE_THAT(v, WithinAbs(last < 0 ? 0 : 2 * last, 1e-9));
+    }
+    // every hit is a major step: 0.03, 0.13, … are sampled
+    for (int k = 0; k < 19; ++k)
+      CHECK(std::ranges::any_of(run.by_node.at("h"), [&](const auto& s) { return std::abs(s.first - (0.03 + 0.1 * k)) < 1e-9; }));
+  }
+  // rk45 with only the Ramp and the rated blocks: no clock, so its steps stop at 0.05 and 0.03 + 0.1k, nowhere else needed
+  json no_clock = graph;
+  no_clock["nodes"].erase(2);  // the clock's PD
+  no_clock["edges"].erase(1);
+  const auto rk45 = sample_run(no_clock, {{"solver", "rk45"}}, 2);
+  CHECK(rk45.by_node.at("h").size() < 120);  // not every 0.01 s
+  CHECK(rk45.logged("sample times: continuous, at rk45's steps: Ramp; discrete, every 0.05 s: Discrete PD, Gain; discrete, every 0.1 s (offset 0.03 s): Discrete PD"));
+}
+
+TEST_CASE("a discrete flow of its own rates steps from hit to hit (#126)") {
+  const json graph = {{"nodes",
+                       {{{"id", "k"}, {"type", "constant"}, {"params", {{"value", 3}}}},
+                        {{"id", "every"}, {"type", "dpd"}, {"params", {{"kp", 1}, {"kd", 0}, {"sample_time", 0.25}}}},
+                        {{"id", "g"}, {"type", "graph"}}}},
+                      {"edges", {{{"from", {"k", "y"}}, {"to", {"every", "e"}}}, {{"from", {"every", "u"}}, {"to", {"g", "in"}}}}}};
+  const auto run = sample_run(graph, {{"solver", "rk4"}}, 10);
+  const auto& g = run.by_node.at("g");
+  CHECK(g.size() == 41);  // 0, 0.25, …, 10
+  for (std::size_t i = 0; i < g.size(); ++i) REQUIRE(std::abs(g[i].first - 0.25 * static_cast<double>(i)) < 1e-9);
+  CHECK(run.logged("sample times: discrete; discrete, every 0.25 s: Discrete PD; constant: Number (the run steps from hit to hit)"));
+}
+
+TEST_CASE("a discrete block on the clock runs at the clock's hits only, beside another rate's (#155 review)") {
+  // t² into a PD on Δe/dt at the clock (0.01 s), and a discrete PD at 0.025 s whose hits fall between the clock's:
+  // the clock's PD gives (t_k² − t_{k−1}²) / 0.01 = 2 t_k − 0.01 at each of its hits, and holds it between
+  const json graph = {{"nodes",
+                       {{{"id", "sq"}, {"type", "function"}, {"params", {{"f", "t * t"}}}},
+                        {{"id", "clock"}, {"type", "pd"}, {"params", {{"kp", 0}, {"kd", 1}}}},
+                        {{"id", "other"}, {"type", "dpd"}, {"params", {{"kp", 1}, {"kd", 0}, {"sample_time", 0.025}}}},
+                        {{"id", "g"}, {"type", "graph"}},
+                        {{"id", "h"}, {"type", "graph"}}}},
+                      {"edges",
+                       {{{"from", {"sq", "y"}}, {"to", {"clock", "e"}}},
+                        {{"from", {"sq", "y"}}, {"to", {"other", "e"}}},
+                        {{"from", {"clock", "u"}}, {"to", {"g", "in"}}},
+                        {{"from", {"other", "u"}}, {"to", {"h", "in"}}}}}};
+  const auto run = sample_run(graph, {{"solver", "rk4"}}, 1);
+  CHECK(std::ranges::any_of(run.by_node.at("g"), [](const auto& s) { return std::abs(s.first - 0.025) < 1e-9; }));  // off the clock
+  for (const auto& [t, v] : run.by_node.at("g")) {
+    const double tk = 0.01 * std::floor(t / 0.01 + 1e-9);
+    REQUIRE_THAT(v, WithinAbs(tk < 0.005 ? 0.0 : 2 * tk - 0.01, 1e-9));
+  }
+}

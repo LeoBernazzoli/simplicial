@@ -36,7 +36,7 @@ class Clock final : public Executor {
     double t = 0, framed = 0;
     for (int k = 0;; ++k) {
       if (run.cancelled()) return "cancelled";
-      const double h = run.next_step(s.duration > 0 ? s.duration - t : 0);
+      const double h = run.next_step(t, s.duration > 0 ? s.duration - t : 0);
       fixed = fixed && h == s.dt;
       run.at_time(t);
       const json samples = run.pass();  // blocks see dt as the step since the last pass

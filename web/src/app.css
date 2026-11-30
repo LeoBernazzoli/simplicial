@@ -118,7 +118,8 @@ body { background: var(--surface-ground); color: var(--text); font: var(--size-s
 .flow-canvas.locked .react-flow__handle { cursor: default; }
 /* View › Sample times (#126): blocks outlined as Simulink colours them, a legend at the top right */
 .page-body:has(> .sample-legend) { position: relative; }
-.page-body { --sample-continuous: var(--text); --sample-discrete: var(--red); --sample-constant: #c026d3; }
+.page-body { --sample-continuous: var(--text); --sample-constant: #c026d3;
+  --sample-d1: var(--red); --sample-d2: #16a34a; --sample-d3: #2563eb; --sample-d4: #0891b2; --sample-d5: #ca8a04; }
 .sample-legend { position: absolute; top: 12px; right: 12px; z-index: 5; display: flex; flex-direction: column; gap: 4px; padding: 8px 10px;
   font-size: var(--size-2xs); color: var(--text); background: var(--surface-raised); border: 1px solid var(--line); border-radius: var(--radius-sm); pointer-events: none; }
 .sample-legend span { display: flex; align-items: center; gap: 6px; color: var(--text-muted); }

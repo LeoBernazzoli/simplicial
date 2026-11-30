@@ -42,6 +42,12 @@ class Calling {
   int exceptions_;
 };
 
+// A discrete sample time of its own (#126): hits at offset + k·period, s.
+struct Rate {
+  double period = 0, offset = 0;
+  auto operator<=>(const Rate&) const = default;
+};
+
 class Run {
  public:
   // `cache`: where a run that evaluates once finds the outputs of earlier runs and keeps its
@@ -67,7 +73,8 @@ class Run {
   // next (Solver::next_step; with no continuous state, an adaptive solver's largest), at most max_step (0: a fiftieth of the run, as Simulink's auto) and
   // never past `left` (0: no end). The executor puts it in the context's dt for advance(); the next
   // pass then sees it as the step since the last one, as dt always was.
-  double next_step(double left);
+  // `t`: the run clock now. A block's own sample time (Rate) forces a major step at each of its hits.
+  double next_step(double t, double left);
   // Every signal block outside stories, once, in order. Returns the monitors' samples
   // (signal messages, sent by frame()).
   json pass();
@@ -227,6 +234,14 @@ class Run {
   bool on_output_grid(double t) const;
   void log_between(double t0, double h, const toolkit::solve::State& x0, const toolkit::solve::State& f0,
                    const toolkit::solve::State& x1);
+  // Blocks with a sample time of their own (#126): they run only at its hits, their outputs held between, and
+  // their dt is the time since their last hit. rates_: every such rate, fastest first.
+  std::map<std::string, Rate, std::less<>> own_rate_;
+  std::set<std::string, std::less<>> on_clock_;  // discrete blocks at the clock's rate: they run at its hits only
+  std::map<std::string, double, std::less<>> last_hit_;
+  std::vector<Rate> rates_;
+  static bool hit(const Rate& r, double t);
+  double base_step(double left);
   // How the run's solver took part (run.finished.integrated): "none", "clock" or "solver"; "" before it is known.
   std::string integrated_;
   std::unique_ptr<toolkit::solve::Solver> solver_;  // the run's, over every continuous state

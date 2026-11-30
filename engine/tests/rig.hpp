@@ -180,6 +180,10 @@ inline const tk::Registry& registry() {
     tk::Registry out = tk::builtins();
     out.add(tk::define_block<Pd>("rig", {.type = "pd", .label = "PD", .inputs = {{"e"}}, .outputs = {{"u"}},
                                          .params = {{.id = "kp", .default_value = 4}, {.id = "kd", .default_value = 3}}}));
+    // The PD with a sample time of its own (#126): it runs at offset + k·sample_time only.
+    out.add(tk::define_block<Pd>("rig", {.type = "dpd", .label = "Discrete PD", .inputs = {{"e"}}, .outputs = {{"u"}},
+                                         .params = {{.id = "kp", .default_value = 4}, {.id = "kd", .default_value = 3},
+                                                    {.id = "sample_time", .default_value = 0.1}, {.id = "sample_offset", .default_value = 0}}}));
     auto pid = tk::define_block<TestPid>("control", {.type = "test_pid", .label = "PID", .inputs = {{"e"}}, .outputs = {{"u"}},
                                                      .params = {{.id = "kp", .default_value = 1}, {.id = "ki", .default_value = 0}, {.id = "kd", .default_value = 0}}});
     pid.def.elementwise = true;

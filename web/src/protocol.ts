@@ -837,6 +837,8 @@ export type ServerMsg =
       kind: "continuous" | "discrete" | "constant";
       /** discrete: its sample period, s */
       period?: number;
+      /** discrete: its hits' offset within the period, s (a block's own sample_offset; absent: 0) */
+      offset?: number;
     }>;
   }
   | {
