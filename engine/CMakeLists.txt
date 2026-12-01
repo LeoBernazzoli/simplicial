@@ -53,13 +53,19 @@ if(MSVC AND PAPERBOAT_STATIC_RUNTIME)  # no vcruntime DLL to install next to the
   set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
 endif()
 
-# Dependencies: use an installed copy if there is one, otherwise fetch a pinned release.
+# Dependencies: use an installed copy if there is one, otherwise fetch a pinned release, checked by its SHA256.
 include(FetchContent)
+# json's release asset comes from GitHub's asset store, which fails now and then (pb#218): three URLs, tried in turn
+# (they differ, ?try=N, as a URL that failed once is skipped); DOWNLOAD_NAME keeps the file's .tar.xz
+set(PAPERBOAT_JSON_URL https://github.com/nlohmann/json/releases/download/v3.12.0/json.tar.xz)
 FetchContent_Declare(nlohmann_json
-  URL https://github.com/nlohmann/json/releases/download/v3.12.0/json.tar.xz
+  URL ${PAPERBOAT_JSON_URL}?try=1 ${PAPERBOAT_JSON_URL}?try=2 ${PAPERBOAT_JSON_URL}?try=3
+  DOWNLOAD_NAME json.tar.xz
+  URL_HASH SHA256=42f6e95cad6ec532fd372391373363b62a14af6d771056dbfc86160e6dfff7aa
   FIND_PACKAGE_ARGS 3.11)
 FetchContent_Declare(tomlplusplus
   URL https://github.com/marzer/tomlplusplus/archive/refs/tags/v3.4.0.tar.gz
+  URL_HASH SHA256=8517f65938a4faae9ccf8ebb36631a38c1cadfb5efa85d9a72e15b9e97d25155
   FIND_PACKAGE_ARGS 3.4)
 FetchContent_MakeAvailable(nlohmann_json tomlplusplus)
 
@@ -77,7 +83,8 @@ set(USE_TLS OFF CACHE BOOL "" FORCE)
 set(USE_ZLIB OFF CACHE BOOL "" FORCE)
 set(IXWEBSOCKET_INSTALL ${PAPERBOAT_INSTALL} CACHE BOOL "" FORCE)  # the SDK links it: core uses it privately
 FetchContent_Declare(ixwebsocket SYSTEM  # SYSTEM goes right after the name: CMake 3.25 reads it at the end as a URL
-  URL https://github.com/machinezone/IXWebSocket/archive/refs/tags/v12.1.0.tar.gz)
+  URL https://github.com/machinezone/IXWebSocket/archive/refs/tags/v12.1.0.tar.gz
+  URL_HASH SHA256=55f3a5d3a1a2c5f19d737c24e6aced28d1200f8f5deb45ecd8e5d46f765b5288)
 FetchContent_MakeAvailable(ixwebsocket)
 
 # Implicit solvers (solve.hpp: "cvode", "ida") from SUNDIALS (BSD-3, LLNL): CVODE and IDA only, static,
@@ -301,6 +308,7 @@ if(PAPERBOAT_BUILD_TESTS)
   enable_testing()
   FetchContent_Declare(Catch2
     URL https://github.com/catchorg/Catch2/archive/refs/tags/v3.16.1.tar.gz
+    URL_HASH SHA256=d16bd1b8b2364918bd472cb216394acb93bde6784890df0d91bccfb3f28d777d
     FIND_PACKAGE_ARGS 3)
   FetchContent_MakeAvailable(Catch2)
   add_subdirectory(tests)
