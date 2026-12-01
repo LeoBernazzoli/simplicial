@@ -15,6 +15,13 @@
 #include <sstream>
 #include <tuple>
 
+#ifndef _WIN32
+#include <fcntl.h>
+#include <sys/file.h>
+#include <unistd.h>
+#include <cerrno>
+#endif
+
 #include <nlohmann/json.hpp>
 #include <toml++/toml.hpp>
 
@@ -359,6 +366,34 @@ static std::unique_lock<std::mutex> lock_install() {
   static std::mutex installs;
   return std::unique_lock<std::mutex>(installs);
 }
+
+// And across processes (#212): two stations, or a station and the page server, install into the same toolkits folder.
+// An flock on <toolkits>/.install.lock, held while this lives; the lock goes with the process if it dies.
+class InstallFileLock {
+ public:
+  explicit InstallFileLock(const fs::path& toolkits) {
+#ifndef _WIN32
+    std::error_code ec;
+    fs::create_directories(toolkits, ec);
+    fd_ = ::open((toolkits / ".install.lock").c_str(), O_RDWR | O_CREAT | O_CLOEXEC | O_NOFOLLOW, 0600);
+    if (fd_ >= 0)
+      while (::flock(fd_, LOCK_EX) != 0 && errno == EINTR) {
+      }
+#else
+    (void)toolkits;  // shortcut: the process lock only on Windows; LockFileEx when two Windows processes install at once
+#endif
+  }
+  InstallFileLock(const InstallFileLock&) = delete;
+  InstallFileLock& operator=(const InstallFileLock&) = delete;
+  ~InstallFileLock() {
+#ifndef _WIN32
+    if (fd_ >= 0) ::close(fd_);
+#endif
+  }
+
+ private:
+  int fd_ = -1;
+};
 
 // One cmake build at a time in this process: two that touch the same build folder at once fail on
 // each other's files (MSBuild's .lib and .pdb), which is how a project broke during an install and
@@ -995,6 +1030,7 @@ ToolkitResult install_toolkit(std::string_view name,
   }
   const fs::path root = repo_root.empty() ? find_repo_root() : repo_root;
   if (root.empty()) return {false, "cannot find the engine's root (engine/toolkit)"};
+  const InstallFileLock across(toolkits_dir(root));
   std::string why;
   const auto entries = registry_entries(root, &why);
   const ToolkitEntry* entry = find_entry(entries, name);
@@ -1081,6 +1117,7 @@ ToolkitResult uninstall_toolkit(std::string_view name,
   }
   const fs::path root = repo_root.empty() ? find_repo_root() : repo_root;
   if (root.empty()) return {false, "cannot find the engine's root (engine/toolkit)"};
+  const InstallFileLock across(toolkits_dir(root));
   std::string why;
   const auto entries = registry_entries(root, &why);
   const ToolkitEntry* entry = find_entry(entries, name);
