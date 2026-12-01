@@ -412,32 +412,30 @@ bool StationManager::stop_user_service(const std::string& unit_name) {
   return true;
 }
 
+// The process a record of ours (a station's, a page server's) says holds `port`; 0 when none does.
+static int recorded_pid(int port);
+
+// Only what is ours goes (#177): the process a record of ours names, when it is the one on the port. Another
+// program on the port (another app's server) is never stopped: false, and the port stays in use.
 bool StationManager::free_port(int port, int timeout_ms) {
   if (!is_port_listening(port)) return true;
 
   // Stop corresponding systemd service if any
   stop_user_service("paperboat-station-" + std::to_string(port) + ".service");
   if (port == 30471) stop_user_service("paperboat-web.service");
+  if (!is_port_listening(port)) return true;
 
-  int pid = find_pid_by_port(port);
-  if (pid > 0) {
-    ProcessRunner::kill_pid(pid, SIGTERM, timeout_ms / 2);
-  }
-
-#ifndef __APPLE__  // macOS fuser takes no port/tcp; find_pid_by_port already covers it there
-  // Fallback to fuser -k
-  if (is_port_listening(port)) {
-    ProcessRunner::run_sync({"fuser", "-k", std::to_string(port) + "/tcp"});
-  }
-#endif
+  const int pid = recorded_pid(port);
+  const int holder = find_pid_by_port(port);
+  if (pid <= 0 || (holder > 0 && holder != pid)) return false;
+  ProcessRunner::kill_pid(pid, SIGTERM, timeout_ms / 2);
 
   auto start = std::chrono::steady_clock::now();
   while (is_port_listening(port)) {
     auto elapsed = std::chrono::duration_cast<std::chrono::milliseconds>(
         std::chrono::steady_clock::now() - start);
     if (elapsed.count() >= timeout_ms) {
-      int late_pid = find_pid_by_port(port);
-      if (late_pid > 0) ProcessRunner::kill_pid(late_pid, SIGKILL, 200);
+      ProcessRunner::kill_pid(pid, SIGKILL, 200);
       return !is_port_listening(port);
     }
     std::this_thread::sleep_for(std::chrono::milliseconds(20));
@@ -549,6 +547,17 @@ static fs::path made_runtime_dir() {
   const fs::path dir = StationManager::runtime_dir();
   if (fs::create_directories(dir, ec)) fs::permissions(dir, fs::perms::owner_all, ec);
   return dir;
+}
+
+static int recorded_pid(int port) {
+  for (const auto& dir : StationManager::registry_dirs()) {
+    std::string text;
+    if (!read_record(dir / ("station-" + std::to_string(port) + ".json"), text)) continue;
+    const json doc = json::parse(text, nullptr, false);
+    const auto number = [&](const char* key) { return doc.is_object() && doc.contains(key) && doc[key].is_number_integer() ? doc[key].get<int>() : 0; };
+    if (const int pid = number("pid"); number("port") == port && pid > 0 && ProcessRunner::is_alive(pid)) return pid;
+  }
+  return 0;
 }
 
 fs::path StationManager::runtime_record_path(int port) {
@@ -1344,8 +1353,11 @@ int StationManager::run_station(const fs::path& path_or_domain, const StationRun
 
   // Free port if already listening
   if (is_port_listening(port)) {
-    std::cout << "[notice] port " << port << " is in use, terminating existing listener…\n";
-    free_port(port, 2000);
+    std::cout << "[notice] port " << port << " is in use, stopping the station on it…\n";
+    if (!free_port(port, 2000)) {
+      std::cerr << "error: port " << port << " is in use by another program: choose another with --port\n";
+      return 1;
+    }
   }
 
   const std::string domain_name = is_prebuilt_wb ? "scratchpad" : dir.filename().string();
@@ -1500,8 +1512,9 @@ bool StationManager::stop_station(const std::string& target, bool all) {
       int p = std::stoi(target);
       if (p > 0 && is_port_listening(p)) {
         std::cout << "Stopping process on port " << p << "…\n";
-        free_port(p, 2000);
-        return true;
+        if (free_port(p, 2000)) return true;
+        std::cerr << "error: port " << p << " is held by another program, not a station of Paperboat's\n";
+        return false;
       }
     } catch (...) {}
     std::cerr << "error: no running station matched \"" << target << "\"\n";
@@ -1566,7 +1579,10 @@ bool StationManager::start_app(int port, const std::string& host, bool daemon, c
       std::cerr << "error: no web app here: run it from a Paperboat checkout (npm install), or install a release package\n";
       return false;
     }
-    free_port(port, 2000);
+    if (!free_port(port, 2000)) {
+      std::cerr << "error: port " << port << " is in use by another program: choose another with --port\n";
+      return false;
+    }
     if (daemon) {
       const fs::path log_path = platform::runtime_dir() / "paperboat-web.log";
       std::vector<std::string> argv = {exe.string(), "web", "start", "--port", std::to_string(port), "--host", host};
@@ -1579,7 +1595,10 @@ bool StationManager::start_app(int port, const std::string& host, bool daemon, c
     return serve_files(web, port, host, folder) == 0;
   }
 
-  free_port(port, 2000);
+  if (!free_port(port, 2000)) {
+    std::cerr << "error: port " << port << " is in use by another program: choose another with --port\n";
+    return false;
+  }
   stop_user_service("paperboat-web.service");
 
   std::cout << "==> Starting web application in dev mode on port " << port << "…\n";

@@ -4,6 +4,7 @@
 #include <algorithm>
 #include <chrono>
 #include <cstdlib>
+#include <csignal>
 #include <filesystem>
 #include <fstream>
 #include <iterator>
@@ -827,14 +828,14 @@ TEST_CASE("paperboat open validates project file and station") {
 
   const fs::path valid_proj = fs::temp_directory_path() / "test_run.psf";
   std::ofstream(valid_proj) << "{\"paperboat\": 0, \"station\": \"" + station_dir.string() + "\", \"flow\": {\"nodes\": [], \"edges\": []}}";
-  auto res5 = core::ProcessRunner::run_sync({cli.string(), "open", valid_proj.string(), "--run", "--no-build"});
+  auto res5 = core::ProcessRunner::run_sync({cli.string(), "open", valid_proj.string(), "--run", "--no-build", "--port", std::to_string(core::StationManager::find_free_port(23000, 23999))});
   CHECK(res5.exit_code == 0);
 
   // --record is handed to the station as PAPERBOAT_RECORD (#277), for open and run alike.
   const fs::path record_dir = fs::temp_directory_path() / "pb_test_record";
   fs::remove_all(record_dir);
   script("printf %s \"$PAPERBOAT_RECORD\" > seen.txt");
-  auto res6 = core::ProcessRunner::run_sync({cli.string(), "open", valid_proj.string(), "--run", "--no-build", "--record", record_dir.string()});
+  auto res6 = core::ProcessRunner::run_sync({cli.string(), "open", valid_proj.string(), "--run", "--no-build", "--record", record_dir.string(), "--port", std::to_string(core::StationManager::find_free_port(23000, 23999))});
   CHECK(res6.exit_code == 0);
   std::ifstream seen(station_dir / "seen.txt");
   std::string record_seen;
@@ -869,7 +870,7 @@ TEST_CASE("paperboat open --run finds a format-1 flow's station at its relative 
                                          {"flow", {{"nodes", nlohmann::json::array()}, {"edges", nlohmann::json::array()}}}}
                               .dump();
     fs::remove(station / "ran.txt");
-    return core::ProcessRunner::run_sync({cli.string(), "open", psf.string(), "--run", "--no-build"});
+    return core::ProcessRunner::run_sync({cli.string(), "open", psf.string(), "--run", "--no-build", "--port", std::to_string(core::StationManager::find_free_port(23000, 23999))});
   };
 
   const auto at_path = flow("../stations/rig");
@@ -1122,4 +1123,29 @@ TEST_CASE("without a session runtime dir, the one in the temp dir is used only w
   restore("XDG_RUNTIME_DIR", xdg);
   restore("TMPDIR", tmpdir);
   fs::remove_all(tmp);
+}
+
+TEST_CASE("free_port stops only what a record of ours names, never another program on the port (#177)") {
+  const int port = 22900 + static_cast<int>(std::chrono::steady_clock::now().time_since_epoch().count() % 90);
+  const std::string listen = "import socket,time\ns=socket.socket()\ns.setsockopt(socket.SOL_SOCKET,socket.SO_REUSEADDR,1)\n"
+                             "s.bind(('127.0.0.1'," + std::to_string(port) + "))\ns.listen()\ntime.sleep(60)\n";
+  const int other = core::ProcessRunner::run_detached({"python3", "-c", listen}, {}, {}, {});
+  REQUIRE(other > 0);
+  for (int i = 0; i < 100 && !core::StationManager::is_port_listening(port); ++i) std::this_thread::sleep_for(std::chrono::milliseconds(50));
+  REQUIRE(core::StationManager::is_port_listening(port));
+
+  // another app's server: left alone
+  CHECK_FALSE(core::StationManager::free_port(port, 500));
+  CHECK(core::ProcessRunner::is_alive(other));
+  CHECK(core::StationManager::is_port_listening(port));
+
+  // a record of ours names it: stopped
+  core::RunningStation ours;
+  ours.port = port;
+  ours.pid = other;
+  core::StationManager::register_running_station(ours);
+  CHECK(core::StationManager::free_port(port, 2000));
+  CHECK_FALSE(core::StationManager::is_port_listening(port));
+  core::StationManager::unregister_running_station(port);
+  core::ProcessRunner::kill_pid(other, SIGKILL, 200);
 }

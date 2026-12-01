@@ -16,4 +16,4 @@ for i in $(seq 200); do [ -f "$here/rt/station-$port.json" ] && break; sleep 0.1
 [ -f "$here/rt/station-$port.json" ] || { echo "the running scratchpad didn't start"; cat "$here/running.log"; exit 1; }
 echo '{"paperboat":1,"station":{"name":"scratchpad"},"flow":{"nodes":[],"edges":[]}}' > "$here/lab/live.psf"
 cd "$here/lab"
-"$here/simplicial/bin/simplicial" open live.psf --run
+"$here/simplicial/bin/simplicial" open live.psf --run --port $((port + 1))  # not 51301: a running Simplicial's own
