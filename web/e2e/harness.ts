@@ -29,6 +29,36 @@ export const missing = !fs.existsSync(ENGINE) || !fs.existsSync(STATION) ? "no e
   : !fs.existsSync(PAGE) ? "no page build (npm run build)" : !browser() ? "no Chromium" : false;
 
 export const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+/** The longest a browser call may take (a page's navigation, an evaluation): past it the call fails. */
+export const CMD_MS = 30_000;
+
+type Reply = { result?: { result?: { value?: unknown }; exceptionDetails?: unknown } };
+/**
+ * The DevTools calls in flight over `send`: each gets its answer (`receive`, true when it was one), or fails, naming
+ * the call, when the browser closes the connection or doesn't answer in `ms` (an evaluated promise that never settles).
+ * Never a test that waits for ever: its finally then stops the station, the server and the browser.
+ */
+export function cdpCalls(send: (message: string) => void, ms = CMD_MS) {
+  let n = 0;
+  const waiting = new Map<number, { done: (m: Reply) => void; fail: (e: Error) => void }>();
+  const cmd = (method: string, params: object = {}) => new Promise<Reply>((done, fail) => {
+    const id = ++n;
+    const timer = setTimeout(() => { waiting.delete(id); fail(new Error(`${method} got no answer in ${ms / 1000} s: ${JSON.stringify(params).slice(0, 200)}`)); }, ms);
+    waiting.set(id, { done: (m) => { clearTimeout(timer); done(m); }, fail: (e) => { clearTimeout(timer); fail(e); } });
+    send(JSON.stringify({ id, method, params }));
+  });
+  return {
+    cmd,
+    receive: (m: { id?: number } & Reply) => {
+      const w = m.id ? waiting.get(m.id) : undefined;
+      if (!w) return false;
+      waiting.delete(m.id!);
+      w.done(m);
+      return true;
+    },
+    closed: () => { for (const [id, w] of waiting) { waiting.delete(id); w.fail(new Error("the browser closed its connection")); } },
+  };
+}
 // 20000-29999: below Linux's ephemeral range (32768-60999), where a port may be an outgoing connection's and a server
 // then can't bind it, and clear of Paperboat's own (the page server's 30471, stations' 51301-51399, Squero's 592xx):
 // `web start` frees its port first, which would stop a running page server there
@@ -44,19 +74,14 @@ export async function connect(debug: number) {
   assert.ok(url, "the browser didn't start");
   const ws = new WebSocket(url);
   await new Promise((r, j) => { ws.onopen = r; ws.onerror = j; });
-  let n = 0;
-  const waiting = new Map<number, (m: { result?: { result?: { value?: unknown }; exceptionDetails?: unknown } }) => void>();
   const errors: string[] = [];
+  const calls = cdpCalls((m) => ws.send(m));
   ws.onmessage = (e) => {
     const m = JSON.parse(String(e.data));
-    if (m.id && waiting.has(m.id)) { waiting.get(m.id)!(m); waiting.delete(m.id); }
-    else if (m.method === "Runtime.exceptionThrown") errors.push(m.params.exceptionDetails.exception?.description ?? m.params.exceptionDetails.text);
+    if (!calls.receive(m) && m.method === "Runtime.exceptionThrown") errors.push(m.params.exceptionDetails.exception?.description ?? m.params.exceptionDetails.text);
   };
-  const cmd = (method: string, params: object = {}) => new Promise<{ result?: { result?: { value?: unknown }; exceptionDetails?: unknown } }>((r) => {
-    const id = ++n;
-    waiting.set(id, r);
-    ws.send(JSON.stringify({ id, method, params }));
-  });
+  ws.onclose = () => calls.closed();
+  const cmd = calls.cmd;
   const run = async <T,>(expr: string): Promise<T> => {
     const r = await cmd("Runtime.evaluate", { expression: expr, awaitPromise: true, returnByValue: true });
     assert.equal(r.result?.exceptionDetails, undefined, `${expr}: ${JSON.stringify(r.result?.exceptionDetails)}`);

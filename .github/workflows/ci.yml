@@ -34,6 +34,7 @@ jobs:
   engine:
     name: Engine (build and tests)
     runs-on: ubuntu-latest
+    timeout-minutes: 45  # a hang fails, with its log, rather than run for hours
     env:  # ccache for the nested builds too: the toolkits' install, the cart-pole example
       CMAKE_CXX_COMPILER_LAUNCHER: ccache
       CMAKE_C_COMPILER_LAUNCHER: ccache
@@ -73,6 +74,7 @@ jobs:
         with: { node-version: 22, cache: npm }
       - run: npm ci && npm run build
       - run: npm run e2e
+        timeout-minutes: 20  # each test has its own limit (--test-timeout), and a file ends with its tests (--test-force-exit)
 
   # paperboat check on a bare host: Fedora's python3 and nothing pip installs (#57). On a pull request only when the
   # engine, CMake or packaging changed (a skipped job reports success); if `changes` fails it runs anyway.

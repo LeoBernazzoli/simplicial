@@ -1,0 +1,24 @@
+// The e2e harness's DevTools calls never wait for ever: a call the browser doesn't answer fails, naming it, and so do
+// the calls in flight when it closes. A hang there kept a timed-out test's station, server and browser alive and the
+// whole e2e step running until CI cancelled it (simplicial main at 4bb3783).
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { cdpCalls } from "./harness.ts";
+
+test("a call the browser answers resolves with its answer; one it doesn't fails, naming it", async () => {
+  const sent: string[] = [];
+  const calls = cdpCalls((m) => sent.push(m), 50);
+  const answered = calls.cmd("Runtime.evaluate", { expression: "1" });
+  assert.equal(calls.receive({ id: JSON.parse(sent[0]).id, result: { result: { value: 1 } } }), true);
+  assert.deepEqual((await answered).result, { result: { value: 1 } });
+  await assert.rejects(calls.cmd("Runtime.evaluate", { expression: "new Promise(() => {})" }), /Runtime\.evaluate got no answer in 0\.05 s/);
+  assert.equal(calls.receive({ id: 99 }), false, "an event or a stale answer is not a call's");
+});
+
+test("the browser closing fails every call in flight", async () => {
+  const calls = cdpCalls(() => {});
+  const a = calls.cmd("Page.navigate", { url: "about:blank" }), b = calls.cmd("Runtime.evaluate");
+  calls.closed();
+  await assert.rejects(a, /closed its connection/);
+  await assert.rejects(b, /closed its connection/);
+});
