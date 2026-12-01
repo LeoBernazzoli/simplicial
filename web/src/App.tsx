@@ -22,7 +22,7 @@ import { useUndo } from "@paperboatlab/ui/canvas";
 import type { FileEntry } from "@paperboatlab/ui/files";
 import { ConnectHub, OpenFile, SaveFile, type Hub } from "@paperboatlab/ui/hub";
 import {
-  AskOpen, Start, TypedPath, Unsaved, WorkspaceWell, baseName, fileMenu, parseSettings, recentFor, recentMenu, shell, tilde, useOpening, type Opening, type RecentEntry, type Workspace,
+  AskOpen, Morph, Start, TypedPath, Unsaved, WorkspaceWell, baseName, fileMenu, parseSettings, recentFor, recentMenu, shell, tilde, useOpening, type Opening, type RecentEntry, type SharedSettings, type Workspace,
 } from "@paperboatlab/ui/workspace";
 import { useEdgesState, useNodesState, useReactFlow, type FitViewOptions } from "@xyflow/react";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from "react";
@@ -55,7 +55,7 @@ import { RunSettingsDialog, SPEEDS } from "./RunSettingsDialog.tsx";
 import { Toolkits } from "./Toolkits.tsx";
 import { changed } from "./runSettings.ts";
 import {
-  clearRecent, findStation, getRecent, getSettings, getWorkspace, listedAt, listExamples, listHub, listHubs, copyExample, manageRuntimes, openExample, openInMalachite, readFlow, rootOf, type Served, saveScale, saveTheme, setWorkspace,
+  clearRecent, findStation, getRecent, getSettings, getWorkspace, listedAt, listExamples, listHub, listHubs, copyExample, manageRuntimes, openExample, openInMalachite, readFlow, rootOf, type Served, saveScale, saveShared, saveTheme, setWorkspace,
   installMissing, startStation, stationLog, stationStatus, stem, TYPES, writeFlow, type Finding, type HubEntry, type OpenedFile, type Place, type Root, type Status, type Which,
 } from "./hubs.ts";
 import { apartNote, fromSearch, lookedList, movedNote, named, startOf, toSearch, versionNote, type Note } from "./stationLink.ts";
@@ -163,8 +163,11 @@ export function App() {
   useEffect(() => writeStored("paperboat.scale", scale), [scale]);
   const pickScale = (s: Scale) => { setScale(s); saveScale(s).catch(() => {}); };
   // another app may change them: read again when the window comes back
+  // morph mode (paperboat-ui#116): how another app's file opens, and how long the app left keeps running
+  const [shared, setShared] = useState<SharedSettings>(() => parseSettings(null));
+  const pickShared = (c: Partial<Pick<SharedSettings, "open" | "keepMinutes">>) => { setShared((s) => ({ ...s, ...c })); saveShared(c).catch(() => {}); };
   useEffect(() => {
-    const read = () => getSettings().then((v) => { const s = parseSettings(v); setTheme(s.theme); setScale(s.scale); }, () => {});
+    const read = () => getSettings().then((v) => { const s = parseSettings(v); setTheme(s.theme); setScale(s.scale); setShared(s); }, () => {});
     read();
     addEventListener("focus", read);
     return () => removeEventListener("focus", read);
@@ -821,6 +824,7 @@ export function App() {
 
   return (
     <div className={`win frame${still ? " still" : ""}${station ? "" : " nost"}${(["st", "fl", "bd"] as Pane[]).map((p) => (hid(p) ? ` hide-${p}` : "")).join("")}`} data-mode={mode}>
+      <Morph app="simplicial" label="Simplicial" ready={booted} failed={!!startFailed && !installing} say="Starting the station" />
       <header ref={bar} className="bar">
         <span className="lk"><AppMark app="simplicial" size={26} idle paused={!booted} label="Simplicial" /><span className="wm">Simplicial</span></span>
         {booted && <>
@@ -881,7 +885,7 @@ export function App() {
             <div className="pcol" hidden={showStart} style={{ "--i": pages.indexOf(shownPage) } as CSSProperties}>
               {station && (
                 <div className="pg pg-station" inert={inert("station")}>
-                  <Panel name="Station" side="left" width={380} icon="a-station" count={objects} {...drawer("st", mode === "lookout")}
+                  <Panel name="Station" side="left" width={380} icon="a-station" focus={shownPage === "station"} count={objects} {...drawer("st", mode === "lookout")}
                     head={<small className="sum">{`${state.engine} · ${objects} ${objects === 1 ? "object" : "objects"}`}</small>}
                     tools={<>
                       {sview === "3d" && <Key size="sm" kind="quiet" aria-pressed={gridOn} title="The floor grid" onClick={() => setFloor(!gridOn)}>Grid</Key>}
@@ -896,7 +900,7 @@ export function App() {
                 </div>
               )}
               <div className="pg pg-flow" inert={inert("flow")}>
-                <Panel name="Flow" side="right" width={480} icon="a-flow" count={blockCount} {...drawer("fl", mode === "lookout")}
+                <Panel name="Flow" side="right" width={480} icon="a-flow" focus={shownPage === "flow"} count={blockCount} {...drawer("fl", mode === "lookout")}
                   head={<small className="sum" title={file ? [ws?.name, file.path].filter(Boolean).join(" · ") : "Not saved yet"}>
                     <b className="fname">{file ? fileName : "untitled.psf"}{project.dirty && <i className="dirty" aria-label="changes not saved" />}</b>
                     {` · ${blockCount} ${blockCount === 1 ? "block" : "blocks"} · ${edges.length} ${edges.length === 1 ? "wire" : "wires"}`}
@@ -925,7 +929,7 @@ export function App() {
                 </Panel>
               </div>
               <div className="pg pg-board" inert={inert("board")}>
-                <Panel name="Board" side="bottom" {...drawer("bd", mode === "commander")}
+                <Panel name="Board" side="bottom" focus={shownPage === "board"} {...drawer("bd", mode === "commander")}
                   head={<>
                     {tabs.length > 1 && !(mode === "commander" && hid("bd")) && <Tabs label="Board tabs" value={tab || tabs[0]} onChange={setTab} tabs={tabs.map((t) => ({ value: t, label: t }))} />}
                     {mode === "commander" && hid("bd") && readouts.length > 0 && (
@@ -960,7 +964,8 @@ export function App() {
       {runDialog && <RunSettingsDialog defaults={state.runDefaults} value={runSettings} onChange={setRun} onClose={() => setRunDialog(false)} name={state.engine || undefined} integrated={state.run?.integrated} />}
       {settings && <SettingsWindow key={settings} page={settings} onClose={() => setSettings(null)} theme={theme} onTheme={pickTheme} scale={scale} onScale={pickScale}
         station={state.engine || undefined} address={URL_} runDefaults={state.runDefaults} minimap={minimap} onMinimap={setMinimap} workspace={ws} home={userHome}
-        onMalachite={ws?.hub ? () => void openInMalachite(ws.hub!).catch((e) => failed("Can't open Malachite", e)) : undefined} commands={commands} />}
+        onMalachite={ws?.hub ? () => void openInMalachite(ws.hub!).catch((e) => failed("Can't open Malachite", e)) : undefined} commands={commands}
+        shared={shared} onShared={pickShared} />}
       {consoleOpen && <ConsoleWindow logs={state.logs} errors={errors} onClose={() => setConsoleOpen(false)} triggerRef={conKey}
         onBlock={booted ? (id) => { setConsoleOpen(false); go("flow"); pick(id); } : undefined} />}
       {toolkits && <Toolkits toolkits={state.toolkits} connected={state.connection === "open"} version={state.version} station={state.engine || undefined}

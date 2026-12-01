@@ -76,6 +76,12 @@ TEST_CASE("settings.json: the theme and the scale, its other keys kept") {
   CHECK(ws::save_settings({{"scale", 1.25}}));
   CHECK_FALSE(ws::save_settings({{"scale", 2}}));
   CHECK(ws::settings()["scale"] == 1.25);
+  // morph mode's two (paperboat-ui#116): passed through as written, refused out of range
+  CHECK(ws::save_settings({{"open", "window"}, {"keepMinutes", 5}}));
+  CHECK_FALSE(ws::save_settings({{"open", "tab"}}));
+  CHECK_FALSE(ws::save_settings({{"keepMinutes", 99999}}));
+  CHECK(ws::settings()["open"] == "window");
+  CHECK(ws::settings()["keepMinutes"] == 5);
   const json doc = ws::read(home / "settings.json");
   CHECK(doc["theme"] == "dark");
   CHECK(doc["launcher"]["tray"] == true);

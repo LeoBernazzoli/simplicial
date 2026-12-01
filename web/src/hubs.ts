@@ -126,6 +126,8 @@ export const clearRecent = async (): Promise<RecentStore> => (await ask("/__pape
 export const getSettings = async (): Promise<SharedSettings> => (await ask("/__paperboat/settings")).json();
 export const saveTheme = async (theme: Theme) => void (await ask("/__paperboat/settings", page({ theme })));
 export const saveScale = async (scale: Scale) => void (await ask("/__paperboat/settings", page({ scale })));
+/** Morph mode's settings (the kit's OpenSetting): how another app's file opens, how long the app left keeps running. */
+export const saveShared = async (change: Partial<Pick<SharedSettings, "open" | "keepMinutes">>) => void (await ask("/__paperboat/settings", page(change)));
 
 // ---- A flow's station (station/find, station/start): plans/2026-11-26_12-55_psf_pst_rework.md ----
 

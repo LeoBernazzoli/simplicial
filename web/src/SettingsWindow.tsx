@@ -3,9 +3,9 @@
 // (its run defaults, Run settings…) and Canvas (the Flow's minimap); Hub, while the workspace is one: its name and folder, the File menu's Switch and
 // Close (its own settings are Malachite's); Shortcuts: the registry's keys by menu, then the Flow canvas's. No Editor:
 // Simplicial has no editor pane.
-import { Icon, Key, ScaleSetting, Settings, SettingRow, SettingsSection, ShortcutList, Switch, ThemeSetting, isEnabled, type Command, type Scale, type SettingsPage, type Theme } from "@paperboatlab/ui";
+import { Icon, Key, OpenSetting, ScaleSetting, Settings, SettingRow, SettingsSection, ShortcutList, Switch, ThemeSetting, isEnabled, type Command, type Scale, type SettingsPage, type Theme } from "@paperboatlab/ui";
 import { Keys } from "@paperboatlab/ui/canvas";
-import { tilde, type Workspace } from "@paperboatlab/ui/workspace";
+import { tilde, type SharedSettings, type Workspace } from "@paperboatlab/ui/workspace";
 import { GESTURES } from "./flow/FlowEditor.tsx";
 import { MENUS } from "./menus.ts";
 import type { RunSettings } from "./protocol.ts";
@@ -16,7 +16,7 @@ const Run = ({ c, label, close }: { c?: Command; label?: string; close?: () => v
   <span title={isEnabled(c) ? undefined : c.why}><Key size="sm" disabled={!isEnabled(c)} onClick={() => { close?.(); c.run(); }}>{label ?? c.label}</Key></span>
 ) : null;
 
-export function SettingsWindow({ page, onClose, theme, onTheme, scale, onScale, station, address, runDefaults, minimap, onMinimap, workspace, home, onMalachite, commands }: {
+export function SettingsWindow({ page, onClose, theme, onTheme, scale, onScale, station, address, runDefaults, minimap, onMinimap, workspace, home, onMalachite, commands, shared, onShared }: {
   page: string;
   onClose: () => void;
   theme: Theme;
@@ -34,11 +34,15 @@ export function SettingsWindow({ page, onClose, theme, onTheme, scale, onScale, 
   onMalachite?: () => void;
   /** Every command (the File menu's and the registry's): the Hub page's keys and the Shortcuts page read them. */
   commands: Command[];
+  /** Morph mode (paperboat-ui#116): how another app's file opens, how long the app left keeps running. */
+  shared: Pick<SharedSettings, "open" | "keepMinutes">;
+  onShared: (c: Partial<Pick<SharedSettings, "open" | "keepMinutes">>) => void;
 }) {
   const cmd = (id: string) => commands.find((c) => c.id === id);
   const hub = workspace?.kind === "hub" ? workspace : null;
   const pages: SettingsPage[] = [
-    { id: "general", label: "General", icon: "settings-gear", body: <><ThemeSetting theme={theme} onTheme={onTheme} /><ScaleSetting scale={scale} onScale={onScale} /></> },
+    { id: "general", label: "General", icon: "settings-gear", body: <><ThemeSetting theme={theme} onTheme={onTheme} /><ScaleSetting scale={scale} onScale={onScale} />
+      <OpenSetting open={shared.open} keepMinutes={shared.keepMinutes} onOpen={(open) => onShared({ open })} onKeep={(keepMinutes) => onShared({ keepMinutes })} /></> },
     { id: "simplicial", label: "Simplicial", icon: "mark-simplicial", body: <>
       <SettingsSection title="Station">
         <SettingRow label="Station" hint={address}>

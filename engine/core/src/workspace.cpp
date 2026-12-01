@@ -101,7 +101,11 @@ json settings() {
   const json doc = read(home() / "settings.json");
   const std::string t = doc.is_object() && doc.contains("theme") && doc["theme"].is_string() ? doc["theme"].get<std::string>() : "";
   const json s = doc.is_object() ? doc.value("scale", json(1)) : json(1);
-  return {{"version", 1}, {"theme", t == "light" || t == "dark" ? t : "system"}, {"scale", is_scale(s) ? s : json(1)}};
+  json out = {{"version", 1}, {"theme", t == "light" || t == "dark" ? t : "system"}, {"scale", is_scale(s) ? s : json(1)}};
+  // morph mode's two (paperboat-ui#116), as written: the page reads them with the kit's parseSettings
+  for (const char* k : {"open", "keepMinutes"})
+    if (doc.is_object() && doc.contains(k)) out[k] = doc[k];
+  return out;
 }
 
 bool save_settings(const json& change) {
@@ -110,10 +114,13 @@ bool save_settings(const json& change) {
     if (!(t == "light" || t == "dark" || t == "system")) return false;
   }
   if (change.contains("scale") && !is_scale(change["scale"])) return false;
+  if (change.contains("open") && !(change["open"] == "morph" || change["open"] == "window")) return false;
+  // the kit's isKeepMinutes and KEEP_MINUTES_MAX (paperboat-ui src/workspace/morph.ts), copied: the engine is C++
+  if (change.contains("keepMinutes") && !(change["keepMinutes"].is_number() && change["keepMinutes"] >= 0 && change["keepMinutes"] <= 24 * 60)) return false;
   json doc = read(home() / "settings.json");
   if (!doc.is_object()) doc = json::object();
   doc["version"] = 1;
-  for (const char* k : {"theme", "scale"})
+  for (const char* k : {"theme", "scale", "open", "keepMinutes"})
     if (change.contains(k)) doc[k] = change[k];
   return write(home() / "settings.json", doc);
 }
