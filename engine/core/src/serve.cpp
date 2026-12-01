@@ -127,7 +127,7 @@ fs::path root_of(const std::string& cli, const std::string& uri) {
 }
 
 // Where the page server writes the log of a station it started (`station/start`), by its port.
-fs::path start_log(int port) { return platform::shared_tmp_dir() / ("simplicial-station-" + std::to_string(port) + ".log"); }
+fs::path start_log(int port) { return platform::runtime_dir() / ("simplicial-station-" + std::to_string(port) + ".log"); }
 
 // A flow's station (plans/2026-11-26_12-55_psf_pst_rework.md), for this computer only:
 // GET /__paperboat/station/find?hub=&path=<psf> (or &name=&version=): where it is (hubs::find);
@@ -170,7 +170,7 @@ ix::HttpResponsePtr station_route(const std::string& path, const ix::HttpRequest
     if (!failed || failed->state != "failed" || failed->missing.empty()) return respond(404, "text/plain", "no start on that port is missing a toolkit\n");
     // what it does goes to the start's log, which the wait screen's Show log reads; one an earlier install brought
     // with it (control brings optimization) is skipped, not built again
-    std::ofstream log(start_log(std::stoi(port)), std::ios::app);
+    std::ofstream log(start_log(std::stoi(port)), std::ios::app);  // the start made it (run_detached): ours, not a link
     const auto line = [&](std::string_view level, std::string_view text) { log << "[" << level << "] " << text << std::endl; };
     for (const auto& name : failed->missing) {
       const auto all = toolkit::list_toolkits(toolkit::find_repo_root());

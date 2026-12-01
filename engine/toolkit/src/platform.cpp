@@ -12,6 +12,7 @@
 #include <process.h>
 #include <windows.h>
 #else
+#include <sys/stat.h>
 #include <unistd.h>
 #endif
 #ifdef __APPLE__
@@ -94,8 +95,18 @@ fs::path runtime_dir() {
 #else
   const char* xdg = std::getenv("XDG_RUNTIME_DIR");
   if (xdg && *xdg) return fs::path(xdg) / "paperboat";
+  // No runtime dir of the session's (ssh, cron): one in the shared temp dir, only when it is ours. Another user's, or
+  // a link, could have records planted in it (whose pids `stop` kills) or its logs read (#176); ours under home then.
   std::error_code ec;
-  return fs::temp_directory_path(ec) / ("paperboat-" + std::to_string(getuid()));
+  const fs::path tmp = fs::temp_directory_path(ec) / ("paperboat-" + std::to_string(getuid()));
+  ::mkdir(tmp.c_str(), 0700);
+  struct stat st {};
+  if (::lstat(tmp.c_str(), &st) == 0 && S_ISDIR(st.st_mode) && st.st_uid == getuid()) {
+    // an older one made under the umask (0755): ours, in a sticky dir nobody else can swap it in
+    if ((st.st_mode & 077) != 0) ::chmod(tmp.c_str(), 0700);
+    return tmp;
+  }
+  return toolkit::paperboat_home() / "run";
 #endif
 }
 

@@ -1071,3 +1071,55 @@ TEST_CASE("Installed package discovers sibling scratchpad binary when engine/scr
 
   fs::remove_all(prefix, ec);
 }
+
+TEST_CASE("a detached run's log is its own: never written through a planted link, nor readable by others (#176)") {
+  const fs::path dir = fs::temp_directory_path() / ("pb_log_test_" + std::to_string(getpid()));
+  fs::remove_all(dir);
+  fs::create_directories(dir);
+  { std::ofstream(dir / "victim") << "keep"; }
+  fs::create_symlink(dir / "victim", dir / "planted.log");
+  int pid = core::ProcessRunner::run_detached({"sh", "-c", "echo written"}, dir, {}, dir / "planted.log");
+  REQUIRE(pid > 0);
+  for (int i = 0; i < 100 && core::ProcessRunner::is_alive(pid); ++i) std::this_thread::sleep_for(std::chrono::milliseconds(20));
+  std::this_thread::sleep_for(std::chrono::milliseconds(100));
+  {
+    std::ifstream in(dir / "victim");
+    CHECK(std::string(std::istreambuf_iterator<char>(in), {}) == "keep");
+  }
+  pid = core::ProcessRunner::run_detached({"sh", "-c", "echo written"}, dir, {}, dir / "own.log");
+  REQUIRE(pid > 0);
+  for (int i = 0; i < 100 && !fs::exists(dir / "own.log"); ++i) std::this_thread::sleep_for(std::chrono::milliseconds(20));
+  CHECK((fs::status(dir / "own.log").permissions() & (fs::perms::group_all | fs::perms::others_all)) == fs::perms::none);
+  fs::remove_all(dir);
+}
+
+TEST_CASE("without a session runtime dir, the one in the temp dir is used only when it is ours (#176)") {
+  const auto saved = [](const char* name) { const char* v = std::getenv(name); return v ? std::optional<std::string>(v) : std::nullopt; };
+  const auto own = saved("PAPERBOAT_RUNTIME_DIR"), xdg = saved("XDG_RUNTIME_DIR"), tmpdir = saved("TMPDIR");
+  const fs::path tmp = fs::temp_directory_path() / ("pb_rt_test_" + std::to_string(getpid()));
+  fs::remove_all(tmp);
+  fs::create_directories(tmp / "elsewhere");
+  ::unsetenv("PAPERBOAT_RUNTIME_DIR");
+  ::unsetenv("XDG_RUNTIME_DIR");
+  ::setenv("TMPDIR", tmp.c_str(), 1);
+  const fs::path shared = tmp / ("paperboat-" + std::to_string(getuid()));
+
+  // none yet: made, ours alone
+  CHECK(paperboat::platform::runtime_dir() == shared);
+  CHECK((fs::status(shared).permissions() & fs::perms::all) == fs::perms::owner_all);
+  // one an older version made under the umask: tightened
+  fs::permissions(shared, fs::perms::owner_all | fs::perms::group_read | fs::perms::group_exec | fs::perms::others_read | fs::perms::others_exec);
+  CHECK(paperboat::platform::runtime_dir() == shared);
+  CHECK((fs::status(shared).permissions() & fs::perms::all) == fs::perms::owner_all);
+  // a link planted in its place: not used
+  fs::remove(shared);
+  fs::create_directory_symlink(tmp / "elsewhere", shared);
+  CHECK(paperboat::platform::runtime_dir() != shared);
+  CHECK_FALSE(paperboat::platform::runtime_dir().string().starts_with(tmp.string()));
+
+  const auto restore = [](const char* name, const std::optional<std::string>& v) { v ? ::setenv(name, v->c_str(), 1) : ::unsetenv(name); };
+  restore("PAPERBOAT_RUNTIME_DIR", own);
+  restore("XDG_RUNTIME_DIR", xdg);
+  restore("TMPDIR", tmpdir);
+  fs::remove_all(tmp);
+}

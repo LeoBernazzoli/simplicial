@@ -1568,7 +1568,7 @@ bool StationManager::start_app(int port, const std::string& host, bool daemon, c
     }
     free_port(port, 2000);
     if (daemon) {
-      const fs::path log_path = platform::shared_tmp_dir() / "paperboat-web.log";
+      const fs::path log_path = platform::runtime_dir() / "paperboat-web.log";
       std::vector<std::string> argv = {exe.string(), "web", "start", "--port", std::to_string(port), "--host", host};
       if (!folder.empty()) argv.insert(argv.end(), {"--folder", folder.string()});
       const int pid = ProcessRunner::run_detached(argv, web, {}, log_path);
@@ -1586,7 +1586,7 @@ bool StationManager::start_app(int port, const std::string& host, bool daemon, c
   std::vector<std::string> args = {"npm", "run", "dev", "--", "--host", host, "--port", std::to_string(port)};
 
   if (daemon) {
-    fs::path log_path = platform::shared_tmp_dir() / "paperboat-web.log";
+    fs::path log_path = platform::runtime_dir() / "paperboat-web.log";
     int pid = ProcessRunner::run_detached(args, root, {}, log_path);
     if (pid > 0) {
       std::cout << "Web application started in background (PID " << pid << ", log: " << log_path << ")\n";

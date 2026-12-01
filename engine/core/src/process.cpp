@@ -351,7 +351,7 @@ int ProcessRunner::run_detached(
   if (!log_file.empty()) {
     std::error_code ec;
     fs::create_directories(log_file.parent_path(), ec);
-    out_fd = open(log_file.c_str(), O_WRONLY | O_CREAT | O_APPEND, 0644);
+    out_fd = open(log_file.c_str(), O_WRONLY | O_CREAT | O_APPEND | O_NOFOLLOW, 0600);  // never through a planted link (#176)
   }
   if (out_fd < 0) {
     out_fd = open("/dev/null", O_WRONLY);

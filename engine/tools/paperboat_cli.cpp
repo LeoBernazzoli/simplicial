@@ -1623,7 +1623,7 @@ void start_scratchpad() {
   const fs::path bin = core::StationManager::scratchpad_binary(root);
   if (bin.empty()) return;
   const fs::path cwd = wb_dir.empty() ? bin.parent_path() : wb_dir;
-  const fs::path log_path = platform::shared_tmp_dir() / "station-51301.log";
+  const fs::path log_path = platform::runtime_dir() / "station-51301.log";
   const int pid = core::ProcessRunner::run_detached({bin.string(), "--port", "51301"}, cwd, {}, log_path);
   if (pid <= 0) return;
   core::RunningStation rb;

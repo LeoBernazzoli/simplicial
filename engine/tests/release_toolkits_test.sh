@@ -36,7 +36,7 @@ mkdir -p "$here/simplicial/web/dist" && echo '<!doctype html><title>Simplicial</
 trap 'pkill -f -- "$here/" 2>/dev/null; true' EXIT
 for i in $(seq 100); do curl -sf "http://127.0.0.1:$web/" > /dev/null && break; sleep 0.2; done
 curl -sf -X POST -H "X-Paperboat-Page: 1" "http://127.0.0.1:$web/__paperboat/station/install?port=$port" > /dev/null \
-  || fail "the install failed: $(tail -5 "$here/web.log"; tail -15 "${TMPDIR:-/tmp}/simplicial-station-$port.log" 2>/dev/null)"
+  || fail "the install failed: $(tail -5 "$here/web.log"; tail -15 "${PAPERBOAT_RUNTIME_DIR:-${XDG_RUNTIME_DIR:-/tmp}/paperboat}/simplicial-station-$port.log" 2>/dev/null)"
 state() { curl -sf "http://127.0.0.1:$web/__paperboat/status" | python3 -c "import json,sys; print(next((s['state'] for s in json.load(sys.stdin)['stations'] if s['port'] == $port), ''))"; }
 for i in $(seq 600); do [ "$(state)" = running ] && break; [ "$(state)" = failed ] && break; sleep 1; done
 [ "$(state)" = running ] || fail "the cart-pole didn't come up after the install ($(state)): $(curl -sf "http://127.0.0.1:$web/__paperboat/status")"
