@@ -622,13 +622,16 @@ export function App() {
   }, [booted, state.engine, state.starter.graph]); // eslint-disable-line react-hooks/exhaustive-deps -- once
   // E6: while the window waits for its station, what the station's start says (`/__paperboat/status`): failed, and why.
   const [startFailed, setStartFailed] = useState<Status | null>(null);
-  const [installing, setInstalling] = useState<string[] | null>(null);  // the toolkits the wait screen's Install is installing
+  const [asked, setAsked] = useState<string[] | null>(null);  // the toolkits the wait screen's Install asks for, until the server answers
+  const [installStatus, setInstallStatus] = useState<Status | null>(null);  // the page server installing them (#136): its start record
+  const installing = installStatus?.missing ?? asked;
   const needs = startFailed?.missing?.length ? startFailed.missing : null;
   useEffect(() => {
     if (booted || WITHOUT || !PORT) return;
     const t = window.setInterval(() => void stationStatus().then((all) => {
       const s = all.find((x) => x.port === PORT);
       setStartFailed(s?.state === "failed" ? s : null);
+      setInstallStatus(s?.state === "installing" ? s : null);
     }, () => {}), 1000);
     return () => window.clearInterval(t);
   }, [booted]);
@@ -830,11 +833,11 @@ export function App() {
           <Splash app="simplicial" ready={!!state.engine} onReady={() => setBooted(true)} onLog={showLog} failed={!!startFailed && !installing}
             onRetry={OPENING.start && !needs ? () => void switchTo(OPENING.start!, OPENING.open ?? null, { use: OPENING.use }) : undefined}
             say={installing ? `Installing the ${words(installing)} toolkit${installing.length > 1 ? "s" : ""}` : startFailed ? `${startFailed.name} didn't start` : retrying ? "Waiting for the station" : "Connecting to the station"}
-            detail={installing ? "Built once, then the station starts" : startFailed ? startFailed.error ?? "see the log" : retrying ? `${URL_} · retrying` : URL_} />
+            detail={installing ? `Built once, then the station starts${installStatus?.stage ? ` · ${installStatus.stage}` : ""}` : startFailed ? startFailed.error ?? "see the log" : retrying ? `${URL_} · retrying` : URL_} />
           {needs && !installing && (
             <div className="splash-more"><Key kind="primary" onClick={() => {
-              setInstalling(needs);
-              void installMissing(PORT!).then(() => setStartFailed(null), (e) => failed(`Can't install ${words(needs)}`, e)).finally(() => setInstalling(null));
+              setAsked(needs);  // the install answers at once and goes on in the background: its status says how it goes
+              void installMissing(PORT!).then(() => setStartFailed(null), (e) => failed(`Can't install ${words(needs)}`, e)).finally(() => setAsked(null));
             }}>Install {words(needs)}</Key></div>
           )}
           {startFailed && !needs && OPENING.open && (

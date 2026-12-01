@@ -3,6 +3,7 @@
 // file that knows sockets.
 
 #include <algorithm>
+#include <atomic>
 #include <cctype>
 #include <chrono>
 #include <csignal>
@@ -218,36 +219,68 @@ ix::HttpResponsePtr station_route(const std::string& path, const ix::HttpRequest
   }
   // POST /__paperboat/station/install?port=: the start on that port failed for optional toolkits it needs (its
   // status' `missing`): install them as `simplicial toolkit install` does (each brings what it requires), then start
-  // the station again on that port, answered once installed; the page waits on /__paperboat/status as for any start.
+  // the station again on that port. Answered at once (202), as /start is (#136): the install (a clone and a build,
+  // minutes on a slow machine) goes on in the background, and its start record says how it goes: state
+  // `installing`, the toolkit at hand as its stage, a failure kept with its message. The page waits on
+  // /__paperboat/status as for any start, and Show log reads the start's log, which gets the install's lines.
   if (path == "/__paperboat/station/install") {
     if (request->method != "POST" || !from_page(request)) return respond(405, "text/plain", "POST from the page installs a toolkit\n");
     const std::string port = query(request->uri, "port");
     if (port.empty() || port.find_first_not_of("0123456789") != std::string::npos || port.size() > 5) return respond(400, "text/plain", "a port\n");
     // one install at a time: two windows waiting on the same station would clone into the same stage folder; the
-    // second then finds the start the first one began in place of the failure, and nothing to install
-    static std::mutex installing;
-    const std::lock_guard one(installing);
+    // second then finds the install the first one began in place of the failure, and nothing to install
+    static std::mutex taking;
+    static std::atomic<bool> busy = false;
+    const std::lock_guard one(taking);
+    if (busy) return respond(409, "text/plain", "another install is running: wait for it, then try again\n");
     std::optional<StartingStation> failed;
     for (const auto& b : StationManager::list_starting_stations())
       if (b.port == std::stoi(port)) failed = b;  // the latest on the port
     if (!failed || failed->state != "failed" || failed->missing.empty()) return respond(404, "text/plain", "no start on that port is missing a toolkit\n");
-    // what it does goes to the start's log, which the wait screen's Show log reads; one an earlier install brought
-    // with it (control brings optimization) is skipped, not built again
-    std::ofstream log(start_log(std::stoi(port)), std::ios::app);  // the start made it (run_detached): ours, not a link
-    const auto line = [&](std::string_view level, std::string_view text) { log << "[" << level << "] " << text << std::endl; };
-    for (const auto& name : failed->missing) {
-      const auto all = toolkit::list_toolkits(toolkit::find_repo_root());
-      if (std::ranges::any_of(all, [&](const toolkit::ToolkitEntry& t) { return t.name == name && t.installed; })) continue;
-      if (const auto r = toolkit::install_toolkit(name, {}, {}, {}, line); !r.ok) {
-        line("error", name + ": " + r.message);
-        return respond(502, "text/plain", name + ": " + r.message + "\n");
+    // the failure is answered: an install of this server's in its place (alive while this server is), now, so
+    // nothing reads the failure in between
+    StartingStation installing = *failed;
+    installing.pid = platform::current_pid();
+    installing.state = "installing";
+    installing.stage = "installing " + failed->missing.front();
+    installing.error.clear();
+    installing.started_at_ms = 0;  // a new start on the port: the failure goes
+    StationManager::write_start_record(installing);
+    busy = true;
+    std::thread([installing, was = failed->pid, port = std::stoi(port)]() mutable {
+      // what it does goes to the start's log, which the wait screen's Show log reads; one an earlier install brought
+      // with it (control brings optimization) is skipped, not built again
+      std::ofstream log(start_log(port), std::ios::app);
+      const auto line = [&](std::string_view level, std::string_view text) { log << "[" << level << "] " << text << std::endl; };
+      const auto fail = [&](const std::string& why) {
+        line("error", why);
+        StationManager::remove_start_record(installing.pid);
+        installing.pid = was;  // a failure needs no live process; the record of this server's pid is for its next install
+        installing.state = "failed";
+        installing.error = why;
+        installing.missing.clear();  // installed or not, Install again would do the same: Show log says why
+        StationManager::write_start_record(installing);
+        busy = false;
+      };
+      // nothing it throws may leave the thread: that ends the page server (a toolkits.toml it can't read, say)
+      try {
+        for (const auto& name : installing.missing) {
+          const auto all = toolkit::list_toolkits(toolkit::find_repo_root());
+          if (std::ranges::any_of(all, [&](const toolkit::ToolkitEntry& t) { return t.name == name && t.installed; })) continue;
+          installing.stage = "installing " + name;
+          StationManager::write_start_record(installing);
+          if (const auto r = toolkit::install_toolkit(name, {}, {}, {}, line); !r.ok) return fail(name + ": " + r.message);
+        }
+        const int pid = ProcessRunner::run_detached({platform::exe_path().string(), "start", installing.dir.string(), "--port", std::to_string(port)},
+                                                    {}, {}, start_log(port));
+        if (pid <= 0) return fail("can't start " + installing.name);
+        StationManager::remove_start_record(installing.pid);  // the new start writes its own
+        busy = false;
+      } catch (const std::exception& err) {
+        fail(std::string("the install stopped: ") + err.what());
       }
-    }
-    // the failure is answered: gone now, not when the new start writes its record, so nothing reads it in between
-    StationManager::remove_start_record(failed->pid);
-    const int pid = ProcessRunner::run_detached({platform::exe_path().string(), "start", failed->dir.string(), "--port", port}, {}, {}, start_log(std::stoi(port)));
-    if (pid <= 0) return respond(500, "text/plain", "can't start " + failed->name + "\n");
-    return respond(200, "application/json", json{{"port", std::stoi(port)}}.dump());
+    }).detach();
+    return respond(202, "application/json", json{{"port", std::stoi(port)}}.dump());
   }
   if (path != "/__paperboat/station/start") return respond(404, "text/plain", "not found\n");
   if (request->method != "POST" || !from_page(request)) return respond(405, "text/plain", "POST from the page starts a station\n");

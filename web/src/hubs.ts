@@ -149,7 +149,7 @@ export const stationLog = async (port: number): Promise<string> => (await ask(`/
 /** Install the toolkits the start on `port` failed for, then start it again there (the wait screen's Install). */
 export const installMissing = async (port: number): Promise<void> => { await ask(`/__paperboat/station/install?port=${port}`, page()); };
 /** What the wait screen polls: each station starting or running. */
-export type Status = { name: string; state: "building" | "starting" | "failed" | "running"; stage?: string; port: number; error?: string;
+export type Status = { name: string; state: "building" | "starting" | "installing" | "failed" | "running"; stage?: string; port: number; error?: string;
   /** Failed for these optional toolkits, not installed: the wait screen offers to install them. */
   missing?: string[] };
 export const stationStatus = async (): Promise<Status[]> => ((await (await ask("/__paperboat/status")).json()) as { stations?: Status[] }).stations ?? [];
