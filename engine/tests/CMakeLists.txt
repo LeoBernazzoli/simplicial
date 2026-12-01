@@ -39,6 +39,7 @@ add_executable(paperboat_tests
   step_test.cpp
   station_test.cpp
   core_test.cpp
+  moved_blocks_test.cpp
   analysis_test.cpp
   record_test.cpp
   cache_test.cpp
