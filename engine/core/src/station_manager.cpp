@@ -1287,7 +1287,10 @@ int StationManager::run_station(const fs::path& path_or_domain, const StationRun
     std::string stem = target.stem().string();
     fs::path dest = udir / stem;
     std::cout << "==> Unpacking package " << target.filename().string() << " to " << dest.string() << "…\n";
-    auto unpack_res = unpack_station(target, dest, /*verify=*/true);
+    auto unpack_res = unpack_station(target, dest, /*verify=*/true, [](int files, int total, uint64_t bytes) {
+      std::cout << "\r    " << files << "/" << total << " files, " << bytes / (1 << 20) << " MiB" << (files == total ? "\n" : "")
+                << std::flush;
+    });
     if (!unpack_res.ok) {
       std::cerr << "error: failed to unpack package: ";
       for (const auto& err : unpack_res.errors) std::cerr << err << "; ";
@@ -2264,19 +2267,20 @@ CheckResult StationManager::check_station(const fs::path& path, bool fast, const
 
 namespace {
 
-// Run scripts/package_station.py. With `progress`, its stderr progress lines are forwarded as
-// they come; without, it runs as before (captured, 30 s timeout).
+// Run scripts/package_station.py, streamed with no timeout (a .pst with bundled deps takes as long
+// as it takes): its stderr progress lines go to `progress` as they come, if given.
 ProcessResult run_packer(const std::vector<std::string>& args, const fs::path& cwd,
                          const std::vector<std::pair<std::string, std::string>>& env,
                          const PackProgress& progress) {
-  if (!progress) return ProcessRunner::run_sync(args, cwd, env, std::chrono::milliseconds(30000));
   ProcessResult r;
   r.exit_code = ProcessRunner::run_stream(args, cwd, env, [&](std::string_view stream, std::string_view line) {
     std::string& text = stream == "stdout" ? r.stdout_text : r.stderr_text;
     if (stream == "stderr") {
       try {
         const auto j = json::parse(line);
-        progress(j.at("files").get<int>(), j.at("total").get<int>(), j.at("bytes").get<uint64_t>());
+        const int files = j.at("files").get<int>(), total = j.at("total").get<int>();
+        const auto bytes = j.at("bytes").get<uint64_t>();
+        if (progress) progress(files, total, bytes);
         return;
       } catch (const std::exception&) {}  // not a progress line: keep it as error text
     }

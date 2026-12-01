@@ -6,6 +6,7 @@
 #include <cstdlib>
 #include <filesystem>
 #include <fstream>
+#include <iterator>
 #include <map>
 #include <optional>
 #include <thread>
@@ -517,9 +518,25 @@ TEST_CASE("StationManager pack_station and unpack_station roundtrip excludes bui
   REQUIRE(pack_res.ok);
   CHECK(fs::is_regular_file(pkg_path));
 
-  // Unpack station and verify checksums
+  // Unpack over an older unpack (#171): its stale file goes, the package's files replace it
+  fs::create_directories(unpack_dir);
+  std::ofstream(unpack_dir / "stale.txt") << "from an older version\n";
+  const fs::path killed = unpack_dir.parent_path() / ("." + unpack_dir.filename().string() + ".unpack-killed");
+  fs::create_directories(killed);  // an unpack killed before it finished: cleaned by the next one
   auto unpack_res = core::StationManager::unpack_station(pkg_path, unpack_dir, /*verify=*/true);
   REQUIRE(unpack_res.ok);
+  CHECK_FALSE(fs::exists(unpack_dir / "stale.txt"));
+  for (const auto& e : fs::directory_iterator(unpack_dir.parent_path()))  // no stage or old folder left beside it
+    CHECK_FALSE(e.path().filename().string().starts_with("." + unpack_dir.filename().string()));
+
+  // Over the size cap: refused before a byte is written (a zip bomb)
+  const auto capped = core::ProcessRunner::run_sync(
+      {"python3", "-c", "import package_station as p, pathlib, sys; p.MAX_UNPACK_BYTES = 3; "
+                        "print(p.cmd_unpack(pathlib.Path(sys.argv[1]), pathlib.Path(sys.argv[2]), True))",
+       pkg_path.string(), (unpack_dir.string() + "_capped")},
+      {}, {{"PYTHONPATH", (tk::find_repo_root() / "scripts").string()}});
+  CHECK_THAT(capped.stdout_text, ContainsSubstring("over the 3 limit"));
+  CHECK_FALSE(fs::exists(unpack_dir.string() + "_capped"));
   CHECK(unpack_res.file_count == pack_res.file_count);
   CHECK(fs::is_regular_file(unpack_dir / "station.toml"));
   CHECK(fs::is_regular_file(unpack_dir / "descriptor.toml"));
@@ -530,10 +547,34 @@ TEST_CASE("StationManager pack_station and unpack_station roundtrip excludes bui
   CHECK(check_unpacked.ok);
   CHECK(check_unpacked.name == "cart-pole");
 
+  // `start x.pst` again: the same .pst isn't unpacked again, so the station's build/ stays and nothing rebuilds
+  fs::create_directories(unpack_dir / "build");
+  std::ofstream(unpack_dir / "build" / "station.o") << "built\n";
+  const auto again = core::StationManager::unpack_station(pkg_path, unpack_dir, /*verify=*/true);
+  REQUIRE(again.ok);
+  CHECK(fs::is_regular_file(unpack_dir / "build" / "station.o"));
+
+  // the same version repacked with a change: the new files, and build/ kept for an incremental build. The sources
+  // were unpacked before the last build (older than its object): an unchanged one keeps its time, so it isn't
+  // rebuilt; the changed one is newer than the object, so it is
+  const auto long_ago = fs::last_write_time(unpack_dir / "build" / "station.o") - std::chrono::hours(1);
+  fs::last_write_time(unpack_dir / "server.py", long_ago);
+  fs::last_write_time(unpack_dir / "descriptor.toml", long_ago);
+  std::ofstream(src_dir / "server.py") << "# changed\n";
+  REQUIRE(core::StationManager::pack_station(src_dir, pkg_path, /*fast=*/true).ok);
+  const auto repacked = core::StationManager::unpack_station(pkg_path, unpack_dir, /*verify=*/true);
+  REQUIRE(repacked.ok);
+  CHECK(fs::is_regular_file(unpack_dir / "build" / "station.o"));
+  std::ifstream changed(unpack_dir / "server.py");
+  CHECK(std::string(std::istreambuf_iterator<char>(changed), {}) == "# changed\n");
+  CHECK(fs::last_write_time(unpack_dir / "server.py") > fs::last_write_time(unpack_dir / "build" / "station.o"));
+  CHECK(fs::last_write_time(unpack_dir / "descriptor.toml") == long_ago);
+
   // Clean up
   fs::remove_all(src_dir, ec);
   fs::remove(pkg_path, ec);
   fs::remove_all(unpack_dir, ec);
+  fs::remove_all(unpack_dir.string() + "_capped", ec);
 }
 
 TEST_CASE("WaveSpinner starts and stops cleanly") {
