@@ -336,6 +336,8 @@ export type ToolkitStatus = {
   default?: string;
   /** Ships with the engine (always installed). */
   builtin?: boolean;
+  /** On the built-in entry: the packages that ship with the engine, which the block library shelves as built in. */
+  packages?: string[];
   /** Block types this toolkit provides (from toolkits.toml), so a flow with missing blocks can name the toolkit to install. */
   blocks?: string[];
   /** Set while an operation is running for this toolkit. */

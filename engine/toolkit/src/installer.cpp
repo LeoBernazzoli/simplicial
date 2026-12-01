@@ -622,12 +622,13 @@ std::vector<std::string> load_toolkit_requirements(const fs::path& station_dir,
 std::vector<ToolkitEntry> list_toolkits(const fs::path& repo_root,
                                         const fs::path& station_dir,
                                         bool fetch_versions) {
+  ToolkitEntry builtin_entry;
+  builtin_entry.packages = builtins().packages();
   std::string pkg_list;
-  for (const auto& p : builtins().packages()) {
+  for (const auto& p : builtin_entry.packages) {
     if (!pkg_list.empty()) pkg_list += ", ";
     pkg_list += p;
   }
-  ToolkitEntry builtin_entry;
   builtin_entry.name = "builtin";
   builtin_entry.builtin = true;
   builtin_entry.optional = false;
@@ -679,6 +680,7 @@ std::string toolkits_json(const std::vector<ToolkitEntry>& list,
     if (!e.versions.empty()) item["versions"] = e.versions;
     if (!e.default_version.empty()) item["default"] = e.default_version;
     if (!e.blocks.empty()) item["blocks"] = e.blocks;
+    if (!e.packages.empty()) item["packages"] = e.packages;
     if (!busy_name.empty() && busy_name == e.name && !busy_state.empty()) item["busy"] = busy_state;
     arr.push_back(std::move(item));
   }

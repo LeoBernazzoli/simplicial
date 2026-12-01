@@ -35,6 +35,7 @@ struct ToolkitEntry {
   std::string default_version;
   std::vector<std::string> blocks;  // block types it provides, from toolkits.toml
   std::vector<std::string> needs;  // toolkits it requires built first, from toolkits.toml
+  std::vector<std::string> packages;  // the built-in entry's packages (base, board, …), as registered
 };
 
 struct ToolkitInspectBlock {

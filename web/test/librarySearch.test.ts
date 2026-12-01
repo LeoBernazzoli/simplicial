@@ -35,14 +35,15 @@ test("the toolkits on their shelves: built in, the station's own, installed, the
   const rig = def("cart", "Cart", "rig");
   const pid = def("pid", "PID", "control");
   const toolkits: ToolkitStatus[] = [
-    { name: "builtin", repo: "", installed: true, builtin: true },
+    { name: "builtin", repo: "", installed: true, builtin: true, packages: ["base", "continuous", "math", "signal", "step"] },
     { name: "control", repo: "https://github.com/paperboatlab/simplicial-toolkit-control.git", installed: true, version: "0.1.2", description: "Control blocks" },
     { name: "optimization", repo: "https://github.com/paperboatlab/simplicial-toolkit-optimization.git", installed: true, version: "unknown" },
     { name: "opencv", repo: "https://github.com/paperboatlab/simplicial-toolkit-opencv.git", installed: false, versions: ["0.2.0", "0.1.0"], blocks: ["gray", "blur"] },
   ];
-  const shelves = libraryToolkits([qp, pid, rig, sine, gain, rad, start], toolkits);
+  const integrator = def("integrator", "Integrator", "continuous");
+  const shelves = libraryToolkits([qp, pid, rig, sine, gain, rad, start, integrator], toolkits);
   assert.deepEqual(shelves.map((t) => [t.name, t.group, t.count]), [
-    ["signal", "Built in", 1], ["math", "Built in", 2], ["step", "Built in", 1],
+    ["signal", "Built in", 1], ["continuous", "Built in", 1], ["math", "Built in", 2], ["step", "Built in", 1],
     ["rig", "This station", 1],
     ["control", "Installed", 1], ["optimization", "Installed", 1],
     ["opencv", "Not installed", 0],
@@ -53,5 +54,8 @@ test("the toolkits on their shelves: built in, the station's own, installed, the
   assert.deepEqual([opencv.installed, opencv.version, opencv.blocks], [false, "0.2.0", ["gray", "blur"]]);
   assert.deepEqual(libraryToolkits([def("blur", "Blur", "opencv")], toolkits).filter((t) => t.name === "opencv").map((t) => t.group), ["Installed"],
     "a toolkit whose blocks the station offers is listed once, with them");
+  const older = libraryToolkits([sine, gain, start, rig], toolkits.map((t) => (t.builtin ? { ...t, packages: undefined } : t)));
+  assert.deepEqual(older.filter((t) => t.group === "Built in").map((t) => t.name), ["signal", "math", "step"],
+    "a station that doesn't name its packages: the library's own as built in");
   assert.ok(SHELVES.indexOf("User toolkit") > SHELVES.indexOf("Installed") && SHELVES.indexOf("User toolkit") < SHELVES.indexOf("Not installed"), "a place kept for simplicial#82");
 });

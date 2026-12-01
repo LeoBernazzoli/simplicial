@@ -1183,6 +1183,13 @@
           "type": "boolean",
           "description": "Ships with the engine (always installed)."
         },
+        "packages": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "On the built-in entry: the packages that ship with the engine, which the block library shelves as built in."
+        },
         "blocks": {
           "type": "array",
           "items": {

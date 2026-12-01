@@ -679,6 +679,9 @@ TEST_CASE("list_toolkits includes built-in toolkit and inspect_toolkit categoriz
   CHECK(j[0]["name"] == "builtin");
   CHECK(j[0]["builtin"] == true);
   CHECK(j[0]["installed"] == true);
+  // Every built-in package, so the block library shelves it as built in (#195).
+  const auto packages = j[0].value("packages", std::vector<std::string>{});
+  for (const char* package : {"base", "continuous", "discrete"}) CHECK(std::ranges::count(packages, std::string(package)) == 1);
 
   // Built-in toolkit cannot be installed or uninstalled
   CHECK_FALSE(tk::install_toolkit("builtin").ok);

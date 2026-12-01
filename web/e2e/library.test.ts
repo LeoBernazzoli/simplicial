@@ -41,6 +41,8 @@ test("the block library: toolkits on their shelves, search and Enter, a row's En
     await until("the block library", `document.querySelector(".tk-block")`);
     const shelves = await run<string[]>(`[...document.querySelectorAll(".lib-nav [role=group]")].map((g) => g.getAttribute("aria-label"))`);
     assert.equal(shelves[0], "Built in");
+    assert.ok(await run<boolean>(`!!document.querySelector('.lib-nav [role=group][aria-label="Built in"] .tk-row[data-toolkit="continuous"]')`),
+      "a built-in package the station names is built in (#195)");
     assert.ok((await run<string[]>(sections)).includes("math"), "every toolkit a section");
     assert.equal(await run<string>(`document.querySelector(".lib-nav .tk-row[aria-selected=true] b").textContent`), "All");
 
