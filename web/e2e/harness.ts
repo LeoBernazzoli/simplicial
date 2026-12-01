@@ -63,8 +63,9 @@ export async function connect(debug: number) {
     return r.result?.result?.value as T;
   };
   const until = async (what: string, expr: string, ms = 20000) => {
-    for (const end = Date.now() + ms; Date.now() < end; await sleep(150)) if (await run<boolean>(`!!(${expr})`)) return;
-    assert.fail(`waited for ${what}; the page says: ${await run<string>(`document.body.innerText.replace(/\\s+/g, " ").slice(0, 400)`)}`);
+    // a check that throws is "not yet": right after a navigation the new document may have no body
+    for (const end = Date.now() + ms; Date.now() < end; await sleep(150)) if (await run<boolean>(`!!(${expr})`).catch(() => false)) return;
+    assert.fail(`waited for ${what}; the page says: ${await run<string>(`document.body?.innerText.replace(/\\s+/g, " ").slice(0, 400)`).catch((e) => String(e))}`);
   };
   /** Click the first element matching `sel` whose text starts with `text`. */
   const click = (sel: string, text = "") => run<boolean>(`(() => { const e = [...document.querySelectorAll(${JSON.stringify(sel)})].find((x) => x.textContent.trim().startsWith(${JSON.stringify(text)})); e?.click(); return !!e; })()`)
