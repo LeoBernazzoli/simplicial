@@ -2,7 +2,10 @@
 
 // Private to the toolkit: helpers each package uses to define and register its templates.
 
+#include <algorithm>
+#include <cmath>
 #include <functional>
+#include <limits>
 #include <memory>
 #include <string>
 #include <utility>
@@ -27,6 +30,27 @@ class Stateless : public Block {
  private:
   Fn fn_;
   Crossings crossings_;
+};
+
+// Where a block whose output jumps at times known ahead (its breakpoints: a Pulse's edges, a Step's jump) is
+// evaluated at t (#126): just past the break a major step lands on, and at the start of the step after it,
+// since the clock can reach a break a rounding short; and just before the coming one, at the end of a step
+// that ends there. `next_after(t)`: the block's next breakpoint after t (infinity: none).
+struct Breaks {
+  double prev = -std::numeric_limits<double>::infinity(), next = std::numeric_limits<double>::infinity();
+  template <class NextAfter>
+  double at(double t, bool minor, NextAfter next_after) {
+    const double eps = 1e-9 * std::max(1.0, std::abs(t));
+    if (!minor) {
+      if (const double b = next_after(t - 2 * eps); b <= t + eps) prev = b;  // on a break
+      next = next_after(std::max(t, prev));
+    }
+    // past a break by 1e-12 relative: more than the rounding in f(t) (a Square's frequency·t), and too little to
+    // show in a Ramp's corner
+    if (t <= prev + eps) return std::max(t, prev + 1e-12 * std::max(1.0, std::abs(prev)));
+    if (t >= next - eps) return next - eps;
+    return t;
+  }
 };
 
 // A <package>/<type> function template with signal ports.

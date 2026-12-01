@@ -6,7 +6,9 @@
 // - once: a Signal flow evaluated a single time (a build, a query, an image);
 // - steps: a Step flow (or a graph with stories): hats start paths, a path is at one block.
 // A station with another run style (event-driven, a long job, an external solver) sets
-// Station::executor and drives the same Run; it never touches the socket.
+// Station::executor and drives the same Run; it never touches the socket. Such an executor takes every step
+// it gives advance() from next_step (a flow) or story_step (a Step flow): those end a step at each rate's hit,
+// a story's end and a block's breakpoint (a Pulse's edge), so a step of its own would step over them.
 
 #include <chrono>
 #include <map>
@@ -303,6 +305,7 @@ class Run {
   std::map<std::string, std::vector<json>> story_samples_;  // monitor → its latest story pass's samples, until the next frame
 };
 
+// Runs a graph. One a station supplies steps the run through Run::next_step or Run::story_step (see the top).
 class Executor {
  public:
   virtual ~Executor() = default;

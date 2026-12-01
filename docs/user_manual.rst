@@ -113,9 +113,10 @@ ends a step where until turns positive, and the story leaves right there. The Co
 Continuous library: Integrator (with limits and a reset), Derivative, Transfer function,
 Zero-pole-gain, State space, PID and Transport delay. So do the Discrete ones (Unit delay, Zero-order
 hold, Discrete integrator, Relay, Rate transition), and the signal package has a **Pulse** generator
-and math a **Signal switch** (Simulink's Switch: u1 when u2 meets its criterion, else u3); a Relay's,
+and math a **Signal switch** (Simulink's Switch: u1 when u2 meets its criterion, else u3);
 a Relay's and a Signal switch's switching points are zero crossings, where a step of the run ends, and a
-Pulse's edges are breakpoints, known ahead, where one ends too (however narrow the pulse). A loop through continuous blocks with
+Pulse's edges, a Step's jump, a Ramp's corner and a Square's edges are breakpoints, known ahead, where one
+ends too (however narrow the pulse). A loop through continuous blocks with
 no state in it fails the run, naming it. Objects that step themselves follow only the clock step, and the
 Console says so when a solver setting can't reach anything. Each row says what the station's default is; a change applies as made, and the flow keeps
 only what differs from its station in its file. **Reset to the station's** drops them all. The run

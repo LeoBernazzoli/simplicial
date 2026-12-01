@@ -24,9 +24,11 @@ class Pulse final : public Block {
   Values step(const Context& ctx, const Values& in) override {
     clocked_ = !in.contains("t");
     const double t = clocked_ ? ctx.t : get_or(in, "t");
-    // at a major step at an edge (a breakpoint), the value after it: t may come a rounding short of the edge
-    const double at = t + 1e-9 * std::max(1.0, std::abs(t));
-    if (!ctx.minor || !known_) on_ = at >= delay_ && phase(at) < width_, known_ = true;
+    // at a major step on an edge (a breakpoint), the value past it (#126)
+    if (!ctx.minor || !known_) {
+      const double at = clocked_ ? breaks_.at(t, false, [this](double x) { return next_breakpoint(x); }) : t;
+      on_ = at >= delay_ && phase(at) < width_, known_ = true;
+    }
     return {{"y", on_ ? amplitude_ : 0.0}};
   }
   bool stateless() const override { return true; }  // its mode is its input's and t's again at the next major step
@@ -55,6 +57,7 @@ class Pulse final : public Block {
   }
   double amplitude_, period_, width_, delay_;
   bool on_ = false, known_ = false, clocked_ = true;
+  Breaks breaks_;
 };
 
 }  // namespace
