@@ -1,6 +1,6 @@
 // End to end: every dropdown on the page is the kit Select (a well, a chevron, the kit Menu), Simplicial's own and
 // the kit's parts alike. The whole page is searched for a native <select> in each state that shows a dropdown: the run
-// dock, a block card's enum and variable params (the kit's ParamRow), the Scope's trigger, Run settings, a variable's
+// notch, a block card's enum and variable params (the kit's ParamRow), the Scope's trigger, Run settings, a variable's
 // type and an enum variable's value. A native one read as a text field in its well (the 'at max' pacing field).
 import assert from "node:assert/strict";
 import { spawn, spawnSync, type ChildProcess } from "node:child_process";
@@ -62,7 +62,8 @@ test("no native or unstyled select anywhere on the page: dock, block params, Sco
     await until("the flow", `document.querySelector(".pg-flow .sum")?.textContent.startsWith("pick.psf")`, 40000);
     await key("2", "Digit2", 50, 1);  // Alt 2: the Flow
 
-    await clean("the run dock's speed", `document.querySelector('.dock button.select[aria-label="Speed"]')`);
+    await key(".", "Period", 190, 2);  // Ctrl .: the run notch opens, its focus in
+    await clean("the run notch's speed", `document.querySelector('.notch[data-open] .notch-full button.select[aria-label="Speed"]')`);
     await mouse(plate("cmp"), 2);
     await clean("Compare's op", param("cmp", "op"));
     await mouse(param("cmp", "op"));
@@ -83,8 +84,8 @@ test("no native or unstyled select anywhere on the page: dock, block params, Sco
     await clean("the Variable block's variable", param("v1", "name"));
     await key("Escape", "Escape", 27);
 
-    await click(".dock .key", "Run");
-    await until("the run done", `document.querySelector(".dock .run-status.status-done")`, 30000);
+    await click(".notch-full .key", "Run");
+    await until("the run done", `document.querySelector('.run-state[data-status="done"]')`, 30000);
     await key("3", "Digit3", 51, 1);  // Alt 3: the Board
     await until("the Board in view", `!document.querySelector(".pg-board").inert && document.querySelector(".pg-board").getBoundingClientRect().top < 200`);
     await sleep(700);  // the page's slide

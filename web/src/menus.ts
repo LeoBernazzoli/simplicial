@@ -51,6 +51,8 @@ export type Do = {
   search: () => void;
   run: () => void;
   cancel: () => void;
+  /** The run notch: open it with its focus in, or close it. */
+  player: () => void;
   /** Choose a station: the page opens on the one picked. */
   station: () => void;
   /** Run settings…; absent without a station. */
@@ -130,6 +132,7 @@ export function registry(v: View, a: Do): Command[] {
 
     { id: "run.run", label: "Run", menu: "run", group: "run", shortcut: "Ctrl R", chord: { key: "r", ctrl: true }, enabled: !v.whyNot, why: v.whyNot, run: a.run },
     { id: "run.cancel", label: "Cancel", menu: "run", group: "run", shortcut: "Esc", enabled: v.running, why: "Nothing is running", run: a.cancel },
+    { id: "run.player", label: "Run controls", menu: "run", group: "run", shortcut: "Ctrl .", chord: { key: ".", ctrl: true }, run: a.player },
     { id: "run.settings", label: "Run settings…", menu: "run", group: "flow", enabled: !!a.runSettings, why: "No station: open the flow on its station", run: () => a.runSettings?.() },
     { id: "run.station", label: "Choose a station…", menu: "run", group: "station", run: a.station },
     { id: "run.toolkits", label: "Toolkits…", menu: "run", group: "station", enabled: !!a.toolkits, why: "No station: toolkits install into the engine that serves one", run: () => a.toolkits?.() },

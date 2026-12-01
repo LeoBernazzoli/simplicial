@@ -1,12 +1,8 @@
-// The replay bar: a finished run on a timeline. A run goes as fast as it can by default; this plays it back at any
-// speed: play and pause, scrub (drag the line, or ← → a sample at a time), the speed, loop, and back to the run's end.
+// The run's one line (simplicial#204): while a run goes it fills with its progress; once a clock run is done it is the
+// replay's timeline, played back at any speed: scrub it (drag, or ← → a sample at a time, Home and End, Space plays).
 // The Board (its Scope and Graph traces cut at the playhead), the Station page and the 3D view follow the playhead
-// (engine.ts `replay`, `sceneOf`). In the run dock (its controls slot), on a row of its own: never over the page.
-// A new run, or Esc, leaves it.
+// (engine.ts `replay`, `sceneOf`). It sits in the run notch (RunNotch.tsx). A new run, or Esc, leaves the replay.
 import { useRef } from "react";
-import { Key, Select } from "@paperboatlab/ui";
-import type { ReplayState } from "./replay.ts";
-import { REPLAY_SPEEDS } from "./replay.ts";
 
 export type ReplayControls = {
   seek: (t: number) => void;
@@ -17,39 +13,41 @@ export type ReplayControls = {
   exit: () => void;
 };
 
-/** `replay`: the replay going on, null before one starts (the bar then stands at the run's end, `span`). */
-export function ReplayBar({ replay, span, controls }: { replay: ReplayState | null; span: [number, number]; controls: ReplayControls }) {
+/** The time of a span in words: two decimals under 10 s, else one. */
+export const digitsOf = (from: number, to: number) => (to - from < 10 ? 2 : 1);
+
+/**
+ * `from`–`to` with the playhead (or the run's progress) at `time`. With `controls` it is the replay's slider; without,
+ * the run's progress, to read only.
+ */
+export function RunLine({ from, to, time, playing = false, controls }: { from: number; to: number; time: number; playing?: boolean; controls?: ReplayControls }) {
   const line = useRef<HTMLDivElement>(null);
-  const [from, to] = replay ? [replay.from, replay.to] : span;
-  const time = replay?.time ?? to, playing = !!replay?.playing, speed = replay?.speed ?? 1, loop = !!replay?.loop;
-  const pct = to > from ? ((time - from) / (to - from)) * 100 : 100;
+  const pct = to > from ? Math.min(100, Math.max(0, ((time - from) / (to - from)) * 100)) : 0;
+  const digits = digitsOf(from, to);
   const at = (x: number) => {
     const r = line.current!.getBoundingClientRect();
-    controls.seek(from + Math.min(1, Math.max(0, (x - r.left) / r.width)) * (to - from));
+    controls?.seek(from + Math.min(1, Math.max(0, (x - r.left) / r.width)) * (to - from));
   };
-  const digits = to - from < 10 ? 2 : 1;
-  return (
-    <div className="replay-bar" role="group" aria-label="Replay" title="Esc or a new run leaves the replay">
-      <Key size="sm" kind="quiet" round icon={playing ? "debug-pause" : "play"} label={playing ? "Pause the replay" : "Replay the run"} onClick={() => controls.play(!playing)} />
-      <span className="replay-time" aria-label="Replay time">{time.toFixed(digits)} <i>/</i> {to.toFixed(digits)} s</span>
-      <div ref={line} className="replay-line" role="slider" tabIndex={0} aria-label="Replay position, s" aria-valuemin={from} aria-valuemax={to} aria-valuenow={time}
-        aria-valuetext={`${time.toFixed(digits)} of ${to.toFixed(digits)} s`}
-        onPointerDown={(e) => { e.currentTarget.setPointerCapture(e.pointerId); at(e.clientX); }}
-        onPointerMove={(e) => { if (e.currentTarget.hasPointerCapture(e.pointerId)) at(e.clientX); }}
-        onKeyDown={(e) => {
-          if (e.key === "ArrowLeft" || e.key === "ArrowRight") controls.step(e.key === "ArrowLeft" ? -1 : 1);
-          else if (e.key === "Home" || e.key === "End") controls.seek(e.key === "Home" ? from : to);
-          else if (e.key === " ") controls.play(!playing);
-          else return;
-          e.preventDefault();
-        }}>
-        <i className="done" style={{ width: `${pct}%` }} /><i className="thumb" style={{ left: `${pct}%` }} />
+  if (!controls) {
+    return (
+      <div className="replay-line live" role="progressbar" aria-label="Run progress" aria-valuemin={from} aria-valuemax={to} aria-valuenow={time}>
+        <i className="done" style={{ width: `${pct}%` }} />
       </div>
-      <span className="run-options">{/* the kit's Select, as the dock's speed */}
-        <Select label="Replay speed" title="Replay speed, times real time" value={speed} onChange={controls.speed}
-          options={REPLAY_SPEEDS.map((x) => ({ value: x, label: `${x}×` }))} />
-      </span>
-      <Key size="sm" kind="quiet" round icon="debug-restart" label={loop ? "Loop: on" : "Loop: off"} aria-pressed={loop} onClick={() => controls.loop(!loop)} />
+    );
+  }
+  return (
+    <div ref={line} className="replay-line" role="slider" tabIndex={0} aria-label="Replay position, s" aria-valuemin={from} aria-valuemax={to} aria-valuenow={time}
+      aria-valuetext={`${time.toFixed(digits)} of ${to.toFixed(digits)} s`} title="Esc or a new run leaves the replay"
+      onPointerDown={(e) => { e.currentTarget.setPointerCapture(e.pointerId); at(e.clientX); }}
+      onPointerMove={(e) => { if (e.currentTarget.hasPointerCapture(e.pointerId)) at(e.clientX); }}
+      onKeyDown={(e) => {
+        if (e.key === "ArrowLeft" || e.key === "ArrowRight") controls.step(e.key === "ArrowLeft" ? -1 : 1);
+        else if (e.key === "Home" || e.key === "End") controls.seek(e.key === "Home" ? from : to);
+        else if (e.key === " ") controls.play(!playing);
+        else return;
+        e.preventDefault();
+      }}>
+      <i className="done" style={{ width: `${pct}%` }} /><i className="thumb" style={{ left: `${pct}%` }} />
     </div>
   );
 }

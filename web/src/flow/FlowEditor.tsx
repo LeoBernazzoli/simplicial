@@ -68,7 +68,7 @@ type Props = {
   controls: MutableRefObject<FlowControls | null>;
   /** Quick add at a point on the screen (a double-click on empty canvas). */
   onQuickAdd: (at: { x: number; y: number }) => void;
-  /** Room left round the flow when it is fitted (the run dock floats over its foot). */
+  /** Room left round the flow when it is fitted (clear of the canvas tools and the run notch at its foot). */
   fit: FitViewOptions;
 };
 

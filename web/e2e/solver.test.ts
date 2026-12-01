@@ -51,7 +51,8 @@ async function onStation(name: string, body: (page: Awaited<ReturnType<typeof co
     for (let i = 0; i < 80; i++) { try { await fetch(`http://127.0.0.1:${web}/`); break; } catch { await sleep(250); } }
     if (on.before) await cmd("Page.addScriptToEvaluateOnNewDocument", { source: on.before });
     await cmd("Page.navigate", { url: `http://127.0.0.1:${web}/?station=ws://localhost:${station}${on.flow ? "&open=:flow.psf" : ""}` });
-    await until("the station's starter", `document.querySelector('.dock .key:not([disabled])')?.textContent.includes("Run")`, 40000);
+    // the station's starter (a flow of the test's own is waited for next: it may leave Run disabled)
+    if (!on.flow) await until("the station's starter", `document.querySelector('.notch-content .key:not([disabled])')?.textContent.includes("Run")`, 40000);
     if (on.flow) await until("the flow", `document.querySelector(".pg-flow .sum")?.textContent.startsWith("flow.psf")`, 40000);
     await key("3", "Digit3", 51, 1);  // Alt 3: the Board
     await until("the Scope", `document.querySelector(".pg-board .scope")`);
@@ -81,12 +82,23 @@ async function settled(page: Page) {
   }
   return last;
 }
+/** The run notch open with its focus in, which holds it open (Ctrl ., or focus moved into it when it is open already). */
+async function openNotch(page: Page) {
+  const held = `document.querySelector(".notch[data-open]") && document.activeElement?.closest(".notch-content")`;
+  for (let i = 0; i < 3 && !await page.run<boolean>(`!!(${held})`); i++) {
+    if (await page.run<boolean>(`!!document.querySelector(".notch[data-open]")`)) await page.run(`document.querySelector(".notch-content button:not(:disabled)")?.focus()`);
+    else await page.key(".", "Period", 190, 2);
+    await page.until("the run notch open", held, 3000).catch(() => {});
+  }
+  await page.until("the run notch open, its focus in", held);
+}
 /** Runs, and gives how long the run took on the wall clock, s: from Run to done. */
 async function timedRun(page: Page, ms = 60000) {
-  await page.click(".dock .key", "Run");
+  await openNotch(page);
+  await page.click(".notch-full .key", "Run");
   const start = Date.now();
-  await page.until("the run started", `!document.querySelector(".dock .run-status.status-done")`, 5000).catch(() => {});
-  await page.until("the run done", `document.querySelector(".dock .run-status.status-done")`, ms);
+  await page.until("the run started", `!document.querySelector('.run-state[data-status="done"]')`, 5000).catch(() => {});
+  await page.until("the run done", `document.querySelector('.run-state[data-status="done"]')`, ms);
   return (Date.now() - start) / 1000;
 }
 
@@ -118,18 +130,19 @@ test("changing rtol changes the plotted trace", { skip, timeout: 180_000 }, () =
 test("a run goes as fast as it can, then replays and scrubs; paced at 2× it takes half its sim time", { skip, timeout: 180_000 }, () => onStation("replay", async (page, shot) => {
   const { run, until, cmd } = page;
   // as fast as it can, the default: 20 s of sim time in a fraction of it
-  assert.equal(await run<string>(`document.querySelector('.dock button.select[aria-label="Speed"]').dataset.value`), "0");
+  assert.equal(await run<string>(`document.querySelector('.notch-full button.select[aria-label="Speed"]').dataset.value`), "0");
   const fast = await timedRun(page);
   assert.ok(fast < 5, `20 s of sim time ran in ${fast} s`);
   const end = await settled(page);
-  await until("the replay bar", `document.querySelector('.replay-bar [role=slider]')`);
-  const now = () => run<number>(`Number(document.querySelector('.replay-bar [role=slider]').getAttribute("aria-valuenow"))`);
+  await until("the replay's line", `document.querySelector('.notch-full [role=slider]')`);
+  await openNotch(page);
+  const now = () => run<number>(`Number(document.querySelector('.notch-full [role=slider]').getAttribute("aria-valuenow"))`);
   assert.equal(await now(), 20, "it stands at the run's end");
 
   // scrub: a quarter of the way along the line is 5 s, and the Scope draws the run up to there
-  const at = await run<[number, number]>(`(() => { const b = document.querySelector('.replay-bar [role=slider]').getBoundingClientRect(); return [b.x + b.width / 4, b.y + b.height / 2]; })()`);
+  const at = await run<[number, number]>(`(() => { const b = document.querySelector('.notch-full [role=slider]').getBoundingClientRect(); return [b.x + b.width / 4, b.y + b.height / 2]; })()`);
   for (const type of ["mousePressed", "mouseReleased"]) await cmd("Input.dispatchMouseEvent", { type, x: at[0], y: at[1], button: "left", clickCount: 1 });
-  await until("the playhead at 5 s", `Math.abs(Number(document.querySelector('.replay-bar [role=slider]').getAttribute("aria-valuenow")) - 5) < 0.3`);
+  await until("the playhead at 5 s", `Math.abs(Number(document.querySelector('.notch-full [role=slider]').getAttribute("aria-valuenow")) - 5) < 0.3`);
   const scrubbed = await settled(page);
   assert.notEqual(scrubbed, end, "the Scope follows the playhead");
   await shot("replay-scrubbed");
@@ -146,40 +159,48 @@ test("a run goes as fast as it can, then replays and scrubs; paced at 2× it tak
   const at5 = await station();
   await shot("replay-station-5s");
   const seek = async (fraction: number) => {
-    const p = await run<[number, number]>(`(() => { const b = document.querySelector('.replay-bar [role=slider]').getBoundingClientRect(); return [b.x + b.width * ${fraction}, b.y + b.height / 2]; })()`);
+    const p = await run<[number, number]>(`(() => { const b = document.querySelector('.notch-full [role=slider]').getBoundingClientRect(); return [b.x + b.width * ${fraction}, b.y + b.height / 2]; })()`);
     for (const type of ["mousePressed", "mouseReleased"]) await cmd("Input.dispatchMouseEvent", { type, x: p[0], y: p[1], button: "left", clickCount: 1 });
   };
   await seek(0.75);
-  await until("the playhead at 15 s", `Math.abs(Number(document.querySelector('.replay-bar [role=slider]').getAttribute("aria-valuenow")) - 15) < 0.3`);
+  await until("the playhead at 15 s", `Math.abs(Number(document.querySelector('.notch-full [role=slider]').getAttribute("aria-valuenow")) - 15) < 0.3`);
   const at15 = await station();
   await shot("replay-station-15s");
   assert.notEqual(at15, at5, "the Station follows the playhead");
   await seek(0.25);  // back to 5 s for what follows (the 3D view isn't pixel-for-pixel the same twice)
-  await until("the playhead back at 5 s", `Math.abs(Number(document.querySelector('.replay-bar [role=slider]').getAttribute("aria-valuenow")) - 5) < 0.3`);
+  await until("the playhead back at 5 s", `Math.abs(Number(document.querySelector('.notch-full [role=slider]').getAttribute("aria-valuenow")) - 5) < 0.3`);
   await page.key("3", "Digit3", 51, 1);  // back to the Board
   await until("the Scope", `document.querySelector(".pg-board .scope")`);
 
   // loop on, then play at 10×: the playhead moves on, and goes round past the end (loop first: at
   // 10× a slow machine reaches the end, and stops there, before a click after Play lands)
+  await openNotch(page);
   await choose(page, "Replay speed", "10×");
-  await page.mouse(`document.querySelector('.replay-bar .key[aria-pressed]')`);  // loop
-  await until("loop on", `document.querySelector('.replay-bar .key[aria-pressed="true"]')`);
-  await page.click(".replay-bar .key", "");  // the first key: Play
-  await until("the playhead moving", `Number(document.querySelector('.replay-bar [role=slider]').getAttribute("aria-valuenow")) > 8`, 5000);
-  await until("round the loop", `Number(document.querySelector('.replay-bar [role=slider]').getAttribute("aria-valuenow")) < 5`, 8000);
+  await page.mouse(`document.querySelector('.run-more .key')`);  // ⋯: loop is there
+  await page.mouse(`document.querySelector('.run-more-pop .run-loop')`);  // loop
+  await until("loop on", `document.querySelector('.run-more-pop .run-loop[aria-pressed="true"]')`);
+  await page.mouse(`document.querySelector('.run-more .key')`);  // ⋯ closes
+  await page.click('.notch-full .key[aria-label="Replay the run"]');  // Play
+  await until("the playhead moving", `Number(document.querySelector('.notch-full [role=slider]').getAttribute("aria-valuenow")) > 8`, 5000);
+  await until("round the loop", `Number(document.querySelector('.notch-full [role=slider]').getAttribute("aria-valuenow")) < 5`, 8000);
   await shot("replay-playing");
-  await page.click(".replay-bar .key", "");  // pause
-  assert.equal(await run<boolean>(`[...document.querySelectorAll(".replay-bar .key")].some((k) => k.textContent.trim() === "Done")`), false, "no Done key");
+  await page.click('.notch-full .key[aria-label="Pause the replay"]');  // pause
+  assert.equal(await run<boolean>(`[...document.querySelectorAll(".notch-full .key")].some((k) => k.textContent.trim() === "Done")`), false, "no Done key");
   await run(`document.activeElement?.blur()`);
-  await page.key("Escape", "Escape", 27);  // Esc leaves the replay
-  await until("back to the run's end", `Number(document.querySelector('.replay-bar [role=slider]').getAttribute("aria-valuenow")) === 20`);
+  await page.key("Escape", "Escape", 27);  // the first Esc closes the open notch (simplicial#211) ...
+  await until("the notch closed", `!document.querySelector(".notch[data-open]")`);
+  await page.key("Escape", "Escape", 27);  // ... then, with it closed, Esc leaves the replay
+  await until("back to the run's end", `Number(document.querySelector('.notch-full [role=slider]').getAttribute("aria-valuenow")) === 20`);
   assert.equal(await settled(page), end);
 
   // realtime ×2: a 4 s run takes about 2 s
-  await run(`document.querySelector('.dock input[aria-label^="Run length"]').select()`);
+  await openNotch(page);
+  await page.mouse(`document.querySelector('.run-more .key')`);  // ⋯: the run's length is there
+  await run(`document.querySelector('.run-more-pop input[aria-label^="Run length"]').select()`);
   await cmd("Input.insertText", { text: "4" });
   await page.key("Enter", "Enter", 13);
-  await choose(page, "Speed", "2×", `document.querySelector(".dock")`);
+  await choose(page, "Speed", "2×", `document.querySelector(".run-more-pop")`);  // the replay's speed is the player's own: the run's is here
+  await page.mouse(`document.querySelector('.run-more .key')`);  // ⋯ closes
   const paced = await timedRun(page);
   assert.ok(paced > 1.6 && paced < 3.2, `4 s of sim time at 2× ran in ${paced} s`);
   await shot("paced-2x");
@@ -297,43 +318,54 @@ test("the scratchpad: with nothing for the solver, Run settings disables it and 
   flow: { flow: { nodes: [{ id: "k", type: "constant", pos: [0, 0] }, { id: "scope", type: "scope", pos: [400, 0] }], edges: [{ from: ["k", "y"], to: ["scope", "a"] }] }, run: { duration: 4, dt: 0.2 } },
 }));
 
-/** Every visible control the run dock (with its replay keys) covers, or that covers one of the dock's: "" when none. */
+/**
+ * Every visible control the open run notch covers (its painted shape too, not only its keys), or that covers one of
+ * its own; and a strip under the cards, which the notch replaced (simplicial#204): "" when there is none.
+ */
 const OVERLAPS = `(() => {
-  const docks = [...document.querySelectorAll(".dock")];
-  const inDock = (e) => docks.some((d) => d.contains(e));
+  const notch = document.querySelector(".notch");
+  const inNotch = (e) => !!notch?.contains(e);
+  const hit = document.createElement("style");  // the shape takes no pointer; for this check its painted path does
+  hit.textContent = ".notch svg path { pointer-events: visiblePainted !important; }";
   const sel = "button, input, select, a[href], [role=slider], [role=tab], [role=radio], [role=button], .key";
-  const all = [...document.querySelectorAll(sel)].filter((e) => { const r = e.getBoundingClientRect(); return r.width > 2 && r.height > 2; });
+  const all = [...document.querySelectorAll(sel)].filter((e) => { const r = e.getBoundingClientRect(); return r.width > 2 && r.height > 2 && getComputedStyle(e).pointerEvents !== "none"; });
   const points = (e) => { const r = e.getBoundingClientRect(); const i = Math.min(r.width, r.height) / 4;  // inside a round key too
     return [[r.x + r.width / 2, r.y + r.height / 2], [r.x + i, r.y + i], [r.right - i, r.y + i], [r.x + i, r.bottom - i], [r.right - i, r.bottom - i]]; };
   const name = (e) => (e.getAttribute("aria-label") || e.title || e.textContent.trim() || e.tagName).slice(0, 40);
   const bad = [];
-  // a control outside the dock that shows with the dock hidden, and is under the dock with it shown
-  for (const d of docks) d.style.visibility = "hidden";
-  const shown = all.filter((e) => !inDock(e) && points(e).some(([x, y]) => e.contains(document.elementFromPoint(x, y))));
-  for (const d of docks) d.style.visibility = "";
-  for (const e of shown) if (points(e).some(([x, y]) => inDock(document.elementFromPoint(x, y)))) bad.push("under the dock: " + name(e));
-  // the dock's own controls: each is what a click on it lands on, whole
-  for (const e of all.filter(inDock)) if (!points(e).every(([x, y]) => e.contains(document.elementFromPoint(x, y)))) bad.push("covered in the dock: " + name(e));
-  for (const d of docks) if (d.scrollWidth > d.clientWidth + 1) bad.push("the dock overflows");
-  // never over a card (the Board, Station or Flow): where one meets the dock, what shows there with the dock hidden is not the card
-  for (const d of docks) {
-    const r = d.getBoundingClientRect();
-    for (const c of document.querySelectorAll(".pg > .panel")) {
-      const p = c.getBoundingClientRect(), x0 = Math.max(r.left, p.left), x1 = Math.min(r.right, p.right), y0 = Math.max(r.top, p.top), y1 = Math.min(r.bottom, p.bottom);
-      if (x1 - x0 < 2 || y1 - y0 < 2) continue;
-      d.style.visibility = "hidden";
-      const under = document.elementFromPoint((x0 + x1) / 2, (y0 + y1) / 2);
-      d.style.visibility = "";
-      if (c.contains(under)) bad.push("over the " + (c.closest(".pg").className.match(/pg-(\w+)/)?.[1] ?? "a") + " card");
-    }
-  }
+  if (!notch) return "no run notch";
+  if (!notch.hasAttribute("data-open")) return "the notch closed before the check";
+  // a panel that scrolls keeps the notch's band at its end (the Board's grid): it is checked scrolled there. Decided
+  // (simplicial#211): at its default scroll, the open notch may lie over its last row's foot while it is open, as a
+  // popover would; it hides again, and the row scrolls clear of it
+  for (const el of document.querySelectorAll(".pg .board-grid")) el.scrollTop = el.scrollHeight;
+  // a control outside the notch that shows with the notch hidden, and is under it with it shown
+  notch.style.visibility = "hidden";
+  const shown = all.filter((e) => !inNotch(e) && points(e).some(([x, y]) => e.contains(document.elementFromPoint(x, y))));
+  notch.style.visibility = "";
+  document.head.append(hit);
+  for (const e of shown) if (points(e).some(([x, y]) => inNotch(document.elementFromPoint(x, y)))) bad.push("under the notch: " + name(e));
+  hit.remove();
+  // the notch's own controls: each is what a click on it lands on, whole
+  for (const e of all.filter(inNotch)) if (!points(e).every(([x, y]) => e.contains(document.elementFromPoint(x, y)))) bad.push("covered in the notch: " + name(e));
+  // its content in its box, the box in its room, its fillets (8) clear of the bay's corners (a card's rounded foot)
+  const bay = document.querySelector(".bay").getBoundingClientRect(), g = parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--gutter"));
+  const content = notch.querySelector(".notch-content"), c = content.getBoundingClientRect(), room = notch.querySelector(".notch-full").getBoundingClientRect();
+  if (content.scrollWidth > content.clientWidth + 1 || content.scrollHeight > content.clientHeight + 1) bad.push("the notch's content overflows it");
+  if (c.left < room.left - 0.5 || c.right > room.right + 0.5) bad.push("the notch past its room");
+  const corner = parseFloat(getComputedStyle(document.querySelector(".bay")).borderBottomLeftRadius);
+  if (c.left - 8 < bay.left + corner - 0.5 || c.right + 8 > bay.right - corner + 0.5) bad.push("the notch into a card's rounded foot");
+  // the cards in view reach the bay's foot, a gutter in: no strip of the dock's under them
+  const feet = [...document.querySelectorAll(".pg > .panel")].map((c) => c.getBoundingClientRect()).filter((r) => r.width > 0 && r.bottom > bay.top && r.top < bay.bottom).map((r) => r.bottom);
+  const gap = bay.bottom - 1 - g - Math.max(...feet);
+  if (gap > 1.5) bad.push("a strip under the cards: " + Math.round(gap) + " px");
   return bad.join("; ");
 })()`;
 
-test("the replay keys sit in the run dock and cover nothing, down to 960×600 at 75, 100 and 125 %, in every view", { skip, timeout: 300_000 }, () => onStation("replay-layout", async (page, shot) => {
+test("the run notch covers nothing and the cards keep the bay's height, down to 960×600 at 75, 100 and 125 %, in every view", { skip, timeout: 420_000 }, () => onStation("replay-layout", async (page, shot) => {
   const { cmd, run, until, key } = page;
   await timedRun(page);
-  await until("the replay keys", `document.querySelector('.replay-bar [role=slider]')`);
+  await until("the replay keys", `document.querySelector('.notch-full [role=slider]')`);
   // a Paperboat window at interface scale s zooms itself: a viewport of its size / s CSS px, s device px each
   for (const [w, h, s] of [960, 1440].flatMap((w) => [600, 900].flatMap((h) => [0.75, 1, 1.25].map((s) => [w, h, s])))) {
     const at = `${w}×${h} at ${s * 100} %`;
@@ -342,11 +374,81 @@ test("the replay keys sit in the run dock and cover nothing, down to 960×600 at
       await run(`document.querySelector('.modes [role="radio"][aria-checked="true"]').focus()`);
       for (let i = 0; i < 3 && await run<string>(`document.querySelector(".win").dataset.mode`) !== mode; i++) await key("ArrowRight", "ArrowRight", 39);
       await until(mode, `document.querySelector(".win").dataset.mode === "${mode}"`);
-      if (mode === "navigator") { await key("3", "Digit3", 51, 1); await until("the Board", `document.querySelector(".pg-board .scope")`); }
-      await sleep(700);  // the mode's slide
-      await shot(`layout-${w}x${h}-${s * 100}-${mode}`);
-      assert.equal(await run<string>(OVERLAPS), "", `${at}, ${mode}`);
+      // in Navigator each page in turn: the Flow (its canvas tools and minimap at the foot), then the Board
+      for (const pg of mode === "navigator" ? ["flow", "board"] : [mode]) {
+        if (pg === "flow") { await key("2", "Digit2", 50, 1); await until("the Flow", `!document.querySelector(".pg-flow").inert`); }
+        if (pg === "board") { await key("3", "Digit3", 51, 1); await until("the Board", `!document.querySelector(".pg-board").inert && document.querySelector(".pg-board .scope")`); }
+        await sleep(700);  // the mode's or the page's slide
+        await openNotch(page);
+        await sleep(600);  // it rises, then widens; a yielding minimap steps aside
+        await shot(`layout-${w}x${h}-${s * 100}-${pg}`);
+        assert.equal(await run<string>(OVERLAPS), "", `${at}, ${pg}`);
+      }
     }
   }
   await cmd("Emulation.setDeviceMetricsOverride", { width: 1440, height: 900, deviceScaleFactor: 1, mobile: false });
 }));
+
+const running = `document.querySelector(".run-state").dataset.status === "running"`;
+
+test("Esc closes the run notch while it is open, even only hovered, and stops a run only once it is closed", { skip: missing, timeout: 180_000 }, () => onStation("notch-esc", async (page, shot) => {
+  const { run, until, key, cmd } = page;
+  await openNotch(page);
+  await page.click(".notch-content .key", "Run");
+  await until("running", running);
+  await run(`document.activeElement?.blur()`);
+  // the pointer on it (a run's start opened it): Esc closes it, and the run goes on
+  const at = await run<[number, number]>(`(() => { const b = document.querySelector(".notch-content").getBoundingClientRect(); return [b.x + 12, b.y + b.height / 2]; })()`);
+  await cmd("Input.dispatchMouseEvent", { type: "mouseMoved", x: at[0], y: at[1] });
+  await until("open under the pointer", `document.querySelector(".notch[data-open]")`);
+  await key("Escape", "Escape", 27);
+  await until("closed", `!document.querySelector(".notch[data-open]")`);
+  await sleep(300);
+  assert.equal(await run<boolean>(running), true, "Esc on the open notch stopped the run");
+  await shot("notch-esc-closed");
+  // closed, the pointer away: Esc stops the run, as before
+  await cmd("Input.dispatchMouseEvent", { type: "mouseMoved", x: 5, y: 300 });
+  await key("Escape", "Escape", 27);
+  await until("the run stopped", `document.querySelector(".run-state").dataset.status === "cancelled"`);
+}, { bin: STATION, flow: { ...sineOn([], [{ from: ["sine", "y"], to: ["scope", "a"] }]), run: { duration: 60, dt: 0.2, speed: 1 } } }));
+
+test("Ctrl . with Run disabled puts focus in the run notch (its first enabled control), and again gives it back", { skip: missing, timeout: 180_000 }, () => onStation("notch-disabled", async (page) => {
+  const { run, until, key } = page;
+  await until("Run disabled", `document.querySelector(".notch-content .key.primary")?.disabled`);
+  await key("2", "Digit2", 50, 1);  // Alt 2: the Flow, its canvas tools
+  await until("the Flow", `!document.querySelector(".pg-flow").inert`);
+  await sleep(700);  // the page's slide
+  const tool = `document.querySelector(".pg-flow .canvas-tools button")`;
+  await run(`${tool}.focus()`);
+  await until("a canvas tool focused", `document.activeElement === ${tool}`);
+  await key(".", "Period", 190, 2);
+  await until("open, focus in it", `document.querySelector(".notch[data-open]") && document.activeElement?.closest(".notch-content") && !document.activeElement.disabled`);
+  await sleep(3000);  // past the idle time: focus in it holds it open
+  assert.equal(await run<boolean>(`!!document.querySelector(".notch[data-open]")`), true);
+  await key(".", "Period", 190, 2);
+  await until("closed", `!document.querySelector(".notch[data-open]")`);
+  assert.equal(await run<boolean>(`document.activeElement === ${tool}`), true, "focus back where it came from");
+}, { bin: STATION, flow: { flow: { nodes: [{ id: "x", type: "no-such-block", pos: [0, 0] }, { id: "scope", type: "scope", pos: [400, 0] }], edges: [] } } }));
+
+test("one Esc closes only the topmost layer: Run settings over the open run notch first, then the notch", { skip: missing, timeout: 180_000 }, () => onStation("notch-dialog", async (page) => {
+  const { run, until, key } = page;
+  await openNotch(page);
+  await run(`document.querySelector(".notch-content .run-fidelity").click()`);  // the fidelity opens Run settings
+  await until("Run settings", `document.querySelector(".run-settings")`);
+  await key("Escape", "Escape", 27);
+  await until("Run settings closed", `!document.querySelector(".run-settings")`);
+  assert.equal(await run<boolean>(`!!document.querySelector(".notch[data-open]")`), true, "the notch under it closed too");
+  await key("Escape", "Escape", 27);
+  await until("then the notch", `!document.querySelector(".notch[data-open]")`);
+}, { bin: STATION, flow: sineOn([], [{ from: ["sine", "y"], to: ["scope", "a"] }]) }));
+
+test("a morph lands in the focus panel with the run notch hidden till it is done", { skip: missing, timeout: 180_000 }, () => onStation("notch-morph", async (page) => {
+  const { run, until, cmd } = page;
+  const url = await run<string>(`location.href`);
+  await cmd("Page.navigate", { url: `${url}${url.includes("?") ? "&" : "?"}morph=simplicial` });
+  // the arriving card holds while the station starts, then shrinks into the focus panel: the notch is there, hidden
+  await until("the card and the notch", `document.querySelector("body > .morph") && document.querySelector(".notch")`, 40000);
+  assert.equal(await run<string>(`getComputedStyle(document.querySelector(".notch")).visibility`), "hidden");
+  await until("landed", `!document.querySelector("body > .morph")`, 30000);
+  assert.equal(await run<string>(`getComputedStyle(document.querySelector(".notch")).visibility`), "visible");
+}, { bin: STATION, flow: sineOn([], [{ from: ["sine", "y"], to: ["scope", "a"] }]) }));

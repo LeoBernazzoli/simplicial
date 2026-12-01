@@ -53,7 +53,7 @@ export function SettingsWindow({ page, onClose, theme, onTheme, scale, onScale, 
         </SettingRow>
       </SettingsSection>
       <SettingsSection title="Runs">
-        <SettingRow label="Run defaults" hint="The station's; what a flow changes (Run settings…, the run dock) is kept in its file">
+        <SettingRow label="Run defaults" hint="The station's; what a flow changes (Run settings…, the run controls) is kept in its file">
           <span className="well">{runLine(runDefaults)}</span><Run c={cmd("run.settings")} close={onClose} />
         </SettingRow>
       </SettingsSection>

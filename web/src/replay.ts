@@ -22,7 +22,7 @@ export type ReplayState = {
   loop: boolean;
 };
 
-/** The speeds the replay bar offers (times real time), as the run dock does for a run's pacing. */
+/** The speeds a replay goes at (times real time), as the run notch offers for a run's pacing. */
 export const REPLAY_SPEEDS = [0.1, 0.5, 1, 2, 10] as const;
 
 /** One frame of station changes, at the run clock when it arrived. */

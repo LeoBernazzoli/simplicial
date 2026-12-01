@@ -1,6 +1,6 @@
 // Simplicial's page (agent-docs/rebrand/apps/simplicial): the bar (lockup, menus, the workspace well, the view
 // mode, the Console and Panels keys), the page rail in Navigator, the three pages laid out by the view
-// mode, the Variables card, the run dock, the Console window, the floating search and Settings (SettingsWindow.tsx: the theme is there). The parts are the kit's
+// mode, the Variables card, the run notch, the Console window, the floating search and Settings (SettingsWindow.tsx: the theme is there). The parts are the kit's
 // (@paperboatlab/ui); the station speaks paperboat/0 (engine.ts). Until a station says hello: the splash, and
 // once the first try finds none, Choose a station over it (StationPicker.tsx).
 // The Flow canvas (flow/FlowEditor.tsx) edits the nodes and wires held here: a run sends them, undo steps them; its Add block
@@ -14,9 +14,9 @@
 // Start page fills the bay. In a hub, Open and Save as are our picker over it; outside one, the system's dialogs in a
 // Paperboat window (`shell()`), else a typed path and a download. Recent and the theme are the store every app shares.
 import {
-  About, AppMark, ConsoleWindow, Dialog, Dock, Select, ExampleBanner, Icon, Key, MenuBar, Notifications, PageRail, Panel, PanelsKey, Search, Segmented, Spinner, Splash, Tabs,
+  About, AppMark, ConsoleWindow, Dialog, ExampleBanner, Icon, Key, MenuBar, Notifications, PageRail, Panel, PanelsKey, Search, Segmented, Splash, Tabs,
   Toasts, WindowKeys, exampleCommands, exampleFromUrl, isEnabled, isScale, isTheme, readStored, typeLine, typing, ownKeys, useScale, useShortcuts, useTheme, useToasts, valueText, writeStored,
-  type Credit, type Example, type PaneRect, type Scale, type SearchItem, type Theme, type Toast,
+  type Credit, type Example, type NotchHandle, type PaneRect, type Scale, type SearchItem, type Theme, type Toast,
 } from "@paperboatlab/ui";
 import { useUndo } from "@paperboatlab/ui/canvas";
 import type { FileEntry } from "@paperboatlab/ui/files";
@@ -30,7 +30,6 @@ import { Board } from "./board/Board.tsx";
 import { loadSaved, save } from "./board/boardLayout.ts";
 import { useBoardWiring } from "./board/boardWiring.ts";
 import { sceneOf, useEngine } from "./engine.ts";
-import { lengthText, parseLength } from "./runLength.ts";
 import { useNews } from "./news.ts";
 import { StationPicker, useStations } from "./StationPicker.tsx";
 import { bindable, liveOf, renameRef } from "./variableEdits.ts";
@@ -50,10 +49,9 @@ import { fileItems, MENUS, MODES, NO_STATION, PAGES, PANES, registry, type Mode,
 import { applyOverrides, buildProject, diff, mergeOverrides, relPath, stationOf, upgrade, type Misfit } from "./project.ts";
 import { useProject } from "./projectSession.ts";
 import { SettingsWindow } from "./SettingsWindow.tsx";
-import { ReplayBar } from "./ReplayBar.tsx";
-import { RunSettingsDialog, SPEEDS } from "./RunSettingsDialog.tsx";
+import { RunNotch } from "./RunNotch.tsx";
+import { RunSettingsDialog } from "./RunSettingsDialog.tsx";
 import { Toolkits } from "./Toolkits.tsx";
-import { changed } from "./runSettings.ts";
 import {
   clearRecent, findStation, getRecent, getSettings, getWorkspace, listedAt, listExamples, listHub, listHubs, copyExample, manageRuntimes, openExample, openInMalachite, readFlow, rootOf, type Served, saveScale, saveShared, saveTheme, setWorkspace,
   installMissing, startStation, stationLog, stationStatus, stem, TYPES, writeFlow, type Finding, type HubEntry, type OpenedFile, type Place, type Root, type Status, type Which,
@@ -117,37 +115,14 @@ const MODE_KEYS: [Mode, string, string][] = [
 /** The least width (px) of the workspace well in a bar out of room (app.css's .bar.tight). */
 const WELL_MIN = 72;
 const PANE_NAME: Record<Pane, [string, string?]> = { r: ["Variables", "Ctrl Alt B"], st: ["Station"], fl: ["Flow"], bd: ["Board", "Ctrl J"] };
-/** The Flow fitted with room round it; in Navigator the run dock and the minimap float over its foot. */
+/** The Flow fitted with room round it, clear of the canvas tools and the run notch at its foot. */
 const FIT: FitViewOptions = { padding: { top: "32px", left: "32px", right: "32px", bottom: "56px" }, maxZoom: 1.2 };  // clear of the canvas tools
-const FIT_DOCK: FitViewOptions = { padding: { top: "32px", left: "32px", right: "32px", bottom: "128px" }, maxZoom: 1.2 };  // clear of the dock and the minimap
 const LOCKED = "A run is in progress: cancel it to edit the flow";
 /** Why nothing in an example's window can be edited or saved (paperboat#75): it opened where it is. */
 const READ_ONLY = "An example is read-only: copy it to change it";
 /** Names in words: "a", "a and b", "a, b and c". */
 const words = (names: string[]) => names.length < 2 ? names.join("") : `${names.slice(0, -1).join(", ")} and ${names.at(-1)}`;
 const fmt = (v: unknown) => (typeof v === "number" ? String(Number(v.toPrecision(4))).replace("-", "−") : String(v));
-
-/** How long and how fast the next run goes, beside Run (legacy RunOptions): the station's defaults until changed; ∞ (0 s) runs until cancelled. */
-function RunOptions({ defaults, value, onChange }: { defaults: RunSettings; value: RunSettings; onChange: (v: RunSettings) => void }) {
-  const duration = value.duration ?? defaults.duration ?? 10, speed = value.speed ?? defaults.speed ?? 0;
-  const [draft, setDraft] = useState(lengthText(duration));
-  useEffect(() => setDraft(lengthText(duration)), [duration]);
-  const finite = useRef(duration || defaults.duration || 10); // what ∞ goes back to
-  if (duration > 0) finite.current = duration;
-  const set = (change: RunSettings) => onChange(changed({ ...value, ...change }, defaults));  // only what changed goes with the run
-  const commit = () => { const d = parseLength(draft); if (d !== undefined) set({ duration: d }); else setDraft(lengthText(duration)); };
-  return (
-    <span className="run-options" title="The next run's length and speed (the station's defaults until changed; ∞ runs until cancelled)">
-      <i className="sep" />for
-      <input aria-label="Run length, s (∞: until cancelled)" value={draft} size={4} onChange={(e) => setDraft(e.target.value)} onBlur={commit} onKeyDown={(e) => e.key === "Enter" && commit()} />s
-      <Key size="sm" kind="quiet" className="run-forever" aria-pressed={duration === 0} aria-label="Run until cancelled"
-        title={duration === 0 ? `Back to ${finite.current} s` : "Run until cancelled (∞)"} onClick={() => set({ duration: duration === 0 ? finite.current : 0 })}>∞</Key>
-      <label>at</label>
-      <Select label="Speed" value={speed} title="max: as fast as it can, then replay it; else times real time (1×: real time). During a run, it changes the run at once"
-        onChange={(speed) => set({ speed })} options={SPEEDS.map((x) => ({ value: x, label: x === 0 ? "max" : `${x}×` }))} />
-    </span>
-  );
-}
 
 export function App() {
   const { state, send, log, open: openFlow, replay } = useEngine(URL_);
@@ -195,6 +170,8 @@ export function App() {
   useEffect(() => { if (state.engine) remember(URL_); }, [state.engine]);
   const [about, setAbout] = useState(false);
   const [runDialog, setRunDialog] = useState(false);  // Run › Run settings…
+  // the run notch: Run › Run controls opens or closes it as its own Ctrl . does (hover, focus and its key open it too)
+  const player = useRef<NotchHandle>(null);
   const [toolkits, setToolkits] = useState(false);    // Run › Toolkits…
   const [picker, setPicker] = useState(false);   // Choose a station, from File; over the splash while none answers
   const [still, setStill] = useState(true);       // nothing moves at start-up: the saved layout is simply there
@@ -243,8 +220,7 @@ export function App() {
   const [level, setLevel] = useState<string | null>(null);
   const flow = useRef<FlowControls | null>(null);
   const { fitView } = useReactFlow();
-  const fit = mode === "navigator" ? FIT_DOCK : FIT;
-  const fitFlow = useCallback(() => void fitView(fit), [fitView, fit]);
+  const fitFlow = useCallback(() => void fitView(FIT), [fitView]);
   useCanvasSync(state, nodes, edges, setNodes, setEdges, fitFlow);
   const history = useUndo(nodes, edges, setNodes, setEdges, state.loaded, !lock);
   // The Board: its instruments are the monitor blocks; its layout the user's for this station, else the station's.
@@ -701,7 +677,7 @@ export function App() {
     });
   };
   const cancel = () => send({ type: "run.cancel" });
-  /** The next run's settings (the run dock's, Run settings…): a new speed reaches the run in progress at once. */
+  /** The next run's settings (the run notch's, Run settings…): a new speed reaches the run in progress at once. */
   const setRun = (next: RunSettings) => {
     const speed = (s: RunSettings) => s.speed ?? state.runDefaults.speed ?? 0;
     if (running && speed(next) !== speed(runSettings)) send({ type: "run.speed", speed: speed(next) });
@@ -726,7 +702,8 @@ export function App() {
     },
     {
       setMode, go, toggle, console: () => setConsoleOpen((o) => !o), setTheme: pickTheme, search: () => setSearch((s) => (s ? null : {})),
-      run, cancel, station: () => setPicker(true), runSettings: WITHOUT ? undefined : () => setRunDialog(true), toolkits: WITHOUT ? undefined : () => setToolkits(true), runtimes: () => void manageRuntimes().catch((e) => failed("Can't open the Launcher", e)), report: () => window.open(ISSUES, "_blank", "noopener"), about: () => setAbout(true), shortcuts: () => setSettings("shortcuts"),
+      run, cancel, player: () => player.current?.toggle(),
+      station: () => setPicker(true), runSettings: WITHOUT ? undefined : () => setRunDialog(true), toolkits: WITHOUT ? undefined : () => setToolkits(true), runtimes: () => void manageRuntimes().catch((e) => failed("Can't open the Launcher", e)), report: () => window.open(ISSUES, "_blank", "noopener"), about: () => setAbout(true), shortcuts: () => setSettings("shortcuts"),
       undo: history.undo, redo: history.redo, cut: () => flow.current?.cut(), copy: () => flow.current?.copy(), paste: () => flow.current?.paste(),
       all: () => { go("flow"); flow.current?.selectAll(); }, arrange: () => void flow.current?.arrange(), arrangeBoard,
       sampleTimes: () => setSampleOverlay((on) => !on),
@@ -742,16 +719,21 @@ export function App() {
   };
   const flowInView = (mode !== "navigator" || shownPage === "flow") && !(mode === "lookout" && hid("fl"));
   // Esc cancels a run, else leaves a replay (once nothing floats: menus, the Console and the search take Esc first); / is quick add
+  // (one listener for good, the latest state through a ref: one added again on each render can be taken off during the
+  // very key that re-renders the page, as the run notch's Esc does, and never hear it)
+  const onPageKey = useRef<(e: KeyboardEvent) => void>(() => {});
+  onPageKey.current = (e: KeyboardEvent) => {
+    // a key something took already (the run notch's Esc closing it) is not the page's
+    if (!booted || e.defaultPrevented || typing(e.target) || ownKeys(e.target) || e.ctrlKey || e.metaKey || e.altKey) return;
+    if (e.key === "Escape" && running) { e.preventDefault(); cancel(); }
+    else if (e.key === "Escape" && state.replay) { e.preventDefault(); replay.exit(); }
+    else if (e.key === "/" && !search) { e.preventDefault(); quickAdd(); }
+  };
   useEffect(() => {
-    const on = (e: KeyboardEvent) => {
-      if (!booted || typing(e.target) || ownKeys(e.target) || e.ctrlKey || e.metaKey || e.altKey) return;
-      if (e.key === "Escape" && running) { e.preventDefault(); cancel(); }
-      else if (e.key === "Escape" && state.replay) { e.preventDefault(); replay.exit(); }
-      else if (e.key === "/" && !search) { e.preventDefault(); quickAdd(); }
-    };
+    const on = (e: KeyboardEvent) => onPageKey.current(e);
     addEventListener("keydown", on);
     return () => removeEventListener("keydown", on);
-  });
+  }, []);
 
   // Ctrl K: the registry's commands, the catalog's blocks and the variables; quick add: the blocks alone, by toolkit
   const blocks = useMemo(() => state.blocks.filter((b) => !b.linked).sort((a, b) => (a.group ?? "").localeCompare(b.group ?? "")), [state.blocks]);
@@ -784,21 +766,13 @@ export function App() {
     const v = state.latest[k], m = monitors[k];
     return typeof v === "number" && m.inputs?.length === 1 ? [[k, v, m.sources?.[m.inputs[0]]?.unit] as const] : [];  // one input: one reading
   }).slice(0, 4);
-  const duration = Number(runSettings.duration ?? state.runDefaults.duration ?? 0);
-  const elapsed = !state.run ? "" : duration > 0 ? `${(state.run.progress * duration).toFixed(1)} / ${duration} s` : `${(state.run.simTime ?? 0).toFixed(1)} s / ∞`;
-  const status = state.run?.status;
-  const statusText = status === "running" ? <><Spinner size={12} />running {elapsed}</>
-    : status === "failed" ? (state.failed.length ? `${state.failed[0]} failed` : "failed")
-    : status === "done" ? `done · ${elapsed}` : status;
-
-  // a finished clock run on the timeline (ReplayBar.tsx): in the dock, a row of its own
+  // a finished clock run on the timeline: the notch's line scrubs it (ReplayBar.tsx)
   const span = !running && state.runDefaults.mode === "clock" && state.run ? state.traces.span() : null;
-  const dock = (
-    <Dock canRun={!whyNot} whyNot={whyNot} running={running} status={status} statusText={statusText} onRun={run} onCancel={cancel}
-      optionsSlot={state.runDefaults.mode === "clock" && (
-        <RunOptions defaults={state.runDefaults} value={runSettings} onChange={setRun} />
-      )}
-      controlsSlot={span && span[1] > span[0] && <ReplayBar replay={state.replay} span={span} controls={replay} />} />
+  const notch = (
+    <RunNotch run={state.run ?? null} running={running} whyNot={whyNot} onRun={run} onCancel={cancel} clock={state.runDefaults.mode === "clock"}
+      defaults={state.runDefaults} value={runSettings} onChange={setRun} replay={state.replay} span={span} controls={replay}
+      failed={state.failed.length ? `${state.failed[0]} failed` : undefined} onSettings={WITHOUT ? undefined : () => setRunDialog(true)}
+      handle={player} />
   );
   const [hoverVar, setHoverVar] = useState<string | null>(null); // the Variables row the pointer is on: its blocks are marked
   // what a param can be bound to: the flow's variables, then Julix's live ones they don't hide (the station resolves them so)
@@ -920,7 +894,7 @@ export function App() {
                     <Vars.Provider value={vars}>
                       <FlowEditor blocks={state.blocks} connectors={state.connectors} nodes={nodes} edges={edges} setNodes={setNodes} setEdges={setEdges}
                         onNodesChange={onNodesChange} onEdgesChange={onEdgesChange} active={booted && flowInView} minimap={minimap && mode === "navigator" && shownPage === "flow"}
-                        level={level} setLevel={setLevel} lock={lock} controls={flow} onQuickAdd={quickAdd} fit={fit} />
+                        level={level} setLevel={setLevel} lock={lock} controls={flow} onQuickAdd={quickAdd} fit={FIT} />
                     </Vars.Provider>
                     </OnBlocks.Provider>
                     </RunStates.Provider>
@@ -942,10 +916,9 @@ export function App() {
                   <Board state={state} send={send} monitors={monitors} layout={layout} custom={!!saved} onSave={saveBoard} arrange={arranging}
                     tab={tab} onTab={setTab} onBlock={(id) => { go("flow"); pick(id); }} taps={taps} onTap={tap} />
                 </Panel>
-                {mode === "lookout" && dock}
               </div>
             </div>
-            {mode !== "lookout" && !showStart && dock}
+            {!showStart && notch}
           </div>
           <Variables hidden={hid("r")} onHidden={(h) => toggle("r", !h)} list={state.variables} values={state.varValues} error={state.varError} locked={running || WITHOUT || example} readOnly={example ? READ_ONLY : undefined}
               onHover={setHoverVar} onChange={(variables) => send({ type: "variables.set", variables })}
