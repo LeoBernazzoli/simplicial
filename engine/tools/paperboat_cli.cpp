@@ -34,7 +34,6 @@
 #include "paperboat/core/remote.hpp"
 #include "paperboat/toolkit/descriptor.hpp"
 #include "paperboat/toolkit/platform.hpp"
-#include "paperboat/toolkit/self.hpp"
 #include "paperboat/toolkit/update.hpp"
 #include "paperboat/toolkit/installer.hpp"
 #include "paperboat/toolkit/plugin.hpp"
@@ -170,12 +169,9 @@ Optimization:
 #endif
   std::cout << R"(
 Updating:
-  update [--check] [--no-build] [--channel release|beta|dev|source]
-                             Update paperboat and its toolkits, each on its channel
-                             ([release] stable, beta prereleases, dev branch). --check only reports.
-  use [<version> | --list] [--json]
-                             List installed paperboat versions or switch the active one (installing
-                             a release version if not already present).
+  update [--check] [--no-build]
+                             Pull this checkout and its toolkits and rebuild; --check only reports.
+                             An installed Simplicial updates with paperboat app update simplicial.
 
 Dependencies:
   deps install [path]        Where a station's packages go: a Python or Julia station's live in its
@@ -1100,26 +1096,16 @@ fs::path running_build_dir(const fs::path& root) {
   return root / "engine" / "build";
 }
 
-// paperboat update [--check] [--no-build] [--channel release|beta|dev|source]: update paperboat
-// itself, then the toolkits, each along the channel it is on.
-// paperboat itself: a managed install (under $PAPERBOAT_HOME) self-updates in C++ from GitHub Releases
-// or rebuilds its source checkout; a development checkout pulls (fast-forward only) and rebuilds what
-// changed.
+// paperboat update [--check] [--no-build]: a development checkout pulls (fast-forward only) and
+// rebuilds what changed, then the toolkits. An installed engine updates with `paperboat app` (#162).
 int cmd_update(const std::vector<std::string_view>& args) {
   bool check_only = false;
   bool build = true;
-  std::string channel;
-  for (std::size_t i = 0; i < args.size(); ++i) {
-    const auto a = args[i];
+  for (const auto a : args) {
     if (a == "--check") check_only = true;
     else if (a == "--no-build") build = false;
-    else if (a == "--channel" && i + 1 < args.size() &&
-             (args[i + 1] == "release" || args[i + 1] == "beta" || args[i + 1] == "dev" ||
-              args[i + 1] == "source" || args[i + 1] == "main")) {
-      channel = std::string(args[++i]);
-      if (channel == "main") channel = "dev";
-    } else {
-      std::cerr << "usage: paperboat update [--check] [--no-build] [--channel release|beta|dev]\n";
+    else {
+      std::cerr << "usage: paperboat update [--check] [--no-build]\n";
       return 2;
     }
   }
@@ -1175,32 +1161,10 @@ int cmd_update(const std::vector<std::string_view>& args) {
 
   // 1. this repository, then what it builds on
   std::vector<std::string> changed;
-  const fs::path exe = platform::exe_path();
-  const bool managed = tk::is_managed_install(exe) || tk::current_self_install().managed;
-  const bool checkout = !managed && fs::exists(root / ".git");
-  if (managed || (!channel.empty() && !checkout)) {
-    std::cout << "paperboat\n";
-    tk::SelfInstallOptions self_opts;
-    self_opts.channel = channel;
-    self_opts.check_only = check_only;
-    self_opts.rebuild_toolkits = true;
-    const auto self_res = tk::install_self(self_opts, log);
-    if (!self_res.ok) {
-      std::cerr << "  " << self_res.message << '\n';
-      ++failed;
-    } else if (self_res.changed) {
-      pulled = true;
-    } else if (!check_only && !self_res.message.empty()) {
-      say("paperboat", self_res.message);
-    }
-  } else if (!channel.empty()) {
-    say("paperboat", "a development checkout: switch with git (git switch dev, git checkout v<version>)");
-    ++failed;
-  } else if (checkout) {
+  if (fs::exists(root / ".git")) {
     sync("paperboat", root, changed);
-  } else {  // a package unpacked by hand (or an older .deb, .rpm): nothing here updates it
-    say("paperboat", std::string(tui::kVersion) + ", installed from a package; move to a per-user install that");
-    std::cout << std::string(20, ' ') << "updates itself: paperboat update --channel release\n";
+  } else {  // an installed engine: paperboat's app manager updates it
+    say("paperboat", std::string(tui::kVersion) + ", installed: update it with paperboat app update simplicial");
   }
 
   // 2. rebuild this repository's own binaries and console
@@ -1234,56 +1198,6 @@ int cmd_update(const std::vector<std::string_view>& args) {
 
   if (pulled) std::cout << "updated; restart running stations and servers to use it\n";
   return failed ? 1 : 0;
-}
-
-int cmd_use(const std::vector<std::string_view>& args) {
-  bool list_only = false;
-  bool json_out = false;
-  std::string target;
-  for (auto a : args) {
-    if (a == "--list" || a == "-l") list_only = true;
-    else if (a == "--json") json_out = true;
-    else if (a.starts_with("-")) {
-      std::cerr << "usage: paperboat use [<version> | --list] [--json]\n";
-      return 2;
-    } else if (target.empty()) {
-      target = std::string(a);
-    } else {
-      std::cerr << "usage: paperboat use [<version> | --list] [--json]\n";
-      return 2;
-    }
-  }
-  if (list_only || target.empty()) {
-    const auto versions = tk::list_installed_versions();
-    if (json_out) {
-      json arr = json::array();
-      for (const auto& v : versions) {
-        arr.push_back({{"version", v.version}, {"root", v.root.string()}, {"binary", v.binary.string()},
-                       {"active", v.active}, {"source", v.is_source}});
-      }
-      std::cout << arr.dump(2) << '\n';
-      return 0;
-    }
-    if (versions.empty()) {
-      std::cout << "no managed paperboat versions installed under " << tk::self_dir().string() << '\n';
-      return 0;
-    }
-    for (const auto& v : versions) {
-      std::cout << (v.active ? "* " : "  ") << std::left << std::setw(18) << v.version << v.root.string() << '\n';
-    }
-    return 0;
-  }
-
-  const auto log = [](std::string_view level, std::string_view text) {
-    (level == "error" || level == "warn" ? std::cerr : std::cout) << text << '\n';
-  };
-  const auto res = tk::use_self_version(target, log);
-  if (!res.ok) {
-    std::cerr << "paperboat use: " << res.message << '\n';
-    return 1;
-  }
-  std::cout << res.message << '\n';
-  return 0;
 }
 
 json step_json(const core::CheckStep& s) {
@@ -1539,9 +1453,7 @@ const std::vector<CommandSpec>& command_table() {
       {"pack", cmd_pack, "Package a station as .pst", {}, {}, {"--out", "--bundle-deps", "--json-stream"}, "station"},
       {"unpack", cmd_unpack, "Unpack and verify a .pst", {}, {}, {"--dir", "--json-stream"}, "pst"},
       {"update", cmd_update, "Pull this repository and its toolkits, rebuild", {}, {},
-       {"--check", "--no-build", "--channel"}},
-      {"use", cmd_use, "List or switch installed paperboat runtime versions", {}, {},
-       {"--list", "--json"}, "version"},
+       {"--check", "--no-build"}},
       {"launcher", cmd_launcher, "Open the Paperboat Launcher desktop app", {"gui"}},
       {"top", cmd_top, "Process overview (Paperboat CLI)"},
       {"commands", cmd_commands, "The command table", {}, {}, {"--json"}},
@@ -1779,62 +1691,6 @@ int run_interactive_prompt() {
 
 }  // namespace
 
-namespace {
-
-// The one-file download (pb#358, pb#355): a standalone paperboat with nothing installed around it
-// (no checkout, no share/paperboat beside it). It installs the runtime of its own version directly
-// in C++ ($PAPERBOAT_HOME/self/<version>, linked in $PAPERBOAT_BIN_DIR), then hands the command over.
-// $PAPERBOAT_ARCHIVE installs from a local release archive instead of downloading (offline, CI).
-std::optional<int> bootstrap(int argc, char** argv) {
-  if (!tk::find_repo_root().empty()) return std::nullopt;  // a checkout or an installed paperboat
-  std::cout << "paperboat " << tui::kVersion << ": first run, installing paperboat for this user…\n";
-  const char* archive = std::getenv("PAPERBOAT_ARCHIVE");
-
-  tk::SelfInstallOptions opts;
-  opts.channel = "release";
-  if (archive && *archive) opts.archive = archive;
-  else opts.version = tui::kVersion;
-  opts.rebuild_toolkits = true;
-
-  const auto log = [](std::string_view level, std::string_view text) {
-    (level == "error" || level == "warn" ? std::cerr : std::cout) << text << '\n';
-  };
-  const auto res = tk::install_self(opts, log);
-  if (!res.ok) {
-    std::cerr << "paperboat: " << res.message << '\n';
-    std::cerr << "paperboat: the install failed; this binary is unchanged, run it again to retry\n";
-    return 1;
-  }
-
-#ifdef _WIN32
-  std::cout << "paperboat is installed: open a new terminal and run `paperboat` (this downloaded file can be deleted)\n";
-  if (argc < 2) return 0;
-  std::vector<std::string> owned = {core::quote_command_arg(res.binary.string())};
-  for (int i = 1; i < argc; ++i) owned.push_back(core::quote_command_arg(argv[i]));
-  std::vector<const char*> c_argv;
-  c_argv.reserve(owned.size() + 1);
-  for (const auto& s : owned) c_argv.push_back(s.c_str());
-  c_argv.push_back(nullptr);
-  const intptr_t rc = _spawnv(_P_WAIT, res.binary.string().c_str(), c_argv.data());
-  if (rc == -1) {
-    std::cerr << "paperboat: cannot run " << res.binary.string() << '\n';
-    return 1;
-  }
-  return static_cast<int>(rc);
-#else
-  const fs::path installed = tk::active_link_path();
-  std::cout << "paperboat is installed: run `paperboat` from now on (this downloaded file can be deleted)\n" << std::flush;
-  if (argc < 2) return 0;
-  std::string link_str = installed.string();
-  argv[0] = link_str.data();
-  ::execv(installed.c_str(), argv);  // the command you gave, by the installed paperboat
-  std::cerr << "paperboat: cannot run " << installed.string() << '\n';
-  return 1;
-#endif
-}
-
-}  // namespace
-
 int main(int argc, char** argv) {
   // Piped (the launcher, CI), stdout is block-buffered: a minute-long install would show nothing
   // until it ends. Each line goes out as it is written (Windows has no line buffering: unbuffered).
@@ -1844,12 +1700,6 @@ int main(int argc, char** argv) {
   std::setvbuf(stdout, nullptr, _IOLBF, 0);
 #endif
   core::StationManager::set_registry_extension(add_optional_packages);
-  if (argc >= 2 && (std::string_view(argv[1]) == "--version" || std::string_view(argv[1]) == "-v" ||
-                    std::string_view(argv[1]) == "--help" || std::string_view(argv[1]) == "-h")) {
-    // answered by this binary, installed or not
-  } else if (const auto rc = bootstrap(argc, argv)) {
-    return *rc;
-  }
   if (argc < 2) {
     launch_console({});
     return run_interactive_prompt();
