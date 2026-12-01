@@ -254,13 +254,21 @@ bool create(const std::vector<std::string>& args, const fs::path& cwd, const Env
   return true;
 }
 
-bool spawn_piped(const std::vector<std::string>& args, const fs::path& cwd, const Env& env, Child& child) {
-  SECURITY_ATTRIBUTES sa{sizeof(sa), nullptr, TRUE};
-  HANDLE out_r = nullptr, out_w = nullptr, err_r = nullptr, err_w = nullptr;
+// `in`: the write end of a pipe its stdin reads (else its stdin is NUL).
+bool spawn_piped(const std::vector<std::string>& args, const fs::path& cwd, const Env& env, Child& child, HANDLE* in = nullptr) {
+  // made not inheritable, then only the child's ends made so: this side's ends are never another child's
+  SECURITY_ATTRIBUTES sa{sizeof(sa), nullptr, FALSE};
+  HANDLE out_r = nullptr, out_w = nullptr, err_r = nullptr, err_w = nullptr, in_w = nullptr;
   if (!CreatePipe(&out_r, &out_w, &sa, 0) || !CreatePipe(&err_r, &err_w, &sa, 0)) return false;
-  SetHandleInformation(out_r, HANDLE_FLAG_INHERIT, 0);
-  SetHandleInformation(err_r, HANDLE_FLAG_INHERIT, 0);
-  HANDLE nul = open_nul(GENERIC_READ);
+  SetHandleInformation(out_w, HANDLE_FLAG_INHERIT, HANDLE_FLAG_INHERIT);
+  SetHandleInformation(err_w, HANDLE_FLAG_INHERIT, HANDLE_FLAG_INHERIT);
+  HANDLE nul = nullptr;
+  if (in) {
+    if (!CreatePipe(&nul, &in_w, &sa, 0)) return false;
+    SetHandleInformation(nul, HANDLE_FLAG_INHERIT, HANDLE_FLAG_INHERIT);
+  } else {
+    nul = open_nul(GENERIC_READ);
+  }
   const bool ok = create(args, cwd, env, nul, out_w, err_w, CREATE_NO_WINDOW | CREATE_NEW_PROCESS_GROUP, true, child);
   close_handle(nul);
   close_handle(out_w);
@@ -268,8 +276,10 @@ bool spawn_piped(const std::vector<std::string>& args, const fs::path& cwd, cons
   if (!ok) {
     close_handle(out_r);
     close_handle(err_r);
+    close_handle(in_w);
     return false;
   }
+  if (in) *in = in_w;
   child.out = out_r;
   child.err = err_r;
   return true;
@@ -370,14 +380,25 @@ std::string quote_command_arg(const std::string& arg) {
 }
 
 ProcessResult ProcessRunner::run_sync(const std::vector<std::string>& args, const fs::path& cwd, const Env& env,
-                                      std::chrono::milliseconds timeout) {
+                                      std::chrono::milliseconds timeout, const std::optional<std::string>& input) {
   ProcessResult result;
   if (args.empty()) return result;
   Child child;
-  if (!spawn_piped(args, cwd, env, child)) {
+  HANDLE in = nullptr;
+  if (!spawn_piped(args, cwd, env, child, input ? &in : nullptr)) {
     result.exit_code = -1;
     return result;
   }
+  // its stdin fed beside the pump (a pipe's buffer is small); a child that stops reading ends it (the write fails)
+  std::thread feed;
+  if (input) feed = std::thread([&in, &text = *input] {
+    for (std::size_t at = 0; at < text.size();) {
+      DWORD n = 0;
+      if (!WriteFile(in, text.data() + at, static_cast<DWORD>(std::min<std::size_t>(text.size() - at, 1 << 16)), &n, nullptr) || n == 0) break;
+      at += n;
+    }
+    close_handle(in);
+  });
   const auto start = std::chrono::steady_clock::now();
   pump(
       child,
@@ -401,6 +422,7 @@ ProcessResult ProcessRunner::run_sync(const std::vector<std::string>& args, cons
     WaitForSingleObject(child.process, INFINITE);
     finished(child, result.exit_code);
   }
+  if (feed.joinable()) feed.join();
   release(child);
   return result;
 }

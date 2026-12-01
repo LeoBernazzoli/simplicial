@@ -3,6 +3,7 @@
 #include "paperboat/core/workspace.hpp"
 
 #include "paperboat/core/examples.hpp"
+#include "paperboat/core/process.hpp"
 
 #include <chrono>
 #include <cstdlib>
@@ -95,34 +96,20 @@ void remember(const std::string& kind, const fs::path& path, const std::string& 
 
 void forget() { write(home() / "recent.json", {{"version", 1}, {"recent", json::array()}}); }
 
-static bool is_scale(const json& s) { return s.is_number() && (s == 0.75 || s == 1 || s == 1.25); }
-
-json settings() {
-  const json doc = read(home() / "settings.json");
-  const std::string t = doc.is_object() && doc.contains("theme") && doc["theme"].is_string() ? doc["theme"].get<std::string>() : "";
-  const json s = doc.is_object() ? doc.value("scale", json(1)) : json(1);
-  json out = {{"version", 1}, {"theme", t == "light" || t == "dark" ? t : "system"}, {"scale", is_scale(s) ? s : json(1)}};
-  // morph mode's two (paperboat-ui#116), as written: the page reads them with the kit's parseSettings
-  for (const char* k : {"open", "keepMinutes"})
-    if (doc.is_object() && doc.contains(k)) out[k] = doc[k];
-  return out;
+// settings.json as `paperboat settings` reads it, the one reader as it is the one writer: its checks (a file nested past
+// any setting's depth is none) are every app's. Every app's and the Launcher's settings, which the page reads through
+// the kit's schema (paperboat-ui#124). {} when there is none, or the CLI can't be run.
+json settings(const std::string& cli) {
+  const auto r = ProcessRunner::run_sync({cli, "settings", "--json"}, {}, {}, std::chrono::seconds(10));
+  const json doc = r.ok() ? json::parse(r.stdout_text, nullptr, false) : json();
+  return doc.is_object() ? doc : json::object();
 }
 
-bool save_settings(const json& change) {
-  if (change.contains("theme")) {
-    const json& t = change["theme"];
-    if (!(t == "light" || t == "dark" || t == "system")) return false;
-  }
-  if (change.contains("scale") && !is_scale(change["scale"])) return false;
-  if (change.contains("open") && !(change["open"] == "morph" || change["open"] == "window")) return false;
-  // the kit's isKeepMinutes and KEEP_MINUTES_MAX (paperboat-ui src/workspace/morph.ts), copied: the engine is C++
-  if (change.contains("keepMinutes") && !(change["keepMinutes"].is_number() && change["keepMinutes"] >= 0 && change["keepMinutes"] <= 24 * 60)) return false;
-  json doc = read(home() / "settings.json");
-  if (!doc.is_object()) doc = json::object();
-  doc["version"] = 1;
-  for (const char* k : {"theme", "scale", "open", "keepMinutes"})
-    if (change.contains(k)) doc[k] = change[k];
-  return write(home() / "settings.json", doc);
+std::string settings_stamp() {
+  std::error_code ec;
+  const fs::path f = home() / "settings.json";
+  const auto t = fs::last_write_time(f, ec);
+  return ec ? "" : std::to_string(t.time_since_epoch().count()) + ":" + std::to_string(fs::file_size(f, ec));
 }
 
 json place_of(const fs::path& dir, const json& hubs) {

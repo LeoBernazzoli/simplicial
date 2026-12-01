@@ -15,14 +15,14 @@
 // Paperboat window (`shell()`), else a typed path and a download. Recent and the theme are the store every app shares.
 import {
   About, AppMark, ConsoleWindow, Dialog, ExampleBanner, Icon, Key, MenuBar, Notifications, PageRail, Panel, PanelsKey, Search, Segmented, Splash, Tabs,
-  Toasts, WindowKeys, exampleCommands, exampleFromUrl, isEnabled, isScale, isTheme, readStored, typeLine, typing, ownKeys, useScale, useShortcuts, useTheme, useToasts, valueText, writeStored,
-  type Credit, type Example, type NotchHandle, type PaneRect, type Scale, type SearchItem, type Theme, type Toast,
+  Toasts, WindowKeys, exampleCommands, exampleFromUrl, isEnabled, readStored, typeLine, typing, ownKeys, useScale, useShortcuts, useTheme, useToasts, valueText, writeStored,
+  type Credit, type Example, type NotchHandle, type PaneRect, type SearchItem, type Theme, type Toast,
 } from "@paperboatlab/ui";
 import { useUndo } from "@paperboatlab/ui/canvas";
 import type { FileEntry } from "@paperboatlab/ui/files";
 import { ConnectHub, OpenFile, SaveFile, type Hub } from "@paperboatlab/ui/hub";
 import {
-  AskOpen, Morph, Start, TypedPath, Unsaved, WorkspaceWell, baseName, fileMenu, parseSettings, recentFor, recentMenu, shell, tilde, useOpening, type Opening, type RecentEntry, type SharedSettings, type Workspace,
+  AskOpen, Morph, Start, useSettings, TypedPath, Unsaved, WorkspaceWell, baseName, fileMenu, recentFor, recentMenu, shell, tilde, useOpening, type Opening, type RecentEntry, type LoadedSettings, type Workspace,
 } from "@paperboatlab/ui/workspace";
 import { useEdgesState, useNodesState, useReactFlow, type FitViewOptions } from "@xyflow/react";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from "react";
@@ -53,7 +53,7 @@ import { RunNotch } from "./RunNotch.tsx";
 import { RunSettingsDialog } from "./RunSettingsDialog.tsx";
 import { Toolkits } from "./Toolkits.tsx";
 import {
-  clearRecent, findStation, getRecent, getSettings, getWorkspace, listedAt, listExamples, listHub, listHubs, copyExample, manageRuntimes, openExample, openInMalachite, readFlow, rootOf, type Served, saveScale, saveShared, saveTheme, setWorkspace,
+  clearRecent, findStation, getRecent, getWorkspace, listedAt, listExamples, listHub, listHubs, copyExample, manageRuntimes, openExample, openInMalachite, readFlow, rootOf, settingsIO, type Served, setWorkspace,
   installMissing, startStation, stationLog, stationStatus, stem, TYPES, writeFlow, type Finding, type HubEntry, type OpenedFile, type Place, type Root, type Status, type Which,
 } from "./hubs.ts";
 import { apartNote, fromSearch, lookedList, movedNote, named, startOf, toSearch, versionNote, type Note } from "./stationLink.ts";
@@ -124,31 +124,18 @@ const READ_ONLY = "An example is read-only: copy it to change it";
 const words = (names: string[]) => names.length < 2 ? names.join("") : `${names.slice(0, -1).join(", ")} and ${names.at(-1)}`;
 const fmt = (v: unknown) => (typeof v === "number" ? String(Number(v.toPrecision(4))).replace("-", "−") : String(v));
 
-export function App() {
+export function App({ settings: loaded }: { settings: LoadedSettings }) {
   const { state, send, log, open: openFlow, replay } = useEngine(URL_);
   const notes = useToasts();
   useNews(state, notes.show);
-  const [theme, setTheme] = useState<Theme>(() => readStored("paperboat.theme", isTheme) ?? "system");
+  // every app's settings ($PAPERBOAT_HOME/settings.json through the kit's schema), live: a change anywhere shows here
+  const [shared, set] = useSettings(settingsIO, loaded);
+  const theme = shared.theme;
   useTheme(theme);
-  useEffect(() => writeStored("paperboat.theme", theme), [theme]);
-  /** The theme picked here: every app starts in it next time (settings.json), and this one takes it at once. */
-  const pickTheme = (t: Theme) => { setTheme(t); saveTheme(t).catch(() => {}); };
-  const [scale, setScale] = useState<Scale>(() => readStored("paperboat.scale", isScale) ?? 1);
-  useScale(scale);
-  useEffect(() => writeStored("paperboat.scale", scale), [scale]);
-  const pickScale = (s: Scale) => { setScale(s); saveScale(s).catch(() => {}); };
-  // another app may change them: read again when the window comes back
-  // morph mode (paperboat-ui#116): how another app's file opens, and how long the app left keeps running
-  const [shared, setShared] = useState<SharedSettings>(() => parseSettings(null));
-  const pickShared = (c: Partial<Pick<SharedSettings, "open" | "keepMinutes">>) => { setShared((s) => ({ ...s, ...c })); saveShared(c).catch(() => {}); };
-  useEffect(() => {
-    const read = () => getSettings().then((v) => { const s = parseSettings(v); setTheme(s.theme); setScale(s.scale); setShared(s); }, () => {});
-    read();
-    addEventListener("focus", read);
-    return () => removeEventListener("focus", read);
-  }, []);
-  const [minimap, setMinimap] = useState(() => readStored("simplicial.minimap", (v): v is boolean => typeof v === "boolean") ?? true);
-  useEffect(() => writeStored("simplicial.minimap", minimap), [minimap]);
+  useScale(shared.scale);
+  /** The theme picked here (View › Theme): every app's, at once. */
+  const pickTheme = (t: Theme) => set("theme", t);
+  const minimap = shared["simplicial.minimap"] === true;
   const [sampleOverlay, setSampleOverlay] = useState(false);  // View › Sample times
   const [settings, setSettings] = useState<string | null>(null); // the Settings window, on this page
   const [mode, setMode] = useState<Mode>(() => readStored("simplicial.mode", isMode) ?? "navigator");
@@ -938,10 +925,9 @@ export function App() {
         info={[state.engine ? `engine ${state.version ?? "?"} · protocol paperboat/0 · station ${state.engine}` : "no station", __COMMIT__ && `commit ${__COMMIT__}`].filter(Boolean).join(" · ")}
         repo="paperboatlab/simplicial" credits={CREDITS} onClose={() => setAbout(false)} />}
       {runDialog && <RunSettingsDialog defaults={state.runDefaults} value={runSettings} onChange={setRun} onClose={() => setRunDialog(false)} name={state.engine || undefined} integrated={state.run?.integrated} />}
-      {settings && <SettingsWindow key={settings} page={settings} onClose={() => setSettings(null)} theme={theme} onTheme={pickTheme} scale={scale} onScale={pickScale}
-        station={state.engine || undefined} address={URL_} runDefaults={state.runDefaults} minimap={minimap} onMinimap={setMinimap} workspace={ws} home={userHome}
-        onMalachite={ws?.hub ? () => void openInMalachite(ws.hub!).catch((e) => failed("Can't open Malachite", e)) : undefined} commands={commands}
-        shared={shared} onShared={pickShared} />}
+      {settings && <SettingsWindow key={settings} page={settings} onClose={() => setSettings(null)} settings={shared} set={set}
+        station={state.engine || undefined} address={URL_} runDefaults={state.runDefaults} workspace={ws} home={userHome}
+        onMalachite={ws?.hub ? () => void openInMalachite(ws.hub!).catch((e) => failed("Can't open Malachite", e)) : undefined} commands={commands} />}
       {consoleOpen && <ConsoleWindow logs={state.logs} errors={errors} onClose={() => setConsoleOpen(false)} triggerRef={conKey}
         onBlock={booted ? (id) => { setConsoleOpen(false); go("flow"); pick(id); } : undefined} />}
       {toolkits && <Toolkits toolkits={state.toolkits} connected={state.connection === "open"} version={state.version} station={state.engine || undefined}

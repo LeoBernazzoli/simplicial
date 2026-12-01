@@ -6,7 +6,11 @@ import "./app.css";
 import { ReactFlowProvider } from "@xyflow/react";
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
+import { loadSettings } from "@paperboatlab/ui/workspace";
 import { App } from "./App.tsx";
+import { settingsIO } from "./hubs.ts";
 
 document.documentElement.dataset.app = "simplicial";
-createRoot(document.getElementById("root")!).render(<StrictMode><ReactFlowProvider><App /></ReactFlowProvider></StrictMode>);
+// the settings first (theme, size: the first frame has them), then the app
+void loadSettings(settingsIO).then((settings) => createRoot(document.getElementById("root")!).render(
+  <StrictMode><ReactFlowProvider><App settings={settings} /></ReactFlowProvider></StrictMode>));

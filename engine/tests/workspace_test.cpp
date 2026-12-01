@@ -62,30 +62,19 @@ TEST_CASE("recent.json: newest first, one per kind and path, 40 at most, written
   else unsetenv("PAPERBOAT_BIN");
 }
 
-TEST_CASE("settings.json: the theme and the scale, its other keys kept") {
-  const fs::path home = fs::temp_directory_path() / "pb_ws_settings";
-  fs::remove_all(home);
-  setenv("PAPERBOAT_HOME", home.c_str(), 1);
-  CHECK(ws::settings()["theme"] == "system");
-  fs::create_directories(home);
-  std::ofstream(home / "settings.json") << R"({"version": 1, "theme": "light", "launcher": {"tray": true}})";
-  CHECK(ws::settings()["theme"] == "light");
-  CHECK(ws::settings()["scale"] == 1);
-  CHECK(ws::save_settings({{"theme", "dark"}}));
-  CHECK_FALSE(ws::save_settings({{"theme", "blue"}}));
-  CHECK(ws::save_settings({{"scale", 1.25}}));
-  CHECK_FALSE(ws::save_settings({{"scale", 2}}));
-  CHECK(ws::settings()["scale"] == 1.25);
-  // morph mode's two (paperboat-ui#116): passed through as written, refused out of range
-  CHECK(ws::save_settings({{"open", "window"}, {"keepMinutes", 5}}));
-  CHECK_FALSE(ws::save_settings({{"open", "tab"}}));
-  CHECK_FALSE(ws::save_settings({{"keepMinutes", 99999}}));
-  CHECK(ws::settings()["open"] == "window");
-  CHECK(ws::settings()["keepMinutes"] == 5);
-  const json doc = ws::read(home / "settings.json");
-  CHECK(doc["theme"] == "dark");
-  CHECK(doc["launcher"]["tray"] == true);
-  fs::remove_all(home);
+TEST_CASE("settings.json as paperboat settings reads it: {} without a CLI or an answer that isn't an object") {
+  const fs::path dir = fs::temp_directory_path() / "pb_ws_settings";
+  fs::remove_all(dir);
+  fs::create_directories(dir);
+  const fs::path cli = dir / "paperboat";
+  std::ofstream(cli) << "#!/bin/sh\n[ \"$*\" = \"settings --json\" ] && echo '{\"version\": 1, \"editor.keymap\": \"vim\", \"launcher\": {\"tray\": true}}'\n";
+  fs::permissions(cli, fs::perms::owner_all);
+  CHECK(ws::settings(cli.string())["editor.keymap"] == "vim");   // what the CLI says, every key
+  CHECK(ws::settings(cli.string())["launcher"]["tray"] == true);
+  CHECK(ws::settings((dir / "none").string()) == json::object());
+  std::ofstream(cli) << "#!/bin/sh\necho '[1]'\n";
+  CHECK(ws::settings(cli.string()) == json::object());
+  fs::remove_all(dir);
 }
 
 TEST_CASE("a folder in a hub is the hub; any other is itself; a typed path") {

@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <array>
+#include <cerrno>
 #include <atomic>
 #include <chrono>
 #include <csignal>
@@ -118,10 +119,26 @@ struct Pipes {
 
 // Fork `args` in its own process group with stdout and stderr on pipes. Returns the child
 // pid and the read ends (non-blocking), or -1.
-pid_t spawn_piped(const std::vector<std::string>& args, const fs::path& cwd, const Env& env, Pipes& pipes) {
+// A pipe whose ends are close-on-exec from the start: pipe2 where there is one (Linux), else as soon after as can be.
+bool cloexec_pipe(int fds[2]) {
+#ifdef __linux__
+  return pipe2(fds, O_CLOEXEC) == 0;
+#else
+  if (pipe(fds) != 0) return false;
+  fcntl(fds[0], F_SETFD, FD_CLOEXEC);
+  fcntl(fds[1], F_SETFD, FD_CLOEXEC);
+  return true;
+#endif
+}
+
+// `in`: the write end of a pipe its stdin reads (else its stdin is the parent's).
+pid_t spawn_piped(const std::vector<std::string>& args, const fs::path& cwd, const Env& env, Pipes& pipes, int* in = nullptr) {
   int pipe_out[2];
   int pipe_err[2];
-  if (pipe(pipe_out) != 0 || pipe(pipe_err) != 0) return -1;
+  int pipe_in[2] = {-1, -1};
+  // every end close-on-exec from its making (dup2 onto 0, 1, 2 clears it for this child's): a child another thread
+  // forks meanwhile holds none of them, so it can't keep a pipe open past this one's end or its timeout
+  if (!cloexec_pipe(pipe_out) || !cloexec_pipe(pipe_err) || (in && !cloexec_pipe(pipe_in))) return -1;
 
   pid_t pid = fork();
   if (pid < 0) {
@@ -129,6 +146,7 @@ pid_t spawn_piped(const std::vector<std::string>& args, const fs::path& cwd, con
     close(pipe_out[1]);
     close(pipe_err[0]);
     close(pipe_err[1]);
+    if (in) close(pipe_in[0]), close(pipe_in[1]);
     return -1;
   }
 
@@ -137,6 +155,7 @@ pid_t spawn_piped(const std::vector<std::string>& args, const fs::path& cwd, con
     setpgid(0, 0);
     close(pipe_out[0]);
     close(pipe_err[0]);
+    if (in) dup2(pipe_in[0], STDIN_FILENO);
     dup2(pipe_out[1], STDOUT_FILENO);
     dup2(pipe_err[1], STDERR_FILENO);
     close(pipe_out[1]);
@@ -146,6 +165,7 @@ pid_t spawn_piped(const std::vector<std::string>& args, const fs::path& cwd, con
 
   close(pipe_out[1]);
   close(pipe_err[1]);
+  if (in) close(pipe_in[0]), *in = pipe_in[1];
   fcntl(pipe_out[0], F_SETFL, O_NONBLOCK);
   fcntl(pipe_err[0], F_SETFL, O_NONBLOCK);
   pipes = {.out = pipe_out[0], .err = pipe_err[0]};
@@ -223,16 +243,34 @@ ProcessResult ProcessRunner::run_sync(
     const std::vector<std::string>& args,
     const fs::path& cwd,
     const Env& env,
-    std::chrono::milliseconds timeout) {
+    std::chrono::milliseconds timeout,
+    const std::optional<std::string>& input) {
   ProcessResult result;
   if (args.empty()) return result;
 
   Pipes pipes;
-  pid_t pid = spawn_piped(args, cwd, env, pipes);
+  int in = -1;
+  pid_t pid = spawn_piped(args, cwd, env, pipes, input ? &in : nullptr);
   if (pid < 0) {
     result.exit_code = -1;
     return result;
   }
+  // its stdin fed beside the pump (a pipe holds 64 KiB: a bigger input waits for it to read); a child that stops
+  // reading ends it (EPIPE, its SIGPIPE held off this thread)
+  std::thread feed;
+  if (input) feed = std::thread([in, &text = *input] {
+    sigset_t pipe_sig;
+    sigemptyset(&pipe_sig);
+    sigaddset(&pipe_sig, SIGPIPE);
+    pthread_sigmask(SIG_BLOCK, &pipe_sig, nullptr);
+    for (std::size_t at = 0; at < text.size();) {
+      const ssize_t n = write(in, text.data() + at, text.size() - at);
+      if (n < 0 && errno == EINTR) continue;
+      if (n <= 0) break;
+      at += static_cast<std::size_t>(n);
+    }
+    close(in);
+  });
 
   auto start_time = std::chrono::steady_clock::now();
   pump(
@@ -258,6 +296,7 @@ ProcessResult ProcessRunner::run_sync(
 
   int status = 0;
   if (waitpid(pid, &status, 0) == pid) result.exit_code = exit_code_of(status, result.exit_code);
+  if (feed.joinable()) feed.join();
   return result;
 }
 

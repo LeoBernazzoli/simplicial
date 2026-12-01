@@ -3,10 +3,10 @@
 // `paperboat hub list --json` (Malachite's command: no Malachite, no hub); a workspace's tree and its .psf files from
 // /__paperboat/hub/files and /hub/file, by `hub=<id>` or `folder=<absolute path>` (engine/core/src/serve.cpp). The
 // store every Paperboat app shares (recent.json, settings.json under $PAPERBOAT_HOME) is read and written there too.
-import type { RecentStore, SharedSettings, Workspace } from "@paperboatlab/ui/workspace";
+import type { RecentStore, SettingsIO, Workspace } from "@paperboatlab/ui/workspace";
 import type { FileEntry } from "@paperboatlab/ui/files";
 import { PLACE_NAMES, type Hub, type HubPlace } from "@paperboatlab/ui/hub";
-import type { Example, Scale, Theme } from "@paperboatlab/ui";
+import type { Example } from "@paperboatlab/ui";
 import type { StationFlow, StationFlow0 } from "./protocol.ts";
 import { parseFlow } from "./project.ts";
 
@@ -123,11 +123,26 @@ export const setWorkspace = async (to: { folder: string } | { hub: string } | { 
   (await ask("/__paperboat/workspace", page(to))).json();
 export const getRecent = async (): Promise<RecentStore> => (await ask("/__paperboat/recent")).json();
 export const clearRecent = async (): Promise<RecentStore> => (await ask("/__paperboat/recent", page({ clear: true }))).json();
-export const getSettings = async (): Promise<SharedSettings> => (await ask("/__paperboat/settings")).json();
-export const saveTheme = async (theme: Theme) => void (await ask("/__paperboat/settings", page({ theme })));
-export const saveScale = async (scale: Scale) => void (await ask("/__paperboat/settings", page({ scale })));
-/** Morph mode's settings (the kit's OpenSetting): how another app's file opens, how long the app left keeps running. */
-export const saveShared = async (change: Partial<Pick<SharedSettings, "open" | "keepMinutes">>) => void (await ask("/__paperboat/settings", page(change)));
+/** settings.json (every app's settings, the kit's schema): read, a patch written by `paperboat settings set` (its lock),
+ *  and live: the server holds `?after=<rev>` until the file changes, then answers it. */
+export const settingsIO: SettingsIO = {
+  get: async () => (await ask("/__paperboat/settings")).json(),
+  put: async (patch) => (await ask("/__paperboat/settings", page(patch))).json(),
+  watch: (on) => {
+    let live = true, rev = -1;
+    void (async () => {
+      while (live) {
+        try {
+          const s = await (await ask(`/__paperboat/settings?after=${rev}`)).json();
+          if (!live) return;
+          if (rev >= 0) on(s);
+          rev = Number.isInteger(s?.rev) ? s.rev : 0;
+        } catch { await new Promise((r) => setTimeout(r, 1000)); }   // the server restarting: try again
+      }
+    })();
+    return () => { live = false; };
+  },
+};
 
 // ---- A flow's station (station/find, station/start): plans/2026-11-26_12-55_psf_pst_rework.md ----
 

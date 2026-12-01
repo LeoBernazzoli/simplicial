@@ -3,7 +3,7 @@
 // (its run defaults, Run settings…) and Canvas (the Flow's minimap); Hub, while the workspace is one: its name and folder, the File menu's Switch and
 // Close (its own settings are Malachite's); Shortcuts: the registry's keys by menu, then the Flow canvas's. No Editor:
 // Simplicial has no editor pane.
-import { Icon, Key, OpenSetting, ScaleSetting, Settings, SettingRow, SettingsSection, ShortcutList, Switch, ThemeSetting, isEnabled, type Command, type Scale, type SettingsPage, type Theme } from "@paperboatlab/ui";
+import { AppSettings, GeneralSettings, Icon, Key, Settings, SettingRow, SettingsSection, ShortcutList, isEnabled, type Command, type SettingsPage } from "@paperboatlab/ui";
 import { Keys } from "@paperboatlab/ui/canvas";
 import { tilde, type SharedSettings, type Workspace } from "@paperboatlab/ui/workspace";
 import { GESTURES } from "./flow/FlowEditor.tsx";
@@ -16,33 +16,26 @@ const Run = ({ c, label, close }: { c?: Command; label?: string; close?: () => v
   <span title={isEnabled(c) ? undefined : c.why}><Key size="sm" disabled={!isEnabled(c)} onClick={() => { close?.(); c.run(); }}>{label ?? c.label}</Key></span>
 ) : null;
 
-export function SettingsWindow({ page, onClose, theme, onTheme, scale, onScale, station, address, runDefaults, minimap, onMinimap, workspace, home, onMalachite, commands, shared, onShared }: {
+export function SettingsWindow({ page, onClose, settings, set, station, address, runDefaults, workspace, home, onMalachite, commands }: {
   page: string;
   onClose: () => void;
-  theme: Theme;
-  onTheme: (t: Theme) => void;
-  scale: Scale;
-  onScale: (s: Scale) => void;
+  /** Every app's settings (settings.json, the kit's schema) and a change to one. */
+  settings: SharedSettings;
+  set: (key: string, value: string | number | boolean | Record<string, unknown>) => void;
   /** The station this window is on (hello's engine), and where. */
   station?: string;
   address: string;
   runDefaults: RunSettings;
-  minimap: boolean;
-  onMinimap: (on: boolean) => void;
   workspace: Workspace | null;
   home?: string;
   onMalachite?: () => void;
   /** Every command (the File menu's and the registry's): the Hub page's keys and the Shortcuts page read them. */
   commands: Command[];
-  /** Morph mode (paperboat-ui#116): how another app's file opens, how long the app left keeps running. */
-  shared: Pick<SharedSettings, "open" | "keepMinutes">;
-  onShared: (c: Partial<Pick<SharedSettings, "open" | "keepMinutes">>) => void;
 }) {
   const cmd = (id: string) => commands.find((c) => c.id === id);
   const hub = workspace?.kind === "hub" ? workspace : null;
   const pages: SettingsPage[] = [
-    { id: "general", label: "General", icon: "settings-gear", body: <><ThemeSetting theme={theme} onTheme={onTheme} /><ScaleSetting scale={scale} onScale={onScale} />
-      <OpenSetting open={shared.open} keepMinutes={shared.keepMinutes} onOpen={(open) => onShared({ open })} onKeep={(keepMinutes) => onShared({ keepMinutes })} /></> },
+    { id: "general", label: "General", icon: "settings-gear", body: <GeneralSettings settings={settings} set={set} /> },
     { id: "simplicial", label: "Simplicial", icon: "mark-simplicial", body: <>
       <SettingsSection title="Station">
         <SettingRow label="Station" hint={address}>
@@ -57,11 +50,7 @@ export function SettingsWindow({ page, onClose, theme, onTheme, scale, onScale, 
           <span className="well">{runLine(runDefaults)}</span><Run c={cmd("run.settings")} close={onClose} />
         </SettingRow>
       </SettingsSection>
-      <SettingsSection title="Canvas">
-        <SettingRow label="Minimap" hint="In Navigator, at the Flow canvas's corner">
-          <Switch label="Minimap" checked={minimap} onChange={onMinimap} />
-        </SettingRow>
-      </SettingsSection>
+      <AppSettings app="simplicial" settings={settings} set={set} />
     </> },
     ...(hub ? [{ id: "hub", label: "Hub", icon: "mark-malachite", body: <div className="hub-settings">
       <SettingsSection title="The hub">

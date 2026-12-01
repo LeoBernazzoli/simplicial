@@ -4,6 +4,7 @@
 #include <csignal>
 #include <filesystem>
 #include <functional>
+#include <optional>
 #include <string>
 #include <string_view>
 #include <stop_token>
@@ -30,11 +31,13 @@ using ProcessOutputCallback = std::function<void(std::string_view stream, std::s
 class ProcessRunner {
  public:
   // Synchronous execution: waits for exit, captures stdout and stderr text.
+  // `input`: what its stdin reads (else nothing), fed as it reads it: any size, no argument's limit.
   static ProcessResult run_sync(
       const std::vector<std::string>& args,
       const std::filesystem::path& cwd = {},
       const std::vector<std::pair<std::string, std::string>>& env = {},
-      std::chrono::milliseconds timeout = std::chrono::milliseconds(0));
+      std::chrono::milliseconds timeout = std::chrono::milliseconds(0),
+      const std::optional<std::string>& input = std::nullopt);
 
   // Streaming execution: forwards stdout and stderr lines to callback in real-time.
   // Handles process group isolation and ensures children are cleanly reaped on stop or signal.
