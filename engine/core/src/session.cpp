@@ -248,7 +248,9 @@ void Session::close() { state_->closed = true; }
 
 Session::~Session() = default;
 
-void Session::on_message(const std::string& text) {
+// A message that isn't what it says (a field of the wrong type) is refused, never fatal: an exception
+// that leaves this callback ends the station.
+void Session::on_message(const std::string& text) try {
   auto& s = *state_;
   const json msg = json::parse(text, nullptr, /*allow_exceptions=*/false);
   const std::string type = msg.is_object() ? msg.value("type", "") : "";
@@ -478,6 +480,8 @@ void Session::on_message(const std::string& text) {
   } else {
     s.log("warn", "unknown message: " + type);
   }
+} catch (const std::exception& err) {
+  state_->log("error", std::string("bad message: ") + err.what());
 }
 
 json load_json(const std::filesystem::path& path) {

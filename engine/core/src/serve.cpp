@@ -3,6 +3,7 @@
 // file that knows sockets.
 
 #include <algorithm>
+#include <cctype>
 #include <chrono>
 #include <csignal>
 #include <cstdlib>
@@ -62,7 +63,8 @@ ix::HttpResponsePtr respond(int status, const std::string& type, std::string bod
 std::string decode(const std::string& uri) {
   std::string out;
   for (std::size_t i = 0; i < uri.size(); ++i) {
-    if (uri[i] == '%' && i + 2 < uri.size()) {
+    if (uri[i] == '%' && i + 2 < uri.size() && std::isxdigit(static_cast<unsigned char>(uri[i + 1])) &&
+        std::isxdigit(static_cast<unsigned char>(uri[i + 2]))) {
       out += static_cast<char>(std::stoi(uri.substr(i + 1, 2), nullptr, 16));
       i += 2;
     } else {
@@ -89,6 +91,29 @@ ix::HttpResponsePtr http(const Station& station, const ix::HttpRequestPtr& reque
   std::stringstream body;
   body << in.rdbuf();
   return respond(200, content_type(file), body.str());
+}
+
+// An exception that leaves an IXWebSocket callback ends the process (its threads catch nothing): a request
+// the server can't handle is refused, and a message it can't take is dropped.
+template <class F>
+auto guarded_http(F f) {
+  return [f = std::move(f)](const ix::HttpRequestPtr& request, const std::shared_ptr<ix::ConnectionState>& conn) {
+    try {
+      return f(request, conn);
+    } catch (const std::exception& err) {
+      return respond(400, "text/plain", std::string("bad request: ") + err.what() + "\n");
+    }
+  };
+}
+template <class F>
+auto guarded_ws(F f) {
+  return [f = std::move(f)](std::shared_ptr<ix::ConnectionState> conn, ix::WebSocket& ws, const ix::WebSocketMessagePtr& msg) {
+    try {
+      f(std::move(conn), ws, msg);
+    } catch (const std::exception& err) {
+      std::cerr << "dropped a message: " << err.what() << std::endl;
+    }
+  };
 }
 
 // One query parameter, decoded (`?hub=…&path=…`); "" when it isn't there.
@@ -405,7 +430,7 @@ int serve_files(const fs::path& dir, int port, const std::string& host, const fs
   // (/__paperboat/variables.remote) and hands them to its station, a later one too.
   std::mutex live_mutex;
   LiveLists live;
-  server.setOnClientMessageCallback([&](std::shared_ptr<ix::ConnectionState> conn, ix::WebSocket& ws, const ix::WebSocketMessagePtr& msg) {
+  server.setOnClientMessageCallback(guarded_ws([&](std::shared_ptr<ix::ConnectionState> conn, ix::WebSocket& ws, const ix::WebSocketMessagePtr& msg) {
     const std::string& id = conn->getId();
     // Julix comes to the record's path; anything else is a page taking this server for its station: it isn't one, and
     // the close lets the page say so (Choose a station)
@@ -418,8 +443,8 @@ int serve_files(const fs::path& dir, int port, const std::string& host, const fs
       if (m.is_object() && m.value("type", "") == "variables.set" && m.contains("source") && m["source"].is_string() && !m["source"].get<std::string>().empty())
         live.set(id, m.value("variables", json::array()), m["source"].get<std::string>());
     }
-  });
-  server.setOnConnectionCallback([&root, &live_mutex, &live](const ix::HttpRequestPtr& request, const std::shared_ptr<ix::ConnectionState>& conn) {
+  }));
+  server.setOnConnectionCallback(guarded_http([&root, &live_mutex, &live](const ix::HttpRequestPtr& request, const std::shared_ptr<ix::ConnectionState>& conn) {
     std::string path = decode(request->uri.substr(0, request->uri.find('?')));
     if (path == "/__paperboat/variables.remote") {
       std::lock_guard lock(live_mutex);
@@ -483,7 +508,7 @@ int serve_files(const fs::path& dir, int port, const std::string& host, const fs
     std::stringstream body;
     body << in.rdbuf();
     return respond(200, content_type(file), body.str());
-  });
+  }));
   if (auto [ok, error] = server.listen(); !ok) {
     std::cerr << "error: cannot serve the web app on port " << port << ": " << error << '\n';
     return 1;
@@ -547,7 +572,7 @@ struct Server::State {
 Server::Server(const Station& station, int port) : state_(std::make_unique<State>(station, port)) {
   ix::initNetSystem();
   auto& s = *state_;
-  s.server.setOnConnectionCallback(
+  s.server.setOnConnectionCallback(guarded_http(
       [&s](const ix::HttpRequestPtr& request, const std::shared_ptr<ix::ConnectionState>&) {
         const std::string path = decode(request->uri.substr(0, request->uri.find('?')));
         if (path == "/variables.remote") {
@@ -563,8 +588,8 @@ Server::Server(const Station& station, int port) : state_(std::make_unique<State
           return response;
         }
         return http(s.station, request);
-      });
-  s.server.setOnClientMessageCallback(
+      }));
+  s.server.setOnClientMessageCallback(guarded_ws(
       [&s](std::shared_ptr<ix::ConnectionState> conn, ix::WebSocket& ws, const ix::WebSocketMessagePtr& msg) {
         const std::string& id = conn->getId();
         if (msg->type == ix::WebSocketMessageType::Open) {
@@ -611,7 +636,7 @@ Server::Server(const Station& station, int port) : state_(std::make_unique<State
           }
           if (session) session->on_message(msg->str);  // each connection has its own callback thread
         }
-      });
+      }));
 }
 
 Server::~Server() { stop(); }
