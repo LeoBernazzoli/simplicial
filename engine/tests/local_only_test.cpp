@@ -49,6 +49,25 @@ std::string status_of(int port, const std::string& path, const std::string& host
   return out.substr(0, out.find("\r\n"));
 }
 
+// The whole answer (status line, headers, body) to `method path` from this computer's page (its own header).
+std::string answer_of(int port, const std::string& method, const std::string& path) {
+  const int fd = ::socket(AF_INET, SOCK_STREAM, 0);
+  sockaddr_in addr{};
+  addr.sin_family = AF_INET;
+  addr.sin_port = htons(static_cast<uint16_t>(port));
+  addr.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
+  std::string out;
+  if (::connect(fd, reinterpret_cast<sockaddr*>(&addr), sizeof addr) == 0) {
+    const std::string req = method + " " + path + " HTTP/1.1\r\nHost: 127.0.0.1:" + std::to_string(port) +
+                            "\r\nX-Paperboat-Page: 1\r\nContent-Length: 0\r\nConnection: close\r\n\r\n";
+    (void)::send(fd, req.data(), req.size(), 0);
+    char buf[4096];
+    for (ssize_t n; (n = ::recv(fd, buf, sizeof buf, 0)) > 0;) out.append(buf, static_cast<std::size_t>(n));
+  }
+  ::close(fd);
+  return out;
+}
+
 // A WebSocket to `url` from `origin` ("": no Origin, a program), asking by the name `host` ("": the url's): whether
 // the server answered it (a message came) and the code it closed with (0: still open).
 struct Opened {
@@ -148,7 +167,8 @@ TEST_CASE("the page server answers its routes only to this computer's name, and 
   const std::vector<std::string> routes = {"/", "/index.html", "/__paperboat/variables.remote", "/__paperboat/status", "/__paperboat/stations",
                                            "/__paperboat/toolkits", "/__paperboat/workspace", "/__paperboat/recent", "/__paperboat/settings",
                                            "/__paperboat/hubs", "/__paperboat/examples", "/__paperboat/station/log?port=1",
-                                           "/__paperboat/station/find?name=x", "/__paperboat/hub/files?folder=" + root.string()};
+                                           "/__paperboat/station/find?name=x", "/__paperboat/hub/files?folder=" + root.string(),
+                                           "/__paperboat/hub/apps", "/__paperboat/hub/sessions"};
   for (const auto& route : routes) {
     INFO(route);
     for (const std::string ok : {here, "localhost:" + std::to_string(port), "[::1]:" + std::to_string(port)})
@@ -161,6 +181,52 @@ TEST_CASE("the page server answers its routes only to this computer's name, and 
   CHECK(open_from(share, "").closed == 0);  // Julix
   CHECK(open_from(share, "https://evil.example").closed == 4403);
   CHECK(open_from(share, "", "evil.example:" + std::to_string(port)).closed == 4403);
+
+  core::ProcessRunner::kill_pid(pid);
+  fs::remove_all(root);
+}
+
+// The hub's other apps (paperboat-ui#129, simplicial#223): the installed apps and what runs, as the CLI lists them,
+// and another app's page at a file of the hub tree (`app open <app> <root> --no-open`, `?open=` the file's path).
+TEST_CASE("the page server lists the CLI's apps and sessions, and opens a file of the folder in another app") {
+  ix::initNetSystem();
+  const fs::path root = fs::temp_directory_path() / ("pb_hub_apps_" + std::to_string(::getpid()));
+  fs::remove_all(root);
+  fs::create_directories(root / "web" / "dist");
+  fs::create_directories(root / "engine" / "toolkit");
+  fs::create_directories(root / "ws" / "notes");
+  std::ofstream(root / "commands.toml") << "";
+  std::ofstream(root / "web" / "dist" / "index.html") << "<!doctype html>";
+  std::ofstream(root / "ws" / "notes" / "step 1.md") << "# Step\n";
+  const fs::path cli = root / "paperboat", said = root / "said";
+  std::ofstream(cli) << "#!/bin/sh\necho \"$*\" >> " << said.string() << "\ncase \"$1 $2\" in\n"
+                     << "  \"app list\") echo '[{\"name\":\"malachite\",\"label\":\"Malachite\",\"opens\":[\"md\"],\"installed\":{}}]' ;;\n"
+                     << "  \"session list\") echo '[{\"id\":\"malachite-1\",\"app\":\"malachite\",\"url\":\"http://127.0.0.1:30474/\",\"project\":\"/w\"}]' ;;\n"
+                     << "  \"app open\") echo '{\"url\":\"http://127.0.0.1:30474\"}' ;;\n  *) exit 1 ;;\nesac\n";
+  fs::permissions(cli, fs::perms::owner_all);
+  const int port = test_port();
+  const int pid = core::ProcessRunner::run_detached({PAPERBOAT_TEST_CLI, "web", "start", "--port", std::to_string(port), "--folder", root.string()},
+                                                    root, {{"PAPERBOAT_ROOT", root.string()}, {"PAPERBOAT_NO_SCRATCHPAD", "1"}, {"PAPERBOAT_BIN", cli.string()}},
+                                                    root / "web.log");
+  REQUIRE(pid > 0);
+  for (int i = 0; i < 100 && status_of(port, "/", "127.0.0.1:" + std::to_string(port)).empty(); ++i) std::this_thread::sleep_for(std::chrono::milliseconds(100));
+
+  CHECK(answer_of(port, "GET", "/__paperboat/hub/apps").find(R"("name":"malachite")") != std::string::npos);
+  CHECK(answer_of(port, "GET", "/__paperboat/hub/sessions").find(R"("project":"/w")") != std::string::npos);
+  const std::string folder = "folder=" + (root / "ws").string();
+  const std::string opened = answer_of(port, "POST", "/__paperboat/hub/open?" + folder + "&path=notes%2Fstep%201.md&app=malachite");
+  CHECK(opened.starts_with("HTTP/1.1 200"));
+  CHECK(opened.find(R"({"url":"http://127.0.0.1:30474/?open=notes/step%201.md"})") != std::string::npos);
+  // a GET, a name that isn't an app's, a file outside the folder or not there: refused, and the CLI never asked
+  CHECK(answer_of(port, "GET", "/__paperboat/hub/open?" + folder + "&path=notes%2Fstep%201.md&app=malachite").starts_with("HTTP/1.1 405"));
+  CHECK(answer_of(port, "POST", "/__paperboat/hub/open?" + folder + "&path=notes%2Fstep%201.md&app=..%2Fx").starts_with("HTTP/1.1 400"));
+  CHECK(answer_of(port, "POST", "/__paperboat/hub/open?" + folder + "&path=..%2Fcommands.toml&app=malachite").starts_with("HTTP/1.1 400"));
+  CHECK(answer_of(port, "POST", "/__paperboat/hub/open?" + folder + "&path=gone.md&app=malachite").starts_with("HTTP/1.1 400"));
+  std::ifstream in(said);
+  std::string line;
+  int opens = 0;
+  while (std::getline(in, line)) opens += line.starts_with("app open malachite " + (root / "ws").string() + " --no-open");
+  CHECK(opens == 1);
 
   core::ProcessRunner::kill_pid(pid);
   fs::remove_all(root);

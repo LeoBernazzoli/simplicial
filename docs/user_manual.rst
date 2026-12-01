@@ -166,6 +166,11 @@ on the Flow, Ctrl / comments it out instead. The ones you use most:
 - Ctrl N, Ctrl O, Ctrl Shift O, Ctrl S, Ctrl Shift S: new flow, open a file, open a folder, save,
   save as.
 - Ctrl R: run; Esc: cancel the run.
+- Ctrl Shift E (or the folder key in the bar's well): the hub's files, over the Flow. A flow or a
+  station opens here; another app's file opens in its app (this window turns into it, or a new one opens:
+  Settings › General). Esc closes it.
+- Alt A: **Switch app…**, the apps running on this folder or hub and its recent files; Alt Left (or the
+  mouse's back button): back to the app a morph came from.
 - Alt 1, Alt 2, Alt 3: the Station, Flow and Board pages; Alt M: the next view mode.
 - Ctrl Alt B: the Variables card; Ctrl J: the Board drawer (Commander); Ctrl \`: the Console.
 - On the Flow canvas, ``?`` lists what the pointer and the keys do there.

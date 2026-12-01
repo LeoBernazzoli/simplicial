@@ -122,7 +122,8 @@ page ── paperboat/0 ── simplicial-engine host <station> ── paperboat
   - `src/hubs.ts`: the workspace and its files, as the page's server gives them: the workspace, switched at runtime
     (`/__paperboat/workspace`: a folder, a hub, a file's folder or hub, nothing), the hubs (`/__paperboat/hubs`, which
     runs `paperboat hub list --json`: no Malachite, no hub), a workspace's tree and its `.psf` files
-    (`/__paperboat/hub/files`, `/hub/file`, by `Root`: `hub=` or `folder=`), the shared Recent and theme, and the examples
+    (`/__paperboat/hub/files`, `/hub/file`, by `Root`: `hub=` or `folder=`; the kit's hub tree, `HubFiles`, over the bay from
+    the well's Files key; `/hub/apps`, `/hub/sessions` and `/hub/open` for a file of another app and Switch app…), the shared Recent and theme, and the examples
     (`listExamples`, once at load: Ctrl K's **Open example: <name>**, the kit's `exampleCommands`, in no menu; `--to`
     the window's folder). An example's window (`exampleFromUrl`, read at load beside `OPENING`; `toSearch` keeps its
     params), or one whose server names its example (`example.id`: a window opened without `?example=`), has the kit's

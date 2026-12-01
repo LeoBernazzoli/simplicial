@@ -8,6 +8,7 @@
 #include <chrono>
 #include <csignal>
 #include <cstdlib>
+#include <cstring>
 #include <filesystem>
 #include <fstream>
 #include <iostream>
@@ -419,6 +420,13 @@ ix::HttpResponsePtr hub_route(const std::string& path, const ix::HttpRequestPtr&
   if (station) return station_route(path, request, cli);
   if (store) return workspace_route(path, request, cli);
   if (path == "/__paperboat/hubs") return respond(200, "application/json", hubs::list(cli).dump());
+  // the hub's other apps (paperboat-ui#129): the installed ones and the types each opens (`app list`, apps.toml
+  // `opens`), and what runs now (`session list`, Switch app…); [] without the CLI
+  if (path == "/__paperboat/hub/apps" || path == "/__paperboat/hub/sessions") {
+    const auto r = ProcessRunner::run_sync({cli, path.ends_with("/apps") ? "app" : "session", "list", "--json"}, {}, {}, std::chrono::seconds(10));
+    const json list = r.ok() ? json::parse(r.stdout_text, nullptr, false) : json::array();
+    return respond(200, "application/json", list.is_array() ? list.dump() : "[]");
+  }
   const fs::path root = root_of(cli, request->uri);
   std::error_code ec;
   if (root.empty() || !fs::is_directory(root, ec)) return respond(404, "text/plain", "no such hub or folder\n");
@@ -427,6 +435,27 @@ ix::HttpResponsePtr hub_route(const std::string& path, const ix::HttpRequestPtr&
     if (request->method != "POST" || !from_page(request)) return respond(405, "text/plain", "POST from the page\n");
     const int pid = ProcessRunner::run_detached({cli, "app", "open", "malachite", root.string()}, {}, {}, {});
     return pid > 0 ? respond(200, "application/json", "{}") : respond(500, "text/plain", "can't run " + cli + "\n");
+  }
+  // POST /__paperboat/hub/open?hub=|folder=&path=<in it>&app=<name>: another app's page on this hub or folder, at that
+  // file (`paperboat app open <app> <root> --no-open`, `?open=<path>`): a file the hub tree picks that the app opens
+  if (path == "/__paperboat/hub/open") {
+    if (request->method != "POST" || !from_page(request)) return respond(405, "text/plain", "POST from the page\n");
+    const std::string app = query(request->uri, "app"), rel = query(request->uri, "path");
+    const bool named = !app.empty() && std::all_of(app.begin(), app.end(), [](char c) { return (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || c == '-'; });
+    const auto at = hubs::inside(root, rel);
+    if (!named || !at || !fs::is_regular_file(*at, ec)) return respond(400, "text/plain", "an app and a file in the hub or folder\n");
+    const auto r = ProcessRunner::run_sync({cli, "app", "open", app, root.string(), "--no-open", "--json"}, {}, {}, std::chrono::seconds(60));
+    const json said = json::parse(r.stdout_text, nullptr, false);
+    if (!r.ok() || !said.is_object() || !said.contains("url") || !said["url"].is_string())
+      return respond(502, "text/plain", (said.is_object() && said.contains("error") ? said["error"].get<std::string>() : "can't open " + app) + "\n");
+    std::string url = said["url"].get<std::string>();
+    if (url.empty() || url.back() != '/') url += '/';
+    std::string open;  // the path, percent-encoded but for what a path keeps
+    for (const unsigned char c : at->lexically_relative(fs::weakly_canonical(root, ec)).generic_string()) {
+      if (std::isalnum(c) || std::strchr("-._~/", c)) open += static_cast<char>(c);
+      else open += "%" + std::string(1, "0123456789ABCDEF"[c >> 4]) + "0123456789ABCDEF"[c & 15];
+    }
+    return respond(200, "application/json", json{{"url", url + "?open=" + open}}.dump());
   }
   if (path != "/__paperboat/hub/file") return respond(404, "text/plain", "not found\n");
   const auto file = hubs::inside(root, query(request->uri, "path"));

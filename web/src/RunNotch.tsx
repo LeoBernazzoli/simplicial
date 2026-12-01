@@ -16,7 +16,7 @@ import { lengthText, parseLength } from "./runLength.ts";
 import { fidelity, peekOf } from "./runNotch.ts";
 import { changed } from "./runSettings.ts";
 
-const AVOID: NotchAvoid[] = [".pg-flow .canvas-tools", { selector: ".pg-flow .react-flow__panel.bottom.right", yieldTo: true }];
+const AVOID: NotchAvoid[] = [".hub-fly", ".pg-flow .canvas-tools", { selector: ".pg-flow .react-flow__panel.bottom.right", yieldTo: true }];
 
 type Next = { defaults: RunSettings; value: RunSettings; onChange: (v: RunSettings) => void };
 /** Only what changed from the station's defaults goes with the run. */

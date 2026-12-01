@@ -3,7 +3,7 @@
 // `paperboat hub list --json` (Malachite's command: no Malachite, no hub); a workspace's tree and its .psf files from
 // /__paperboat/hub/files and /hub/file, by `hub=<id>` or `folder=<absolute path>` (engine/core/src/serve.cpp). The
 // store every Paperboat app shares (recent.json, settings.json under $PAPERBOAT_HOME) is read and written there too.
-import type { RecentStore, SettingsIO, Workspace } from "@paperboatlab/ui/workspace";
+import type { AppEntry, AppSession, RecentStore, SettingsIO, Workspace } from "@paperboatlab/ui/workspace";
 import type { FileEntry } from "@paperboatlab/ui/files";
 import { PLACE_NAMES, type Hub, type HubPlace } from "@paperboatlab/ui/hub";
 import type { Example } from "@paperboatlab/ui";
@@ -89,6 +89,27 @@ export const readFlow = async (r: Root, path: string): Promise<StationFlow | Sta
   parseFlow(await (await ask(`/__paperboat/hub/file${q(r, path)}`)).text());
 export const writeFlow = async (r: Root, path: string, flow: StationFlow) =>
   void (await ask(`/__paperboat/hub/file${q(r, path)}`, { ...page(), body: JSON.stringify(flow, null, 2) }));
+/** The installed apps and the types each opens (`paperboat app list`, apps.toml `opens`); none without the CLI. */
+export async function listApps(): Promise<AppEntry[]> {
+  try {
+    const list = (await (await ask("/__paperboat/hub/apps")).json()) as (AppEntry & { installed?: unknown })[];
+    return Array.isArray(list) ? list.filter((a) => a.installed) : [];
+  } catch {
+    return [];
+  }
+}
+/** What runs now (`paperboat session list`), for Switch app…; none without the CLI. */
+export const listSessions = async (): Promise<AppSession[]> => {
+  try {
+    const list = await (await ask("/__paperboat/hub/sessions")).json();
+    return Array.isArray(list) ? list : [];
+  } catch {
+    return [];
+  }
+};
+/** Another app's page on this hub or folder, at `path` in it (`paperboat app open <app> <root> --no-open`). */
+export const openInApp = async (r: Root, app: string, path: string): Promise<{ url: string }> =>
+  (await ask(`/__paperboat/hub/open${q(r, path)}&app=${encodeURIComponent(app)}`, page())).json();
 /** Open in Malachite: the CLI opens the hub there. */
 export const openInMalachite = async (hub: string) => void (await ask(`/__paperboat/hub/malachite${q({ hub })}`, page()));
 /** Manage runtimes…: the CLI opens the Paperboat Launcher on its Runtimes page. */

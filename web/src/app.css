@@ -17,7 +17,7 @@ body { background: var(--surface-ground); color: var(--text); font: var(--size-s
    down to WELL_MIN, its name ending in an ellipsis; the rest keeps its own; then the view switch folds to its pictures */
 .bar > * { flex: none; }
 .bar.tight > .ws-well-wrap { flex: 0 1 var(--well); min-width: 72px; }
-.bar.tight .ws-well { min-width: 0; width: 100%; }
+.bar.tight .ws-well { min-width: 0; flex: 1 1 0; }  /* beside its Files key (paperboat-ui#129), the rest of the wrap */
 .modes .seg button { display: inline-flex; align-items: center; }
 .mode-pic { fill: none; stroke: currentColor; stroke-width: 4; }
 .vh { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }

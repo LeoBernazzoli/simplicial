@@ -90,6 +90,16 @@ a path stays inside it, never through a dot entry, and only a ``.psf`` is writte
 ``GET`` and ``POST /__paperboat/hub/file?hub=&path=`` (or ``?folder=``)
    A ``.psf`` read, or written (to a temporary file, then renamed).
 
+``GET /__paperboat/hub/apps``, ``/__paperboat/hub/sessions``
+   The installed apps and the types each opens (``paperboat app list --json``), and what runs now
+   (``paperboat session list --json``), as the CLI lists them; ``[]`` without it. The hub tree and
+   **Switch app…** read them (paperboat-ui#129).
+
+``POST /__paperboat/hub/open?hub=&path=&app=`` (or ``?folder=``)
+   Another app's page on this hub or folder at that file (``paperboat app open <app> <root> --no-open``):
+   ``{"url": "<its page>?open=<path>"}``; a file the hub tree picks that another app opens. From the page
+   only; an app's name and a file in the hub or folder, else ``400``.
+
 ``GET /__paperboat/station/find?hub=&path=`` (``?folder=&path=``, or ``?name=&version=``)
    ``{"found": {"where": "path" | "workspace" | "installed" | "running", "path", "name", "version",
    "sha256"?, "port"?}}``, or ``{"missing": {"name", "version"?}, "looked": [{"where", "at"?}]}``.

@@ -85,13 +85,13 @@ test("the bar fits 960 px at 75, 100 and 125 %; a wide window's keeps its well a
     await sleep(300);
     assert.ok(await run(`(() => { const b = document.querySelector(".bar"); return b.scrollWidth <= b.clientWidth; })()`), "at 1200 px the bar is too wide");
 
-    // a wide window with room to spare: a short name's well keeps the kit's 150 px, the switch keeps its names
+    // a wide window with room to spare: a short name's well (its Files key and its menu) keeps the kit's 150 px, the switch keeps its names
     fs.writeFileSync(path.join(home, "settings.json"), JSON.stringify({ version: 1, theme: "light", scale: 1 }));
     await cmd("Emulation.setDeviceMetricsOverride", { width: 1440, height: 900, deviceScaleFactor: 1, mobile: false });
     await cmd("Page.navigate", { url: `http://127.0.0.1:${web2}/?station=ws://localhost:${station}&open=:one.psf` });
     await until("the flow and the well", `document.querySelector(".pg-flow .sum")?.textContent.startsWith("one.psf") && document.querySelector(".window-keys") && document.querySelector(".ws-well")`, 40000);
     await sleep(400);
-    const wide = await run<{ well: number; names: string; tight: boolean }>(`(() => ({ well: document.querySelector(".ws-well").getBoundingClientRect().width,
+    const wide = await run<{ well: number; names: string; tight: boolean }>(`(() => ({ well: document.querySelector(".ws-well-wrap").getBoundingClientRect().width,
       names: [...document.querySelectorAll('.modes [role="radio"]')].map((b) => b.querySelector("svg") ? "" : b.textContent).join(" "), tight: document.querySelector(".bar").classList.contains("tight") }))()`);
     assert.ok(wide.well >= 150, `at 1440 px, sp's well is ${wide.well} px`);
     assert.deepEqual([wide.names, wide.tight], ["Navigator Commander Lookout", false]);

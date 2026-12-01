@@ -34,6 +34,19 @@ TEST_CASE("a hub's tree: folders first, no dot entries or node_modules") {
   fs::remove_all(root);
 }
 
+TEST_CASE("a hub's tree lists a linked file that stays in it, not one that points out of it") {
+  const fs::path base = fs::temp_directory_path() / "pb_hubs_links", root = base / "hub";
+  fs::remove_all(base);
+  write(root / "a.psf");
+  write(base / "outside.txt");
+  fs::create_symlink(root / "a.psf", root / "in.psf");
+  fs::create_symlink(base / "outside.txt", root / "out.txt");
+  const auto got = hubs::files(root);
+  REQUIRE(got == nlohmann::json::parse(R"([{"path": "a.psf", "kind": "file"}, {"path": "in.psf", "kind": "file"}])"));
+  CHECK_FALSE(hubs::inside(root, "out.txt"));  // what the tree would have offered, and /hub/open refused
+  fs::remove_all(base);
+}
+
 TEST_CASE("a path in a hub stays in it and out of .malachite") {
   const fs::path root = fs::temp_directory_path() / "pb_hubs_inside";
   fs::remove_all(root);

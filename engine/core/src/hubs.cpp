@@ -39,7 +39,9 @@ namespace {
 
 bool hidden(const std::string& name) { return name.empty() || name[0] == '.' || name == "node_modules"; }
 
-void walk(const fs::path& dir, const std::string& rel, json& out) {
+// A linked file is listed only when it lands inside the hub (`inside`): one pointing out of it would be listed, then
+// refused when opened (paperboat-ui#129's hub tree).
+void walk(const fs::path& root, const fs::path& dir, const std::string& rel, json& out) {
   std::error_code ec;
   std::vector<std::pair<bool, std::string>> kids;  // (is a file, name): folders sort first
   for (const auto& d : fs::directory_iterator(dir, ec)) {
@@ -47,13 +49,13 @@ void walk(const fs::path& dir, const std::string& rel, json& out) {
     if (hidden(name)) continue;
     std::error_code te;
     if (d.is_directory(te) && !d.is_symlink(te)) kids.emplace_back(false, name);  // a linked folder could loop
-    else if (d.is_regular_file(te)) kids.emplace_back(true, name);
+    else if (d.is_regular_file(te) && (!d.is_symlink(te) || inside(root, rel.empty() ? name : rel + "/" + name))) kids.emplace_back(true, name);
   }
   std::sort(kids.begin(), kids.end());
   for (const auto& [file, name] : kids) {
     const std::string path = rel.empty() ? name : rel + "/" + name;
     out.push_back({{"path", path}, {"kind", file ? "file" : "folder"}});
-    if (!file) walk(dir / name, path, out);
+    if (!file) walk(root, dir / name, path, out);
   }
 }
 
@@ -330,7 +332,7 @@ json list(const std::string& cli) {
 
 json files(const fs::path& root) {
   json out = json::array();
-  walk(root, "", out);
+  walk(root, root, "", out);
   return out;
 }
 

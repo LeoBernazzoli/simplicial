@@ -22,7 +22,8 @@ import { useUndo } from "@paperboatlab/ui/canvas";
 import type { FileEntry } from "@paperboatlab/ui/files";
 import { ConnectHub, OpenFile, SaveFile, type Hub } from "@paperboatlab/ui/hub";
 import {
-  AskOpen, Morph, Start, useSettings, TypedPath, Unsaved, WorkspaceWell, baseName, fileMenu, recentFor, recentMenu, shell, tilde, useOpening, type Opening, type RecentEntry, type LoadedSettings, type Workspace,
+  AppSwitcher, AskOpen, HubFiles, Morph, Start, useSettings, TypedPath, Unsaved, WorkspaceWell, baseName, fileMenu, hubCommands, openAnywhere, openElsewhere, recentFor, recentMenu, shell, switchItems, tilde, useOpening,
+  type AppEntry, type Opening, type RecentEntry, type LoadedSettings, type SwitchItem, type Workspace,
 } from "@paperboatlab/ui/workspace";
 import { useEdgesState, useNodesState, useReactFlow, type FitViewOptions } from "@xyflow/react";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from "react";
@@ -53,7 +54,7 @@ import { RunNotch } from "./RunNotch.tsx";
 import { RunSettingsDialog } from "./RunSettingsDialog.tsx";
 import { Toolkits } from "./Toolkits.tsx";
 import {
-  clearRecent, findStation, getRecent, getWorkspace, listedAt, listExamples, listHub, listHubs, copyExample, manageRuntimes, openExample, openInMalachite, readFlow, rootOf, settingsIO, type Served, setWorkspace,
+  clearRecent, findStation, getRecent, getWorkspace, listedAt, listApps, listExamples, listHub, listHubs, listSessions, openInApp, copyExample, manageRuntimes, openExample, openInMalachite, readFlow, rootOf, settingsIO, type Served, setWorkspace,
   installMissing, startStation, stationLog, stationStatus, stem, TYPES, writeFlow, type Finding, type HubEntry, type OpenedFile, type Place, type Root, type Status, type Which,
 } from "./hubs.ts";
 import { apartNote, fromSearch, lookedList, movedNote, named, startOf, toSearch, versionNote, type Note } from "./stationLink.ts";
@@ -226,6 +227,10 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
   const [examples, setExamples] = useState<Example[]>([]);  // Ctrl+K's Open example: <name> (paperboat#72)
   const opener = useOpening();   // a folder or hub on its way: Start, the well and Connect to a hub say so
   const [file, setFile] = useState<OpenedFile | null>(null);
+  const [fly, setFly] = useState(false);
+  const [switcher, setSwitcher] = useState<SwitchItem[] | null>(null);
+  const [apps, setApps] = useState<AppEntry[]>([]);
+  useEffect(() => { void listApps().then(setApps); }, []);
   // New flow: the canvas, with no file yet; a window opened on a station alone (Articula's Start in Simplicial) starts on its starter
   const [untitled, setUntitled] = useState(!!OPENING.station && !OPENING.open && !WITHOUT);
   const [pending, setPending] = useState(!!OPENING.open || BARE);  // ?open= (or, until the workspace says, an example's station) is on its way: no Start page meanwhile
@@ -604,7 +609,7 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
       } catch (e) { failed(`Can't open ${o.path}`, e); }
       setPending(false);
       // asked once: a reload doesn't ask again (unsaved work comes back as Restore)
-      window.history.replaceState(null, "", `?${toSearch({ station: OPENING.station, nostation: WITHOUT, ...(WITHOUT ? { open: o } : {}) }, location.search)}`);
+      window.history.replaceState(window.history.state, "", `?${toSearch({ station: OPENING.station, nostation: WITHOUT, ...(WITHOUT ? { open: o } : {}) }, location.search)}`);
     })();
   }, [booted, state.engine, state.starter.graph]); // eslint-disable-line react-hooks/exhaustive-deps -- once
   // E6: while the window waits for its station, what the station's start says (`/__paperboat/status`): failed, and why.
@@ -675,6 +680,25 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
   };
   const errors = state.logs.filter((l) => l.level === "error").length;
 
+  // the hub's files (the well's Files key: Simplicial has no Files panel, so the kit's flyout over the bay) and its
+  // other apps (Switch app…, Alt A), paperboat-ui#129. A flow or a station opens here; another app's file in that app.
+  const showFiles = () => setFly((o) => !o);
+  /** Unsaved work settled before the window leaves for another app (a file there, Switch app…, Back): Save or Don't
+   *  save goes on; Cancel stays (the promise waits). */
+  const settled = () => new Promise<boolean>((ok) => guard(() => ok(true)));
+  const openHubFile = (p: string) => {
+    const root = rootOf(ws);
+    if (!root) return;
+    void openAnywhere(p, {
+      apps, self: "simplicial", mode: shared.open, openIn: (app, path) => openInApp(root, app, path),
+      here: (path) => (TYPES.some((t) => path.toLowerCase().endsWith(`.${t}`)) ? guard(() => void openIn(root, path))
+        : notes.show({ title: `No app opens ${baseName(path)}`, detail: "Install the app that does in the Launcher's Apps", state: "warning" })),
+      before: settled,
+    }).catch((e) => failed(`Can't open ${baseName(p)}`, e));
+  };
+  const openSwitcher = () => { if (ws) void listSessions().then((s) => setSwitcher(switchItems(s, recent, ws.root, "simplicial"))); };
+  const appLabels = Object.fromEntries(apps.map((a) => [a.name, a.label]));
+
   const picked = nodes.some((n) => n.selected && !(isBlock(n) && n.data.def.linked));
   // the File menu is the kit's (the same in every app); the rest is Simplicial's own
   const showStart = booted && !WITHOUT && !pending && !file && !untitled;
@@ -698,7 +722,8 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
       all: () => { go("flow"); flow.current?.selectAll(); }, arrange: () => void flow.current?.arrange(), arrangeBoard,
       sampleTimes: () => setSampleOverlay((on) => !on),
     },
-  ), ...exampleCommands(examples, (id) => void openExample(id, example ? opened?.to : ws?.root).catch((e) => failed("Can't open the example", e)))];
+  ), ...exampleCommands(examples, (id) => void openExample(id, example ? opened?.to : ws?.root).catch((e) => failed("Can't open the example", e))),
+  ...hubCommands({ onFiles: showFiles, onSwitch: openSwitcher }).map((c) => ({ ...c, enabled: !!ws, why: "no folder open" }))];
   useShortcuts(booted ? commands : []);
 
   /** Quick add at a point: the cursor over the Flow, else a third down its middle; only where the Flow is in view. */
@@ -788,13 +813,13 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
 
   return (
     <div className={`win frame${still ? " still" : ""}${station ? "" : " nost"}${(["st", "fl", "bd"] as Pane[]).map((p) => (hid(p) ? ` hide-${p}` : "")).join("")}`} data-mode={mode}>
-      <Morph app="simplicial" label="Simplicial" ready={booted} failed={!!startFailed && !installing} say="Starting the station" />
+      <Morph app="simplicial" label="Simplicial" ready={booted} failed={!!startFailed && !installing} say="Starting the station" before={settled} />
       <header ref={bar} className="bar">
         <span className="lk"><AppMark app="simplicial" size={26} idle paused={!booted} label="Simplicial" /><span className="wm">Simplicial</span></span>
         {booted && <>
           <MenuBar commands={commands} menus={MENUS} groupTitles={{ theme: "Theme" }} />
           {ws && <WorkspaceWell workspace={ws} home={userHome} recent={recentItems} hubs={hubs} opening={opener.opening} onOpenFolder={() => void openFolder()}
-            onConnect={hubs.length ? () => void askConnect() : undefined} onClose={closeWorkspace} onSwitchHub={(id) => connect(id)} onNewHub={newHub}
+            onConnect={hubs.length ? () => void askConnect() : undefined} onClose={closeWorkspace} onSwitchHub={(id) => connect(id)} onNewHub={newHub} onFiles={showFiles} filesOpen={fly}
             onOpenInMalachite={ws.hub ? () => void openInMalachite(ws.hub!).catch((e) => failed("Can't open Malachite", e)) : undefined}
             onUseFolder={() => void openFolder()} />}
           <span className="bend">
@@ -839,6 +864,7 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
         ]} />
         <div className="main">
           <div className="pages bay">
+            {ws && <HubFiles open={fly} onClose={() => setFly(false)} name={ws.name} load={() => listHub(rootOf(ws)!)} active={file?.path} onOpen={openHubFile} />}
             {opened && <ExampleBanner name={opened.name} folder={opened.to && tilde(opened.to, userHome)} onCopy={() => void copyExampleTo()} />}
             {showStart && (
               <div className="panel start-card">
@@ -939,6 +965,8 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
           if (r) flow.current?.place(b, { x: r.left + r.width / 2, y: r.top + r.height / 2 });
           setLibrary(false);
         }} />}
+      {switcher && <AppSwitcher items={switcher} labels={appLabels} onClose={() => setSwitcher(null)} onFile={(p) => { setSwitcher(null); openHubFile(p); }}
+        onApp={(it) => { setSwitcher(null); guard(() => void openElsewhere(it.url, { app: it.app, label: appLabels[it.app] ?? it.app, file: it.file }, shared.open).catch((e) => failed(`Can't switch to ${appLabels[it.app] ?? it.app}`, e))); }} />}
       {search && <Search items={searchItems} at={search.at} action={search.at ? "add here" : "run"} onClose={() => setSearch(null)}
         scopes={search.at ? [] : ["All", "Commands", "Blocks", "Variables", "Stations"]}
         placeholder={search.at ? "Add a block here" : "Search commands, blocks, variables and stations"} />}
