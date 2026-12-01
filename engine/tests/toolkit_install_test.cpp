@@ -6,16 +6,20 @@
 // remote, no network, and no dependency on the real checkout.
 
 #include <algorithm>
+#include <chrono>
+#include <condition_variable>
 #include <cstdlib>
 #include <filesystem>
 #include <fstream>
 #include <iterator>
 #include <map>
+#include <mutex>
 #include <optional>
 #include <sstream>
 #include <string>
 #include <string_view>
 #include <system_error>
+#include <thread>
 #include <vector>
 
 #include <catch2/catch_test_macros.hpp>
@@ -357,5 +361,56 @@ TEST_CASE("the registry beside the paperboat on PATH: an absolute entry's execut
   fs::current_path(cwd);
   for (const auto& [v, old] : saved) old ? setenv(v.c_str(), old->c_str(), 1) : unsetenv(v.c_str());
   CHECK(found == fs::weakly_canonical(tmp / "prefix" / "share" / "paperboat" / "toolkits.toml"));
+  fs::remove_all(tmp, ec);
+}
+
+TEST_CASE("installs run one at a time: a second waits for the first (#178)") {
+  const fs::path tmp = fs::temp_directory_path() / "paperboat_toolkit_one_at_a_time";
+  std::error_code ec;
+  fs::remove_all(tmp, ec);
+  const fs::path root = tmp / "repo";
+  const fs::path source = tmp / "source-solo";
+  write_file(source / "toolkit.toml", "name = \"solo\"\noptional = true\nregister = [\"register_solo\"]\n");
+  write_file(source / "CMakeLists.txt", "add_library(paperboat_fixture_solo INTERFACE)\n");
+  write_file(root / "toolkits.toml", "[[toolkits]]\nname = \"solo\"\nkind = \"optional\"\nrepo = \"" + source.generic_string() + "\"\n");
+  const DataDir data(root);
+
+  // the first install holds in its log until it is let go; the second, in another thread meanwhile, must not start
+  std::mutex mutex;
+  std::condition_variable changed;
+  bool first_in = false, release = false, second_started = false;
+  std::thread first([&] {
+    const auto r = install_toolkit("solo", "local", root, no_rebuild(), [&](std::string_view, std::string_view text) {
+      if (!text.starts_with("installing toolkit")) return;
+      std::unique_lock lock(mutex);
+      first_in = true;
+      changed.notify_all();
+      changed.wait(lock, [&] { return release; });
+    });
+    CHECK(r.ok);
+  });
+  {
+    std::unique_lock lock(mutex);
+    changed.wait(lock, [&] { return first_in; });
+  }
+  std::thread second([&] {
+    const auto r = install_toolkit("solo", "local", root, no_rebuild(), [&](std::string_view, std::string_view text) {
+      if (!text.starts_with("installing toolkit")) return;
+      std::lock_guard lock(mutex);
+      second_started = true;
+    });
+    CHECK(r.ok);
+  });
+  std::this_thread::sleep_for(std::chrono::milliseconds(300));
+  {
+    std::lock_guard lock(mutex);
+    CHECK_FALSE(second_started);
+    release = true;
+  }
+  changed.notify_all();
+  first.join();
+  second.join();
+  CHECK(second_started);
+  CHECK(fs::is_regular_file(root / "engine" / "toolkit" / "solo" / "toolkit.toml"));
   fs::remove_all(tmp, ec);
 }

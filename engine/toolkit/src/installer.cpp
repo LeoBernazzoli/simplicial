@@ -353,6 +353,13 @@ std::optional<ReleaseVersion> parse_version(std::string_view text) {
   return v;
 }
 
+// One install or uninstall at a time in this process (#178): two windows asking at once would clone into the same
+// stage folder and build in one tree.
+static std::unique_lock<std::mutex> lock_install() {
+  static std::mutex installs;
+  return std::unique_lock<std::mutex>(installs);
+}
+
 // One cmake build at a time in this process: two that touch the same build folder at once fail on
 // each other's files (MSBuild's .lib and .pdb), which is how a project broke during an install and
 // a restart build that overlapped. Take this before configuring or building.
@@ -982,6 +989,7 @@ ToolkitResult install_toolkit(std::string_view name,
                               const HostBuild& host,
                               const ToolkitLog& log,
                               std::string_view source) {
+  const auto one = lock_install();
   if (name == "builtin") {
     return {false, "cannot install built-in toolkit"};
   }
@@ -1067,6 +1075,7 @@ ToolkitResult uninstall_toolkit(std::string_view name,
                                 const fs::path& repo_root,
                                 const HostBuild& host,
                                 const ToolkitLog& log) {
+  const auto one = lock_install();
   if (name == "builtin") {
     return {false, "cannot uninstall built-in toolkit"};
   }
