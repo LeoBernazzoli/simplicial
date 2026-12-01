@@ -452,21 +452,8 @@ export function useEngine(url: string) {
       pending = [];
       dispatch({ type: "signals", list });
     };
-    // Live variables from Julix are shared by the station across sessions. The WebSocket
-    // broadcast covers most cases; polling the small HTTP snapshot keeps an open tab current even
-    // when the broadcast races a reconnect.
-    const http = url.replace(/^ws/, "http").replace(/\/$/, "");
-    let remotePoll: number | undefined;
-    const pollRemote = async () => {
-      try {
-        const response = await fetch(`${http}/variables.remote`, { cache: "no-store" });
-        if (!response.ok) return;
-        const body = (await response.json()) as { source?: string; variables?: Variables };
-        if (!stopped) dispatch({ type: "variables.remote", source: body.source ?? "", variables: body.variables ?? [] });
-      } catch {
-        // the station is between restarts; the next tick tries again
-      }
-    };
+    // Live variables from Julix come on the WebSocket: the station sends them as a client opens and whenever
+    // they change (#175).
     const connect = () => {
       const ws = new WebSocket(url);
       socket.current = ws;
@@ -474,8 +461,6 @@ export function useEngine(url: string) {
       ws.onopen = () => {
         if (stopped) return;
         dispatch({ type: "connection", value: "open" });
-        void pollRemote();
-        remotePoll ??= window.setInterval(() => void pollRemote(), 1000);
       };
       ws.onmessage = (e) => {
         if (stopped) return;

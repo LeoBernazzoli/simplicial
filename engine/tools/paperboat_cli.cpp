@@ -100,7 +100,7 @@ Start and stop (Paperboat and stations):
                              A station (folder, name or .pst): build it and run it in the foreground.
                                --port <N>      Listen port (station 51301, web UI 30471)
                                --daemon        Run in the background (Paperboat)
-                               --host <H>      The web UI's listen host (default 0.0.0.0)
+                               --host <H>      The web UI's listen host (default 127.0.0.1)
                              Station only:
                                --no-build      Skip the C++ build step
                                --clean         Clean the build directory first
@@ -946,7 +946,7 @@ int cmd_web(const std::vector<std::string_view>& args) {
   }
   auto sub = args[0];
   int port = 30471;
-  std::string host = "0.0.0.0";
+  std::string host = "127.0.0.1";
   bool daemon = false;
   fs::path folder;
 

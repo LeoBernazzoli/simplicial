@@ -61,7 +61,15 @@ test("Julix's variables reach the page with no station, and a station started la
     for (let i = 0; i < 80; i++) { try { await fetch(`http://127.0.0.1:${station}/variables.remote`); break; } catch { await sleep(250); } }
     await cmd("Page.navigate", { url: `${base}/?station=ws://localhost:${station}&open=:live.psf` });
     await until("the flow on its station", `(document.querySelector(".pg-flow .sum")?.textContent ?? "").includes("2 blocks")`, 40000);
-    await until("the station to have k from the page", `fetch("http://127.0.0.1:${station}/variables.remote").then((r) => r.json()).then((b) => b.variables.some((v) => v.name === "k" && v.value === 2.5))`, 20000);
+    // the station's live variables, read as a program reads them (no page may: #175)
+    const stationHas = async (what: string, ok: (vars: { name: string; value?: unknown }[]) => boolean) => {
+      for (let i = 0; i < 200; i++) {
+        try { if (ok(((await (await fetch(`http://127.0.0.1:${station}/variables.remote`)).json()) as { variables: { name: string; value?: unknown }[] }).variables)) return; } catch { /* restarting */ }
+        await sleep(100);
+      }
+      assert.fail(`timed out waiting for ${what}`);
+    };
+    await stationHas("the station to have k from the page", (vars) => vars.some((v) => v.name === "k" && v.value === 2.5));
 
     // the dropdown: c1's value field, ↓ lists k, a click binds it; a run shows 2.5
     const field = `document.querySelector('.react-flow__node[data-id="c1"] [aria-label="value"]')`;
@@ -86,7 +94,7 @@ test("Julix's variables reach the page with no station, and a station started la
 
     // Julix quits: the page's server drops its list, and the page takes it back from the station
     julix.close();
-    await until("k gone from the station", `fetch("http://127.0.0.1:${station}/variables.remote").then((r) => r.json()).then((b) => !b.variables.some((v) => v.name === "k"))`, 20000);
+    await stationHas("k gone from the station", (vars) => !vars.some((v) => v.name === "k"));
     assert.deepEqual(page.errors, []);
   } finally {
     julix?.close();
