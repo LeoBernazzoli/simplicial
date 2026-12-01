@@ -4,6 +4,7 @@
 #include <array>
 #include <cctype>
 #include <charconv>
+#include <chrono>
 #include <cstdio>
 #include <cstdlib>
 #include <filesystem>
@@ -13,6 +14,7 @@
 #include <regex>
 #include <set>
 #include <sstream>
+#include <thread>
 #include <tuple>
 
 #ifndef _WIN32
@@ -369,20 +371,36 @@ static std::unique_lock<std::mutex> lock_install() {
 
 // And across processes (#212): two stations, or a station and the page server, install into the same toolkits folder.
 // An flock on <toolkits>/.install.lock, held while this lives; the lock goes with the process if it dies.
+constexpr auto kInstallWait = std::chrono::minutes(30);  // a slow machine's clone and build of a big toolkit
+const char* const kInstallBusy = "another toolkit install has run for 30 minutes and still holds the toolkits folder: try again when it ends";
+
 class InstallFileLock {
  public:
-  explicit InstallFileLock(const fs::path& toolkits) {
+  // Waits for another process's install, saying so, at most kInstallWait; held() says whether it got the lock.
+  InstallFileLock(const fs::path& toolkits, const ToolkitLog& log) {
 #ifndef _WIN32
     std::error_code ec;
     fs::create_directories(toolkits, ec);
     fd_ = ::open((toolkits / ".install.lock").c_str(), O_RDWR | O_CREAT | O_CLOEXEC | O_NOFOLLOW, 0600);
-    if (fd_ >= 0)
-      while (::flock(fd_, LOCK_EX) != 0 && errno == EINTR) {
+    if (fd_ < 0) return;  // no lock file to take (a read-only folder): the install itself will say what is wrong
+    for (const auto until = std::chrono::steady_clock::now() + kInstallWait;;) {
+      if (::flock(fd_, LOCK_EX | LOCK_NB) == 0) return;
+      if (errno != EWOULDBLOCK && errno != EINTR) return;
+      if (!said_ && log) log("info", "waiting for another toolkit install to finish…");
+      said_ = true;
+      if (std::chrono::steady_clock::now() > until) {
+        ::close(fd_);
+        fd_ = -1;
+        timed_out_ = true;
+        return;
       }
+      std::this_thread::sleep_for(std::chrono::milliseconds(200));
+    }
 #else
-    (void)toolkits;  // shortcut: the process lock only on Windows; LockFileEx when two Windows processes install at once
+    (void)toolkits, (void)log;  // shortcut: the process lock only on Windows; LockFileEx when two Windows processes install at once
 #endif
   }
+  [[nodiscard]] bool timed_out() const { return timed_out_; }
   InstallFileLock(const InstallFileLock&) = delete;
   InstallFileLock& operator=(const InstallFileLock&) = delete;
   ~InstallFileLock() {
@@ -393,6 +411,7 @@ class InstallFileLock {
 
  private:
   int fd_ = -1;
+  bool said_ = false, timed_out_ = false;
 };
 
 // One cmake build at a time in this process: two that touch the same build folder at once fail on
@@ -1030,7 +1049,8 @@ ToolkitResult install_toolkit(std::string_view name,
   }
   const fs::path root = repo_root.empty() ? find_repo_root() : repo_root;
   if (root.empty()) return {false, "cannot find the engine's root (engine/toolkit)"};
-  const InstallFileLock across(toolkits_dir(root));
+  const InstallFileLock across(toolkits_dir(root), log);
+  if (across.timed_out()) return {false, kInstallBusy};
   std::string why;
   const auto entries = registry_entries(root, &why);
   const ToolkitEntry* entry = find_entry(entries, name);
@@ -1117,7 +1137,8 @@ ToolkitResult uninstall_toolkit(std::string_view name,
   }
   const fs::path root = repo_root.empty() ? find_repo_root() : repo_root;
   if (root.empty()) return {false, "cannot find the engine's root (engine/toolkit)"};
-  const InstallFileLock across(toolkits_dir(root));
+  const InstallFileLock across(toolkits_dir(root), log);
+  if (across.timed_out()) return {false, kInstallBusy};
   std::string why;
   const auto entries = registry_entries(root, &why);
   const ToolkitEntry* entry = find_entry(entries, name);

@@ -436,15 +436,17 @@ TEST_CASE("an install waits for one in another process: the toolkits folder's lo
   const int other = ::open((root / "engine" / "toolkit" / ".install.lock").c_str(), O_RDWR | O_CREAT, 0600);
   REQUIRE(other >= 0);
   REQUIRE(::flock(other, LOCK_EX) == 0);
-  std::atomic<bool> started = false;
+  std::atomic<bool> started = false, waiting = false;
   std::thread ours([&] {
     const auto r = install_toolkit("solo", "local", root, no_rebuild(), [&](std::string_view, std::string_view text) {
       if (text.starts_with("installing toolkit")) started = true;
+      if (text.starts_with("waiting for another toolkit install")) waiting = true;
     });
     CHECK(r.ok);
   });
   std::this_thread::sleep_for(std::chrono::milliseconds(300));
   CHECK_FALSE(started);  // it waits for the other
+  CHECK(waiting);        // and says so
   ::close(other);        // the other is done
   ours.join();
   CHECK(started);

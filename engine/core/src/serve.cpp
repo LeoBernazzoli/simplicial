@@ -58,7 +58,11 @@ ix::HttpResponsePtr respond(int status, const std::string& type, std::string bod
   ix::WebSocketHttpHeaders headers;
   headers["Content-Type"] = type;
   headers["Cache-Control"] = "no-cache";
-  return std::make_shared<ix::HttpResponse>(status, status == 200 ? "OK" : "Not Found", ix::HttpErrorCode::Ok, headers,
+  static const std::map<int, std::string> reasons = {{200, "OK"}, {202, "Accepted"}, {400, "Bad Request"}, {403, "Forbidden"},
+                                                     {404, "Not Found"}, {405, "Method Not Allowed"}, {409, "Conflict"},
+                                                     {500, "Internal Server Error"}, {502, "Bad Gateway"}, {503, "Service Unavailable"}};
+  const auto reason = reasons.find(status);
+  return std::make_shared<ix::HttpResponse>(status, reason == reasons.end() ? "Error" : reason->second, ix::HttpErrorCode::Ok, headers,
                                             std::move(body));
 }
 
