@@ -23,13 +23,14 @@ permissions:
 jobs:
   tarball:
     runs-on: ubuntu-24.04
+    permissions: { contents: read, id-token: write, attestations: write }  # the provenance below
     env:
       CXX: g++-14
       CC: gcc-14
     steps:
-      - uses: actions/checkout@v5
-      - uses: actions/setup-node@v5
-        with: { node-version: 22, cache: npm }
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09  # v5.1.0
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444  # v5.0.0
+        with: { node-version: 22 }  # no npm cache: a release builds from the lockfile alone
       - run: npm ci && npm run build
       - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends ninja-build
       - run: |
@@ -46,7 +47,10 @@ jobs:
           $top/bin/simplicial-engine --help > /dev/null
           tar -czf $top.tar.gz $top
           echo "TARBALL=$top.tar.gz" >> $GITHUB_ENV
-      - uses: actions/upload-artifact@v4
+      # who built it, from which commit: gh attestation verify simplicial-<version>.tar.gz -R paperboatlab/simplicial
+      - uses: actions/attest-build-provenance@e8998f949152b193b063cb0ec769d69d929409be  # v2.4.0
+        with: { subject-path: "${{ env.TARBALL }}" }
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02  # v4.6.2
         with: { name: release, path: "${{ env.TARBALL }}", if-no-files-found: error }
 
   # the release as a user installs it, with the newest paperboat and apps: nothing is published until its journeys
@@ -62,7 +66,7 @@ jobs:
     runs-on: ubuntu-24.04
     permissions: { contents: write }
     steps:
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093  # v4.3.0
         with: { name: release }
       - run: |
           gh release create "$GITHUB_REF_NAME" simplicial-*.tar.gz --repo "$GITHUB_REPOSITORY" --generate-notes \
