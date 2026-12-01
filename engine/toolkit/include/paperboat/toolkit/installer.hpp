@@ -7,6 +7,7 @@
 #include <compare>
 #include <filesystem>
 #include <functional>
+#include <map>
 #include <mutex>
 #include <optional>
 #include <string>
@@ -36,6 +37,7 @@ struct ToolkitEntry {
   std::vector<std::string> blocks;  // block types it provides, from toolkits.toml
   std::vector<std::string> needs;  // toolkits it requires built first, from toolkits.toml
   std::vector<std::string> packages;  // the built-in entry's packages (base, board, …), as registered
+  std::map<std::string, std::string> commits;  // release tag -> its commit, from toolkits.toml's [toolkits.commits]
 };
 
 struct ToolkitInspectBlock {
@@ -104,7 +106,12 @@ bool version_in_range(std::string_view version, std::string_view range);
 // Releases only, unless `include_prereleases`.
 std::vector<std::string> parse_release_tags(std::string_view ls_remote_output, bool include_prereleases = false);
 
-// Fetch release tags from remote repository.
+// Why a clone of `url` at `ref` with HEAD `commit` must not install (#170), or empty: from the registry's own repo,
+// a release tag must be pinned in the entry's `commits` and HEAD must be that commit. An entry with no pins (an
+// older registry), another source, or a branch (dev) isn't checked.
+std::string pin_error(const ToolkitEntry& entry, std::string_view url, std::string_view ref, std::string_view commit);
+
+// Fetch release tags from remote repository; from the registry's repo, only the pinned ones.
 std::vector<std::string> list_releases(const ToolkitEntry& entry, const ToolkitLog& log = {});
 
 // An installed toolkit is outdated when a newer release exists, or, installed from main ("dev"), when main moved on.

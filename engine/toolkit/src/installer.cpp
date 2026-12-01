@@ -400,7 +400,22 @@ std::vector<std::string> list_releases(const ToolkitEntry& entry, const ToolkitL
     if (log) log("warn", "could not list tags from " + url);
     return {};
   }
-  return parse_release_tags(out);
+  auto versions = parse_release_tags(out);
+  if (url == entry.repo && !entry.commits.empty())  // a tag not pinned yet would only be refused at install
+    std::erase_if(versions, [&](const std::string& v) { return !entry.commits.contains("v" + v) && !entry.commits.contains(v); });
+  return versions;
+}
+
+std::string pin_error(const ToolkitEntry& entry, std::string_view url, std::string_view ref, std::string_view commit) {
+  if (url != entry.repo || entry.commits.empty() || ref == "main" || ref == "dev" || ref == "local") return {};
+  const auto pin = entry.commits.find(std::string(ref));
+  if (pin == entry.commits.end())
+    return "toolkit \"" + entry.name + "\" " + std::string(ref) + " isn't pinned in toolkits.toml: update paperboat for newer " +
+           "releases, or install it from --repo";
+  if (pin->second != commit)
+    return "toolkit \"" + entry.name + "\" " + std::string(ref) + " is commit " + std::string(commit) + ", but toolkits.toml pins " +
+           pin->second + ": the tag moved, so it was not installed";
+  return {};
 }
 
 // An installed package: <prefix>/bin/simplicial-engine with its files in <prefix>/share/paperboat.
@@ -533,6 +548,11 @@ std::vector<ToolkitEntry> parse_toolkits_manifest(std::string_view toml_text) {
     if (const auto* needed = (*tbl)["needs"].as_array()) {
       for (const auto& r : *needed) {
         if (auto v = r.value<std::string>()) e.needs.push_back(*v);
+      }
+    }
+    if (const auto* commits = (*tbl)["commits"].as_table()) {
+      for (const auto& [tag, sha] : *commits) {
+        if (auto v = sha.value<std::string>()) e.commits.emplace(std::string(tag.str()), *v);
       }
     }
     // `repo` is a suggested source only: a user may install the toolkit from any repository
@@ -720,6 +740,10 @@ ToolkitResult install_files(const ToolkitEntry& entry, std::string_view requeste
     if (!available.empty()) {
       version = available.front();
       git_ref = "v" + version;
+    } else if (source_text == entry.repo && !entry.commits.empty()) {
+      // pinned, but no pinned tag can be fetched: never fall back to main, which no pin covers (#170)
+      return {false, "no pinned release of toolkit \"" + entry.name + "\" can be fetched from " + source_text +
+                         ": install --version dev to build its main branch"};
     } else {
       version = "dev";
       git_ref = "main";
@@ -775,6 +799,10 @@ ToolkitResult install_files(const ToolkitEntry& entry, std::string_view requeste
 
     run_cmd({"git", "-C", stage_dir.string(), "rev-parse", "HEAD"}, root, {}, nullptr, &commit);
     commit = trim_line(commit);
+    if (auto why = pin_error(entry, source_text, git_ref, commit); !why.empty()) {
+      fs::remove_all(stage_dir, ec);
+      return {false, std::move(why)};
+    }
   }
 
   // Backup existing install if present

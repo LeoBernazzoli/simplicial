@@ -647,6 +647,46 @@ description = "Quadratic and linear programs."
   CHECK_FALSE(tk::list_toolkits(root, station_dir)[1].installed);
   CHECK_FALSE(logs.empty());
 
+  // A release from the registry's repo installs only at the commit toolkits.toml pins for its tag (#170)
+  {
+    REQUIRE(std::system(("git -C '" + remote.string() + "' tag v0.1.0 && git -C '" + remote.string() + "' tag v0.2.0").c_str()) == 0);
+    const std::string url = "file://" + remote.string();
+    std::string head;
+    REQUIRE(tk::run_command({"git", "-C", remote.string(), "rev-parse", "HEAD"}, {}, {}, nullptr, &head) == 0);
+    head = head.substr(0, 40);
+    const auto registry_pinning = [&](const std::string& pin) {
+      std::ofstream(registry / "toolkits.toml") << "[[toolkits]]\nname = \"opencv\"\nkind = \"optional\"\nrepo = \"" << url
+                                                << "\"\n[toolkits.commits]\n\"v0.1.0\" = \"" << pin << "\"\n";
+    };
+    const tk::HostBuild host{.source_dir = {}, .build_dir = {}, .skip_rebuild = true};
+    registry_pinning(std::string(40, '0'));
+    const auto moved = tk::install_toolkit("opencv", "0.1.0", root, host, logger);
+    CHECK_FALSE(moved.ok);
+    CHECK_THAT(moved.message, ContainsSubstring("the tag moved"));
+    CHECK_FALSE(fs::exists(root / "engine" / "toolkit" / "opencv"));
+
+    registry_pinning(head);
+    const auto unpinned = tk::install_toolkit("opencv", "0.2.0", root, host, logger);
+    CHECK_FALSE(unpinned.ok);
+    CHECK_THAT(unpinned.message, ContainsSubstring("isn't pinned"));
+    CHECK(tk::list_releases(tk::list_toolkits(root, station_dir)[1]) == std::vector<std::string>{"0.1.0"});
+    const auto pinned = tk::install_toolkit("opencv", "", root, host, logger);  // the newest pinned release
+    INFO(pinned.message);
+    CHECK(pinned.ok);
+    CHECK(tk::uninstall_toolkit("opencv", root, host, logger).ok);
+
+    // the pinned tag gone: a default install refuses, never main; only an explicit dev install takes main
+    REQUIRE(std::system(("git -C '" + remote.string() + "' tag -d v0.1.0 >/dev/null").c_str()) == 0);
+    const auto gone = tk::install_toolkit("opencv", "", root, host, logger);
+    CHECK_FALSE(gone.ok);
+    CHECK_THAT(gone.message, ContainsSubstring("no pinned release"));
+    CHECK_FALSE(fs::exists(root / "engine" / "toolkit" / "opencv"));
+    CHECK(tk::install_toolkit("opencv", "dev", root, host, logger).ok);
+    CHECK(tk::uninstall_toolkit("opencv", root, host, logger).ok);
+    std::ofstream(registry / "toolkits.toml") << "[[toolkits]]\nname = \"opencv\"\nkind = \"optional\"\nrepo = \"" << remote.string()
+                                              << "\"\ndescription = \"OpenCV toolkit\"\n";
+  }
+
   // An explicit local folder installs without git or the manifest's suggested repo.
   const fs::path local = tmp / "local-opencv";
   fs::create_directories(local / "engine" / "toolkit" / "opencv");
