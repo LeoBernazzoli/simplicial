@@ -92,6 +92,8 @@ async function openNotch(page: Page) {
     await page.until("the run notch open", held, 3000).catch(() => {});
   }
   await page.until("the run notch open, its focus in", held);
+  // and still: it rises, then widens, and its content slides in; a click aimed before then lands where a key was
+  await page.until("the run notch still", `!document.getAnimations().some((a) => a.playState === "running" && a.effect?.target?.closest?.(".notch"))`, 5000);
 }
 /** Runs, and gives how long the run took on the wall clock, s: from Run to done. */
 async function timedRun(page: Page, ms = 60000) {
