@@ -3,7 +3,8 @@
 // the same trace. A run goes as fast as it can, then replays on the timeline: scrubbing moves the Scope; paced at 2×,
 // a run takes half its sim time. On the scratchpad: Run settings disables what changes nothing (no block there follows the
 // solver), a Sine into a Scope follows the solver's steps (#126), and with a continuous Integrator installed, max step and
-// sub-steps change the trace.
+// sub-steps change the trace. The Scope's time axis follows the run, a window of it slides along a paced run and a replay's
+// playhead, and a finished run fits whole (#206).
 // SIMPLICIAL_E2E_SHOTS=<folder> keeps a screenshot of each step.
 import assert from "node:assert/strict";
 import { spawn, type ChildProcess } from "node:child_process";
@@ -303,6 +304,128 @@ test("the scratchpad: Refine draws a Sine at RK45's max step more finely, and Ou
   const one = await at("Refine", "1"), four = await at("Refine", "4");
   assert.notEqual(one, four, "Refine 4 draws the Sine inside each step");
   assert.notEqual(await at("Output step, s", "0.5"), four, "an output step of 0.5 s draws it coarser again");
+}, { bin: STATION, flow: sineOn([], [{ from: ["sine", "y"], to: ["scope", "a"] }]) }));
+
+/** The Scope's time axis, [from, to] s: where its A/B cursors land (a third and two thirds along it). */
+async function xRange(page: Page): Promise<[number, number]> {
+  const ab = `[...document.querySelectorAll(".pg-board .scope .pb-plot2d-btn")].find((b) => b.textContent.trim() === "A/B")`;
+  await page.mouse(ab);
+  await page.until("the cursors' readout", `document.querySelector(".pg-board .scope-readout")`);
+  const [c1, c2] = await page.run<number[]>(`[...document.querySelectorAll(".pg-board .scope-readout span")].slice(0, 2).map((s) => parseFloat(s.textContent.split(" ")[1]))`);
+  await page.mouse(ab);  // off again
+  return [2 * c1 - c2, 2 * c2 - c1];
+}
+/** Clicks the run's line in the notch `fraction` along it: a replay's playhead there. */
+async function seek(page: Page, fraction: number) {
+  await openNotch(page);
+  const at = await page.run<[number, number]>(`(() => { const b = document.querySelector('.notch-full [role=slider]').getBoundingClientRect(); return [b.x + b.width * ${fraction}, b.y + b.height / 2]; })()`);
+  for (const type of ["mousePressed", "mouseReleased"]) await page.cmd("Input.dispatchMouseEvent", { type, x: at[0], y: at[1], button: "left", clickCount: 1 });
+}
+const playhead = (page: Page) => page.run<number>(`Number(document.querySelector('.notch-full [role=slider]').getAttribute("aria-valuenow"))`);
+/** Does `set` in the run notch's ⋯ (the run's length and speed are there), then closes it. */
+async function inMore(page: Page, set: () => Promise<unknown>) {
+  await openNotch(page);
+  await page.mouse(`document.querySelector('.run-more .key')`);
+  await page.until("the notch's ⋯", `document.querySelector(".run-more-pop")`);
+  await set();
+  await page.mouse(`document.querySelector('.run-more .key')`);
+}
+/** Types a run length into the run notch. */
+const length = (page: Page, s: string) => inMore(page, async () => {
+  await page.run(`document.querySelector('.run-more-pop input[aria-label^="Run length"]').select()`);
+  await page.cmd("Input.insertText", { text: s });
+  await page.key("Enter", "Enter", 13);
+});
+/** Leaves a replay: the first Esc closes the open notch, the next leaves the replay. */
+async function leaveReplay(page: Page) {
+  await page.run(`document.activeElement?.blur()`);
+  await page.key("Escape", "Escape", 27);
+  await page.until("the notch closed", `!document.querySelector(".notch[data-open]")`);
+  await page.key("Escape", "Escape", 27);
+}
+const near = ([a, b]: [number, number], [x, y]: [number, number], what: string) =>
+  assert.ok(Math.abs(a - x) < 0.2 && Math.abs(b - y) < 0.3, `${what}: the Scope shows ${a.toFixed(2)}…${b.toFixed(2)} s, not ${x}…${y} s`);
+
+test("the scratchpad: the Scope's time axis follows the run, at any length, Refine and Output step, and in replay", { skip: missing, timeout: 240_000 }, () => onStation("scratch-follow", async (page, shot) => {
+  await timedRun(page);
+  await settled(page);
+  near(await xRange(page), [0, 4], "a 4 s run");
+  await length(page, "20");
+  await timedRun(page);
+  await settled(page);
+  await shot("follow-20s");
+  near(await xRange(page), [0, 20], "then a 20 s run");
+  await runWith(page, () => typeIn(page, "Refine", "4"));
+  near(await xRange(page), [0, 20], "a 20 s run at Refine 4");
+  await runWith(page, () => typeIn(page, "Output step, s", "0.5"));
+  near(await xRange(page), [0, 20], "a 20 s run at an output step of 0.5 s");
+  await length(page, "7");
+  await timedRun(page);
+  await settled(page);
+  near(await xRange(page), [0, 7], "a shorter run after it");
+  // replay: scrubbed to a quarter, the Scope shows the run up to the playhead
+  await seek(page, 0.25);
+  await page.until("the playhead near 1.75 s", `Math.abs(Number(document.querySelector('.notch-full [role=slider]').getAttribute("aria-valuenow")) - 1.75) < 0.3`);
+  await settled(page);
+  near(await xRange(page), [0, await playhead(page)], "scrubbed in replay");
+  await shot("follow-replay");
+  await leaveReplay(page);
+  // a pan on the result freezes it; the next run follows again
+  const over = await page.run<[number, number]>(`(() => { const b = document.querySelector(".pg-board .scope .u-over").getBoundingClientRect(); return [b.x + b.width / 2, b.y + b.height / 2]; })()`);
+  await page.cmd("Input.dispatchMouseEvent", { type: "mouseMoved", x: over[0], y: over[1] });
+  await page.cmd("Input.dispatchMouseEvent", { type: "mousePressed", x: over[0], y: over[1], button: "left", clickCount: 1 });
+  await page.cmd("Input.dispatchMouseEvent", { type: "mouseMoved", x: over[0] + 80, y: over[1], button: "left", buttons: 1 });
+  await page.cmd("Input.dispatchMouseEvent", { type: "mouseReleased", x: over[0] + 80, y: over[1], button: "left", clickCount: 1 });
+  const panned = await xRange(page);
+  assert.ok(panned[0] < -0.5, `the pan moved the axis: ${panned}`);
+  await timedRun(page);
+  await settled(page);
+  near(await xRange(page), [0, 7], "the run after a pan");
+}, { bin: STATION, flow: sineOn([], [{ from: ["sine", "y"], to: ["scope", "a"] }]) }));
+
+test("the scratchpad: a Scope with a time window slides it along a paced run and a replay's playhead, and fits a finished run whole", { skip: missing, timeout: 240_000 }, () => onStation("scratch-window", async (page, shot) => {
+  await timedRun(page);
+  // ⋯ › window 5 s
+  await page.run(`document.querySelector('.pg-board .scope button[aria-label="More"]').click()`);
+  await page.until("the Scope's menu", `document.querySelector(".pg-board .scope-pop")`, 5000);
+  const win = `[...document.querySelectorAll(".pg-board .scope-pop label")].find((l) => l.textContent.trim().startsWith("window")).querySelector("input")`;
+  await page.run(`${win}.select()`);
+  await page.cmd("Input.insertText", { text: "5" });
+  await page.run(`${win}.blur()`);
+  await page.key("Escape", "Escape", 27);
+  await length(page, "20");
+  await timedRun(page);
+  await settled(page);
+  await shot("window-end");
+  near(await xRange(page), [0, 20], "a finished 20 s run, window 5 s");
+  // in replay the window slides with the playhead, as Simulink's Scope does
+  await seek(page, 0.5);
+  await page.until("the playhead at 10 s", `Math.abs(Number(document.querySelector('.notch-full [role=slider]').getAttribute("aria-valuenow")) - 10) < 0.3`);
+  await settled(page);
+  await shot("window-replay");
+  const at10 = await playhead(page);
+  near(await xRange(page), [at10 - 5, at10], "scrubbed to 10 s in replay");
+  await leaveReplay(page);
+  // paced at 1×: the 5 s window slides along with the run
+  await length(page, "12");
+  await inMore(page, () => choose(page, "Speed", "1×", `document.querySelector(".run-more-pop")`));
+  await openNotch(page);
+  await page.click(".notch-full .key", "Run");
+  await page.until("the run started", `document.querySelector('.run-state[data-status="running"]')`, 5000);
+  await page.until("8 s into the run", `parseFloat(document.querySelector(".notch-full .run-time")?.textContent ?? "0") >= 8`, 20000);
+  const [from, to] = await xRange(page);
+  await shot("window-paced");
+  assert.ok(Math.abs(to - from - 5) < 0.3 && to > 7.5 && to < 11, `mid-run, the Scope shows ${from.toFixed(2)}…${to.toFixed(2)} s, not a 5 s window ending near 8 s`);
+  await page.until("the run done", `document.querySelector('.run-state[data-status="done"]')`, 30000);
+  await settled(page);
+  await shot("window-paced-end");
+  near(await xRange(page), [0, 12], "the paced run, done");
+  await seek(page, 0.75);
+  await page.until("the playhead at 9 s", `Math.abs(Number(document.querySelector('.notch-full [role=slider]').getAttribute("aria-valuenow")) - 9) < 0.3`);
+  await settled(page);
+  await shot("window-paced-replay");
+  const at9 = await playhead(page);
+  near(await xRange(page), [at9 - 5, at9], "the paced run scrubbed to 9 s");
 }, { bin: STATION, flow: sineOn([], [{ from: ["sine", "y"], to: ["scope", "a"] }]) }));
 
 test("the scratchpad: with nothing for the solver, Run settings disables it and says why", { skip: missing, timeout: 180_000 }, () => onStation("scratch-unused", async (page) => {

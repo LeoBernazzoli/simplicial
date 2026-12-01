@@ -20,7 +20,7 @@ export function ScopeInstrument({ name, state, settings, onSettings, size, sourc
   });
   const wired = inputs.filter((i) => sources[i]).map((i) => sources[i].label);
   return (
-    <Scope name={name} channels={channels} version={state.traceVersion} live={state.run?.status === "running"}
+    <Scope name={name} channels={channels} version={state.traceVersion} live={state.run?.status === "running"} replay={!!state.replay?.active}
       settings={(settings ?? {}) as ScopeSettings} onSettings={onSettings} small={size === "normal" || size === "compact"}
       placeholder={wired.length ? `${wired.join(" · ")}: waits for a run` : `Wire outputs into ${inputs.join(", ") || "its inputs"}, or + tap`}
       taps={taps} onTap={onTap} />
