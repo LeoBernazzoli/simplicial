@@ -26,7 +26,7 @@ jobs:
     outputs:
       engine: ${{ steps.c.outputs.engine }}
     steps:
-      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09  # v5.1.0
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with: { fetch-depth: 2 }
       - id: c
         run: scripts/changed.sh "engine=engine,protocol,bin,scripts,commands.toml,:(glob)**/CMakeLists.txt,:(glob)**/*.cmake,.github/workflows"
@@ -39,10 +39,10 @@ jobs:
       CMAKE_CXX_COMPILER_LAUNCHER: ccache
       CMAKE_C_COMPILER_LAUNCHER: ccache
     steps:
-      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09  # v5.1.0
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
       - name: Install build tools
         run: sudo apt-get update && sudo apt-get install -y --no-install-recommends ninja-build ccache
-      - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830  # v4.3.0
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6.1.0
         with:
           path: ~/.cache/ccache
           key: ccache-engine-${{ github.sha }}
@@ -70,7 +70,7 @@ jobs:
           cd "$GITHUB_WORKSPACE"
           PAPERBOATD="$RUNNER_TEMP/pb/usr/bin/paperboatd" scripts/sandbox.sh -- engine/build/tests/paperboat_tests "an example's station can't write into the example*"
       # end to end: the engine just built, the page, and the runner's Chrome
-      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444  # v5.0.0
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1  # v7.1.0
         with: { node-version: 22, cache: npm }
       - run: npm ci && npm run build
       - run: npm run e2e
@@ -86,8 +86,8 @@ jobs:
     container: fedora:43
     steps:
       - run: dnf install -y --setopt=install_weak_deps=False git gcc-c++ cmake ninja-build python3 ccache
-      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09  # v5.1.0
-      - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830  # v4.3.0
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6.1.0
         with:
           path: ~/.cache/ccache
           key: ccache-bare-host-${{ github.sha }}
@@ -98,7 +98,7 @@ jobs:
     name: Protocol types current
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09  # v5.1.0
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
       - run: python3 protocol/gen_ts.py --check
       # every workflow parses: release.yml didn't after #125, and GitHub ran none of its jobs, a tag's included
       - name: Workflows parse, actions pinned
@@ -110,8 +110,8 @@ jobs:
     name: Page (typecheck, tests, build)
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09  # v5.1.0
-      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444  # v5.0.0
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1  # v7.1.0
         with: { node-version: 22, cache: npm }
       - run: npm ci
       - run: npm run typecheck
