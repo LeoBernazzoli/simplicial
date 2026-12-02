@@ -149,6 +149,8 @@ export const clearRecent = async (): Promise<RecentStore> => (await ask("/__pape
 export const settingsIO: SettingsIO = {
   get: async () => (await ask("/__paperboat/settings")).json(),
   put: async (patch) => (await ask("/__paperboat/settings", page(patch))).json(),
+  // the page going (a morph, a close): what is picked and not yet written, in a request that outlives the page
+  flush: (patch) => void fetch("/__paperboat/settings", { ...page(patch), keepalive: true }).catch(() => {}),
   watch: (on) => {
     let live = true, rev = -1;
     void (async () => {

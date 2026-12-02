@@ -59,3 +59,19 @@ test("Open example: the server's list (none when it fails), and open posts the i
     globalThis.fetch = real;
   }
 });
+
+test("settings: the flush sends the picks not yet written as a keepalive POST the page server takes", async () => {
+  const { settingsIO } = await import("../src/hubs.ts");
+  const sent: { url: string; init: RequestInit }[] = [];
+  const was = globalThis.fetch;
+  globalThis.fetch = (async (url: string, init: RequestInit) => { sent.push({ url, init }); return new Response("{}"); }) as typeof fetch;
+  try {
+    settingsIO.flush!({ theme: "dark" });
+  } finally { globalThis.fetch = was; }
+  assert.equal(sent.length, 1);
+  assert.equal(sent[0].url, "/__paperboat/settings");
+  assert.equal(sent[0].init.method, "POST");
+  assert.equal(sent[0].init.keepalive, true, "outlives the page");
+  assert.equal((sent[0].init.headers as Record<string, string>)["X-Paperboat-Page"], "1");
+  assert.equal(sent[0].init.body, '{"theme":"dark"}');
+});
