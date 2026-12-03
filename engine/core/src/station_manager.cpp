@@ -422,6 +422,23 @@ bool StationManager::stop_user_service(const std::string& unit_name, int ours) {
 // The process a record of ours (a station's, a page server's) says holds `port`; 0 when none does.
 static int recorded_pid(int port);
 
+// When a process started (Linux: /proc/<pid>/stat field 22, clock ticks since boot); 0 where unknown. A record keeps
+// it, so a PID reused by another process after ours died is never taken for ours.
+static long long process_start(int pid) {
+#ifdef __linux__
+  std::ifstream in("/proc/" + std::to_string(pid) + "/stat");
+  const std::string stat((std::istreambuf_iterator<char>(in)), {});
+  const auto end = stat.rfind(')');  // the name in (...) may hold spaces: count the fields after it, from field 3
+  if (end == std::string::npos) return 0;
+  std::istringstream fields(stat.substr(end + 1));
+  std::string field;
+  for (int i = 3; i <= 22 && fields >> field; ++i)
+    if (i == 22) return std::strtoll(field.c_str(), nullptr, 10);
+#endif
+  (void)pid;
+  return 0;
+}
+
 // Only what is ours goes (#177): the process a record of ours names, when it is the one on the port. Another
 // program on the port (another app's server) is never stopped: false, and the port stays in use.
 bool StationManager::free_port(int port, int timeout_ms) {
@@ -563,7 +580,11 @@ static int recorded_pid(int port) {
     if (!read_record(dir / ("station-" + std::to_string(port) + ".json"), text)) continue;
     const json doc = json::parse(text, nullptr, false);
     const auto number = [&](const char* key) { return doc.is_object() && doc.contains(key) && doc[key].is_number_integer() ? doc[key].get<int>() : 0; };
-    if (const int pid = number("pid"); number("port") == port && pid > 0 && ProcessRunner::is_alive(pid)) return pid;
+    const int pid = number("pid");
+    if (number("port") != port || pid <= 0 || !ProcessRunner::is_alive(pid)) continue;
+    // a record that knows when its process started: the PID must still be that process, not a reuse of it
+    const long long started = doc.contains("pid_start") && doc["pid_start"].is_number_integer() ? doc["pid_start"].get<long long>() : 0;
+    if (started == 0 || process_start(pid) == started) return pid;
   }
   return 0;
 }
@@ -587,6 +608,7 @@ void StationManager::register_running_station(const RunningStation& station) {
       {"ws_url", local_ws(station.ws_url) ? station.ws_url : ws_url(station.port)},
       {"started_at", station.started_at > 0 ? station.started_at : current_timestamp()}};
   if (station.page) doc["page"] = true;
+  if (const long long started = process_start(station.pid)) doc["pid_start"] = started;
 
   const std::string text = doc.dump(2) + '\n';
   write_record(p, text);
@@ -1498,7 +1520,7 @@ bool StationManager::stop_station(const std::string& target, bool all) {
     return true;
   }
 
-  bool any_stopped = false;
+  bool any_stopped = false, held = false;
   for (const auto& b : list) {
     bool match = all;
     if (!all) {
@@ -1508,7 +1530,10 @@ bool StationManager::stop_station(const std::string& target, bool all) {
 
     if (match) {
       std::cout << "Stopping station on port " << b.port << " (PID " << b.pid << ")…\n";
-      free_port(b.port, 2000);
+      if (!free_port(b.port, 2000)) {
+        std::cerr << "error: port " << b.port << " is held by another program, not this station: left alone\n";
+        held = true;
+      }
       unregister_running_station(b.port);
       any_stopped = true;
     }
@@ -1529,7 +1554,7 @@ bool StationManager::stop_station(const std::string& target, bool all) {
     return false;
   }
 
-  return true;
+  return !held;
 }
 
 bool StationManager::restart_station(const std::string& target, const StationRunOptions& opts) {
@@ -1628,7 +1653,10 @@ bool StationManager::start_app(int port, const std::string& host, bool daemon, c
 
 bool StationManager::stop_app(int port) {
   std::cout << "==> Stopping web application on port " << port << "…\n";
-  free_port(port, 2000);  // a unit of ours on it too; never another's paperboat-web.service
+  if (!free_port(port, 2000)) {  // a unit of ours on it too; never another's paperboat-web.service
+    std::cerr << "error: port " << port << " is held by another program, not Paperboat's web app: left alone\n";
+    return false;
+  }
   std::cout << "==> Web application stopped.\n";
   return true;
 }

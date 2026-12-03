@@ -1199,3 +1199,39 @@ TEST_CASE("a paperboat user unit is stopped only when it runs a process of ours,
   ::setenv("PATH", path.c_str(), 1);
   fs::remove_all(tmp);
 }
+
+TEST_CASE("a record's PID reused by another process isn't ours; stop and web stop say so and fail when the port stays held") {
+  const fs::path cli = find_cli();
+  REQUIRE(fs::is_regular_file(cli));
+  const int port = 22900 + static_cast<int>(std::chrono::steady_clock::now().time_since_epoch().count() % 90);
+  const std::string listen = "import socket,time\ns=socket.socket()\ns.setsockopt(socket.SOL_SOCKET,socket.SO_REUSEADDR,1)\n"
+                             "s.bind(('127.0.0.1'," + std::to_string(port) + "))\ns.listen()\ntime.sleep(60)\n";
+  const int other = core::ProcessRunner::run_detached({"python3", "-c", listen}, {}, {}, {});
+  REQUIRE(other > 0);
+  for (int i = 0; i < 100 && !core::StationManager::is_port_listening(port); ++i) std::this_thread::sleep_for(std::chrono::milliseconds(50));
+
+  // a record of ours names that PID, but from a process that started at another time: ours died, the PID was reused
+  core::RunningStation record;
+  record.port = port;
+  record.pid = other;
+  core::StationManager::register_running_station(record);
+  const fs::path file = core::StationManager::runtime_record_path(port);
+  auto doc = nlohmann::json::parse(std::ifstream(file));
+  REQUIRE(doc.contains("pid_start"));
+  doc["pid_start"] = doc["pid_start"].get<long long>() + 1;
+  std::ofstream(file) << doc.dump();
+
+  CHECK_FALSE(core::StationManager::free_port(port, 500));
+  const auto web = core::ProcessRunner::run_sync({cli.string(), "web", "stop", "--port", std::to_string(port)});
+  CHECK(web.exit_code != 0);
+  CHECK_THAT(web.stderr_text, ContainsSubstring("held by another program"));
+  CHECK_THAT(web.stdout_text, !ContainsSubstring("stopped"));
+  const auto stop = core::ProcessRunner::run_sync({cli.string(), "stop", std::to_string(port)});
+  CHECK(stop.exit_code != 0);
+  CHECK_THAT(stop.stderr_text, ContainsSubstring("held by another program"));
+  CHECK(core::ProcessRunner::is_alive(other));
+  CHECK(core::StationManager::is_port_listening(port));
+
+  core::StationManager::unregister_running_station(port);
+  core::ProcessRunner::kill_pid(other, SIGKILL, 200);
+}
