@@ -7,7 +7,8 @@ import type { AppEntry, AppSession, RecentStore, SettingsIO, Workspace } from "@
 import type { FileEntry } from "@paperboatlab/ui/files";
 import { PLACE_NAMES, type Hub, type HubPlace } from "@paperboatlab/ui/hub";
 import type { Example } from "@paperboatlab/ui";
-import type { StationFlow, StationFlow0 } from "./protocol.ts";
+import type { StationFlow, StationFlow0, SubsystemFile } from "./protocol.ts";
+import { parsePss } from "./flow/pss.ts";
 import { parseFlow } from "./project.ts";
 
 export { parseFlow };
@@ -87,6 +88,10 @@ export const listHub = async (r: Root): Promise<HubEntry[]> => {
 };
 export const readFlow = async (r: Root, path: string): Promise<StationFlow | StationFlow0> =>
   parseFlow(await (await ask(`/__paperboat/hub/file${q(r, path)}`)).text());
+/** A subsystem file (#235), as `readFlow` and `writeFlow` a flow: the same route takes both. */
+export const readPss = async (r: Root, path: string) => parsePss(await (await ask(`/__paperboat/hub/file${q(r, path)}`)).text());
+export const writePss = async (r: Root, path: string, file: SubsystemFile) =>
+  void (await ask(`/__paperboat/hub/file${q(r, path)}`, { ...page(), body: JSON.stringify(file, null, 2) }));
 export const writeFlow = async (r: Root, path: string, flow: StationFlow) =>
   void (await ask(`/__paperboat/hub/file${q(r, path)}`, { ...page(), body: JSON.stringify(flow, null, 2) }));
 /** The installed apps and the types each opens (`paperboat app list`, apps.toml `opens`); none without the CLI. */

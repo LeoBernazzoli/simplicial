@@ -438,8 +438,10 @@ export type GraphGroup = {
   })[];
   /** Story outputs that read as unwired after its path leaves. */
   release?: [string, string][];
+  /** A subsystem's or story's own parameters (its mask): the blocks inside refer to them by name, and each takes its value from values, else its default (value). Stations never see them: the page fills them in before a run. */
+  mask?: Variables;
   source?: SubsystemSource;
-  /** A linked subsystem's parameter values, by name; one left out takes the file's default. Stations never see it: the page expands an instance before a run. */
+  /** Its parameters' values, by name (a value, or a flow's or Julix's variable); one left out takes its default. Stations never see them: the page fills them in before a run. */
   values?: Record<string, ParamValue>;
 };
 

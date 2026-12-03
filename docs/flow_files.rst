@@ -103,7 +103,7 @@ The page's server
 The page asks the server it was loaded from, for this computer only (a write needs the page's own
 ``X-Paperboat-Page`` header). A route that reads or writes files takes the workspace as ``hub=<id>``
 (a Malachite hub) or ``folder=<absolute path>`` (a folder on this computer), with the same checks:
-a path stays inside it, never through a dot entry, and only a ``.psf`` is written.
+a path stays inside it, never through a dot entry, and only a ``.psf`` or ``.pss`` is written.
 
 ``GET /__paperboat/workspace``, ``POST`` ``{"folder"}`` | ``{"hub"}`` | ``{"file"}`` | ``{}``
    What the page works in, switched without a restart: ``{"workspace": {"kind": "folder" | "hub",
@@ -123,7 +123,7 @@ a path stays inside it, never through a dot entry, and only a ``.psf`` is writte
    it resolves to; ``null`` when it is found nowhere, with ``warn``) for the pickers to nest it under.
 
 ``GET`` and ``POST /__paperboat/hub/file?hub=&path=`` (or ``?folder=``)
-   A ``.psf`` read, or written (to a temporary file, then renamed).
+   A ``.psf`` or ``.pss`` read, or written (to a temporary file, then renamed).
 
 ``GET /__paperboat/hub/apps``, ``/__paperboat/hub/sessions``
    The installed apps and the types each opens (``paperboat app list --json``), and what runs now

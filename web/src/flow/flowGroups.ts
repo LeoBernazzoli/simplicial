@@ -8,6 +8,8 @@ import { RunStates } from "./flowContexts.ts";
 import { connect, freeId, hasStepPorts, isBlock, portsOf, type FlowNode, type Wire } from "./flowModel.ts";
 import { isPortBlock, OUTER, PORT_IN, PORT_OUT, placePortBlock, withoutPortBlocks, withPortBlocks } from "./portBlocks.ts";
 import type { BlockDef } from "../protocol.ts";
+import { toGraph } from "./flowGraph.ts";
+import { resolveMasks } from "./pss.ts";
 
 /** `shownIds`: the nodes on the open level, as the canvas shows them. */
 export function useFlowGroups(
@@ -34,9 +36,15 @@ export function useFlowGroups(
         setNodes((ns) => ns.map((n) => (n.id === id && isFrame(n) ? { ...n, data: { ...n.data, ...change } } : n))),
       // Its blocks back one level up; its In and Out blocks go, the wires through them joined.
       ungroup: (id: string) => {
+        // its parameters can't outlive it: their values go into its blocks
+        const filled = resolveMasks(toGraph(nodes, edges), id);
+        const params = new Map(filled.nodes.map((n) => [n.id, n.params]));
+        const values = new Map((filled.groups ?? []).map((g) => [g.id, g.values]));
+        const ns = nodes.map((n): FlowNode => (isBlock(n) ? { ...n, data: { ...n.data, params: params.get(n.id) ?? n.data.params } }
+          : isFrame(n) && n.id !== id && values.get(n.id) ? { ...n, data: { ...n.data, values: values.get(n.id) } } : n));
         const ports = new Set(nodes.filter((n) => n.parentId === id && isPortBlock(n)).map((n) => n.id));
         const loose = edges.filter((w) => w.source !== id && w.target !== id); // a story's step wires go
-        const r = withoutPortBlocks(withoutFrame(nodes, id), loose, ports);
+        const r = withoutPortBlocks(withoutFrame(ns, id), loose, ports);
         setNodes(r.nodes);
         setEdges(r.wires);
       },

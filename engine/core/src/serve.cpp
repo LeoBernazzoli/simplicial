@@ -459,7 +459,8 @@ ix::HttpResponsePtr hub_route(const std::string& path, const ix::HttpRequestPtr&
   }
   if (path != "/__paperboat/hub/file") return respond(404, "text/plain", "not found\n");
   const auto file = hubs::inside(root, query(request->uri, "path"));
-  if (!file || file->extension() != ".psf") return respond(400, "text/plain", "not a .psf in the hub or folder\n");
+  if (!file || (file->extension() != ".psf" && file->extension() != ".pss"))  // a flow, or a subsystem file (#235)
+    return respond(400, "text/plain", "not a .psf or .pss in the hub or folder\n");
   const std::string hub = query(request->uri, "folder").empty() ? query(request->uri, "hub") : "";
   if (request->method == "GET") {
     std::ifstream in(*file, std::ios::binary);
