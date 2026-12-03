@@ -9,7 +9,7 @@ import { createPortal } from "react-dom";
 import { Key, Notch, NotchKey, pageZoom, Select, useDismiss, type NotchAvoid, type NotchHandle } from "@paperboatlab/ui";
 import type { RunState } from "./engine.ts";
 import type { RunSettings } from "./protocol.ts";
-import { REPLAY_SPEEDS, type ReplayState } from "./replay.ts";
+import { REPLAY_SPEEDS, type Playback, type ReplayState } from "./replay.ts";
 import { digitsOf, RunLine, type ReplayControls } from "./ReplayBar.tsx";
 import { SPEEDS } from "./RunSettingsDialog.tsx";
 import { lengthText, parseLength } from "./runLength.ts";
@@ -64,6 +64,7 @@ export type RunNotchProps = Next & {
   /** The station runs on a clock (length, speed and a replay); else it evaluates once. */
   clock: boolean;
   replay: ReplayState | null;
+  playback: Playback;
   /** A finished clock run's span on the timeline, null without one. */
   span: [number, number] | null;
   controls: ReplayControls;
@@ -100,7 +101,7 @@ export function RunNotch(p: RunNotchProps) {
   const status = p.running ? "running" : failed ? (p.failed ?? "failed") : p.run?.status ?? "";
   // the player's speed: the replay's once one is on the timeline, else the run's (in a narrow notch, under ⋯)
   const speed = timeline
-    ? <Select label="Replay speed" title="Replay speed, times real time" value={p.replay?.speed ?? 1} onChange={p.controls.speed} options={REPLAY_SPEEDS.map((x) => ({ value: x, label: `${x}×` }))} />
+    ? <Select label="Replay speed" title="Replay speed, times real time" value={p.playback.speed} onChange={p.controls.speed} options={REPLAY_SPEEDS.map((x) => ({ value: x, label: `${x}×` }))} />
     : p.clock && <RunSpeed defaults={p.defaults} value={p.value} onChange={p.onChange} />;
   return (
     <>
@@ -128,7 +129,7 @@ export function RunNotch(p: RunNotchProps) {
               <div ref={popRef} className="popover run-more-pop" role="group" aria-label="More" style={moreAt.at}>
                 {moreAt.speed && speed}
                 {p.clock && <RunLength defaults={p.defaults} value={p.value} onChange={p.onChange} speed={timeline} />}
-                {timeline && <Key size="sm" kind="quiet" className="run-loop" icon="debug-restart" aria-pressed={!!p.replay?.loop} onClick={() => p.controls.loop(!p.replay?.loop)}>Loop the replay</Key>}
+                {timeline && <Key size="sm" kind="quiet" className="run-loop" icon="debug-restart" aria-pressed={p.playback.loop} onClick={() => p.controls.loop(!p.playback.loop)}>Loop the replay</Key>}
                 {p.onSettings && <Key size="sm" kind="quiet" onClick={() => { setMore(false); p.onSettings!(); }}>Run settings…</Key>}
               </div>, document.body,
             )}

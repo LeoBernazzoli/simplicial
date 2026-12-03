@@ -17,7 +17,7 @@ test("running: a ring and the grabber fill with its progress, and its time", () 
 });
 
 test("a replay: the playhead in the grabber; done: ✓ and its length; failed: ⚠ in red; cancelled: where it stopped", () => {
-  const replay = { active: true, playing: true, time: 1.5, from: 0, to: 6, speed: 1, loop: false };
+  const replay = { active: true, playing: true, time: 1.5, from: 0, to: 6 };
   assert.deepEqual(peekOf(run("done", 1), 6, replay), { icon: "debug-pause", progress: 0.25, tone: "accent", time: "1.5", unit: "s" });
   assert.deepEqual(peekOf(run("done", 1), 6, null), { icon: "check", progress: 1, tone: "accent", time: "6.0", unit: "s" });
   assert.deepEqual(peekOf(run("failed", 0.5), 6, null), { icon: "error", progress: 0.5, tone: "danger", time: "failed" });

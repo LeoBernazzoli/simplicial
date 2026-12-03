@@ -7,7 +7,7 @@
 import type { Entity, EntityPatch } from "./protocol.ts";
 import type { Channel, TraceStore } from "./traces.ts";
 
-/** The playhead: where a replay is, whether it runs, and how fast. */
+/** The playhead: where a replay is and whether it runs (how fast: `Playback`). */
 export type ReplayState = {
   active: boolean;
   playing: boolean;
@@ -16,7 +16,11 @@ export type ReplayState = {
   /** The run's span (the trace store's). */
   from: number;
   to: number;
-  /** Playback speed: sim seconds per wall second. */
+};
+
+/** How a replay plays, as the user picked it: kept when a replay ends, so the next one plays the same. */
+export type Playback = {
+  /** Sim seconds per wall second. */
   speed: number;
   /** At the end, play on from the start. */
   loop: boolean;

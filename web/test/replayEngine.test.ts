@@ -25,7 +25,8 @@ test("replay starts at the run's end, scrubs, steps and stops at the end (#284)"
   assert.equal(run.replay, null); // a finished run does not open a replay by itself
 
   const started = reduce(run, { type: "replay.start" });
-  assert.deepEqual(started.replay, { active: true, playing: false, time: 1, from: 0, to: 1, speed: 1, loop: false });
+  assert.deepEqual(started.replay, { active: true, playing: false, time: 1, from: 0, to: 1 });
+  assert.deepEqual(started.playback, { speed: 1, loop: false });
 
   const sought = reduce(started, { type: "replay.seek", t: 0.4 });
   assert.equal(sought.replay?.time, 0.4);
@@ -121,4 +122,21 @@ test("a run's replay starts from its own scene, which comes after run.started: p
   assert.deepEqual(at1.arm.pos, [0, 0, 0], "before it moved in this run: where this run's scene put it");
   assert.equal(at1.lamp.color, "#888888", "off, as this run started");
   assert.deepEqual(s.sceneHistory.entitiesAt(2).arm.pos, [1, 0, 0]);
+});
+
+test("the replay speed and loop the user picked outlast the replay: Esc and a new run keep them", () => {
+  const signals = (run: string): (ServerMsg | Action)[] => [
+    { type: "run.started", run },
+    { type: "signal", node: "sc", port: "a", t: 0, v: 1 },
+    { type: "signal", node: "sc", port: "a", t: 1, v: 2 },
+    { type: "run.finished", run, status: "done" },
+  ];
+  const picked = play([...signals("r1"), { type: "replay.speed", speed: 10 }, { type: "replay.play", playing: true }]);
+  const ended = reduce(reduce(picked, { type: "replay.advance", dt: 1 }), { type: "replay.loop", loop: true });
+  assert.equal(ended.replay?.playing, false);
+  const afterEsc = reduce(reduce(ended, { type: "replay.exit" }), { type: "replay.play", playing: true });
+  const afterRun = play([...signals("r2"), { type: "replay.play", playing: true }], ended);
+  // 10×: 0.05 s of wall time is 0.5 s of the run, from the start again
+  for (const s of [afterEsc, afterRun]) assert.equal(reduce(s, { type: "replay.advance", dt: 0.05 }).replay?.time, 0.5);
+  for (const s of [ended, afterEsc, afterRun]) assert.deepEqual(s.playback, { speed: 10, loop: true });
 });

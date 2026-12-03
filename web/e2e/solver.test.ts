@@ -195,6 +195,7 @@ test("a run goes as fast as it can, then replays and scrubs; paced at 2× it tak
   await page.key("Escape", "Escape", 27);  // ... then, with it closed, Esc leaves the replay
   await until("back to the run's end", `Number(document.querySelector('.notch-full [role=slider]').getAttribute("aria-valuenow")) === 20`);
   assert.equal(await settled(page), end);
+  assert.equal(await run<string>(`document.querySelector('.notch-full [aria-label="Replay speed"]').dataset.value`), "10", "the replay speed stays the one picked (#232)");
 
   // realtime ×2: a 4 s run takes about 2 s
   await openNotch(page);

@@ -1,7 +1,7 @@
 import type { Entity as StageEntity } from "@paperboatlab/ui/stage";
 import { useCallback, useEffect, useReducer, useRef } from "react";
 import { TraceStore } from "./traces.ts";
-import { ReplayStore, type ReplayRecord, type ReplayState } from "./replay.ts";
+import { ReplayStore, type Playback, type ReplayRecord, type ReplayState } from "./replay.ts";
 import type { AnalysisDef, BlockDef, ClientMsg, Connectors, BoardLayout, Entity, FlowType, Graph, MonitorState, ObjectDef, RunSettings, RunStatus, ServerMsg, Station, StationView, ToolkitStatus, Variables, VectorComponent, View } from "./protocol.ts";
 
 /** The run the station is on, or last ran. */
@@ -73,6 +73,8 @@ export type EngineState = {
   sceneHistory: ReplayStore;
   /** The playhead through the last run (#284); null: live (or nothing to replay). */
   replay: ReplayState | null;
+  /** The replay speed and loop the user picked: they outlast a replay (Esc, a new run). */
+  playback: Playback;
   /** Ticks when `traces` changed, at most once per animation frame: what plots re-render on. */
   traceVersion: number;
   /** The latest value each monitor sent: what a Display or Image view shows. */
@@ -128,6 +130,7 @@ export const initial: EngineState = {
   traces: new TraceStore(),
   sceneHistory: new ReplayStore(),
   replay: null,
+  playback: { speed: 1, loop: false },
   traceVersion: 0,
   latest: {},
   vectorComponents: {},
@@ -210,7 +213,7 @@ function replayAt(s: EngineState, t: number): ReplayState | null {
   const span = s.traces.span();
   if (!span) return null;
   const [from, to] = span;
-  return { active: true, playing: false, time: clampTime(t, from, to), from, to, speed: s.replay?.speed ?? 1, loop: s.replay?.loop ?? false };
+  return { active: true, playing: false, time: clampTime(t, from, to), from, to };
 }
 /** The replay going on, else one at the run's end: a scrub, Play or a speed starts one. */
 const replayOf = (s: EngineState) => s.replay ?? replayAt(s, s.traces.span()?.[1] ?? 0);
@@ -219,7 +222,7 @@ export function reduce(s: EngineState, m: Action): EngineState {
   switch (m.type) {
     case "reset":
       // A new URL may be a different station: drop everything the old one sent, keeping Console logs.
-      return { ...initial, logs: s.logs, traces: s.traces, traceVersion: s.traceVersion + 1, pageVariables: s.pageVariables, pageSource: s.pageSource };
+      return { ...initial, logs: s.logs, traces: s.traces, traceVersion: s.traceVersion + 1, pageVariables: s.pageVariables, pageSource: s.pageSource, playback: s.playback };
     case "connection": {
       if (m.value !== "closed") return { ...s, connection: m.value };
       if (s.connection === "open") {
@@ -382,16 +385,16 @@ export function reduce(s: EngineState, m: Action): EngineState {
     }
     case "replay.speed": {
       const r = replayOf(s);
-      return r && Number.isFinite(m.speed) && m.speed > 0 ? { ...s, replay: { ...r, speed: m.speed } } : s;
+      return r && Number.isFinite(m.speed) && m.speed > 0 ? { ...s, replay: r, playback: { ...s.playback, speed: m.speed } } : s;
     }
     case "replay.loop": {
       const r = replayOf(s);
-      return r ? { ...s, replay: { ...r, loop: m.loop } } : s;
+      return r ? { ...s, replay: r, playback: { ...s.playback, loop: m.loop } } : s;
     }
     case "replay.advance": {
       if (!s.replay?.playing) return s;
-      const { from, to, loop } = s.replay;
-      const ahead = s.replay.time + Math.max(0, m.dt) * s.replay.speed;
+      const { from, to } = s.replay, { speed, loop } = s.playback;
+      const ahead = s.replay.time + Math.max(0, m.dt) * speed;
       // looping, at or past the end goes on from the start (by as much as it went past): frames of
       // 1/60 s at 10× land on the end exactly, and stopping there would end the loop
       if (loop && ahead >= to) return { ...s, replay: { ...s.replay, time: to > from ? from + ((ahead - from) % (to - from)) : from } };
@@ -415,7 +418,7 @@ export function reduce(s: EngineState, m: Action): EngineState {
       const said = m.record.run?.status;
       const status: RunState["status"] = said === "failed" || said === "cancelled" ? said : "done";
       const run: RunState = { id: m.record.run?.id ?? "record", progress: 1, status, startedAt: m.record.run?.started, simTime: to };
-      return { ...s, run, replay: { active: true, playing: false, time: to, from, to, speed: s.replay?.speed ?? 1, loop: s.replay?.loop ?? false }, traceVersion: s.traceVersion + 1 };
+      return { ...s, run, replay: { active: true, playing: false, time: to, from, to }, traceVersion: s.traceVersion + 1 };
     }
     default: {
       const type = (m as { type?: unknown }).type;

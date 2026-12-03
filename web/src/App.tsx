@@ -785,7 +785,7 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
   const span = !running && state.runDefaults.mode === "clock" && state.run ? state.traces.span() : null;
   const notch = (
     <RunNotch run={state.run ?? null} running={running} whyNot={whyNot} onRun={run} onCancel={cancel} clock={state.runDefaults.mode === "clock"}
-      defaults={state.runDefaults} value={runSettings} onChange={setRun} replay={state.replay} span={span} controls={replay}
+      defaults={state.runDefaults} value={runSettings} onChange={setRun} replay={state.replay} playback={state.playback} span={span} controls={replay}
       failed={state.failed.length ? `${state.failed[0]} failed` : undefined} onSettings={WITHOUT ? undefined : () => setRunDialog(true)}
       handle={player} />
   );
