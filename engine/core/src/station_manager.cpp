@@ -405,8 +405,15 @@ int StationManager::find_pid_by_port(int port) {
 #endif
 }
 
-bool StationManager::stop_user_service(const std::string& unit_name) {
-  if (unit_name.empty()) return true;
+// A user unit of ours only: one whose main process is `ours`, the process a record of ours (in our own runtime dir,
+// a sandbox's in a test) names. A unit of the same name that is anyone else's (the owner's own Paperboat sessions,
+// when a test or a worker runs this) is never stopped: never a blanket `systemctl --user stop`.
+bool StationManager::stop_user_service(const std::string& unit_name, int ours) {
+  if (unit_name.empty() || ours <= 0) return false;
+  const auto main = ProcessRunner::run_sync({"systemctl", "--user", "show", "--property=MainPID", "--value", unit_name});
+  std::string pid = main.stdout_text;
+  while (!pid.empty() && std::isspace(static_cast<unsigned char>(pid.back()))) pid.pop_back();
+  if (!main.ok() || pid != std::to_string(ours)) return false;
   ProcessRunner::run_sync({"systemctl", "--user", "stop", unit_name});
   ProcessRunner::run_sync({"systemctl", "--user", "reset-failed", unit_name});
   return true;
@@ -420,12 +427,13 @@ static int recorded_pid(int port);
 bool StationManager::free_port(int port, int timeout_ms) {
   if (!is_port_listening(port)) return true;
 
-  // Stop corresponding systemd service if any
-  stop_user_service("paperboat-station-" + std::to_string(port) + ".service");
-  if (port == 30471) stop_user_service("paperboat-web.service");
-  if (!is_port_listening(port)) return true;
-
+  // a unit running a process of ours: stopped as a unit (else systemd restarts it); anyone else's unit is left alone
   const int pid = recorded_pid(port);
+  if (stop_user_service("paperboat-station-" + std::to_string(port) + ".service", pid) ||
+      (port == 30471 && stop_user_service("paperboat-web.service", pid))) {
+    if (!is_port_listening(port)) return true;
+  }
+
   const int holder = find_pid_by_port(port);
   if (pid <= 0 || (holder > 0 && holder != pid)) return false;
   ProcessRunner::kill_pid(pid, SIGTERM, timeout_ms / 2);
@@ -1599,7 +1607,6 @@ bool StationManager::start_app(int port, const std::string& host, bool daemon, c
     std::cerr << "error: port " << port << " is in use by another program: choose another with --port\n";
     return false;
   }
-  stop_user_service("paperboat-web.service");
 
   std::cout << "==> Starting web application in dev mode on port " << port << "…\n";
   std::vector<std::string> args = {"npm", "run", "dev", "--", "--host", host, "--port", std::to_string(port)};
@@ -1621,8 +1628,7 @@ bool StationManager::start_app(int port, const std::string& host, bool daemon, c
 
 bool StationManager::stop_app(int port) {
   std::cout << "==> Stopping web application on port " << port << "…\n";
-  stop_user_service("paperboat-web.service");
-  free_port(port, 2000);
+  free_port(port, 2000);  // a unit of ours on it too; never another's paperboat-web.service
   std::cout << "==> Web application stopped.\n";
   return true;
 }

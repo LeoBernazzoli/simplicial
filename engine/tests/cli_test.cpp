@@ -1149,3 +1149,53 @@ TEST_CASE("free_port stops only what a record of ours names, never another progr
   core::StationManager::unregister_running_station(port);
   core::ProcessRunner::kill_pid(other, SIGKILL, 200);
 }
+
+TEST_CASE("a paperboat user unit is stopped only when it runs a process of ours, never by name alone") {
+  // a stand-in systemctl, first on PATH: it logs each call, and says a unit's main process is the one in `mainpid`
+  // (the owner's real systemd is never asked, nor reachable from the sandbox: its own XDG_RUNTIME_DIR, no session bus)
+  const fs::path tmp = fs::temp_directory_path() / ("pb-units-" + std::to_string(::getpid()));
+  fs::create_directories(tmp);
+  const fs::path log = tmp / "calls", mainpid = tmp / "mainpid";
+  { std::ofstream(tmp / "systemctl") << "#!/bin/sh\necho \"$*\" >> '" << log.string() << "'\n"
+                                     << "[ \"$2\" = show ] && cat '" << mainpid.string() << "'\nexit 0\n"; }
+  fs::permissions(tmp / "systemctl", fs::perms::owner_all);
+  const std::string path = std::getenv("PATH") ? std::getenv("PATH") : "";
+  ::setenv("PATH", (tmp.string() + ":" + path).c_str(), 1);
+  const auto calls = [&] { std::ifstream in(log); std::string text((std::istreambuf_iterator<char>(in)), {}); fs::remove(log); return text; };
+  const auto main_is = [&](int pid) { std::ofstream(mainpid) << pid << "\n"; };
+
+  // no record of ours: nothing asked, nothing stopped
+  CHECK_FALSE(core::StationManager::stop_user_service("paperboat-web.service", 0));
+  CHECK(calls().empty());
+  // a unit of that name running someone else's process (the owner's session): asked, left alone
+  main_is(1);
+  CHECK_FALSE(core::StationManager::stop_user_service("paperboat-web.service", ::getpid()));
+  CHECK_THAT(calls(), !ContainsSubstring("stop"));
+  // its main process is ours: stopped
+  main_is(::getpid());
+  CHECK(core::StationManager::stop_user_service("paperboat-web.service", ::getpid()));
+  CHECK_THAT(calls(), ContainsSubstring("--user stop paperboat-web.service"));
+
+  // free_port on a port a record of ours names, whose paperboat-station-<port> unit is another's: the process goes,
+  // the unit is never stopped
+  const int port = 22900 + static_cast<int>(std::chrono::steady_clock::now().time_since_epoch().count() % 90);
+  const std::string listen = "import socket,time\ns=socket.socket()\ns.setsockopt(socket.SOL_SOCKET,socket.SO_REUSEADDR,1)\n"
+                             "s.bind(('127.0.0.1'," + std::to_string(port) + "))\ns.listen()\ntime.sleep(60)\n";
+  const int ours = core::ProcessRunner::run_detached({"python3", "-c", listen}, {}, {}, {});
+  REQUIRE(ours > 0);
+  for (int i = 0; i < 100 && !core::StationManager::is_port_listening(port); ++i) std::this_thread::sleep_for(std::chrono::milliseconds(50));
+  core::RunningStation record;
+  record.port = port;
+  record.pid = ours;
+  core::StationManager::register_running_station(record);
+  main_is(1);
+  CHECK(core::StationManager::free_port(port, 2000));
+  const std::string made = calls();
+  CHECK_THAT(made, ContainsSubstring("show --property=MainPID --value paperboat-station-" + std::to_string(port) + ".service"));
+  CHECK_THAT(made, !ContainsSubstring("stop"));
+  core::StationManager::unregister_running_station(port);
+  core::ProcessRunner::kill_pid(ours, SIGKILL, 200);
+
+  ::setenv("PATH", path.c_str(), 1);
+  fs::remove_all(tmp);
+}

@@ -147,7 +147,8 @@ class StationManager {
   static bool is_port_listening(int port);
   static int find_pid_by_port(int port);
   static bool free_port(int port, int timeout_ms = 2000);
-  static bool stop_user_service(const std::string& unit_name);
+  /** Stops a user unit only when its main process is `ours` (a record of ours names it); false otherwise. */
+  static bool stop_user_service(const std::string& unit_name, int ours);
 
   // Runtime registry (<runtime dir>/station-<port>.json): paperboat's runtime dir, paperboatd's
   // (platform::runtime_dir()), so a Paperboat with a runtime dir of its own sees only its stations
