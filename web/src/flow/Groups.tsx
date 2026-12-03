@@ -35,7 +35,7 @@ function Frame({ id, data, selected }: NodeProps<GroupNode>) {
 
 /** A subsystem or story from outside, or a collapsed frame: one card, its ports movable like a block's. */
 function Subsystem({ id, data, selected }: NodeProps<GroupNode>) {
-  const { update, ungroup, enter, stateOf, mask } = useContext(GroupActions);
+  const { update, ungroup, enter, stateOf, mask, locate } = useContext(GroupActions);
   const lock = useContext(Lock);
   const vars = useContext(Vars);
   const story = data.kind === "story";
@@ -58,14 +58,16 @@ function Subsystem({ id, data, selected }: NodeProps<GroupNode>) {
       kind="function"
       group={frame ? undefined : story ? "story" : "subsystem"}
       step={story}
-      state={stateOf(id)}
+      state={data.lost ? "missing" : stateOf(id)}
       selected={!!selected}
-      title={frame ? undefined : "Double-click to open"}
+      title={frame ? undefined : data.lost ? `${data.lost}: Locate it, or Unlink to keep its ports` : data.source ? `Linked to ${data.source.path}${data.source.version ? ` ${data.source.version}` : ""}: double-click to look inside` : "Double-click to open"}
       keys={<>
         {frame
           ? <Key size="sm" kind="quiet" className="nodrag" title="Open the frame round its blocks" onClick={() => update(id, { collapsed: false })}>open</Key>
           : <Key size="sm" kind="quiet" className="nodrag" title="Open: show what is inside (double-click)" onClick={() => enter(id)}>open</Key>}
-        {!frame && <Key size="sm" kind="quiet" className="nodrag" title="Its parameters (mask), and Save as .pss" onClick={() => mask(id)}>params</Key>}
+        {data.lost && <Key size="sm" kind="quiet" className="nodrag" title="Find its .pss in this hub or folder" disabled={!!lock} onClick={() => locate(id)}>locate</Key>}
+        {data.source && <span title={lock || "Keep its inside here as a copy: the file no longer updates it"}><Key size="sm" kind="quiet" className="nodrag" disabled={!!lock} onClick={() => update(id, { source: undefined, lost: undefined })}>unlink</Key></span>}
+        {!frame && !data.source && <Key size="sm" kind="quiet" className="nodrag" title="Its parameters (mask), and Save as .pss" onClick={() => mask(id)}>params</Key>}
         <span title={lock || "Ungroup: put its blocks back here"}><Key size="sm" kind="quiet" className="nodrag" disabled={!!lock} onClick={() => ungroup(id)}>ungroup</Key></span>
       </>}
       ports={{

@@ -140,8 +140,10 @@ export function relPath(from: string, to: string): string {
   return [...a.slice(i).map(() => ".."), ...b.slice(i)].join("/");
 }
 
-/** A path relative to the file `from` as a hub path; "" when it leaves the hub. */
+/** A path relative to the file `from` as a hub path; "" when it leaves the hub, or is absolute. */
 export function besidePath(from: string, rel: string): string {
+  // an absolute path (/x, C:/x, C:\x, \\server) names no place in the hub: refused, never joined
+  if (/^([/\\]|[A-Za-z]:)/.test(rel)) return "";
   const out: string[] = from.split("/").slice(0, -1);
   for (const part of rel.split("/")) {
     if (part === "..") { if (!out.length) return ""; out.pop(); } else if (part && part !== ".") out.push(part);

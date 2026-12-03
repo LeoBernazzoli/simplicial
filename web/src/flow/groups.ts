@@ -1,7 +1,7 @@
 // Groups on the Flow canvas: what they are and the pure functions over them (the boxes are Groups.tsx).
 import type { Edge, Node } from "@xyflow/react";
 import type { PortSides } from "@paperboatlab/ui/canvas";
-import type { BlockDef, GraphGroup, ParamValue, PortDef, Variables } from "../protocol.ts";
+import type { BlockDef, GraphGroup, ParamValue, PortDef, SubsystemSource, Variables } from "../protocol.ts";
 import { isPortBlock, OUTER, portBlocksOf } from "./portBlocks.ts";
 
 /**
@@ -32,6 +32,10 @@ export type GroupData = {
   mask?: Variables;
   /** Their values here, by name; one left out takes its default. */
   values?: Record<string, ParamValue>;
+  /** The subsystem file it is linked to (pssLinks.ts): its inside is the file's, read-only here. */
+  source?: SubsystemSource;
+  /** Why its file isn't there (moved, deleted): its card offers Locate…. */
+  lost?: string;
   /** Ports shown as a block's even with no wire yet: an input or output inside it. */
   expose?: Expose[];
   /** Where the user put its ports (as a block's `ports`). */
@@ -287,7 +291,7 @@ export function frameAround<N extends AnyNode>(
   id: string,
   kind: GroupData["kind"],
   children: N[],
-  options: { label?: string; collapsed?: boolean; seconds?: number; reset?: boolean; release?: [string, string][]; pos?: [number, number]; sides?: PortSides; expose?: Expose[]; inFrame?: boolean; mask?: Variables; values?: Record<string, ParamValue> } = {},
+  options: { label?: string; collapsed?: boolean; seconds?: number; reset?: boolean; release?: [string, string][]; pos?: [number, number]; sides?: PortSides; expose?: Expose[]; inFrame?: boolean; mask?: Variables; values?: Record<string, ParamValue>; source?: SubsystemSource; lost?: string } = {},
 ): { frame: GroupNode; children: N[] } {
   const xs = children.map((n) => n.position.x);
   const ys = children.map((n) => n.position.y);
@@ -317,6 +321,8 @@ export function frameAround<N extends AnyNode>(
       ...(options.expose?.length ? { expose: options.expose } : {}),
       ...(options.mask?.length ? { mask: options.mask } : {}),
       ...(options.values && Object.keys(options.values).length ? { values: options.values } : {}),
+      ...(options.source ? { source: options.source } : {}),
+      ...(options.lost ? { lost: options.lost } : {}),
     },
   };
   return {
@@ -382,6 +388,7 @@ export function toGroups(nodes: AnyNode[]): GraphGroup[] {
       ...(g.data.kind !== "visual" && g.data.expose?.length ? { expose: g.data.expose } : {}),
       ...(g.data.kind !== "visual" && g.data.mask?.length ? { mask: g.data.mask } : {}),
       ...(g.data.kind !== "visual" && g.data.values && Object.keys(g.data.values).length ? { values: g.data.values } : {}),
+      ...(g.data.source ? { source: g.data.source } : {}),
     };
   });
 }

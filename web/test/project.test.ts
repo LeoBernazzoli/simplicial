@@ -208,4 +208,5 @@ test("a station's path is relative to the flow file", () => {
   assert.equal(relPath("x/a.psf", "x/s/b.pst"), "s/b.pst");
   assert.equal(besidePath("flows/a.psf", "../stations/b.pst"), "stations/b.pst");
   assert.equal(besidePath("a.psf", "../b.pst"), "", "out of the hub");
+  for (const abs of ["/home/me/lib/b.pss", "C:/lib/b.pss", "C:\\lib\\b.pss", "\\\\server\\b.pss"]) assert.equal(besidePath("flows/a.psf", abs), "", `an absolute path is refused, never joined: ${abs}`);
 });
