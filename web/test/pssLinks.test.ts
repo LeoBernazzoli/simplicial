@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { Graph, SubsystemFile } from "../src/protocol.ts";
-import { collapseLinks, expandLink, linkGroup, resolveLinks, sha256, type Files, type LinkedGroup } from "../src/flow/pssLinks.ts";
+import { collapseLinks, expandLink, linkGroup, relinked, resolveLinks, sha256, type Files, type LinkedGroup } from "../src/flow/pssLinks.ts";
 
 const pid: SubsystemFile = {
   paperboat: 1, kind: "subsystem", name: "pid", version: "0.1.0", label: "PID",
@@ -73,15 +73,26 @@ test("opening: a changed file is noticed by its sha256, and its new inside taken
   assert.deepEqual(r.graph.groups?.[0].values, { kp: 5 }, "its values kept");
 });
 
-test("opening: a moved file is found by its sha256, else its name; the reference follows", async () => {
-  const withSha = { ...saved, groups: [{ ...saved.groups![0], source: { path: "../lib/pid.pss", name: "nope", sha256: await sha256(text) } }] };
+test("opening: a moved file is found by its sha256 in the hub or folder, never by its name alone; the reference follows", async () => {
+  const sha = await sha256(text);
+  const withSha = { ...saved, groups: [{ ...saved.groups![0], source: { path: "../lib/pid.pss", name: "pid", sha256: sha } }] };
   const r = await resolveLinks(withSha, "flows/speed.psf", files({ "parts/control/pid.pss": text, "other.pss": JSON.stringify({ ...pid, name: "nope" }), "a.psf": "{}" }));
   assert.deepEqual(r.notes.map((n) => [n.kind, n.path, "from" in n ? n.from : ""]), [["moved", "parts/control/pid.pss", "lib/pid.pss"]]);
   assert.equal(r.graph.groups?.[0].source?.path, "../parts/control/pid.pss");
-  const byName = await resolveLinks(saved, "flows/speed.psf", files({ "parts/pid2.pss": text }));
-  assert.deepEqual(byName.notes.map((n) => [n.kind, n.path]), [["moved", "parts/pid2.pss"]]);
-  const two = await resolveLinks(saved, "flows/speed.psf", files({ "a/pid.pss": text, "b/pid.pss": text }));
+  const two = await resolveLinks(withSha, "flows/speed.psf", files({ "a/pid.pss": text, "b/pid.pss": text }));
   assert.equal(two.notes[0].kind, "missing", "two alike: not guessed");
+  // its name alone is never enough: another file called pid is not it
+  const byName = await resolveLinks(saved, "flows/speed.psf", files({ "parts/pid2.pss": text }));
+  assert.equal(byName.notes[0].kind, "missing", "no sha256 to match");
+  const otherPid = await resolveLinks(withSha, "flows/speed.psf", files({ "parts/pid.pss": JSON.stringify({ ...pid, version: "9.9.9" }) }));
+  assert.equal(otherPid.notes[0].kind, "missing", "same name, other contents");
+});
+
+test("opening: a path that leaves the hub or folder goes missing, never relinked to a file of the same name inside", async () => {
+  const sha = await sha256(text);
+  const outside = await resolveLinks({ ...saved, groups: [{ ...saved.groups![0], source: { path: "../../elsewhere/pid.pss", name: "pid", sha256: sha } }] }, "flows/speed.psf",
+    files({ "lib/pid.pss": text }));
+  assert.deepEqual(outside.notes.map((n) => [n.kind, "why" in n ? n.why : ""]), [["missing", "../../elsewhere/pid.pss is outside this hub or folder"]]);
 });
 
 test("opening: a missing file keeps the group's ports and wires, and says why; a save keeps the reference", async () => {
@@ -102,4 +113,15 @@ test("opening: a .pss that holds itself is refused, nested links resolve beside 
   const n = await resolveLinks({ nodes: [], edges: [], groups: [{ id: "g", kind: "subsystem", nodes: [], source: { path: "lib/two.pss" } }] }, "f.psf", files({ "lib/two.pss": two, "lib/parts/pid.pss": text }));
   assert.deepEqual(n.notes.map((x) => [x.group, x.kind]), [["g/a", "ok"], ["g", "ok"]]);
   assert.ok(n.graph.nodes.some((x) => x.id === "g/a/k"));
+});
+
+test("a group saved as .pss keeps a nested link a link, its path from the new file's place", () => {
+  // the flow at flows/speed.psf holds ctl, which holds c1 linked to lib/pid.pss (expanded on the canvas)
+  const flow = expandLink({ ...saved, groups: [{ id: "ctl", kind: "subsystem", nodes: [] }, { ...saved.groups![0], parent: "ctl" }] }, "c1", pid);
+  const inside = { nodes: flow.nodes.filter((n) => n.id.startsWith("c1/")), edges: flow.edges.filter((e) => e.from[0].startsWith("c1/") && e.to[0].startsWith("c1/")),
+    groups: flow.groups!.filter((g) => g.id === "c1").map(({ parent: _p, ...g }) => g) };
+  const r = relinked(inside, "flows/speed.psf", "parts/ctl.pss");
+  assert.deepEqual(r.nodes, [], "its inside is its own file's");
+  assert.deepEqual(r.groups?.map((g) => [g.id, g.source?.path, g.nodes, g.mask]), [["c1", "../lib/pid.pss", [], undefined]]);
+  assert.equal(relinked(inside, "flows/speed.psf", "ctl.pss").groups?.[0].source?.path, "lib/pid.pss");
 });

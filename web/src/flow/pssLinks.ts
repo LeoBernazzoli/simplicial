@@ -2,7 +2,7 @@
 // refers to it, inside the same hub or folder; its name, version and sha256). On the canvas its inside is the file's,
 // each id under the group's (`ctl/pid`), so two instances never clash; in the .psf it is only the group, its values and
 // the wires that reach it. Pure, but for reading files: expanding one, collapsing all for a save, and resolving them
-// when a flow opens: a moved file found again by its sha256 or name, a missing one kept with its ports and wires, a
+// when a flow opens: a moved file found again by its sha256 in the same hub or folder, a missing one kept with its ports and wires, a
 // changed one noticed by its sha256. A .pss holds others by link the same way, their paths relative to it.
 import type { Graph, GraphEdge, GraphGroup, PortSides, SubsystemFile, SubsystemSource } from "../protocol.ts";
 import { besidePath, relPath } from "../project.ts";
@@ -105,6 +105,16 @@ export function collapseLinks(graph: Graph): Graph {
   };
 }
 
+/** A group's inside as a new .pss at `to` keeps it (Save as .pss), from a file at `from`: each link collapsed, its path
+ *  now from the new file's place (a path that left the hub or folder stays as it was: it is missing either way). */
+export function relinked(flow: Graph, from: string, to: string): Graph {
+  const g = collapseLinks(flow);
+  return { ...g, groups: g.groups?.map((x) => {
+    const at = x.source && besidePath(from, x.source.path);
+    return at ? { ...x, source: { ...x.source!, path: relPath(to, at) } } : x;
+  }) };
+}
+
 /** What opening found about one linked group: its file `path` (in the workspace), and what happened. */
 export type LinkNote =
   | { group: string; path: string; kind: "ok" | "changed"; file: SubsystemFile }
@@ -114,21 +124,16 @@ export type LinkNote =
 /** Reading the workspace: a file's text by its path, and every .pss path in it. */
 export type Files = { read: (path: string) => Promise<string>; list: () => Promise<string[]> };
 
-/** A moved file: the one .pss in the workspace with its sha256, else with its name. */
+/** A moved file: the one .pss in the hub or folder with its sha256 (a name alone may be another file's, #240). */
 async function find(source: SubsystemSource, files: Files): Promise<{ path: string; text: string } | null> {
-  const all: { path: string; text: string; sha: string; name?: string }[] = [];
+  if (!source.sha256) return null;
+  const found: { path: string; text: string }[] = [];
   // shortcut: reads every .pss in the workspace (100 at most); a hub's index could name them once hubs keep one
   for (const path of (await files.list().catch(() => [])).slice(0, 100)) {
     const text = await files.read(path).catch(() => "");
-    if (!text) continue;
-    let name: string | undefined;
-    try { name = parsePss(text).name; } catch { continue; }
-    all.push({ path, text, sha: await sha256(text), name });
+    if (text && (await sha256(text)) === source.sha256) found.push({ path, text });
   }
-  const bySha = source.sha256 ? all.filter((f) => f.sha === source.sha256) : [];
-  const byName = source.name ? all.filter((f) => f.name === source.name) : [];
-  const one = bySha.length === 1 ? bySha[0] : byName.length === 1 ? byName[0] : null;
-  return one && { path: one.path, text: one.text };
+  return found.length === 1 ? found[0] : null;
 }
 
 /** A missing file's group: In and Out blocks where wires reach it, so its ports and wires stay until it is found. */
@@ -160,11 +165,12 @@ export async function resolveLinks(graph: Graph, at: string, files: Files, seen:
     let path = besidePath(at, src.path), text = "";
     if (path) text = await files.read(path).catch(() => "");
     let moved = "";
-    if (!text) {
+    // a path out of the hub or folder is never read nor looked for: it goes missing
+    if (!text && path) {
       const f = await find(src, files);
       if (f) { moved = path || src.path; path = f.path; text = f.text; }
     }
-    let file: SubsystemFile | null = null, why = text ? "" : `${src.path} isn't in this hub or folder`;
+    let file: SubsystemFile | null = null, why = text ? "" : path ? `${src.path} isn't in this hub or folder` : `${src.path} is outside this hub or folder`;
     if (text) try { file = parsePss(text); } catch (e) { why = `${src.path}: ${(e as Error).message}`; }
     if (file && seen.includes(path)) { file = null; why = `${src.path} holds itself`; }
     if (!file) {

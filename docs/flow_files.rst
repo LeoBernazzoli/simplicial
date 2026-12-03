@@ -106,10 +106,10 @@ read-only (**unlink** keeps it as a copy). Saving a group as ``.pss`` links it t
 
 On opening, a file found at its path whose ``sha256`` differs has changed: its instances take the new
 inside, and a value for a parameter it no longer has is kept and said. One not at its path is looked
-for by its ``sha256``, then its ``name``, among the hub's or folder's ``.pss`` files; found once, the
-reference follows it (written on the next Save). Otherwise the group keeps its ports and wires, Run
-says why, and its card offers **locate**. A path never leaves the hub or folder: a ``.pss`` from
-elsewhere is placed as a copy. Its ``toolkits`` are checked against the station's: one missing or
+for by its ``sha256`` among the hub's or folder's ``.pss`` files (never by its name alone: another
+file may have it); found once, the reference follows it (written on the next Save). Otherwise the
+group keeps its ports and wires, Run says why, and its card offers **locate**. A path never leaves
+the hub or folder: one that does goes missing, and a ``.pss`` from elsewhere is placed as a copy. Its ``toolkits`` are checked against the station's: one missing or
 too old is said, with Install or Update.
 
 The page's server

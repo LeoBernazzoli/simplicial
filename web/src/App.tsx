@@ -45,7 +45,7 @@ import { BlockLibrary } from "./flow/BlockLibrary.tsx";
 import { toFlow, toGraph } from "./flow/flowGraph.ts";
 import { MaskDialog } from "./flow/MaskDialog.tsx";
 import { buildPss, neededToolkits, outsideRefs, parsePss, pssFrom, resolveMasks, toolkitGaps } from "./flow/pss.ts";
-import { collapseLinks, expandLink, linkGroup, resolveLinks, sha256, type LinkNote } from "./flow/pssLinks.ts";
+import { collapseLinks, expandLink, linkGroup, relinked, resolveLinks, sha256, type LinkNote } from "./flow/pssLinks.ts";
 import { fromGraph } from "./flow/flowGraph.ts";
 import { canArrangeFlow } from "./flow/flowLayout.ts";
 import { freeId, isBlock, type FlowNode, type Wire } from "./flow/flowModel.ts";
@@ -695,21 +695,25 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
   const savePss = async (id: string, path: string) => {
     const root = file && rootOf(file);
     if (!root) throw new Error("Save the flow first: a .pss is written beside it");
-    const parts = pssFrom(toFlow(nodes, edges, state.loaded?.flow), id);
+    const at = besidePath(file.path, path);
+    if (!at) throw new Error(`${path} is outside the hub or folder`);
+    const cut = pssFrom(toFlow(nodes, edges, state.loaded?.flow), id);
+    // a subsystem it holds by link stays a link, from the new file's place
+    const parts = { ...cut, flow: relinked(cut.flow, file.path, at) };
     const ownVars = new Set(state.starter.variables.map((v) => v.name));
     const known = [...live.map((v) => ({ name: v.name, from: sourceLabel(state.remoteSource || state.pageSource) })),
       ...state.variables.map((v) => ({ name: v.name, from: ownVars.has(v.name) ? "the station" : "the flow" }))];
     const outside = outsideRefs(parts.flow, parts.params ?? [], known, (t) => !!state.blocks.find((b) => b.type === t)?.linked);
     if (outside.length) return outside;
-    const at = besidePath(file.path, path);
-    if (!at) throw new Error(`${path} is outside the hub or folder`);
     const { toolkits, unknown } = neededToolkits(parts.flow.nodes.map((n) => n.type), state.blocks, state.toolkits);
     if (unknown.length) throw new Error(`this station has no ${unknown.join(", ")}, so the toolkit ${unknown.length > 1 ? "they need" : "it needs"} can't be recorded: install it, or take ${unknown.length > 1 ? "them" : "it"} out`);
     const pss = buildPss({ ...parts, name: stem(at), toolkits });
     const text = JSON.stringify(pss, null, 2);
     await writePss(root, at, pss);
     // from now on the group is linked to it: its inside is the file's
-    show(linkGroup(toFlow(nodes, edges, state.loaded?.flow), id, pss, { path: relPath(file.path, at), name: pss.name, sha256: await sha256(text) }));
+    const linked = linkGroup(toFlow(nodes, edges, state.loaded?.flow), id, pss, { path: relPath(file.path, at), name: pss.name, sha256: await sha256(text) });
+    // read back as an opened flow reads it, so a link it holds shows its inside again
+    show((await resolveLinks(linked, file.path, pssFiles(root)).catch(() => ({ graph: linked }))).graph);
     notes.show({ title: `Saved ${baseName(at)}`, detail: "The subsystem is linked to it now", state: "done" });
     return [];
   };
