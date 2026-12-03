@@ -39,7 +39,12 @@ function fileProblem(p: Record<string, unknown>): string | null {
   }
   if (p.params !== undefined) {
     if (!Array.isArray(p.params)) return "params must be a list";
-    for (const [i, v] of p.params.entries()) if (!isObj(v) || !isText(v.name) || !isText(v.type)) return `params[${i}] needs a name and a type`;
+    for (const [i, v] of p.params.entries()) {
+      if (!isObj(v) || !isText(v.name) || !isText(v.type)) return `params[${i}] needs a name and a type`;
+      // a default never refers to a variable: that is the flow's to set, on an instance
+      if (v.value !== undefined && !["number", "boolean", "string"].includes(typeof v.value)) return `params[${i}]: its value must be a number, true or false, or text`;
+      if (v.expr !== undefined && !isText(v.expr)) return `params[${i}]: its expr must be a formula`;
+    }
   }
   return graphProblem(p.flow);
 }
@@ -53,7 +58,8 @@ export function buildPss(parts: Parts): SubsystemFile {
 }
 
 /** A value inside that comes from outside the file: block `node`'s param `param` uses `name`; `from` says whose
- *  it is (Julix, the flow…). A block linked to a station object has `param` "" and `name` its type. */
+ *  it is (Julix, the flow…). A block linked to a station object has `param` "" and `name` its type; a parameter's
+ *  formula default has `node` "" and `param` the parameter. */
 export type Outside = { node: string; param: string; name: string; from: string };
 
 /** The variables a param could name, and whose each is ("Julix", "the flow", "the station"). */
@@ -75,6 +81,8 @@ export function outsideRefs(flow: Graph, params: Variables, known: Known, linked
     if (linked(n.type)) out.push({ node: n.id, param: "", name: n.type, from: "a station object" });
     for (const [k, v] of Object.entries(n.params ?? {})) check(n.id, k, v);
   }
+  // a parameter's formula default may use the file's other parameters only
+  for (const p of params) if (p.expr !== undefined) check("", p.name, { expr: p.expr });
   // a nested .pss's values are set here, so they keep the rule too
   for (const g of flow.groups ?? []) for (const [k, v] of Object.entries(g.values ?? {})) check(g.id, k, v);
   return out;
@@ -99,4 +107,13 @@ export function inlineAs(flow: Graph, name: string, value: number | boolean | st
     nodes: flow.nodes.map((n) => (n.params ? { ...n, params: fix(n.params) } : n)),
     ...(flow.groups ? { groups: flow.groups.map((g) => (g.values ? { ...g, values: fix(g.values) } : g)) } : {}),
   };
+}
+
+/** `params` with every formula default's use of `name` replaced by its value `value`. */
+export function inlineDefault(params: Variables, name: string, value: number | boolean | string): Variables {
+  return params.map((p) => {
+    if (p.expr === undefined) return p;
+    const v = inlineRef({ expr: p.expr }, name, value);
+    return isRef(v) && "expr" in v ? { ...p, expr: v.expr } : p;
+  });
 }

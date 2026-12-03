@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { Graph } from "../src/protocol.ts";
-import { buildPss, exposeAs, inlineAs, outsideRefs, parsePss, PSS_FORMAT } from "../src/flow/pss.ts";
+import { buildPss, exposeAs, inlineAs, inlineDefault, outsideRefs, parsePss, PSS_FORMAT } from "../src/flow/pss.ts";
 
 const inside: Graph = {
   nodes: [
@@ -61,4 +61,19 @@ test("the fixes: expose it as a parameter, or use its value", () => {
   const inlined = inlineAs(inside, "valve_max", 1);
   assert.deepEqual(inlined.nodes[1].params, { upper: { expr: "(1) * 2 + sin(pi)" }, lower: 0 });
   assert.deepEqual(outsideRefs(inlineAs(inlined, "kd_live", 0.15), [{ name: "kp", type: "number", value: 2 }], known, () => false), []);
+});
+
+test("a parameter's formula default keeps the rule too: only the file's other parameters", () => {
+  const params = [{ name: "kp", type: "number" as const, value: 2 }, { name: "kd", type: "number" as const, expr: "kd_live * 2 + kp + sqrt(pi)" }];
+  assert.deepEqual(outsideRefs({ nodes: [], edges: [] }, params, known, linked), [{ node: "", param: "kd", name: "kd_live", from: "Julix" }]);
+  // exposing a variable that is a formula over the flow's: still refused until that is exposed or a value
+  const exposed = exposeAs([], { name: "kd", type: "number", expr: "kd_live * 2" });
+  assert.deepEqual(outsideRefs({ nodes: [], edges: [] }, exposed, known, linked).map((o) => o.name), ["kd_live"]);
+  assert.deepEqual(inlineDefault(exposed, "kd_live", 0.5), [{ name: "kd", type: "number", expr: "(0.5) * 2" }]);
+});
+
+test("a parameter's default is a value or a formula, never a reference", () => {
+  const f = { paperboat: 1, kind: "subsystem", name: "a", flow: inside };
+  assert.match(bad(JSON.stringify({ ...f, params: [{ name: "kd", type: "number", value: { var: "kd_live" } }] })), /params\[0\]: its value must be a number, true or false, or text/);
+  assert.match(bad(JSON.stringify({ ...f, params: [{ name: "kd", type: "number", expr: 3 }] })), /params\[0\]: its expr must be a formula/);
 });

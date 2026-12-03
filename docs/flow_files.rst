@@ -92,8 +92,9 @@ not a child of a station.
    The inside, with its In and Out blocks as its ports, and ``ports``, ``expose`` and ``release`` as a
    group has them.
 
-It is self-contained: a param inside is a value or refers to the file's own ``params`` (a nested
-``.pss``'s ``values`` too). Save refuses one that uses a flow's, a station's or Julix's variable, or a
+It is self-contained: a param inside is a value or refers to the file's own ``params``; so does a
+parameter's formula default (``expr``) and a nested ``.pss``'s ``values``, and a default is never a
+reference (``{"var"}``: opening refuses it). Save refuses one that uses a flow's, a station's or Julix's variable, or a
 block linked to a station object, and lists them: each can be exposed as a parameter or take its value.
 
 The page's server
