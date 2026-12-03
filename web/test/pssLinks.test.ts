@@ -125,3 +125,8 @@ test("a group saved as .pss keeps a nested link a link, its path from the new fi
   assert.deepEqual(r.groups?.map((g) => [g.id, g.source?.path, g.nodes, g.mask]), [["c1", "../lib/pid.pss", [], undefined]]);
   assert.equal(relinked(inside, "flows/speed.psf", "ctl.pss").groups?.[0].source?.path, "lib/pid.pss");
 });
+
+test("a stored absolute path goes missing: refused, never joined to the hub", async () => {
+  const r = await resolveLinks({ ...saved, groups: [{ ...saved.groups![0], source: { path: "/lib/pid.pss", sha256: await sha256(text) } }] }, "flows/speed.psf", files({ "lib/pid.pss": text }));
+  assert.deepEqual(r.notes.map((n) => [n.kind, "why" in n ? n.why : ""]), [["missing", "/lib/pid.pss is outside this hub or folder"]]);
+});
