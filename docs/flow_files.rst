@@ -62,6 +62,40 @@ longer fits (a variable or object the station hasn't, a property its type hasn't
 a type it hasn't) is left out and kept in the file, until it is removed in the warning's **Review**
 or a version has it again.
 
+Subsystem files
+---------------
+
+A subsystem file (``name.pss``) is one subsystem or story on its own, JSON as a flow file is: its
+inside, the parameters it shows (its mask) and the optional toolkits its blocks come from. It is
+not a child of a station.
+
+.. code-block:: json
+
+   {
+     "paperboat": 1,
+     "kind": "subsystem",
+     "name": "level-controller",
+     "version": "0.1.0",
+     "toolkits": [{ "name": "control", "version": "^0.3.1" }],
+     "params": [{ "name": "kp", "label": "Proportional gain", "type": "number", "value": 2.4, "min": 0, "max": 50, "group": "Controller" }],
+     "flow": { "nodes": [{ "id": "pid", "type": "pid", "params": { "kp": { "var": "kp" }, "ki": 0.8 } }], "edges": [] }
+   }
+
+``kind``
+   ``subsystem``, or ``story``: one step of a Step flow, with ``seconds`` and ``reset``.
+
+``params``
+   Variables (``value`` is the default) with an optional ``label``; ``unit``, ``min``, ``max``,
+   ``options`` and ``group`` shape the field in an instance's inspector.
+
+``flow``
+   The inside, with its In and Out blocks as its ports, and ``ports``, ``expose`` and ``release`` as a
+   group has them.
+
+It is self-contained: a param inside is a value or refers to the file's own ``params`` (a nested
+``.pss``'s ``values`` too). Save refuses one that uses a flow's, a station's or Julix's variable, or a
+block linked to a station object, and lists them: each can be exposed as a parameter or take its value.
+
 The page's server
 -----------------
 

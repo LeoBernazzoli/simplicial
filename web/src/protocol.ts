@@ -438,6 +438,9 @@ export type GraphGroup = {
   })[];
   /** Story outputs that read as unwired after its path leaves. */
   release?: [string, string][];
+  source?: SubsystemSource;
+  /** A linked subsystem's parameter values, by name; one left out takes the file's default. Stations never see it: the page expands an instance before a run. */
+  values?: Record<string, ParamValue>;
 };
 
 export type Vec3 = [number, number, number];
@@ -594,6 +597,8 @@ export type Variable = {
   dock?: boolean;
   /** A number or boolean (not a formula) that can change during a run: the blocks bound to it take the new value live if they can. */
   tunable?: boolean;
+  /** Shown instead of the name: a subsystem file's parameter in its mask and an instance's inspector. */
+  label?: string;
 };
 
 /** The variables of a station (its defaults) or the user's. */
@@ -741,6 +746,53 @@ export type AnalysisDef = {
 
 /** Draw this primitive only while the block's latest value is on (a number above 0.5, or true), or only while it is not (off, and before any value). Absent: always. */
 export type When = "on" | "off";
+
+/** The subsystem file (.pss) a group is linked to: its path relative to the file that refers to it (with /, inside the same hub or folder), its name to find it by when moved, its version, and its sha256 when last linked or saved (a different one: the file changed). */
+export type SubsystemSource = {
+  path: string;
+  name?: string;
+  version?: string;
+  sha256?: string;
+};
+
+/** A toolkit a subsystem file's blocks come from, with the versions it works with (^0.3.1: 0.3.1 or newer, below 1.0.0). */
+export type ToolkitNeed = {
+  name: string;
+  version?: string;
+};
+
+/** A subsystem or story file (name.pss, #235): one group's inside, its exposed parameters and the toolkits its blocks need, as one JSON file. It is self-contained: a param inside refers only to the file's own params, or is a value. Not a protocol message; the UI writes and reads it. */
+export type SubsystemFile = {
+  /** The file format version. Opening refuses a newer one. */
+  paperboat: 1;
+  /** A subsystem, or a story: one step of a Step flow (ports in -> next). */
+  kind: "subsystem" | "story";
+  name: string;
+  version?: string;
+  /** One line: what it does. */
+  note?: string;
+  /** Its block's name on the canvas. */
+  label?: string;
+  /** The optional toolkits its blocks come from (built-in packages left out). */
+  toolkits?: ToolkitNeed[];
+  /** Its exposed parameters, in the inspector's order: value is the default; label, unit, min, max, options and group shape the field. */
+  params?: Variables;
+  /** The inside: its blocks (In and Out are its ports), wires and nested groups. */
+  flow: Graph;
+  ports?: PortSides;
+  /** Ports a subsystem or story shows as a block even where no wire crosses its edge yet, in order. Stations ignore it. */
+  expose?: ({
+    side: "in" | "out";
+    /** [node, port] inside the group: an input for side in, an output for side out. */
+    to: [string, string];
+  })[];
+  /** Story outputs that read as unwired after its path leaves. */
+  release?: [string, string][];
+  /** A story: how long it runs when a path arrives (0: once). */
+  seconds?: number;
+  /** A story: its blocks start afresh each time a path arrives. */
+  reset?: boolean;
+};
 
 /** Every message a station sends. */
 export type ServerMsg =
