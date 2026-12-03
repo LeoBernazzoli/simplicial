@@ -2,10 +2,12 @@
 // one card (the kit's, with the second edge behind it), its ports movable like a block's; a frame is a dashed
 // box round its blocks, or one card when collapsed; In and Out are where wires from outside a level come and go.
 import { Icon, Key, NumberField, Switch } from "@paperboatlab/ui";
-import { BlockCard, PortHandle, usePortLayout, WireDragContext } from "@paperboatlab/ui/canvas";
+import { BlockCard, ParamRow, PortHandle, usePortLayout, WireDragContext } from "@paperboatlab/ui/canvas";
 import { NodeResizer, Position, type NodeProps } from "@xyflow/react";
 import { useContext } from "react";
-import { GroupActions, Lock } from "./flowContexts.ts";
+import { Fragment } from "react";
+import { GroupActions, Lock, Vars } from "./flowContexts.ts";
+import { outOfRange, paramDefOf } from "./pss.ts";
 import { GHOST_IN, GHOST_OUT, SEP, STORY_DEF, type BoundaryNode, type GroupNode } from "./groups.ts";
 
 export function GroupBox(props: NodeProps<GroupNode>) {
@@ -33,8 +35,9 @@ function Frame({ id, data, selected }: NodeProps<GroupNode>) {
 
 /** A subsystem or story from outside, or a collapsed frame: one card, its ports movable like a block's. */
 function Subsystem({ id, data, selected }: NodeProps<GroupNode>) {
-  const { update, ungroup, enter, stateOf } = useContext(GroupActions);
+  const { update, ungroup, enter, stateOf, mask } = useContext(GroupActions);
   const lock = useContext(Lock);
+  const vars = useContext(Vars);
   const story = data.kind === "story";
   const frame = data.kind === "visual";
   const inputs = [...(story ? STORY_DEF.inputs : []), ...(data.ports?.inputs ?? [])];
@@ -62,6 +65,7 @@ function Subsystem({ id, data, selected }: NodeProps<GroupNode>) {
         {frame
           ? <Key size="sm" kind="quiet" className="nodrag" title="Open the frame round its blocks" onClick={() => update(id, { collapsed: false })}>open</Key>
           : <Key size="sm" kind="quiet" className="nodrag" title="Open: show what is inside (double-click)" onClick={() => enter(id)}>open</Key>}
+        {!frame && <Key size="sm" kind="quiet" className="nodrag" title="Its parameters (mask), and Save as .pss" onClick={() => mask(id)}>params</Key>}
         <span title={lock || "Ungroup: put its blocks back here"}><Key size="sm" kind="quiet" className="nodrag" disabled={!!lock} onClick={() => ungroup(id)}>ungroup</Key></span>
       </>}
       ports={{
@@ -77,7 +81,21 @@ function Subsystem({ id, data, selected }: NodeProps<GroupNode>) {
           </>}
         </>,
       }}
-      params={story && <>
+      params={(story || !!data.mask?.length) && <>
+        {data.mask?.map((m, i) => {
+          const value = data.values?.[m.name] ?? m.value;
+          const range = outOfRange(m, value);
+          const heading = m.group && m.group !== data.mask![i - 1]?.group;
+          return (
+            <Fragment key={m.name}>
+              {heading && <h5 className="param-heading">{m.group}</h5>}
+              <ParamRow def={paramDefOf(m)} label={m.label || m.name} value={value} disabled={!!lock} vars={vars.hints}
+                onChange={(v) => update(id, { values: { ...data.values, [m.name]: v } })} />
+              {range && <p className="param-range" role="alert">{m.label || m.name}: {range}</p>}
+            </Fragment>
+          );
+        })}
+        {story && <>
         <label className="param-label" title="How long the story runs when a path arrives (0: once)">seconds</label>
         <span className="param-field">
           <NumberField className="param-well nodrag" aria-label="seconds" disabled={!!lock} value={data.seconds} valid={(v) => v >= 0} onChange={(seconds) => update(id, { seconds })} />
@@ -85,6 +103,7 @@ function Subsystem({ id, data, selected }: NodeProps<GroupNode>) {
         </span>
         <label className="param-label" title="Start its blocks afresh each time a path arrives (a story in a loop starts over)">fresh</label>
         <span className="param-field"><Switch label="fresh" checked={data.reset} onChange={(reset) => !lock && update(id, { reset })} /></span>
+        </>}
       </>}
     />
   );

@@ -33,7 +33,7 @@ import { useBoardWiring } from "./board/boardWiring.ts";
 import { sceneOf, useEngine } from "./engine.ts";
 import { useNews } from "./news.ts";
 import { StationPicker, useStations } from "./StationPicker.tsx";
-import { bindable, liveOf, renameRef } from "./variableEdits.ts";
+import { bindable, liveOf, renameRef, sourceLabel } from "./variableEdits.ts";
 import { Variables } from "./Variables.tsx";
 import { StationPage } from "./station/StationPage.tsx";
 import { openStation, remember } from "./stations.ts";
@@ -43,18 +43,20 @@ import { FlowEditor, type FlowControls } from "./flow/FlowEditor.tsx";
 import { SampleTimes } from "./flow/SampleTimes.tsx";
 import { BlockLibrary } from "./flow/BlockLibrary.tsx";
 import { toFlow, toGraph } from "./flow/flowGraph.ts";
+import { MaskDialog } from "./flow/MaskDialog.tsx";
+import { buildPss, neededToolkits, outsideRefs, pssFrom, resolveMasks } from "./flow/pss.ts";
 import { canArrangeFlow } from "./flow/flowLayout.ts";
 import { isBlock, type FlowNode, type Wire } from "./flow/flowModel.ts";
 import { isPortType } from "./flow/portBlocks.ts";
 import { fileItems, MENUS, MODES, NO_STATION, PAGES, PANES, registry, type Mode, type Page, type Pane } from "./menus.ts";
-import { applyOverrides, buildProject, diff, mergeOverrides, relPath, stationOf, upgrade, type Misfit } from "./project.ts";
+import { applyOverrides, besidePath, buildProject, diff, mergeOverrides, relPath, stationOf, upgrade, type Misfit } from "./project.ts";
 import { useProject } from "./projectSession.ts";
 import { SettingsWindow } from "./SettingsWindow.tsx";
 import { RunNotch } from "./RunNotch.tsx";
 import { RunSettingsDialog } from "./RunSettingsDialog.tsx";
 import { Toolkits } from "./Toolkits.tsx";
 import {
-  clearRecent, findStation, getRecent, getWorkspace, listedAt, listApps, listExamples, listHub, listHubs, listSessions, openInApp, copyExample, manageRuntimes, openExample, openInMalachite, readFlow, rootOf, settingsIO, type Served, setWorkspace,
+  clearRecent, findStation, getRecent, getWorkspace, listedAt, listApps, listExamples, listHub, listHubs, listSessions, openInApp, copyExample, manageRuntimes, openExample, openInMalachite, readFlow, rootOf, writePss, settingsIO, type Served, setWorkspace,
   installMissing, startStation, stationLog, stationStatus, stem, TYPES, writeFlow, type Finding, type HubEntry, type OpenedFile, type Place, type Root, type Status, type Which,
 } from "./hubs.ts";
 import { apartNote, fromSearch, lookedList, movedNote, named, startOf, toSearch, versionNote, type Note } from "./stationLink.ts";
@@ -148,6 +150,7 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
   const [consoleOpen, setConsoleOpen] = useState(false);
   const [search, setSearch] = useState<null | { at?: { x: number; y: number } }>(null);
   const [library, setLibrary] = useState(false);  // the block library, from the Flow's Add block
+  const [maskOf, setMaskOf] = useState<string | null>(null);  // the group whose parameters (mask) are shown
   const [sview, setSview] = useState<"3d" | "graph">("3d");
   const [floor, setFloor] = useState<boolean | null>(null); // the user's grid choice wins over the station's view.grid
   const [tab, setTab] = useState("");
@@ -667,9 +670,27 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
     if (whyNot) return;
     if (mode === "commander" && hid("bd")) toggle("bd", true);  // a run is watched on the Board
     send({
-      type: "graph.run", graph: toGraph(nodes, edges, state.loaded?.flow), ...(state.station ? { station: state.station } : {}),
+      type: "graph.run", graph: resolveMasks(toGraph(nodes, edges, state.loaded?.flow)), ...(state.station ? { station: state.station } : {}),
       ...(Object.keys(runSettings).length ? { settings: runSettings } : {}), variables: state.variables,
     });
+  };
+  /** Save as .pss (#235): group `id` as a subsystem file at `path` beside the flow, or what inside comes from outside it. */
+  const savePss = async (id: string, path: string) => {
+    const root = file && rootOf(file);
+    if (!root) throw new Error("Save the flow first: a .pss is written beside it");
+    const parts = pssFrom(toFlow(nodes, edges, state.loaded?.flow), id);
+    const ownVars = new Set(state.starter.variables.map((v) => v.name));
+    const known = [...live.map((v) => ({ name: v.name, from: sourceLabel(state.remoteSource || state.pageSource) })),
+      ...state.variables.map((v) => ({ name: v.name, from: ownVars.has(v.name) ? "the station" : "the flow" }))];
+    const outside = outsideRefs(parts.flow, parts.params ?? [], known, (t) => !!state.blocks.find((b) => b.type === t)?.linked);
+    if (outside.length) return outside;
+    const at = besidePath(file.path, path);
+    if (!at) throw new Error(`${path} is outside the hub or folder`);
+    const { toolkits, unknown } = neededToolkits(parts.flow.nodes.map((n) => n.type), state.blocks, state.toolkits);
+    if (unknown.length) throw new Error(`this station has no ${unknown.join(", ")}, so the toolkit ${unknown.length > 1 ? "they need" : "it needs"} can't be recorded: install it, or take ${unknown.length > 1 ? "them" : "it"} out`);
+    await writePss(root, at, buildPss({ ...parts, name: stem(at), toolkits }));
+    notes.show({ title: `Saved ${baseName(at)}`, state: "done" });
+    return [];
   };
   const cancel = () => send({ type: "run.cancel" });
   /** The next run's settings (the run notch's, Run settings…): a new speed reaches the run in progress at once. */
@@ -910,7 +931,7 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
                     <Vars.Provider value={vars}>
                       <FlowEditor blocks={state.blocks} connectors={state.connectors} nodes={nodes} edges={edges} setNodes={setNodes} setEdges={setEdges}
                         onNodesChange={onNodesChange} onEdgesChange={onEdgesChange} active={booted && flowInView} minimap={minimap && mode === "navigator" && shownPage === "flow"}
-                        level={level} setLevel={setLevel} lock={lock} controls={flow} onQuickAdd={quickAdd} fit={FIT} />
+                        level={level} setLevel={setLevel} lock={lock} controls={flow} onQuickAdd={quickAdd} onMask={setMaskOf} fit={FIT} />
                     </Vars.Provider>
                     </OnBlocks.Provider>
                     </RunStates.Provider>
@@ -958,6 +979,8 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
         onBlock={booted ? (id) => { setConsoleOpen(false); go("flow"); pick(id); } : undefined} />}
       {toolkits && <Toolkits toolkits={state.toolkits} connected={state.connection === "open"} version={state.version} station={state.engine || undefined}
         send={send} onClose={() => setToolkits(false)} />}
+      {maskOf && <MaskDialog id={maskOf} nodes={nodes} known={boundable} setNodes={setNodes} lock={lock} onClose={() => setMaskOf(null)}
+        onSave={(path) => savePss(maskOf, path).catch((e) => { failed(`Can't save ${path}`, e); return null; })} />}
       {library && !lock && <BlockLibrary blocks={blocks} toolkits={state.toolkits} onClose={() => setLibrary(false)} onToolkits={() => { setLibrary(false); setToolkits(true); }}
         used={nodes.filter(isBlock).reduce<Record<string, number>>((m, n) => ({ ...m, [n.data.def.type]: (m[n.data.def.type] ?? 0) + 1 }), {})}
         onAdd={(b) => {  // in the middle of the Flow in view, as quick add does at the cursor

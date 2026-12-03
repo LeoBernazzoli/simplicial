@@ -60,4 +60,6 @@ export const GroupActions = createContext<{
   enter: (id: string) => void;
   /** What is happening inside a group: its most urgent block's state. */
   stateOf: (id: string) => "failed" | "running" | undefined;
-}>({ update: () => {}, ungroup: () => {}, enter: () => {}, stateOf: () => undefined });
+  /** Show a subsystem's or story's parameters (its mask). */
+  mask: (id: string) => void;
+}>({ update: () => {}, ungroup: () => {}, enter: () => {}, stateOf: () => undefined, mask: () => {} });

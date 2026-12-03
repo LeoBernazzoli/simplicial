@@ -4,7 +4,7 @@
 // and no block in it is linked to a station object. The shape is `SubsystemFile` in protocol.ts, from the schema.
 import { graphProblem } from "@paperboatlab/ui/flowfile";
 import { badName, inlineRef, isRef, namesIn } from "@paperboatlab/ui/canvas";
-import type { BlockDef, Graph, ParamValue, SubsystemFile, ToolkitNeed, ToolkitStatus, Variable, Variables } from "../protocol.ts";
+import type { BlockDef, Graph, ParamDef, ParamValue, SubsystemFile, ToolkitNeed, ToolkitStatus, Variable, Variables } from "../protocol.ts";
 
 /** The format this app writes and reads. A newer file is refused. */
 export const PSS_FORMAT = 1;
@@ -172,4 +172,95 @@ export function toolkitGaps(needs: ToolkitNeed[], toolkits: ToolkitStatus[]): To
     gaps.push({ name: n.name, ...want, ...(t.installed ? { have: t.version } : {}), problem: !t.installed ? "missing" : newer ? "newer" : "old", ...(install ? { install } : {}) });
   }
   return gaps;
+}
+
+// ---- A group's parameters (its mask), and a group as a file ----
+
+/** `value` with each name in `scope` replaced by what it stands for (a value, or a reference outside). */
+export function substitute(value: ParamValue, scope: Map<string, ParamValue>): ParamValue {
+  if (!isRef(value)) return value;
+  if ("var" in value) return scope.has(value.var) ? scope.get(value.var)! : value;
+  const text = (v: ParamValue) => (typeof v === "boolean" ? (v ? "1" : "0") : isRef(v) ? ("var" in v ? v.var : v.expr) : String(v));
+  return { expr: value.expr.replace(/(?<![\w.])[A-Za-z_]\w*/g, (w) => (scope.has(w) ? `(${text(scope.get(w)!)})` : w)) };
+}
+
+/** The graph with every group's parameters filled in, outermost first: a block inside gets its group's value (or the
+ *  default), a nested group's values too, so stations see plain values and the flow's own variables only. `only`: that
+ *  group's alone (it is being ungrouped). */
+export function resolveMasks(graph: Graph, only?: string): Graph {
+  const groups = graph.groups ?? [];
+  if (!groups.some((g) => g.mask?.length)) return graph;
+  const parentOf = new Map(groups.map((g) => [g.id, g.parent]));
+  const depth = (id: string) => { let d = 0; for (let p = parentOf.get(id); p && d < 64; p = parentOf.get(p)) d++; return d; };
+  const byId = new Map(groups.map((g) => [g.id, g]));
+  // whether `c` is inside `top` with no group with a mask between them
+  const within = (c: { parent?: string }, top: string) => {
+    for (let p = c.parent, d = 0; p && d < 64; p = byId.get(p)?.parent, d++) { if (p === top) return true; if (byId.get(p)?.mask?.length) return false; }
+    return false;
+  };
+  const params = new Map(graph.nodes.map((n) => [n.id, { ...n.params }]));
+  const values = new Map(groups.map((g) => [g.id, { ...g.values }]));
+  for (const g of [...groups].sort((a, b) => depth(a.id) - depth(b.id))) {
+    if (!g.mask?.length || (only && g.id !== only)) continue;
+    const scope = new Map<string, ParamValue>();
+    const own = values.get(g.id)!;
+    for (const m of g.mask) {
+      const v = own[m.name] ?? (m.expr !== undefined ? { expr: m.expr } : m.value);
+      if (v !== undefined) scope.set(m.name, v);
+    }
+    // a default may be a formula over the group's other parameters
+    for (let i = 0; i < g.mask.length; i++) for (const [k, v] of scope) scope.set(k, substitute(v, new Map([...scope].filter(([n]) => n !== k))));
+    // its blocks, through groups without a mask of their own; one with a mask takes these in its values
+    for (const at of [g, ...groups.filter((c) => c.id !== g.id && within(c, g.id))]) {
+      if (at === g || !at.mask?.length) for (const id of at.nodes) { const p = params.get(id); if (p) for (const k of Object.keys(p)) p[k] = substitute(p[k], scope); }
+      if (at !== g) { const v = values.get(at.id)!; for (const k of Object.keys(v)) v[k] = substitute(v[k], scope); }
+    }
+  }
+  return {
+    ...graph,
+    nodes: graph.nodes.map((n) => (n.params ? { ...n, params: params.get(n.id) } : n)),
+    groups: groups.map((g) => (g.values ? { ...g, values: values.get(g.id) } : g)),
+  };
+}
+
+/** Group `id` of a flow (`toFlow`'s: places on the whole canvas) as a .pss's parts: its blocks, groups and wires at any
+ *  depth, placed from its top-left; wires from outside, which reach it through its In and Out blocks, left out. */
+export function pssFrom(flow: Graph, id: string): Omit<SubsystemFile, "paperboat" | "name"> {
+  const g = (flow.groups ?? []).find((x) => x.id === id);
+  if (!g || g.kind === "visual") throw new Error(`${id} is not a subsystem or story`);
+  const inner = new Set<string>([id]);
+  for (let grew = true; grew;) { grew = false; for (const x of flow.groups ?? []) if (x.parent && inner.has(x.parent) && !inner.has(x.id)) { inner.add(x.id); grew = true; } }
+  const groups = (flow.groups ?? []).filter((x) => x.id !== id && inner.has(x.id));
+  const blocks = new Set([g, ...groups].flatMap((x) => x.nodes));
+  const [ox, oy] = g.pos ?? [0, 0];
+  const at = (p?: [number, number]) => (p ? { pos: [p[0] - ox, p[1] - oy] as [number, number] } : {});
+  return {
+    kind: g.kind,
+    label: g.label,
+    params: g.mask,
+    flow: {
+      nodes: flow.nodes.filter((n) => blocks.has(n.id)).map((n) => ({ ...n, ...at(n.pos) })),
+      edges: flow.edges.filter((e) => blocks.has(e.from[0]) && blocks.has(e.to[0])).map((e) => (e.points ? { ...e, points: e.points.map(([x, y]) => [x - ox, y - oy] as [number, number]) } : e)),
+      ...(groups.length ? { groups: groups.map(({ parent, ...x }) => ({ ...x, ...(parent !== id ? { parent } : {}), ...at(x.pos) })) } : {}),
+    },
+    ports: g.ports,
+    expose: g.expose,
+    release: g.release,
+    ...(g.kind === "story" ? { seconds: g.params?.seconds, reset: g.params?.reset } : {}),
+  };
+}
+
+/** A group parameter as a block param's definition, for its field on the group's card. */
+export function paramDefOf(v: Variable): ParamDef {
+  const value = v.value;
+  if (v.type === "number") return { id: v.name, type: "number", default: typeof value === "number" ? value : 0, ...(v.unit ? { unit: v.unit } : {}) };
+  if (v.type === "boolean") return { id: v.name, type: "boolean", default: value === true };
+  if (v.type === "enum") return { id: v.name, type: "enum", default: String(value ?? v.options?.[0] ?? ""), options: v.options ?? [] };
+  return { id: v.name, type: v.type, default: String(value ?? "") };
+}
+
+/** Why a plain number is outside the parameter's limits ("0 … 50"), or "". A reference is checked by the station. */
+export function outOfRange(v: Variable, value: ParamValue | undefined): string {
+  if (typeof value !== "number" || (v.min === undefined && v.max === undefined)) return "";
+  return (v.min !== undefined && value < v.min) || (v.max !== undefined && value > v.max) ? `${v.min ?? "−∞"} … ${v.max ?? "∞"}` : "";
 }

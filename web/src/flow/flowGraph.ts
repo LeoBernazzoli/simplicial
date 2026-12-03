@@ -38,6 +38,8 @@ export function fromGraph(graph: Graph, blocks: BlockDef[]): { nodes: FlowNode[]
       pos: g.pos,
       sides: g.ports,
       expose: g.expose?.map((x) => ({ side: x.side, to: [x.to[0], x.to[1]] as [string, string] })),
+      mask: g.mask,
+      values: g.values,
     });
     if (g.kind === "story") byId.set(g.id, STORY_DEF);
     const moved = new Map(children.map((c) => [c.id, c]));

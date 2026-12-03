@@ -1,7 +1,7 @@
 // Groups on the Flow canvas: what they are and the pure functions over them (the boxes are Groups.tsx).
 import type { Edge, Node } from "@xyflow/react";
 import type { PortSides } from "@paperboatlab/ui/canvas";
-import type { BlockDef, GraphGroup, PortDef } from "../protocol.ts";
+import type { BlockDef, GraphGroup, ParamValue, PortDef, Variables } from "../protocol.ts";
 import { isPortBlock, OUTER, portBlocksOf } from "./portBlocks.ts";
 
 /**
@@ -28,6 +28,10 @@ export type GroupData = {
   release?: [string, string][];
   /** A frame's size when open. */
   size: { w: number; h: number };
+  /** A subsystem's or story's own parameters (its mask, #235): what its blocks refer to by name. */
+  mask?: Variables;
+  /** Their values here, by name; one left out takes its default. */
+  values?: Record<string, ParamValue>;
   /** Ports shown as a block's even with no wire yet: an input or output inside it. */
   expose?: Expose[];
   /** Where the user put its ports (as a block's `ports`). */
@@ -283,7 +287,7 @@ export function frameAround<N extends AnyNode>(
   id: string,
   kind: GroupData["kind"],
   children: N[],
-  options: { label?: string; collapsed?: boolean; seconds?: number; reset?: boolean; release?: [string, string][]; pos?: [number, number]; sides?: PortSides; expose?: Expose[]; inFrame?: boolean } = {},
+  options: { label?: string; collapsed?: boolean; seconds?: number; reset?: boolean; release?: [string, string][]; pos?: [number, number]; sides?: PortSides; expose?: Expose[]; inFrame?: boolean; mask?: Variables; values?: Record<string, ParamValue> } = {},
 ): { frame: GroupNode; children: N[] } {
   const xs = children.map((n) => n.position.x);
   const ys = children.map((n) => n.position.y);
@@ -311,6 +315,8 @@ export function frameAround<N extends AnyNode>(
       size,
       ...(options.sides ? { sides: options.sides } : {}),
       ...(options.expose?.length ? { expose: options.expose } : {}),
+      ...(options.mask?.length ? { mask: options.mask } : {}),
+      ...(options.values && Object.keys(options.values).length ? { values: options.values } : {}),
     },
   };
   return {
@@ -374,6 +380,8 @@ export function toGroups(nodes: AnyNode[]): GraphGroup[] {
       ...(g.data.kind === "story" && g.data.release ? { release: g.data.release } : {}),
       ...(g.data.sides ? { ports: g.data.sides } : {}),
       ...(g.data.kind !== "visual" && g.data.expose?.length ? { expose: g.data.expose } : {}),
+      ...(g.data.kind !== "visual" && g.data.mask?.length ? { mask: g.data.mask } : {}),
+      ...(g.data.kind !== "visual" && g.data.values && Object.keys(g.data.values).length ? { values: g.data.values } : {}),
     };
   });
 }

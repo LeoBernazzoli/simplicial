@@ -68,11 +68,13 @@ type Props = {
   controls: MutableRefObject<FlowControls | null>;
   /** Quick add at a point on the screen (a double-click on empty canvas). */
   onQuickAdd: (at: { x: number; y: number }) => void;
+  /** Show a group's parameters (its mask). */
+  onMask?: (id: string) => void;
   /** Room left round the flow when it is fitted (clear of the canvas tools and the run notch at its foot). */
   fit: FitViewOptions;
 };
 
-export function FlowEditor({ blocks, connectors = NO_CONNECTORS, nodes, edges, setNodes, setEdges, onNodesChange, onEdgesChange, active, minimap, level: wanted, setLevel, lock, controls, onQuickAdd, fit }: Props) {
+export function FlowEditor({ blocks, connectors = NO_CONNECTORS, nodes, edges, setNodes, setEdges, onNodesChange, onEdgesChange, active, minimap, level: wanted, setLevel, lock, controls, onQuickAdd, onMask = () => {}, fit }: Props) {
   const states = useContext(RunStates);
   const hoverVar = useContext(Vars).hover;
   // ---- Levels (#68): a subsystem or story opens on the canvas; the way back is the breadcrumb ----
@@ -248,7 +250,7 @@ export function FlowEditor({ blocks, connectors = NO_CONNECTORS, nodes, edges, s
   const editable = !lock;
 
   return (
-    <GroupActions.Provider value={{ ...actions, enter: go, stateOf }}>
+    <GroupActions.Provider value={{ ...actions, enter: go, stateOf, mask: onMask }}>
     <Lock.Provider value={lock}>
     <HotWire.Provider value={hint?.plan.kind === "insert" ? hint.plan.wire.id : null}>
     <Lit.Provider value={lit}>
