@@ -198,23 +198,19 @@ export function substitute(value: ParamValue, scope: Map<string, ParamValue>): P
   return { expr: value.expr.replace(/(?<![\w.])[A-Za-z_]\w*/g, (w) => (scope.has(w) ? `(${text(scope.get(w)!)})` : w)) };
 }
 
-/** The graph with every group's parameters filled in, outermost first: a block inside gets its group's value (or the
- *  default), a nested group's values too, so stations see plain values and the flow's own variables only. `only`: that
- *  group's alone (it is being ungrouped). */
+/** The graph with every group's parameters filled in, innermost first: a block takes its group's values (or defaults),
+ *  then what is left is an enclosing group's, as Save allows (outsideRefs), so stations see plain values and the flow's
+ *  own variables only, never a name a group defines. `only`: that group's alone (it is being ungrouped), its names
+ *  reaching every block inside it but those a nested group defines itself. */
 export function resolveMasks(graph: Graph, only?: string): Graph {
   const groups = graph.groups ?? [];
   if (!groups.some((g) => g.mask?.length)) return graph;
-  const parentOf = new Map(groups.map((g) => [g.id, g.parent]));
-  const depth = (id: string) => { let d = 0; for (let p = parentOf.get(id); p && d < 64; p = parentOf.get(p)) d++; return d; };
   const byId = new Map(groups.map((g) => [g.id, g]));
-  // whether `c` is inside `top` with no group with a mask between them
-  const within = (c: { parent?: string }, top: string) => {
-    for (let p = c.parent, d = 0; p && d < 64; p = byId.get(p)?.parent, d++) { if (p === top) return true; if (byId.get(p)?.mask?.length) return false; }
-    return false;
-  };
+  const parents = (id: string | undefined) => { const out: string[] = []; for (let p = id, d = 0; p && d < 64; p = byId.get(p)?.parent, d++) out.push(p); return out; };
   const params = new Map(graph.nodes.map((n) => [n.id, { ...n.params }]));
   const values = new Map(groups.map((g) => [g.id, { ...g.values }]));
-  for (const g of [...groups].sort((a, b) => depth(a.id) - depth(b.id))) {
+  const groupOf = new Map(groups.flatMap((g) => g.nodes.map((n) => [n, g.id] as const)));
+  for (const g of [...groups].sort((a, b) => parents(b.id).length - parents(a.id).length)) {
     if (!g.mask?.length || (only && g.id !== only)) continue;
     const scope = new Map<string, ParamValue>();
     const own = values.get(g.id)!;
@@ -224,11 +220,16 @@ export function resolveMasks(graph: Graph, only?: string): Graph {
     }
     // a default may be a formula over the group's other parameters
     for (let i = 0; i < g.mask.length; i++) for (const [k, v] of scope) scope.set(k, substitute(v, new Map([...scope].filter(([n]) => n !== k))));
-    // its blocks, through groups without a mask of their own; one with a mask takes these in its values
-    for (const at of [g, ...groups.filter((c) => c.id !== g.id && within(c, g.id))]) {
-      if (at === g || !at.mask?.length) for (const id of at.nodes) { const p = params.get(id); if (p) for (const k of Object.keys(p)) p[k] = substitute(p[k], scope); }
-      if (at !== g) { const v = values.get(at.id)!; for (const k of Object.keys(v)) v[k] = substitute(v[k], scope); }
-    }
+    // the names left at `from` (a group inside g, or g) that are g's: alone (ungrouping), less those a group between defines
+    const at = (from: string | undefined) => {
+      const chain = parents(from);
+      if (!chain.includes(g.id)) return null;
+      if (!only) return scope;
+      const shadow = new Set(chain.slice(0, chain.indexOf(g.id)).flatMap((x) => byId.get(x)?.mask?.map((m) => m.name) ?? []));
+      return new Map([...scope].filter(([n]) => !shadow.has(n)));
+    };
+    for (const [id, p] of params) { const sc = at(groupOf.get(id)); if (sc) for (const k of Object.keys(p)) p[k] = substitute(p[k], sc); }
+    for (const c of groups) { if (c.id === g.id) continue; const sc = at(c.parent); if (sc) { const v = values.get(c.id)!; for (const k of Object.keys(v)) v[k] = substitute(v[k], sc); } }
   }
   return {
     ...graph,
