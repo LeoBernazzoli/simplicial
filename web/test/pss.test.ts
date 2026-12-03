@@ -77,3 +77,17 @@ test("a parameter's default is a value or a formula, never a reference", () => {
   assert.match(bad(JSON.stringify({ ...f, params: [{ name: "kd", type: "number", value: { var: "kd_live" } }] })), /params\[0\]: its value must be a number, true or false, or text/);
   assert.match(bad(JSON.stringify({ ...f, params: [{ name: "kd", type: "number", expr: 3 }] })), /params\[0\]: its expr must be a formula/);
 });
+
+test("a nested subsystem's own parameters count as inside, for its blocks and below; its values use the outer scope", () => {
+  const flow: Graph = {
+    nodes: [{ id: "a", type: "gain", params: { k: { var: "ki" } } }, { id: "b", type: "gain", params: { k: { expr: "ki * kp" } } }, { id: "c", type: "gain", params: { k: { var: "ki" } } }],
+    edges: [],
+    groups: [
+      { id: "inner", kind: "subsystem", nodes: ["a"], mask: [{ name: "ki", type: "number", value: 1 }, { name: "kj", type: "number", expr: "ki + kp" }], values: { ki: { var: "kp" } } },
+      { id: "frame", kind: "visual", nodes: ["b"], parent: "inner" },
+      { id: "bad", kind: "subsystem", nodes: [], values: { x: { var: "ki" } } },
+    ],
+  };
+  // a and b see inner's ki; c (outside inner) and bad's value (ki is inner's only) don't
+  assert.deepEqual(outsideRefs(flow, [{ name: "kp", type: "number", value: 2 }], known, linked).map((o) => [o.node, o.param, o.name]), [["c", "k", "ki"], ["bad", "x", "ki"]]);
+});

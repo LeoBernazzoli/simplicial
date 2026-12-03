@@ -80,7 +80,9 @@ export function MaskDialog({ id, nodes, known, setNodes, onSave, lock, onClose }
     if (how === "expose") setMask(exposeAs(mask, k ?? { name: o.name, type: "number" }));
     else if (k?.value !== undefined && !o.node) setMask(inlineDefault(mask, o.name, k.value));  // a parameter's formula default
     else if (k?.value !== undefined) setNodes((ns) => ns.map((n) => (isBlock(n) && n.id === o.node ? { ...n, data: { ...n.data, params: { ...n.data.params, [o.param]: inlineRef(n.data.params[o.param], o.name, k.value!) } } }
-      : isFrame(n) && n.id === o.node && n.data.values ? { ...n, data: { ...n.data, values: { ...n.data.values, [o.param]: inlineRef(n.data.values[o.param], o.name, k.value!) } } } : n)));
+      // a nested group: its value, or its own parameter's formula default
+      : isFrame(n) && n.id === o.node ? { ...n, data: { ...n.data, ...(n.data.values?.[o.param] !== undefined ? { values: { ...n.data.values, [o.param]: inlineRef(n.data.values[o.param], o.name, k.value!) } } : {}),
+        ...(n.data.mask ? { mask: inlineDefault(n.data.mask, o.name, k.value!) } : {}) } } : n)));
     setRefused((r) => { const left = r?.filter((x) => x !== o); return left?.length ? left : null; });
   };
   const save = async () => {

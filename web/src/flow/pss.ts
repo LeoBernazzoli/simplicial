@@ -68,10 +68,17 @@ export type Known = { name: string; from: string }[];
 /** Every place in `flow` that breaks the self-contained rule, given the file's `params`, in the blocks' order.
  *  `linked`: block types linked to a station object (their `BlockDef.linked`). */
 export function outsideRefs(flow: Graph, params: Variables, known: Known, linked: (type: string) => boolean): Outside[] {
-  const own = new Set(params.map((v) => v.name));
   const fromOf = (name: string) => known.find((k) => k.name === name)?.from ?? "nowhere known";
+  const groups = new Map((flow.groups ?? []).map((g) => [g.id, g]));
+  const groupOf = new Map((flow.groups ?? []).flatMap((g) => g.nodes.map((n) => [n, g.id] as const)));
+  // the names usable inside group `id` (undefined: the top): the file's parameters and every enclosing group's mask
+  const scope = (id: string | undefined) => {
+    const names = new Set(params.map((v) => v.name));
+    for (let g = id ? groups.get(id) : undefined, d = 0; g && d < 64; g = g.parent ? groups.get(g.parent) : undefined, d++) g.mask?.forEach((m) => names.add(m.name));
+    return names;
+  };
   const out: Outside[] = [];
-  const check = (node: string, param: string, value: unknown) => {
+  const check = (node: string, param: string, value: unknown, own: Set<string>) => {
     if (!isRef(value)) return;
     // a formula's own names (t, pi, sin…) are not variables
     const names = "var" in value ? [value.var] : namesIn(value.expr).filter((n) => !badName(n, []));
@@ -79,12 +86,19 @@ export function outsideRefs(flow: Graph, params: Variables, known: Known, linked
   };
   for (const n of flow.nodes) {
     if (linked(n.type)) out.push({ node: n.id, param: "", name: n.type, from: "a station object" });
-    for (const [k, v] of Object.entries(n.params ?? {})) check(n.id, k, v);
+    const own = scope(groupOf.get(n.id));
+    for (const [k, v] of Object.entries(n.params ?? {})) check(n.id, k, v, own);
   }
-  // a parameter's formula default may use the file's other parameters only
-  for (const p of params) if (p.expr !== undefined) check("", p.name, { expr: p.expr });
-  // a nested .pss's values are set here, so they keep the rule too
-  for (const g of flow.groups ?? []) for (const [k, v] of Object.entries(g.values ?? {})) check(g.id, k, v);
+  // a parameter's formula default may use the file's other parameters only (a nested mask's: its own and the outer)
+  const top = scope(undefined);
+  for (const p of params) if (p.expr !== undefined) check("", p.name, { expr: p.expr }, top);
+  for (const g of flow.groups ?? []) {
+    const own = scope(g.id);
+    for (const m of g.mask ?? []) if (m.expr !== undefined) check(g.id, m.name, { expr: m.expr }, own);
+    // a nested group's values are set here, from the scope it sits in
+    const outer = scope(g.parent);
+    for (const [k, v] of Object.entries(g.values ?? {})) check(g.id, k, v, outer);
+  }
   return out;
 }
 
