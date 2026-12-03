@@ -69,3 +69,24 @@ test("a parameter as a field on the group's card, and its limits", () => {
   assert.equal(outOfRange({ name: "x", type: "number", min: 1 }, 0), "1 … ∞");
   assert.equal(outOfRange(v, { var: "gain" }), "", "a variable is the station's to check");
 });
+
+test("a block inside a nested group may use an outer group's parameter: the run gets the outer value, never a flow variable", () => {
+  const g: Graph = {
+    nodes: [{ id: "a", type: "gain", params: { k: { var: "kp" } } }, { id: "b", type: "gain", params: { k: { expr: "ki * kp" } } }, { id: "c", type: "gain", params: { k: { var: "kp" } } }],
+    edges: [],
+    groups: [
+      { id: "outer", kind: "subsystem", nodes: [], mask: [{ name: "kp", type: "number", value: 2 }], values: { kp: 7 } },
+      { id: "inner", kind: "subsystem", nodes: ["a", "b"], parent: "outer", mask: [{ name: "ki", type: "number", expr: "kp + 1" }] },
+      { id: "other", kind: "subsystem", nodes: ["c"], parent: "outer", mask: [{ name: "kp", type: "number", value: 9 }] },
+    ],
+  };
+  const r = resolveMasks(g);
+  const p = (id: string) => r.nodes.find((n) => n.id === id)!.params;
+  assert.deepEqual(p("a"), { k: 7 }, "inner has no kp: outer's");
+  assert.deepEqual(p("b"), { k: { expr: "((7) + 1) * (7)" } }, "inner's ki, a formula over outer's kp");
+  assert.deepEqual(p("c"), { k: 9 }, "other's own kp shadows outer's");
+  // ungrouping outer alone: inner's blocks take outer's kp, other's own kp stays its own
+  const u = resolveMasks(g, "outer");
+  assert.deepEqual(u.nodes.find((n) => n.id === "a")!.params, { k: 7 });
+  assert.deepEqual(u.nodes.find((n) => n.id === "c")!.params, { k: { var: "kp" } });
+});
