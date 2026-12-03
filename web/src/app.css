@@ -80,7 +80,7 @@ body:has(> .morph) .notch { visibility: hidden; }
    too; narrower still, it wraps to a second row (the kit's) */
 @container (max-width: 640px) { .run-player > .run-fidelity, .run-player > .sep.before-fidelity { display: none; } }
 /* narrower still (960 px at 125 %): the time without its length, Run and Stop by their glyphs, a shorter line, a narrower speed */
-@container (max-width: 420px) { .run-player .run-time i, .run-player .run-word { display: none; } .run-player .replay-line { flex-basis: 90px; } .run-player .select-wrap { width: 58px; } }
+@container (max-width: 420px) { .run-player .run-time i, .run-player .run-word { display: none; } .run-player .replay-line { flex-basis: 90px; } .run-player .select-wrap { min-width: 58px; } }
 /* narrowest (960 px at 125 %): no time (the key at rest has it), the speed under ⋯ */
 @container (max-width: 320px) { .run-player .run-time, .run-player > .sep:first-of-type { display: none; } .run-player .replay-line { flex-basis: 64px; } .run-player .run-speed { display: none; } }
 .run-player .sep { width: 1px; height: 18px; background: var(--line); flex: none; }
@@ -88,7 +88,9 @@ body:has(> .morph) .notch { visibility: hidden; }
 .run-player .run-time i { font-style: normal; color: var(--text-muted); }
 .run-player .run-status.status-failed { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; font: var(--size-xs) var(--font-mono); color: var(--danger-text); }
 .run-player .key[aria-pressed="true"] { color: var(--accent-text); }
-.run-player .select-wrap { flex: none; width: 66px; }
+.run-player .select-wrap { flex: none; min-width: 66px; }  /* wider for a custom speed (12.35×): never cut */
+/* the speed a step further from the line than the notch's gap: 16 px (--space-4), its thumb never at the well */
+.run-player .run-speed > .select-wrap { margin-inline-start: var(--space-2); }
 .run-fidelity { all: unset; flex: none; height: 24px; padding: 0 8px; border-radius: var(--radius-sm); font: var(--size-2xs) var(--font-mono); color: var(--text-muted); cursor: pointer; }
 .run-fidelity:hover:not(:disabled) { background: var(--surface-sunken); color: var(--text); }
 .run-fidelity:focus-visible { outline: 2px solid var(--focus); }
