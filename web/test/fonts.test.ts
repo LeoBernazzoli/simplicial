@@ -16,6 +16,19 @@ test("the page takes the kit's faces: Schibsted Grotesk and IBM Plex Mono, never
   assert.match(tokens, /url\("\.\/fonts\/schibsted-grotesk\.woff2"\)/, "bundled from the kit, not fetched");
 });
 
+// paperboat-ui#150: every UI string is the body face; Funnel Display, the icons' face, is the kit's --font-brand and
+// only for a note's headings (Malachite) and the logo, so a title or panel head never takes it
+test("titles and panel heads take the body face; only a note's headings take the brand face", () => {
+  const tokens = fs.readFileSync(module.createRequire(path.join(ROOT, "package.json")).resolve("@paperboatlab/ui/tokens.css"), "utf8");
+  assert.match(tokens, /--font-display: var\(--font-sans\);/);
+  assert.match(tokens, /--font-brand: "Funnel Display"/);
+  const files = SOURCES.flatMap((d) => fs.readdirSync(path.join(ROOT, d), { recursive: true }).map((f) => path.join(ROOT, d, String(f))))
+    .filter((f) => /\.(css|tsx?)$/.test(f) && !f.includes("node_modules"));
+  const lines = files.flatMap((f) => fs.readFileSync(f, "utf8").split("\n"));
+  assert.deepEqual(lines.filter((l) => /Funnel/.test(l)), []);
+  assert.deepEqual(lines.filter((l) => l.includes("--font-brand")).map((l) => l.split("{")[0].trim()), []);
+});
+
 test("no style of this app names a face: font families come from the kit's tokens", () => {
   const files = SOURCES.flatMap((d) => fs.readdirSync(path.join(ROOT, d), { recursive: true }).map((f) => path.join(ROOT, d, String(f))))
     .filter((f) => /\.(css|tsx?)$/.test(f) && !f.includes("node_modules"));
