@@ -97,6 +97,21 @@ parameter's formula default (``expr``) and a nested ``.pss``'s ``values``, and a
 reference (``{"var"}``: opening refuses it). Save refuses one that uses a flow's, a station's or Julix's variable, or a
 block linked to a station object, and lists them: each can be exposed as a parameter or take its value.
 
+Placing one (**Edit › Place a subsystem file…**) links a group to it: the ``.psf`` keeps the group
+with its ``source`` (the ``.pss``'s path relative to the flow file, with ``/``, inside the same hub or
+folder; its ``name``, ``version`` and ``sha256``), its ``values`` and the wires that reach it, whose
+block ids are under the group's (``ctl/in1``). Its inside is read from the file when the flow opens,
+read-only (**unlink** keeps it as a copy). Saving a group as ``.pss`` links it the same way. A
+``.pss`` holds others by link too, their paths relative to it.
+
+On opening, a file found at its path whose ``sha256`` differs has changed: its instances take the new
+inside, and a value for a parameter it no longer has is kept and said. One not at its path is looked
+for by its ``sha256``, then its ``name``, among the hub's or folder's ``.pss`` files; found once, the
+reference follows it (written on the next Save). Otherwise the group keeps its ports and wires, Run
+says why, and its card offers **locate**. A path never leaves the hub or folder: a ``.pss`` from
+elsewhere is placed as a copy. Its ``toolkits`` are checked against the station's: one missing or
+too old is said, with Install or Update.
+
 The page's server
 -----------------
 

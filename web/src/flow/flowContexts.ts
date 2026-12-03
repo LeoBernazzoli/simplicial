@@ -62,4 +62,6 @@ export const GroupActions = createContext<{
   stateOf: (id: string) => "failed" | "running" | undefined;
   /** Show a subsystem's or story's parameters (its mask). */
   mask: (id: string) => void;
-}>({ update: () => {}, ungroup: () => {}, enter: () => {}, stateOf: () => undefined, mask: () => {} });
+  /** Find a linked group's missing file (the picker). */
+  locate: (id: string) => void;
+}>({ update: () => {}, ungroup: () => {}, enter: () => {}, stateOf: () => undefined, mask: () => {}, locate: () => {} });

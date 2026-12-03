@@ -3,6 +3,7 @@
 
 import { absolute, frameAround, isFrame, ordered, STORY_DEF, toGroups } from "./groups.ts";
 import type { BlockDef, FlowType, Graph } from "../protocol.ts";
+import type { LinkedGroup } from "./pssLinks.ts";
 import { freeId, inForm, isBlock, makeNode, makeWire, missingDef, portType, viewFromGraph, viewToGraph, type FlowNode, type Wire } from "./flowModel.ts";
 
 /** Wire graph → editor state. A node whose type isn't in the catalog stays, as a missing block. */
@@ -28,7 +29,7 @@ export function fromGraph(graph: Graph, blocks: BlockDef[]): { nodes: FlowNode[]
   let all: FlowNode[] = nodes;
   for (const g of [...groups].sort((a, b) => depth(b.id) - depth(a.id))) {
     const inside = all.filter((n) => !n.parentId && (isBlock(n) ? g.nodes.includes(n.id) : parentOf.get(n.id) === g.id));
-    if (inside.length === 0) continue;
+    if (inside.length === 0 && !g.source) continue;  // a linked group whose file is missing stays, to be found
     const { frame, children } = frameAround(g.id, g.kind, inside, {
       label: g.label,
       collapsed: g.collapsed,
@@ -40,6 +41,8 @@ export function fromGraph(graph: Graph, blocks: BlockDef[]): { nodes: FlowNode[]
       expose: g.expose?.map((x) => ({ side: x.side, to: [x.to[0], x.to[1]] as [string, string] })),
       mask: g.mask,
       values: g.values,
+      source: g.source,
+      lost: (g as LinkedGroup).lost,
     });
     if (g.kind === "story") byId.set(g.id, STORY_DEF);
     const moved = new Map(children.map((c) => [c.id, c]));

@@ -44,9 +44,12 @@ import { SampleTimes } from "./flow/SampleTimes.tsx";
 import { BlockLibrary } from "./flow/BlockLibrary.tsx";
 import { toFlow, toGraph } from "./flow/flowGraph.ts";
 import { MaskDialog } from "./flow/MaskDialog.tsx";
-import { buildPss, neededToolkits, outsideRefs, pssFrom, resolveMasks } from "./flow/pss.ts";
+import { buildPss, neededToolkits, outsideRefs, parsePss, pssFrom, resolveMasks, toolkitGaps } from "./flow/pss.ts";
+import { collapseLinks, expandLink, linkGroup, resolveLinks, sha256, type LinkNote } from "./flow/pssLinks.ts";
+import { fromGraph } from "./flow/flowGraph.ts";
 import { canArrangeFlow } from "./flow/flowLayout.ts";
-import { isBlock, type FlowNode, type Wire } from "./flow/flowModel.ts";
+import { freeId, isBlock, type FlowNode, type Wire } from "./flow/flowModel.ts";
+import { isFrame, levelPath, type GroupNode } from "./flow/groups.ts";
 import { isPortType } from "./flow/portBlocks.ts";
 import { fileItems, MENUS, MODES, NO_STATION, PAGES, PANES, registry, type Mode, type Page, type Pane } from "./menus.ts";
 import { applyOverrides, besidePath, buildProject, diff, mergeOverrides, relPath, stationOf, upgrade, type Misfit } from "./project.ts";
@@ -56,11 +59,11 @@ import { RunNotch } from "./RunNotch.tsx";
 import { RunSettingsDialog } from "./RunSettingsDialog.tsx";
 import { Toolkits } from "./Toolkits.tsx";
 import {
-  clearRecent, findStation, getRecent, getWorkspace, listedAt, listApps, listExamples, listHub, listHubs, listSessions, openInApp, copyExample, manageRuntimes, openExample, openInMalachite, readFlow, rootOf, writePss, settingsIO, type Served, setWorkspace,
+  clearRecent, findStation, getRecent, getWorkspace, listedAt, listApps, listExamples, listHub, listHubs, listSessions, openInApp, copyExample, manageRuntimes, openExample, openInMalachite, readFlow, rootOf, writePss, pssFiles, settingsIO, type Served, setWorkspace,
   installMissing, startStation, stationLog, stationStatus, stem, TYPES, writeFlow, type Finding, type HubEntry, type OpenedFile, type Place, type Root, type Status, type Which,
 } from "./hubs.ts";
 import { apartNote, fromSearch, lookedList, movedNote, named, startOf, toSearch, versionNote, type Note } from "./stationLink.ts";
-import type { BoardLayout, RunSettings, StationFlow, StationFlow0, StationRef } from "./protocol.ts";
+import type { BoardLayout, Graph, RunSettings, StationFlow, StationFlow0, StationRef, SubsystemFile } from "./protocol.ts";
 
 /** What the address asks for (stationLink.ts): the station, a flow to open on it (`?open=`), or the flow without one. */
 const OPENING = fromSearch(location.search);
@@ -151,6 +154,8 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
   const [search, setSearch] = useState<null | { at?: { x: number; y: number } }>(null);
   const [library, setLibrary] = useState(false);  // the block library, from the Flow's Add block
   const [maskOf, setMaskOf] = useState<string | null>(null);  // the group whose parameters (mask) are shown
+  const locating = useRef<string | null>(null);  // the linked group whose .pss the picker finds (else it places one)
+  const pssInput = useRef<HTMLInputElement>(null);  // a .pss from elsewhere (no hub or folder): placed as a copy
   const [sview, setSview] = useState<"3d" | "graph">("3d");
   const [floor, setFloor] = useState<boolean | null>(null); // the user's grid choice wins over the station's view.grid
   const [tab, setTab] = useState("");
@@ -210,7 +215,7 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
   const [edges, setEdges, onEdgesChange] = useEdgesState<Wire>([]);
   const [level, setLevel] = useState<string | null>(null);
   const flow = useRef<FlowControls | null>(null);
-  const { fitView } = useReactFlow();
+  const { fitView, screenToFlowPosition } = useReactFlow();
   const fitFlow = useCallback(() => void fitView(FIT), [fitView]);
   useCanvasSync(state, nodes, edges, setNodes, setEdges, fitFlow);
   const history = useUndo(nodes, edges, setNodes, setEdges, state.loaded, !lock);
@@ -237,7 +242,7 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
   // New flow: the canvas, with no file yet; a window opened on a station alone (Articula's Start in Simplicial) starts on its starter
   const [untitled, setUntitled] = useState(!!OPENING.station && !OPENING.open && !WITHOUT);
   const [pending, setPending] = useState(!!OPENING.open || BARE);  // ?open= (or, until the workspace says, an example's station) is on its way: no Start page meanwhile
-  const [filePick, setFilePick] = useState<"open" | "save" | "find" | null>(null);
+  const [filePick, setFilePick] = useState<"open" | "save" | "find" | "pss" | null>(null);
   const [ask, setAsk] = useState<null | "open" | "connect" | "connect-open" | "folder" | "file" | "copy-to">(null);
   const [openTypes, setOpenTypes] = useState<readonly string[]>(TYPES);  // what Open file… offers: flows and stations, or (the station picker's) stations
   const [unsaved, setUnsaved] = useState<{ closing?: string; then: () => void } | null>(null);
@@ -260,6 +265,10 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
   useLayoutEffect(() => fitBar.current(), [folded, booted, ws?.name]);
   const hubOf = (id: string): Hub => hubs.find((h) => h.id === id) ?? { id, name: ws?.hub === id ? ws.name : id, place: "local", path: ws?.hub === id ? ws.root : "" };
   const wsHub = ws?.kind === "hub" && ws.hub ? hubOf(ws.hub) : undefined;
+  // where Place a subsystem file… picks: the flow's hub, or its folder in the same picker
+  const flowRoot = file ? rootOf(file) : undefined;
+  const pickRoot = flowRoot && (flowRoot.hub ? { root: flowRoot, hub: hubOf(flowRoot.hub) }
+    : { root: flowRoot, hub: { id: "", name: baseName(flowRoot.folder!), place: "local" as const, path: flowRoot.folder! } });
   const closingWs = ws ? (ws.kind === "hub" ? "the hub" : "the folder") : undefined;
   const fileName = file ? baseName(file.path) : "";
   // The window's station as found (its place, version, sha256; `at`: the hub or folder it is in) and the header the file gets.
@@ -325,6 +334,7 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
     const made = stationOf(doc);
     const name = baseName(at.path);
     const root = rootOf(at);
+    if (root) doc = { ...doc, flow: await openLinks(doc.flow, root, at.path) };
     if (WITHOUT) return void (load(doc, at), notes.show({ title: `Opened ${name} without a station`, detail: "Its blocks are unknown and nothing runs" }));
     const mine = use || made.name === state.engine;
     let f: Finding | null = null;
@@ -524,7 +534,9 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
   const download = () => {
     const a = document.createElement("a");
     const { path: _path, ...station } = ref;
-    const psf = flowFile(station);
+    const kept = flowFile(station);
+    // a download has no hub or folder for its links to stay in: their insides go as copies
+    const psf = { ...kept, flow: { ...kept.flow, groups: kept.flow.groups?.map(({ source: _s, ...g }) => g) } };
     a.href = URL.createObjectURL(new Blob([JSON.stringify(psf, null, 2)], { type: "application/json" }));
     a.download = `${file ? stem(file.path) : state.engine || "flow"}.psf`;
     a.click();
@@ -560,7 +572,7 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
       ? { name: place.name, ...(place.version ? { version: place.version } : {}), ...(place.sha256 ? { sha256: place.sha256 } : {}), path: relPath(path, place.path) }
       : rest;
     const psf = flowFile(station);
-    await writeFlow(root, path, psf);
+    await writeFlow(root, path, { ...psf, flow: collapseLinks(psf.flow) });
     setRef(station);
     project.saved();
     loadRecent();
@@ -658,8 +670,13 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
   const go = (p: Page) => { if (p === "station" && !station) return; setMode("navigator"); setPage(p); };
 
   const missing = nodes.some((n) => isBlock(n) && n.data.missing);
+  // inside a linked group the blocks are its file's: read-only here
+  const linkedTo = levelPath(level, nodes).find((g) => g.data.source)?.data.source;
+  const linkedLock = linkedTo ? `Linked to ${linkedTo.path}: Unlink it to edit it here` : "";
+  const lostLink = nodes.find((n): n is GroupNode => isFrame(n) && !!n.data.lost);
   const whyNot = running ? "A run is in progress" : state.connection !== "open" ? "Not connected to a station"
-    : !nodes.length ? "The flow is empty: add a block (/)" : missing ? "A block this station doesn't have is on the flow: replace or delete it" : "";
+    : !nodes.length ? "The flow is empty: add a block (/)" : missing ? "A block this station doesn't have is on the flow: replace or delete it"
+    : lostLink ? `${lostLink.data.label}'s subsystem file is missing: Locate it on its card` : "";
   /** Arrange the Board, in view: its page in Navigator, its drawer open in Commander. */
   const arrangeBoard = () => {
     if (!arranging && mode === "navigator") setPage("board");
@@ -688,9 +705,93 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
     if (!at) throw new Error(`${path} is outside the hub or folder`);
     const { toolkits, unknown } = neededToolkits(parts.flow.nodes.map((n) => n.type), state.blocks, state.toolkits);
     if (unknown.length) throw new Error(`this station has no ${unknown.join(", ")}, so the toolkit ${unknown.length > 1 ? "they need" : "it needs"} can't be recorded: install it, or take ${unknown.length > 1 ? "them" : "it"} out`);
-    await writePss(root, at, buildPss({ ...parts, name: stem(at), toolkits }));
-    notes.show({ title: `Saved ${baseName(at)}`, state: "done" });
+    const pss = buildPss({ ...parts, name: stem(at), toolkits });
+    const text = JSON.stringify(pss, null, 2);
+    await writePss(root, at, pss);
+    // from now on the group is linked to it: its inside is the file's
+    show(linkGroup(toFlow(nodes, edges, state.loaded?.flow), id, pss, { path: relPath(file.path, at), name: pss.name, sha256: await sha256(text) }));
+    notes.show({ title: `Saved ${baseName(at)}`, detail: "The subsystem is linked to it now", state: "done" });
     return [];
+  };
+  /** The canvas as `g` (a flow's places on the whole canvas). */
+  const show = (g: Graph) => { const r = fromGraph(g, state.blocks); setNodes(r.nodes); setEdges(r.edges); };
+  /** The toolkits a .pss needs and this station hasn't, with Install or Update (toolkit.install, from the registry). */
+  const needToolkits = (what: string, f: SubsystemFile) => {
+    const gaps = toolkitGaps(f.toolkits ?? [], state.toolkits);
+    if (!gaps.length) return;
+    const say = { unknown: "isn't in the toolkit registry", missing: "isn't installed", old: "is older", newer: "is a newer major version" };
+    notes.show({
+      title: `${what} needs ${gaps.map((g) => g.name).join(", ")}`, state: "warning",
+      detail: gaps.map((g) => `${g.name}${g.want ? ` ${g.want}` : ""} ${say[g.problem]}${g.have ? ` (${g.have} here)` : ""}${(g.problem === "missing" || g.problem === "old") && !g.install ? ", and no version known to the registry matches" : ""}`).join("; ")
+        + ". Its blocks stay as lost blocks until then; installing rebuilds the engine and restarts the station.",
+      // only a version known to fit is offered (toolkitGaps)
+      actions: gaps.filter((g) => g.install).map((g) => ({
+        label: g.problem === "missing" ? `Install ${g.name} ${g.install}` : `Update ${g.name} to ${g.install}`, primary: true,
+        run: () => send({ type: "toolkit.install", name: g.name, version: g.install! }),
+      })),
+    });
+  };
+  /** A flow's links read from the workspace: what opening found, said; the toolkits each file needs, checked. */
+  const openLinks = async (g: Graph, root: Root, at: string) => {
+    const r = await resolveLinks(g, at, pssFiles(root)).catch((e) => { failed("Can't read its subsystem files", e); return null; });
+    if (!r) return g;
+    for (const n of r.notes) say(n, r.graph);
+    return r.graph;
+  };
+  const say = (n: LinkNote, g: Graph) => {
+    const name = baseName(n.path);
+    if (n.kind === "missing") return notes.show({ title: `Can't find ${name}`, detail: `${n.why}. Its group keeps its ports and wires: Locate it on its card.`, state: "warning" });
+    if (n.kind === "moved") notes.show({ title: `${name} moved`, detail: `Found at ${n.path} (was ${n.from}); the next Save keeps it.`, state: "done" });
+    if (n.kind === "changed") {
+      const names = new Set((n.file.params ?? []).map((p) => p.name));
+      const stale = Object.keys(g.groups?.find((x) => x.id === n.group)?.values ?? {}).filter((k) => !names.has(k));
+      notes.show({ title: `${name} changed`, detail: `Its instance here takes the new inside.${stale.length ? ` Kept, though it no longer has them: ${stale.join(", ")}.` : ""}`, state: "done" });
+    }
+    needToolkits(name, n.file);
+  };
+  /** Place a .pss (Edit › Place a subsystem file…): from the hub or folder, linked; else a file from elsewhere, as a copy. */
+  const placePss = () => {
+    locating.current = null;
+    if (file && rootOf(file)) return setFilePick("pss");
+    pssInput.current?.click();
+  };
+  /** The picked .pss: a new linked group in the middle of the view, on the open level; or the one being located. */
+  const pickedPss = async (path: string) => {
+    setFilePick(null);
+    const root = file && rootOf(file);
+    if (!root || !file) return;
+    try {
+      const g = toFlow(nodes, edges, state.loaded?.flow);
+      const id = locating.current;
+      if (id) {
+        locating.current = null;
+        const r = await resolveLinks({ ...g, groups: g.groups?.map((x) => (x.id === id ? { ...x, source: { path: relPath(file.path, path) } } : x)) }, file.path, pssFiles(root));
+        r.notes.filter((n) => n.group === id).forEach((n) => say(n, r.graph));
+        return show(r.graph);
+      }
+      const text = await pssFiles(root).read(path);
+      const f = parsePss(text);
+      const gid = freeId(f.kind, nodes);
+      const at = screenToFlowPosition({ x: window.innerWidth / 2, y: window.innerHeight / 2 });
+      const placed: Graph = { ...g, groups: [...(g.groups ?? []), { id: gid, kind: f.kind, nodes: [], pos: [Math.round(at.x), Math.round(at.y)], ...(level ? { parent: level } : {}),
+        source: { path: relPath(file.path, path), name: f.name, ...(f.version ? { version: f.version } : {}), sha256: await sha256(text) } }] };
+      const r = await resolveLinks(placed, file.path, pssFiles(root));
+      r.notes.filter((n) => n.group !== gid || n.kind !== "ok").forEach((n) => say(n, r.graph));
+      needToolkits(baseName(path), f);
+      show(r.graph);
+    } catch (e) { failed(`Can't place ${baseName(path)}`, e); }
+  };
+  /** A .pss from outside any hub or folder: its inside placed as a copy (nothing to link it to). */
+  const copyPss = async (picked: File) => {
+    try {
+      const f = parsePss(await picked.text());
+      const gid = freeId(f.kind, nodes);
+      const at = screenToFlowPosition({ x: window.innerWidth / 2, y: window.innerHeight / 2 });
+      const g = toFlow(nodes, edges, state.loaded?.flow);
+      show(expandLink({ ...g, groups: [...(g.groups ?? []), { id: gid, kind: f.kind, nodes: [], pos: [Math.round(at.x), Math.round(at.y)], ...(level ? { parent: level } : {}) }] }, gid, f));
+      needToolkits(picked.name, f);
+      notes.show({ title: `Placed a copy of ${picked.name}`, detail: "It isn't in a hub or folder with this flow, so it isn't linked", state: "done" });
+    } catch (e) { failed(`Can't place ${picked.name}`, e); }
   };
   const cancel = () => send({ type: "run.cancel" });
   /** The next run's settings (the run notch's, Run settings…): a new speed reaches the run in progress at once. */
@@ -741,7 +842,7 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
       station: () => setPicker(true), runSettings: WITHOUT ? undefined : () => setRunDialog(true), toolkits: WITHOUT ? undefined : () => setToolkits(true), runtimes: () => void manageRuntimes().catch((e) => failed("Can't open the Launcher", e)), report: () => window.open(ISSUES, "_blank", "noopener"), about: () => setAbout(true), shortcuts: () => setSettings("shortcuts"),
       undo: history.undo, redo: history.redo, cut: () => flow.current?.cut(), copy: () => flow.current?.copy(), paste: () => flow.current?.paste(),
       all: () => { go("flow"); flow.current?.selectAll(); }, arrange: () => void flow.current?.arrange(), arrangeBoard,
-      sampleTimes: () => setSampleOverlay((on) => !on),
+      sampleTimes: () => setSampleOverlay((on) => !on), placePss,
     },
   ), ...exampleCommands(examples, (id) => void openExample(id, example ? opened?.to : ws?.root).catch((e) => failed("Can't open the example", e))),
   ...hubCommands({ onFiles: showFiles, onSwitch: openSwitcher }).map((c) => ({ ...c, enabled: !!ws, why: "no folder open" }))];
@@ -931,7 +1032,8 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
                     <Vars.Provider value={vars}>
                       <FlowEditor blocks={state.blocks} connectors={state.connectors} nodes={nodes} edges={edges} setNodes={setNodes} setEdges={setEdges}
                         onNodesChange={onNodesChange} onEdgesChange={onEdgesChange} active={booted && flowInView} minimap={minimap && mode === "navigator" && shownPage === "flow"}
-                        level={level} setLevel={setLevel} lock={lock} controls={flow} onQuickAdd={quickAdd} onMask={setMaskOf} fit={FIT} />
+                        level={level} setLevel={setLevel} lock={lock || linkedLock} controls={flow} onQuickAdd={quickAdd} onMask={setMaskOf} fit={FIT}
+                        onLocate={(id) => { locating.current = id; if (file && rootOf(file)) setFilePick("pss"); }} />
                     </Vars.Provider>
                     </OnBlocks.Provider>
                     </RunStates.Provider>
@@ -993,6 +1095,9 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
       {search && <Search items={searchItems} at={search.at} action={search.at ? "add here" : "run"} onClose={() => setSearch(null)}
         scopes={search.at ? [] : ["All", "Commands", "Blocks", "Variables", "Stations"]}
         placeholder={search.at ? "Add a block here" : "Search commands, blocks, variables and stations"} />}
+      {filePick === "pss" && pickRoot && <OpenFile what={locating.current ? "its subsystem file" : "a subsystem file"} types={["pss"]} hub={pickRoot.hub} list={() => listHub(pickRoot.root)}
+        onOpen={(p) => void pickedPss(p)} onClose={() => { locating.current = null; setFilePick(null); }} />}
+      <input ref={pssInput} type="file" accept=".pss" hidden onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ""; if (f) void copyPss(f); }} />
       {filePick === "find" && finding.current?.at.hub && <OpenFile what="its station" types={["pst"]} hub={hubOf(finding.current.at.hub)} list={() => listHub({ hub: finding.current!.at.hub! })}
         onOpen={(p) => foundIt({ hub: finding.current!.at.hub! }, p)} onClose={() => setFilePick(null)} />}
       {filePick === "open" && wsHub && <OpenFile what={openTypes.includes("psf") ? "a flow or a station" : "a station"} types={openTypes} hub={wsHub} list={() => listHub({ hub: wsHub.id })} describe={describe}

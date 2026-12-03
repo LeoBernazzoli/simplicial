@@ -88,8 +88,13 @@ export const listHub = async (r: Root): Promise<HubEntry[]> => {
 };
 export const readFlow = async (r: Root, path: string): Promise<StationFlow | StationFlow0> =>
   parseFlow(await (await ask(`/__paperboat/hub/file${q(r, path)}`)).text());
-/** A subsystem file (#235), as `readFlow` and `writeFlow` a flow: the same route takes both. */
+/** A subsystem file (#235), as `readFlow` and `writeFlow` a flow: the same route takes both; `pssFiles` reads them for
+ *  the links in a flow (pssLinks.ts): a file's text, and every .pss in the hub or folder. */
 export const readPss = async (r: Root, path: string) => parsePss(await (await ask(`/__paperboat/hub/file${q(r, path)}`)).text());
+export const pssFiles = (r: Root) => ({
+  read: async (path: string) => (await ask(`/__paperboat/hub/file${q(r, path)}`)).text(),
+  list: async () => (await listHub(r)).map((e) => e.path).filter((p) => p.endsWith(".pss")),
+});
 export const writePss = async (r: Root, path: string, file: SubsystemFile) =>
   void (await ask(`/__paperboat/hub/file${q(r, path)}`, { ...page(), body: JSON.stringify(file, null, 2) }));
 export const writeFlow = async (r: Root, path: string, flow: StationFlow) =>

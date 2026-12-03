@@ -75,6 +75,8 @@ export type Do = {
   arrange: () => void;
   arrangeBoard: () => void;
   sampleTimes: () => void;
+  /** Place a subsystem file (.pss) on the Flow (#235). */
+  placePss: () => void;
 };
 
 const later = (id: string, label: string, menu: string, group: string, shortcut?: string): Command =>
@@ -106,6 +108,7 @@ export function registry(v: View, a: Do): Command[] {
     edit("edit.paste", "Paste", "clip", "Ctrl V", v.flow.paste, "Nothing copied yet", a.paste),
     { id: "edit.all", label: "Select all", menu: "edit", group: "clip", shortcut: "Ctrl A", run: a.all },
     later("edit.find", "Find…", "edit", "find", "Ctrl F"),
+    { id: "edit.placePss", label: "Place a subsystem file…", menu: "edit", group: "place", enabled: !v.flow.lock, why: v.flow.lock, run: a.placePss },
 
     ...MODES.map((m): Command => ({ id: `view.${m}`, label: NAME[m], menu: "view", group: "mode", checked: v.mode === m, run: () => a.setMode(m) })),
     // a key only: not in the bar (no such menu), but in Ctrl K

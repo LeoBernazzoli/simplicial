@@ -1,7 +1,8 @@
 // End to end (#235): a subsystem's parameters (its mask) and Save as .pss. Tick a param inside: the group's card shows
 // it as its field, labelled; Save as .pss refuses a param bound to the flow's variable and lists it, Expose makes it
 // the group's, and the file is written beside the flow, self-contained. A run fills the group's parameters in, so
-// the station never sees the names.
+// the station never sees the names. Saved, the group is linked: the .psf keeps only it and its wires; a second
+// instance is placed from the folder's picker; a moved file is found again; a missing one keeps its ports and wires.
 import assert from "node:assert/strict";
 import { spawn, spawnSync, type ChildProcess } from "node:child_process";
 import fs from "node:fs";
@@ -31,7 +32,7 @@ const FLOW = {
   run: { duration: 0.5 },
 };
 
-test("a subsystem's parameters on its card, Save as .pss refusing the flow's variable, then saved self-contained, and a run", { skip: missing, timeout: 180_000 }, async () => {
+test("a subsystem's mask, Save as .pss (refused, then self-contained), linked, placed again, moved and missing", { skip: missing, timeout: 180_000 }, async () => {
   const tmp = fs.mkdtempSync(path.join(process.env.SIMPLICIAL_E2E_TMP ?? os.tmpdir(), "simplicial-e2e-pss-"));
   const folder = path.join(tmp, "flows"), profile = path.join(tmp, "profile");
   fs.mkdirSync(folder);
@@ -85,9 +86,66 @@ test("a subsystem's parameters on its card, Save as .pss refusing the flow's var
     assert.equal(saved.flow.edges.length, 3, "the wires from outside are left out");
 
     // a run: the station gets the group's values, not its names (an unknown k would fail it)
-    await key(".", "Period", 190, 2);
-    await click(".notch-full .key", "Run");
-    await until("the run done", `document.querySelector('.run-state[data-status="done"]')`, 30000);
+    const runIt = async () => {
+      await key(".", "Period", 190, 2);
+      await click(".notch-full .key", "Run");
+      await until("the run done", `document.querySelector('.run-state[data-status="done"]')`, 30000);
+      await key(".", "Period", 190, 2);
+    };
+    await runIt();
+
+    // saved, the group is linked to its file: its card offers unlink; the .psf keeps only the group and its wires
+    const keys = (id: string) => `[...document.querySelectorAll('.react-flow__node[data-id="${id}"] .key')].map((k) => k.textContent.trim())`;
+    await until("linked", `${keys("ctl")}.includes("unlink") && !${keys("ctl")}.includes("params")`);
+    const written = async (test: (f: { flow: { groups?: { source?: { path: string } }[] } }) => boolean) => {
+      for (let i = 0; i < 40; i++, await sleep(250)) { const f = JSON.parse(fs.readFileSync(path.join(folder, "ctl.psf"), "utf8")); if (test(f)) return f; }
+      assert.fail("ctl.psf wasn't saved");
+    };
+    await key("s", "KeyS", 83, 2);
+    const psf = await written((f) => !!f.flow.groups?.[0]?.source);
+    const ctl = psf.flow.groups.find((g: { id: string }) => g.id === "ctl");
+    assert.equal(ctl.source.path, "controller.pss");
+    assert.match(ctl.source.sha256, /^[0-9a-f]{64}$/);
+    assert.deepEqual(ctl.nodes, []);
+    assert.deepEqual(psf.flow.nodes.map((n: { id: string }) => n.id), ["sine", "scope"]);
+    assert.deepEqual(psf.flow.edges, [{ from: ["sine", "y"], to: ["ctl/in1", "outer"] }, { from: ["ctl/out1", "outer"], to: ["scope", "a"] }]);
+
+    // a second one, placed from the folder's picker
+    await click(".menubar .menu-title", "Edit");
+    await click(".menu .menu-item", "Place a subsystem file");
+    await until("the picker", `[...document.querySelectorAll(".open-file .file-row")].some((r) => r.textContent.includes("controller.pss"))`);
+    await mouse(`[...document.querySelectorAll(".open-file .file-row")].find((r) => r.textContent.includes("controller.pss"))`);
+    await click(".open-file .key", "Open");
+    await until("two linked", `document.querySelectorAll(".react-flow__node-frame").length === 2`);
+    await key("s", "KeyS", 83, 2);
+    const two = await written((f) => f.flow.groups?.length === 2);
+    assert.deepEqual(two.flow.groups.map((g: { source?: { path: string } }) => g.source?.path), ["controller.pss", "controller.pss"]);
+
+    // moved: found again by its sha256, the reference follows; it still runs
+    fs.mkdirSync(path.join(folder, "parts"));
+    fs.renameSync(path.join(folder, "controller.pss"), path.join(folder, "parts", "pid.pss"));
+    const reopen = async () => {
+      await cmd("Page.navigate", { url: `http://127.0.0.1:${web}/?station=ws://localhost:${station}&open=:ctl.psf` });
+      await until("the flow", `document.querySelector(".pg-flow .sum")?.textContent.startsWith("ctl.psf")`, 40000);
+      await key("2", "Digit2", 50, 1);
+      await sleep(1500);
+    };
+    await reopen();
+    await until("the moved note", `document.body.innerText.includes("pid.pss moved")`);
+    await until("its inside back", `${keys("ctl")}.includes("unlink")`);
+    await runIt();
+
+    // missing: its ports and wires stay, Run says why, its card offers locate
+    fs.rmSync(path.join(folder, "parts"), { recursive: true });
+    await reopen();
+    await until("the missing note", `document.body.innerText.includes("Can't find")`);
+    await until("locate", `${keys("ctl")}.includes("locate")`);
+    assert.equal(await run<number>(`document.querySelectorAll(".react-flow__edge").length`), 2, "its wires kept: sine → ctl, ctl → scope");
+    await click(".menubar .menu-title", "Run");
+    const runItem = `[...document.querySelectorAll(".menu .menu-item")].find((m) => m.textContent.trim().startsWith("Run"))`;
+    await until("the Run menu", runItem);
+    assert.equal(await run<boolean>(`(() => { const m = ${runItem}; return m.disabled || m.getAttribute("aria-disabled") === "true"; })()`), true, "Run refused while its file is missing");
+    await key("Escape", "Escape", 27);
     assert.deepEqual(page.errors, []);
   } finally {
     await Promise.race([page?.cmd("Browser.close"), sleep(2000)]);
