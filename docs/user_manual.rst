@@ -61,7 +61,7 @@ Live monitoring: progress, plots and logs.
 **Run and replay.** A run goes **as fast as it can** by default: it computes the whole run, and the
 Scope, the Graph and the Station show where it ended. Then the **replay** row at the top of the run
 dock plays it back on a timeline: play and pause, drag the line (or ← and →, a sample at a time; Home
-and End) to scrub, the replay's speed (0.1× to 10×) and loop. **Esc**, or a new run, goes back to where
+and End) to scrub, the replay's speed (0.1× to 10×, or **Custom…**: any from 0.1× to 100×) and loop. **Esc**, or a new run, goes back to where
 the run ended; the speed and loop you picked stay for the next replay.
 The Board's instruments, the Station page and the 3D view follow the playhead. To watch a run as it
 goes instead, pace it: the dock's speed (**at**) is **max** (as fast as it can), or times real time:

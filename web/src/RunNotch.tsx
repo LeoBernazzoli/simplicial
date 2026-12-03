@@ -54,6 +54,9 @@ function RunSpeed(p: Next) {
   );
 }
 
+/** A replay speed of the user's own (the speed Select's Custom…): 0.1× to 100×, ↑ ↓ 0.1, Shift 1. */
+const CUSTOM_SPEED = { min: 0.1, max: 100, step: 0.1, unit: "×" };
+
 export type RunNotchProps = Next & {
   run: RunState | null;
   running: boolean;
@@ -101,7 +104,7 @@ export function RunNotch(p: RunNotchProps) {
   const status = p.running ? "running" : failed ? (p.failed ?? "failed") : p.run?.status ?? "";
   // the player's speed: the replay's once one is on the timeline, else the run's (in a narrow notch, under ⋯)
   const speed = timeline
-    ? <Select label="Replay speed" title="Replay speed, times real time" value={p.playback.speed} onChange={p.controls.speed} options={REPLAY_SPEEDS.map((x) => ({ value: x, label: `${x}×` }))} />
+    ? <Select label="Replay speed" title="Replay speed, times real time" value={p.playback.speed} onChange={p.controls.speed} options={REPLAY_SPEEDS.map((x) => ({ value: x, label: `${x}×` }))} custom={CUSTOM_SPEED} />
     : p.clock && <RunSpeed defaults={p.defaults} value={p.value} onChange={p.onChange} />;
   return (
     <>

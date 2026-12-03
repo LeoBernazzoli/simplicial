@@ -197,6 +197,19 @@ test("a run goes as fast as it can, then replays and scrubs; paced at 2× it tak
   assert.equal(await settled(page), end);
   assert.equal(await run<string>(`document.querySelector('.notch-full [aria-label="Replay speed"]').dataset.value`), "10", "the replay speed stays the one picked (#232)");
 
+  // the speed sits 16 px (--space-4) from the line, and takes one of the user's own: Custom… (0.1× to 100×)
+  await openNotch(page);
+  assert.equal(await run<number>(`document.querySelector('.notch-full .run-speed .select-wrap').getBoundingClientRect().left - document.querySelector('.notch-full [role=slider]').getBoundingClientRect().right`), 16);
+  const well = `document.querySelector('.notch-full button.select[aria-label="Replay speed"]')`;
+  await page.mouse(well);
+  await until("the speed menu", `document.querySelector(".select-menu")`);
+  await page.mouse(`[...document.querySelectorAll(".select-menu .menu-item")].find((i) => i.textContent.trim() === "Custom…")`);
+  await until("the custom field, focused", `document.activeElement?.matches(".select-custom input")`);
+  await cmd("Input.insertText", { text: "7.5" });  // its value is selected: typing replaces it
+  await page.key("Enter", "Enter", 13);
+  await until("the custom speed set", `${well}.dataset.value === "7.5" && ${well}.textContent.trim() === "7.5×"`);
+  await shot("replay-custom-speed");
+
   // realtime ×2: a 4 s run takes about 2 s
   await openNotch(page);
   await page.mouse(`document.querySelector('.run-more .key')`);  // ⋯: the run's length is there
