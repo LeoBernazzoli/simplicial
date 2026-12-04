@@ -135,6 +135,11 @@ registry says so and lists none. Installing builds the
 toolkit against the engine; the Console shows what it prints. **Restart station** brings its blocks
 in.
 
+Toolkits are also add-ons of Paperboat packages. Simplicial's ``addons.toml`` tells Paperboat that
+add-ons of kind ``toolkit`` are Simplicial's, so ``paperboat addon add toolkit <folder or git URL>``
+and a package that holds a toolkit install it through ``toolkit install <name> --path <dir>``
+(Paperboat's technical manual, Packages).
+
 .. note:: Not written yet: run styles (Signal, Step, Once), the run dock, endless runs and Cancel,
    Board tiles, run records.
 

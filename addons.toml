@@ -1,0 +1,21 @@
+# The add-on kinds Simplicial installs for Paperboat packages (paperboat#252, P2 paperboat#254). Installed with the app
+# as <PAPERBOAT_HOME>/apps/simplicial/addons.toml; `paperboat addon` and `paperboat package` send each add-on of a kind
+# declared here to these commands, run through `cli` (commands.toml) with every word as listed. The platform names
+# no kind and no app: this file is how it learns that toolkits are Simplicial's.
+#
+#   kind     what a package's [[addon]] says
+#   label    how the Launcher and the plan name where it goes
+#   scope    user: one install for every folder (a toolkit is a plugin in $PAPERBOAT_HOME/toolkits)
+#   install  {name} and {dir} filled in: paperboat fetches a git source itself (pinned, checked) and passes a folder
+#   remove   {name} filled in
+#   list     prints a JSON array of {name, version?, installed?, builtin?}: what is installed, for doctor
+#   after    what the user does for it to take effect, said after an install or a removal
+
+[[handles]]
+kind    = "toolkit"
+label   = "Simplicial toolkits"
+scope   = "user"
+install = ["toolkit", "install", "{name}", "--path", "{dir}"]
+remove  = ["toolkit", "uninstall", "{name}"]
+list    = ["toolkit", "list", "--json"]
+after   = "Restart the station to load its blocks"
