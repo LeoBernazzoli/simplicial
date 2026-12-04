@@ -213,7 +213,9 @@ page ── paperboat/0 ── simplicial-engine host <station> ── paperboat
    `std::jthread` with a `std::stop_token`; keys and live variables are latched between steps; `Handle`
    payloads are immutable shared pointers.
 8. **A toolkit is one folder.** `toolkit.toml` plus one folder per block holding its code, icon and
-   `web/`; removing the folder leaves everything else building.
+   `web/`; removing the folder leaves everything else building. Nothing in it points out of it: an install copies links
+   as links and refuses a toolkit with a link that leaves its folder (`link_out`, paperboat#269), so a toolkit never
+   carries, or lets its build read, a file of the user's.
 9. **Every run leaves a record**, and a block reports only through its `Context`, never its own file.
 10. **Station environments are isolated.** A station never inherits the host's `PYTHONPATH`,
     `JULIA_*` and the like; its environment is built from station-owned paths only. A Julia or Python station's

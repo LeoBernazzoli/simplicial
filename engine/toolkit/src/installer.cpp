@@ -225,6 +225,23 @@ ToolkitResult rebuild_host(const HostBuild& host, const fs::path& root, const To
   return {true, "build succeeded"};
 }
 
+// The first link under `root` that points outside it ("" when none): a toolkit's files are copied and built, so a link
+// out would carry, or let the build read, what it points at (an ssh key; paperboat#269 review). Links inside are fine.
+std::string link_out(const fs::path& root) {
+  std::error_code ec;
+  const fs::path base = fs::canonical(root, ec);
+  if (ec) return {};
+  for (fs::recursive_directory_iterator it(base, ec), end; !ec && it != end; it.increment(ec)) {  // never into a link
+    if (!it->is_symlink()) continue;
+    std::error_code lec;
+    const fs::path link = fs::read_symlink(it->path(), lec);
+    const fs::path to = fs::weakly_canonical(it->path().parent_path() / link, lec);
+    const fs::path rel = to.lexically_relative(base);
+    if (lec || rel.empty() || *rel.begin() == "..") return it->path().lexically_relative(base).generic_string() + " -> " + link.generic_string();
+  }
+  return {};
+}
+
 // Extract the toolkit folder from a cloned repository into `target_dir`.
 ToolkitResult materialize_toolkit(const fs::path& clone_dir, std::string_view name, const fs::path& target_dir) {
   fs::path src_dir;
@@ -243,21 +260,26 @@ ToolkitResult materialize_toolkit(const fs::path& clone_dir, std::string_view na
     fs::rename(clone_dir, target_dir, ec);
     if (ec) {
       ec.clear();
-      fs::copy(clone_dir, target_dir, fs::copy_options::recursive, ec);
+      fs::copy(clone_dir, target_dir, fs::copy_options::recursive | fs::copy_options::copy_symlinks, ec);
       fs::remove_all(clone_dir);
     }
   } else {
-    fs::copy(src_dir, target_dir, fs::copy_options::recursive, ec);
+    fs::copy(src_dir, target_dir, fs::copy_options::recursive | fs::copy_options::copy_symlinks, ec);
     // A toolkit repository may keep its examples at the root; install them next to the
     // toolkit so the CLI finds them under engine/toolkit/<name>/examples.
     std::error_code examples_ec;
     if (!ec && fs::is_directory(clone_dir / "examples", examples_ec)) {
-      fs::copy(clone_dir / "examples", target_dir / "examples", fs::copy_options::recursive, ec);
+      fs::copy(clone_dir / "examples", target_dir / "examples", fs::copy_options::recursive | fs::copy_options::copy_symlinks, ec);
     }
     fs::remove_all(clone_dir);
   }
   if (ec || !fs::is_regular_file(target_dir / "toolkit.toml")) {
     return {false, "failed to install toolkit files into " + target_dir.string()};
+  }
+  // a link that was inside the repository can point outside the toolkit's own folder once that folder is copied alone
+  if (const std::string out = link_out(target_dir); !out.empty()) {
+    fs::remove_all(target_dir, ec);
+    return {false, "the toolkit links outside itself (" + out + "), so it was not installed: it links outside its folder"};
   }
   return {true, {}};
 }
@@ -828,7 +850,7 @@ ToolkitResult install_files(const ToolkitEntry& entry, std::string_view requeste
 
   std::string commit;
   if (local) {
-    fs::copy(local_source, stage_dir, fs::copy_options::recursive, ec);
+    fs::copy(local_source, stage_dir, fs::copy_options::recursive | fs::copy_options::copy_symlinks, ec);
     if (ec) return {false, "cannot copy " + local_source.string() + ": " + ec.message()};
     commit = "local";
   } else {
@@ -867,6 +889,11 @@ ToolkitResult install_files(const ToolkitEntry& entry, std::string_view requeste
   }
 
   // Backup existing install if present
+  // checked before anything installed is moved: a refused update leaves the installed toolkit as it was
+  if (const std::string out = link_out(stage_dir); !out.empty()) {
+    fs::remove_all(stage_dir, ec);
+    return {false, "\"" + entry.name + "\" links outside itself (" + out + "), so it was not installed: it links outside its folder"};
+  }
   const fs::path prev_backup = toolkits_dir(root) / ".toolkit-cache" / ("prev-" + entry.name);
   fs::remove_all(prev_backup, ec);
   if (fs::exists(target_dir)) {
