@@ -1272,3 +1272,36 @@ TEST_CASE("toolkit list as a command: paperboat's answer when it gives one; a hu
   CHECK(std::system("for i in $(seq 20); do pgrep -f '[s]leep 90' > /dev/null || exit 0; sleep 0.1; done; exit 1") == 0);  // killed with its process group
   fs::remove_all(tmp);
 }
+
+TEST_CASE("toolkit list ended by SIGTERM or SIGINT while it asks paperboat: paperboat ends with it (pb#256)") {
+  const fs::path cli = find_cli();
+  REQUIRE(fs::is_regular_file(cli));
+  const fs::path tmp = fs::temp_directory_path() / "pb_cli_toolkit_list_signal";
+  fs::remove_all(tmp);
+  fs::create_directories(tmp);
+  const fs::path fake = tmp / "hangs";
+  const fs::path sleeper = tmp / "sleep.pid";  // its child's pid: that one must end too (a process group, not just sh)
+  std::ofstream(fake) << "#!/bin/sh\nsleep 93 & echo $! > " << sleeper.string() << "\nwait\necho '[]'\n";
+  fs::permissions(fake, fs::perms::owner_all, fs::perm_options::replace);
+  // python starts it (SIGINT not ignored, as a shell's background job would have it), signals it while it waits
+  const std::string drive =
+      "import os,signal,subprocess,sys,time\n"
+      "p=subprocess.Popen([sys.argv[1],'toolkit','list','--json'],stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)\n"
+      "time.sleep(1.5)\np.send_signal(getattr(signal,sys.argv[2]))\n"
+      "t=time.time()\nr=p.wait(timeout=5)\nprint(r, round(time.time()-t,1))\n";
+  for (const char* sig : {"SIGTERM", "SIGINT"}) {
+    const auto r = core::ProcessRunner::run_sync({"python3", "-c", drive, cli.string(), sig}, {},
+                                                 {{"PAPERBOAT_BIN", fake.string()}, {"PAPERBOAT_DATA_DIR", ""}}, std::chrono::seconds(30));
+    INFO(sig << ": " << r.stdout_text << r.stderr_text);
+    CHECK(r.exit_code == 0);  // it ended within 5 s of the signal
+    CHECK_THAT(r.stdout_text, ContainsSubstring(std::string("-") + (std::string(sig) == "SIGTERM" ? "15" : "2")));  // by that signal
+    int child = 0;
+    std::ifstream(sleeper) >> child;
+    REQUIRE(child > 0);
+    bool gone = false;
+    for (int i = 0; i < 20 && !gone; ++i, std::this_thread::sleep_for(std::chrono::milliseconds(100))) gone = ::kill(child, 0) != 0;
+    CHECK(gone);
+    fs::remove(sleeper);
+  }
+  fs::remove_all(tmp);
+}
