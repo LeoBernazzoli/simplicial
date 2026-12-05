@@ -20,7 +20,15 @@
 #include <thread>
 #include <tuple>
 
-#ifndef _WIN32
+#ifdef _WIN32
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
+#ifndef WIN32_LEAN_AND_MEAN
+#define WIN32_LEAN_AND_MEAN
+#endif
+#include <windows.h>
+#else
 #include <fcntl.h>
 #include <poll.h>
 #include <signal.h>
@@ -683,6 +691,93 @@ static std::optional<std::string> run_capped(const fs::path& cli, std::chrono::s
   if (!ok || !WIFEXITED(status) || WEXITSTATUS(status) != 0) return std::nullopt;
   return out;
 }
+#else
+// `cli toolkit list --json`'s output (Windows), or none: it failed, took longer than `limit`, or printed more than
+// `cap`. paperboat runs in a job that ends it, and whatever it starts, when this process ends however it ends
+// (KILL_ON_JOB_CLOSE), or on time or size here. It inherits its stdout pipe and NUL, nothing else (HANDLE_LIST, as
+// process_win.cpp does); its stderr is dropped.
+static std::optional<std::string> run_capped(const fs::path& cli, std::chrono::seconds limit, std::size_t cap) {
+  SECURITY_ATTRIBUTES sa{sizeof(sa), nullptr, TRUE};
+  HANDLE out_r = nullptr, out_w = nullptr;
+  if (!CreatePipe(&out_r, &out_w, &sa, 0)) return std::nullopt;
+  SetHandleInformation(out_r, HANDLE_FLAG_INHERIT, 0);
+  HANDLE nul = CreateFileW(L"NUL", GENERIC_READ | GENERIC_WRITE, FILE_SHARE_READ | FILE_SHARE_WRITE, &sa, OPEN_EXISTING,
+                           FILE_ATTRIBUTE_NORMAL, nullptr);
+  HANDLE job = CreateJobObjectW(nullptr, nullptr);
+  JOBOBJECT_EXTENDED_LIMIT_INFORMATION limits{};
+  limits.BasicLimitInformation.LimitFlags = JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE;
+  if (job) SetInformationJobObject(job, JobObjectExtendedLimitInformation, &limits, sizeof(limits));
+  const auto close = [](HANDLE& h) {
+    if (h && h != INVALID_HANDLE_VALUE) CloseHandle(h);
+    h = nullptr;
+  };
+  HANDLE inherit[] = {out_w, nul};
+  SIZE_T size = 0;
+  InitializeProcThreadAttributeList(nullptr, 1, 0, &size);
+  std::vector<char> storage(size);
+  auto* attrs = reinterpret_cast<LPPROC_THREAD_ATTRIBUTE_LIST>(storage.data());
+  PROCESS_INFORMATION pi{};
+  bool started = job && nul != INVALID_HANDLE_VALUE && InitializeProcThreadAttributeList(attrs, 1, 0, &size);
+  if (started) {
+    started = UpdateProcThreadAttribute(attrs, 0, PROC_THREAD_ATTRIBUTE_HANDLE_LIST, inherit, sizeof(inherit), nullptr, nullptr);
+    STARTUPINFOEXW si{};
+    si.StartupInfo.cb = sizeof(si);
+    si.StartupInfo.dwFlags = STARTF_USESTDHANDLES;
+    si.StartupInfo.hStdInput = nul;
+    si.StartupInfo.hStdOutput = out_w;
+    si.StartupInfo.hStdError = nul;
+    si.lpAttributeList = attrs;
+    std::wstring line = L"\"" + cli.wstring() + L"\" toolkit list --json";  // a Windows path never holds a quote
+    started = started && CreateProcessW(nullptr, line.data(), nullptr, nullptr, TRUE,
+                                        CREATE_SUSPENDED | CREATE_NO_WINDOW | EXTENDED_STARTUPINFO_PRESENT, nullptr, nullptr,
+                                        &si.StartupInfo, &pi);
+    DeleteProcThreadAttributeList(attrs);
+  }
+  close(out_w);
+  close(nul);
+  if (!started) {
+    close(out_r);
+    close(job);
+    return std::nullopt;
+  }
+  AssignProcessToJobObject(job, pi.hProcess);  // before it runs a line: whatever it starts is in the job too
+  ResumeThread(pi.hThread);
+  close(pi.hThread);
+  const auto deadline = std::chrono::steady_clock::now() + limit;
+  std::string out;
+  bool ok = true;
+  for (std::array<char, 65536> buf{};;) {
+    if (std::chrono::steady_clock::now() >= deadline) {
+      ok = false;  // timed out
+      break;
+    }
+    DWORD avail = 0;
+    if (!PeekNamedPipe(out_r, nullptr, 0, nullptr, &avail, nullptr)) break;  // its output ended and is drained
+    if (avail == 0) {
+      Sleep(10);
+      continue;
+    }
+    DWORD n = 0;
+    if (!ReadFile(out_r, buf.data(), static_cast<DWORD>(std::min<std::size_t>(avail, buf.size())), &n, nullptr) || n == 0) break;
+    out.append(buf.data(), n);
+    if (out.size() > cap) {
+      ok = false;
+      break;
+    }
+  }
+  close(out_r);
+  DWORD code = 1;
+  if (ok) {
+    const auto left = std::chrono::duration_cast<std::chrono::milliseconds>(deadline - std::chrono::steady_clock::now()).count();
+    ok = WaitForSingleObject(pi.hProcess, static_cast<DWORD>(std::max<long long>(0, left))) == WAIT_OBJECT_0 &&
+         GetExitCodeProcess(pi.hProcess, &code);
+  }
+  if (!ok) TerminateJobObject(job, 1);
+  close(pi.hProcess);
+  close(job);  // KILL_ON_JOB_CLOSE: anything it left running ends here
+  if (!ok || code != 0) return std::nullopt;
+  return out;
+}
 #endif
 
 static constexpr auto kPaperboatWait = std::chrono::seconds(10);
@@ -691,10 +786,6 @@ static constexpr auto kPaperboatWait = std::chrono::seconds(10);
 // (else it is killed), and parsed keeping only the fields used. None when it fails or is older (no `commits`). An entry
 // whose name isn't a package name is skipped.
 static std::optional<std::vector<ToolkitEntry>> ask_paperboat(const fs::path& cli) {
-#ifdef _WIN32
-  (void)cli;
-  return std::nullopt;  // shortcut: Windows reads toolkits.toml; a CreateProcess path is needed before toolkits.toml goes
-#else
   auto out = run_capped(cli, kPaperboatWait, 8u << 20);
   if (!out) return std::nullopt;
   static const std::set<std::string> kept = {"name", "kind", "repo", "description", "needs", "blocks", "commits"};
@@ -732,7 +823,6 @@ static std::optional<std::vector<ToolkitEntry>> ask_paperboat(const fs::path& cl
     got.push_back(std::move(e));
   }
   return got;
-#endif
 }
 
 static std::atomic<bool> g_in_background{false};
