@@ -583,8 +583,9 @@ static bool valid_toolkit_name(std::string_view n) {
 // nothing outlives it.
 static std::atomic<pid_t> g_asking{0};
 static struct sigaction g_old_int{}, g_old_term{};
-static std::atomic<bool> g_spawning{false};  // between posix_spawn and g_asking naming it
-static std::atomic<int> g_deferred{0};       // a signal that came then, on any thread: the spawning thread finishes it
+static std::atomic<bool> g_spawning{false};  // from just before posix_spawn until g_asking names it
+static std::atomic<int> g_deferred{0};       // a signal that came meanwhile, on any thread: taken by exchange, once
+static siginfo_t g_deferred_info{};          // and its siginfo, passed on with it
 
 // What was there before ours: the default (re-raised, so this process ends by it as it would have), or the handler that
 // was installed, given the same siginfo. Never SIG_IGN: ours isn't installed over an ignored signal.
@@ -600,15 +601,30 @@ static void chain(int sig, siginfo_t* info, void* context) {
   }
 }
 
-// SIGINT, SIGTERM: kills the paperboat being asked, then chain(). Async-signal-safe: atomics, kill, sigaction, raise.
+// SIGINT, SIGTERM: kills the paperboat being asked, then chain(). While one is being started (its pid not known yet),
+// the signal is left in g_deferred for the spawning thread, unless that thread has already looked: whichever side takes
+// it by exchange finishes it, so it is never lost nor done twice. g_spawning is read before g_asking, and again after
+// finding none, so a start that begins meanwhile still gets it. Async-signal-safe: atomics, kill, sigaction, raise.
 static void end_asking(int sig, siginfo_t* info, void* context) {
-  if (const pid_t p = g_asking.load()) {
-    kill(-p, SIGKILL);
-  } else if (g_spawning.load()) {
-    g_deferred = sig;  // its pid isn't known yet
-    return;
+  for (;;) {
+    if (g_spawning.load()) {
+      if (info) g_deferred_info = *info;
+      g_deferred.store(sig);
+      if (g_spawning.load() || g_deferred.exchange(0) == 0) return;  // the spawning thread takes it, or already took it
+    }
+    if (const pid_t p = g_asking.load()) {
+      kill(-p, SIGKILL);
+      break;
+    }
+    if (!g_spawning.load()) break;  // nothing asked, nor being started
   }
   chain(sig, info, context);
+}
+
+// For another SIGINT/SIGTERM handler that stands in for ours a while (ProcessRunner::run_stream): ends the paperboat
+// being asked. Async-signal-safe.
+void end_paperboat_ask() {
+  if (const pid_t p = g_asking.load()) kill(-p, SIGKILL);
 }
 
 // `cli toolkit list --json`'s output, read straight from a pipe (no FILE*: a stdio lock held by a blocked read would
@@ -618,12 +634,14 @@ static std::optional<std::string> run_capped(const fs::path& cli, std::chrono::s
   static std::once_flag hooks;
   std::call_once(hooks, [] {
     std::atexit([] { if (const pid_t p = g_asking.load()) kill(-p, SIGKILL); });
-    struct sigaction sa{};
-    sa.sa_sigaction = end_asking;
-    sa.sa_flags = SA_SIGINFO | SA_RESTART;
-    sigemptyset(&sa.sa_mask);
-    for (const auto& [sig, old] : {std::pair{SIGINT, &g_old_int}, std::pair{SIGTERM, &g_old_term}})
-      if (sigaction(sig, nullptr, old) == 0 && old->sa_handler != SIG_IGN) sigaction(sig, &sa, nullptr);  // ignored stays ignored
+    for (const auto& [sig, old] : {std::pair{SIGINT, &g_old_int}, std::pair{SIGTERM, &g_old_term}}) {
+      if (sigaction(sig, nullptr, old) != 0 || old->sa_handler == SIG_IGN) continue;  // ignored stays ignored
+      struct sigaction sa{};
+      sa.sa_sigaction = end_asking;
+      sa.sa_flags = SA_SIGINFO | (old->sa_flags & SA_RESTART);  // restarts calls as the old one did
+      sigemptyset(&sa.sa_mask);
+      sigaction(sig, &sa, nullptr);
+    }
   });
   int fds[2];
 #ifdef __linux__
@@ -641,19 +659,23 @@ static std::optional<std::string> run_capped(const fs::path& cli, std::chrono::s
   posix_spawn_file_actions_addopen(&files, 2, "/dev/null", O_WRONLY, 0);
   posix_spawnattr_t attr;
   posix_spawnattr_init(&attr);
-  posix_spawnattr_setflags(&attr, POSIX_SPAWN_SETPGROUP);
+  sigset_t none;
+  sigemptyset(&none);
+  posix_spawnattr_setflags(&attr, POSIX_SPAWN_SETPGROUP | POSIX_SPAWN_SETSIGMASK);
   posix_spawnattr_setpgroup(&attr, 0);
+  posix_spawnattr_setsigmask(&attr, &none);  // never the spawning thread's mask (a server thread may block signals)
   const std::string path = cli.string();
   char* argv[] = {const_cast<char*>(path.c_str()), const_cast<char*>("toolkit"), const_cast<char*>("list"),
                   const_cast<char*>("--json"), nullptr};
   pid_t pid = 0;
-  g_spawning = true;  // a SIGINT or SIGTERM on any thread until g_asking names it is finished below
+  g_spawning = true;  // a SIGINT or SIGTERM on any thread until g_asking names it is finished below (end_asking)
   const int spawned = posix_spawnp(&pid, path.c_str(), &files, &attr, argv, environ);
   if (spawned == 0) g_asking = pid;
   g_spawning = false;
   if (const int sig = g_deferred.exchange(0)) {
     if (spawned == 0) kill(-pid, SIGKILL);
-    chain(sig, nullptr, nullptr);
+    siginfo_t info = g_deferred_info;
+    chain(sig, &info, nullptr);
   }
   posix_spawn_file_actions_destroy(&files);
   posix_spawnattr_destroy(&attr);
@@ -694,13 +716,16 @@ static std::optional<std::string> run_capped(const fs::path& cli, std::chrono::s
   }
   if (!ok) {
     kill(-pid, SIGKILL);
-    waitpid(pid, &status, 0);
+    while (waitpid(pid, &status, 0) < 0 && errno == EINTR) {
+    }
   }
   g_asking = 0;
   if (!ok || !WIFEXITED(status) || WEXITSTATUS(status) != 0) return std::nullopt;
   return out;
 }
 #else
+void end_paperboat_ask() {}  // its job ends it with this process
+
 // `cli toolkit list --json`'s output (Windows), or none: it failed, took longer than `limit`, or printed more than
 // `cap`. paperboat runs in a job that ends it, and whatever it starts, when this process ends however it ends
 // (KILL_ON_JOB_CLOSE), or on time or size here. It inherits its stdout pipe and NUL, nothing else (HANDLE_LIST, as

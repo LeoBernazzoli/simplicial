@@ -28,6 +28,10 @@
 #include <unistd.h>
 
 #include <catch2/catch_test_macros.hpp>
+
+#include <csignal>
+
+#include "paperboat/core/process.hpp"
 #include <nlohmann/json.hpp>
 
 #include "paperboat/toolkit/installer.hpp"
@@ -530,6 +534,33 @@ TEST_CASE("the toolkits paperboat lists from its index, else toolkits.toml for a
   CHECK_THROWS(load_toolkits_manifest(tmp / "data" / "toolkits.toml"));
 
   for (const auto& [v, old] : saved) old ? setenv(v.c_str(), old->c_str(), 1) : unsetenv(v.c_str());
+  fs::remove_all(tmp, ec);
+}
+
+TEST_CASE("SIGTERM sent across paperboat's start, over and over: each one reaches the process's own handler, none left running (pb#256)") {
+  const fs::path tmp = fs::temp_directory_path() / "paperboat_signal_probe";
+  std::error_code ec;
+  fs::remove_all(tmp, ec);
+  fs::create_directories(tmp / "pids");
+  // a paperboat that answers at once, and says it ran
+  write_file(tmp / "paperboat", "#!/bin/sh\necho $$ > " + (tmp / "pids").string() + "/$$\n"
+                                "echo '[{\"name\":\"k\",\"kind\":\"optional\",\"repo\":\"r\",\"commits\":{}}]'\n");
+  fs::permissions(tmp / "paperboat", fs::perms::owner_all, fs::perm_options::replace);
+  const auto r = paperboat::core::ProcessRunner::run_sync({PAPERBOAT_TEST_SIGNAL_PROBE, (tmp / "paperboat").string(), tmp.string(), "300"},
+                                                          {}, {}, std::chrono::seconds(120));
+  INFO("sent, lost: " << r.stdout_text << r.stderr_text);
+  CHECK(r.exit_code == 0);
+  int sent = 0;
+  std::istringstream(r.stdout_text) >> sent;
+  CHECK(sent > 50);
+  int left = 0;
+  for (const auto& f : fs::directory_iterator(tmp / "pids")) {
+    const int pid = std::stoi(f.path().filename().string());
+    bool gone = false;
+    for (int i = 0; i < 20 && !gone; ++i, std::this_thread::sleep_for(std::chrono::milliseconds(50))) gone = ::kill(pid, 0) != 0;
+    left += gone ? 0 : 1;
+  }
+  CHECK(left == 0);
   fs::remove_all(tmp, ec);
 }
 

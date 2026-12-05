@@ -1,4 +1,5 @@
 #include "paperboat/core/process.hpp"
+#include "paperboat/toolkit/installer.hpp"
 
 #include <algorithm>
 #include <array>
@@ -33,6 +34,7 @@ void signal_handler(int sig) {
   if (pgid > 1) {
     kill(-pgid, sig);
   }
+  toolkit::end_paperboat_ask();  // it stands in for the installer's handler meanwhile: a paperboat being asked ends too
 }
 
 using Env = std::vector<std::pair<std::string, std::string>>;
