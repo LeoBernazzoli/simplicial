@@ -1303,5 +1303,25 @@ TEST_CASE("toolkit list ended by SIGTERM or SIGINT while it asks paperboat: pape
     CHECK(gone);
     fs::remove(sleeper);
   }
+  // started with SIGINT ignored (a shell's background job): it stays ignored; the ask ends at its 10 s as ever
+  const std::string ignoring =
+      "import signal,subprocess,sys,time\n"
+      "p=subprocess.Popen([sys.argv[1],'toolkit','list','--json'],stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL,"
+      "preexec_fn=lambda: signal.signal(signal.SIGINT, signal.SIG_IGN))\n"
+      "t=time.time()\ntime.sleep(1.5)\np.send_signal(signal.SIGINT)\nprint(p.wait(timeout=20), int(time.time()-t))\n";
+  const auto r = core::ProcessRunner::run_sync({"python3", "-c", ignoring, cli.string()}, {},
+                                               {{"PAPERBOAT_BIN", fake.string()}, {"PAPERBOAT_DATA_DIR", ""}}, std::chrono::seconds(40));
+  INFO(r.stdout_text << r.stderr_text);
+  // not ended by it, nor was paperboat: it listed (toolkits.toml) once paperboat's 10 s were up
+  int code = -1, took = 0;
+  std::istringstream(r.stdout_text) >> code >> took;
+  CHECK(code == 0);
+  CHECK(took >= 9);
+  int child = 0;
+  std::ifstream(sleeper) >> child;
+  REQUIRE(child > 0);
+  bool gone = false;
+  for (int i = 0; i < 20 && !gone; ++i, std::this_thread::sleep_for(std::chrono::milliseconds(100))) gone = ::kill(child, 0) != 0;
+  CHECK(gone);
   fs::remove_all(tmp);
 }

@@ -20,7 +20,15 @@
 #include <thread>
 #include <tuple>
 
-#ifndef _WIN32
+#ifdef _WIN32
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
+#ifndef WIN32_LEAN_AND_MEAN
+#define WIN32_LEAN_AND_MEAN
+#endif
+#include <windows.h>
+#else
 #include <fcntl.h>
 #include <poll.h>
 #include <signal.h>
@@ -575,21 +583,48 @@ static bool valid_toolkit_name(std::string_view n) {
 // nothing outlives it.
 static std::atomic<pid_t> g_asking{0};
 static struct sigaction g_old_int{}, g_old_term{};
+static std::atomic<bool> g_spawning{false};  // from just before posix_spawn until g_asking names it
+static std::atomic<int> g_deferred{0};       // a signal that came meanwhile, on any thread: taken by exchange, once
+static siginfo_t g_deferred_info{};          // and its siginfo, passed on with it
 
-// Kills the paperboat being asked, then does what was there before: the default (this process ends, as it would have),
-// the handler that was installed, or nothing when the signal was ignored. Async-signal-safe: kill, sigaction, raise.
-static void end_asking(int sig) {
-  if (const pid_t p = g_asking.load()) kill(-p, SIGKILL);
+// What was there before ours: the default (re-raised, so this process ends by it as it would have), or the handler that
+// was installed, given the same siginfo. Never SIG_IGN: ours isn't installed over an ignored signal.
+static void chain(int sig, siginfo_t* info, void* context) {
   const struct sigaction& old = sig == SIGINT ? g_old_int : g_old_term;
-  if (old.sa_handler == SIG_IGN) return;
   if (old.sa_handler == SIG_DFL) {
     sigaction(sig, &old, nullptr);
     raise(sig);
   } else if (old.sa_flags & SA_SIGINFO) {
-    old.sa_sigaction(sig, nullptr, nullptr);
+    old.sa_sigaction(sig, info, context);
   } else {
     old.sa_handler(sig);
   }
+}
+
+// SIGINT, SIGTERM: kills the paperboat being asked, then chain(). While one is being started (its pid not known yet),
+// the signal is left in g_deferred for the spawning thread, unless that thread has already looked: whichever side takes
+// it by exchange finishes it, so it is never lost nor done twice. g_spawning is read before g_asking, and again after
+// finding none, so a start that begins meanwhile still gets it. Async-signal-safe: atomics, kill, sigaction, raise.
+static void end_asking(int sig, siginfo_t* info, void* context) {
+  for (;;) {
+    if (g_spawning.load()) {
+      if (info) g_deferred_info = *info;
+      g_deferred.store(sig);
+      if (g_spawning.load() || g_deferred.exchange(0) == 0) return;  // the spawning thread takes it, or already took it
+    }
+    if (const pid_t p = g_asking.load()) {
+      kill(-p, SIGKILL);
+      break;
+    }
+    if (!g_spawning.load()) break;  // nothing asked, nor being started
+  }
+  chain(sig, info, context);
+}
+
+// For another SIGINT/SIGTERM handler that stands in for ours a while (ProcessRunner::run_stream): ends the paperboat
+// being asked. Async-signal-safe.
+void end_paperboat_ask() {
+  if (const pid_t p = g_asking.load()) kill(-p, SIGKILL);
 }
 
 // `cli toolkit list --json`'s output, read straight from a pipe (no FILE*: a stdio lock held by a blocked read would
@@ -599,11 +634,14 @@ static std::optional<std::string> run_capped(const fs::path& cli, std::chrono::s
   static std::once_flag hooks;
   std::call_once(hooks, [] {
     std::atexit([] { if (const pid_t p = g_asking.load()) kill(-p, SIGKILL); });
-    struct sigaction sa{};
-    sa.sa_handler = end_asking;
-    sigemptyset(&sa.sa_mask);
-    sigaction(SIGINT, &sa, &g_old_int);
-    sigaction(SIGTERM, &sa, &g_old_term);
+    for (const auto& [sig, old] : {std::pair{SIGINT, &g_old_int}, std::pair{SIGTERM, &g_old_term}}) {
+      if (sigaction(sig, nullptr, old) != 0 || old->sa_handler == SIG_IGN) continue;  // ignored stays ignored
+      struct sigaction sa{};
+      sa.sa_sigaction = end_asking;
+      sa.sa_flags = SA_SIGINFO | (old->sa_flags & SA_RESTART);  // restarts calls as the old one did
+      sigemptyset(&sa.sa_mask);
+      sigaction(sig, &sa, nullptr);
+    }
   });
   int fds[2];
 #ifdef __linux__
@@ -619,25 +657,26 @@ static std::optional<std::string> run_capped(const fs::path& cli, std::chrono::s
   posix_spawn_file_actions_addclose(&files, fds[0]);
   posix_spawn_file_actions_addclose(&files, fds[1]);
   posix_spawn_file_actions_addopen(&files, 2, "/dev/null", O_WRONLY, 0);
-  // SIGINT and SIGTERM held until g_asking names it, so one arriving in between still ends it; paperboat starts with
-  // the mask as it was
-  sigset_t ending, was;
-  sigemptyset(&ending);
-  sigaddset(&ending, SIGINT);
-  sigaddset(&ending, SIGTERM);
-  pthread_sigmask(SIG_BLOCK, &ending, &was);
   posix_spawnattr_t attr;
   posix_spawnattr_init(&attr);
+  sigset_t none;
+  sigemptyset(&none);
   posix_spawnattr_setflags(&attr, POSIX_SPAWN_SETPGROUP | POSIX_SPAWN_SETSIGMASK);
   posix_spawnattr_setpgroup(&attr, 0);
-  posix_spawnattr_setsigmask(&attr, &was);
+  posix_spawnattr_setsigmask(&attr, &none);  // never the spawning thread's mask (a server thread may block signals)
   const std::string path = cli.string();
   char* argv[] = {const_cast<char*>(path.c_str()), const_cast<char*>("toolkit"), const_cast<char*>("list"),
                   const_cast<char*>("--json"), nullptr};
   pid_t pid = 0;
+  g_spawning = true;  // a SIGINT or SIGTERM on any thread until g_asking names it is finished below (end_asking)
   const int spawned = posix_spawnp(&pid, path.c_str(), &files, &attr, argv, environ);
   if (spawned == 0) g_asking = pid;
-  pthread_sigmask(SIG_SETMASK, &was, nullptr);
+  g_spawning = false;
+  if (const int sig = g_deferred.exchange(0)) {
+    if (spawned == 0) kill(-pid, SIGKILL);
+    siginfo_t info = g_deferred_info;
+    chain(sig, &info, nullptr);
+  }
   posix_spawn_file_actions_destroy(&files);
   posix_spawnattr_destroy(&attr);
   close(fds[1]);
@@ -677,10 +716,118 @@ static std::optional<std::string> run_capped(const fs::path& cli, std::chrono::s
   }
   if (!ok) {
     kill(-pid, SIGKILL);
-    waitpid(pid, &status, 0);
+    while (waitpid(pid, &status, 0) < 0 && errno == EINTR) {
+    }
   }
   g_asking = 0;
   if (!ok || !WIFEXITED(status) || WEXITSTATUS(status) != 0) return std::nullopt;
+  return out;
+}
+#else
+void end_paperboat_ask() {}  // its job ends it with this process
+
+// `cli toolkit list --json`'s output (Windows), or none: it failed, took longer than `limit`, or printed more than
+// `cap`. paperboat runs in a job that ends it, and whatever it starts, when this process ends however it ends
+// (KILL_ON_JOB_CLOSE), or on time or size here. It inherits its stdout pipe and NUL, nothing else (HANDLE_LIST, as
+// process_win.cpp does); its stderr is dropped.
+static std::optional<std::string> run_capped(const fs::path& cli, std::chrono::seconds limit, std::size_t cap) {
+  // its full path, run as that file (lpApplicationName): a relative PAPERBOAT_BIN never goes through the search order
+  std::error_code ec;
+  const fs::path exe = fs::absolute(cli, ec);
+  if (ec || !fs::is_regular_file(exe, ec)) return std::nullopt;
+  // both ends, and NUL, non-inheritable: only for the CreateProcessW call is its end inheritable, so a process another
+  // thread starts meanwhile (a _popen) never holds the pipe open
+  HANDLE out_r = nullptr, out_w = nullptr;
+  if (!CreatePipe(&out_r, &out_w, nullptr, 0)) return std::nullopt;
+  HANDLE nul = CreateFileW(L"NUL", GENERIC_READ | GENERIC_WRITE, FILE_SHARE_READ | FILE_SHARE_WRITE, nullptr, OPEN_EXISTING,
+                           FILE_ATTRIBUTE_NORMAL, nullptr);
+  HANDLE job = CreateJobObjectW(nullptr, nullptr);
+  JOBOBJECT_EXTENDED_LIMIT_INFORMATION limits{};
+  limits.BasicLimitInformation.LimitFlags = JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE;
+  if (job) SetInformationJobObject(job, JobObjectExtendedLimitInformation, &limits, sizeof(limits));
+  const auto close = [](HANDLE& h) {
+    if (h && h != INVALID_HANDLE_VALUE) CloseHandle(h);
+    h = nullptr;
+  };
+  HANDLE inherit[] = {out_w, nul};
+  SIZE_T size = 0;
+  InitializeProcThreadAttributeList(nullptr, 1, 0, &size);
+  std::vector<char> storage(size);
+  auto* attrs = reinterpret_cast<LPPROC_THREAD_ATTRIBUTE_LIST>(storage.data());
+  PROCESS_INFORMATION pi{};
+  bool started = job && nul != INVALID_HANDLE_VALUE && InitializeProcThreadAttributeList(attrs, 1, 0, &size);
+  if (started) {
+    started = UpdateProcThreadAttribute(attrs, 0, PROC_THREAD_ATTRIBUTE_HANDLE_LIST, inherit, sizeof(inherit), nullptr, nullptr);
+    STARTUPINFOEXW si{};
+    si.StartupInfo.cb = sizeof(si);
+    si.StartupInfo.dwFlags = STARTF_USESTDHANDLES;
+    si.StartupInfo.hStdInput = nul;
+    si.StartupInfo.hStdOutput = out_w;
+    si.StartupInfo.hStdError = nul;
+    si.lpAttributeList = attrs;
+    std::wstring line = L"\"" + exe.wstring() + L"\" toolkit list --json";  // a Windows path never holds a quote
+    const std::wstring app = exe.wstring();
+    SetHandleInformation(out_w, HANDLE_FLAG_INHERIT, HANDLE_FLAG_INHERIT);
+    SetHandleInformation(nul, HANDLE_FLAG_INHERIT, HANDLE_FLAG_INHERIT);
+    started = started && CreateProcessW(app.c_str(), line.data(), nullptr, nullptr, TRUE,
+                                        CREATE_SUSPENDED | CREATE_NO_WINDOW | EXTENDED_STARTUPINFO_PRESENT, nullptr, nullptr,
+                                        &si.StartupInfo, &pi);
+    SetHandleInformation(out_w, HANDLE_FLAG_INHERIT, 0);
+    SetHandleInformation(nul, HANDLE_FLAG_INHERIT, 0);
+    DeleteProcThreadAttributeList(attrs);
+  }
+  close(out_w);
+  close(nul);
+  if (!started) {
+    close(out_r);
+    close(job);
+    return std::nullopt;
+  }
+  // before it runs a line, so whatever it starts is in the job too; outside one, no timeout could stop it: never run
+  if (!AssignProcessToJobObject(job, pi.hProcess)) {
+    TerminateProcess(pi.hProcess, 1);
+    WaitForSingleObject(pi.hProcess, 5000);
+    close(pi.hThread);
+    close(pi.hProcess);
+    close(out_r);
+    close(job);
+    return std::nullopt;
+  }
+  ResumeThread(pi.hThread);
+  close(pi.hThread);
+  const auto deadline = std::chrono::steady_clock::now() + limit;
+  std::string out;
+  bool ok = true;
+  for (std::array<char, 65536> buf{};;) {
+    if (std::chrono::steady_clock::now() >= deadline) {
+      ok = false;  // timed out
+      break;
+    }
+    DWORD avail = 0;
+    if (!PeekNamedPipe(out_r, nullptr, 0, nullptr, &avail, nullptr)) break;  // its output ended and is drained
+    if (avail == 0) {
+      Sleep(10);
+      continue;
+    }
+    DWORD n = 0;
+    if (!ReadFile(out_r, buf.data(), static_cast<DWORD>(std::min<std::size_t>(avail, buf.size())), &n, nullptr) || n == 0) break;
+    out.append(buf.data(), n);
+    if (out.size() > cap) {
+      ok = false;
+      break;
+    }
+  }
+  close(out_r);
+  DWORD code = 1;
+  if (ok) {
+    const auto left = std::chrono::duration_cast<std::chrono::milliseconds>(deadline - std::chrono::steady_clock::now()).count();
+    ok = WaitForSingleObject(pi.hProcess, static_cast<DWORD>(std::max<long long>(0, left))) == WAIT_OBJECT_0 &&
+         GetExitCodeProcess(pi.hProcess, &code);
+  }
+  if (!ok) TerminateJobObject(job, 1);
+  close(pi.hProcess);
+  close(job);  // KILL_ON_JOB_CLOSE: anything it left running ends here
+  if (!ok || code != 0) return std::nullopt;
   return out;
 }
 #endif
@@ -691,10 +838,6 @@ static constexpr auto kPaperboatWait = std::chrono::seconds(10);
 // (else it is killed), and parsed keeping only the fields used. None when it fails or is older (no `commits`). An entry
 // whose name isn't a package name is skipped.
 static std::optional<std::vector<ToolkitEntry>> ask_paperboat(const fs::path& cli) {
-#ifdef _WIN32
-  (void)cli;
-  return std::nullopt;  // shortcut: Windows reads toolkits.toml; a CreateProcess path is needed before toolkits.toml goes
-#else
   auto out = run_capped(cli, kPaperboatWait, 8u << 20);
   if (!out) return std::nullopt;
   static const std::set<std::string> kept = {"name", "kind", "repo", "description", "needs", "blocks", "commits"};
@@ -732,7 +875,6 @@ static std::optional<std::vector<ToolkitEntry>> ask_paperboat(const fs::path& cl
     got.push_back(std::move(e));
   }
   return got;
-#endif
 }
 
 static std::atomic<bool> g_in_background{false};

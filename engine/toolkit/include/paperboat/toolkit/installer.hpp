@@ -157,6 +157,9 @@ std::vector<ToolkitEntry> list_toolkits(const std::filesystem::path& repo_root =
 // last answer (or toolkits.toml) used meanwhile, so a slow paperboat never holds a page or a start. Without it (a
 // command), a listing waits for paperboat's answer, 10 s at most.
 void paperboat_in_background(bool on = true);
+// Ends the paperboat being asked for its toolkit list, if any: for a SIGINT/SIGTERM handler that stands in for the
+// installer's own a while (ProcessRunner::run_stream's). Async-signal-safe; does nothing on Windows (a job ends it).
+void end_paperboat_ask();
 // Protocol JSON array for hello.toolkits / toolkits.status.
 std::string toolkits_json(const std::vector<ToolkitEntry>& list,
                           std::string_view busy_name = {},

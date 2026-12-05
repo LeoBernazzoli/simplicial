@@ -124,5 +124,11 @@ if(TARGET simplicial-engine)
   target_compile_definitions(paperboat_tests PRIVATE PAPERBOAT_TEST_CLI="$<TARGET_FILE:simplicial-engine>")
 endif()
 
+# the signal test's own process: signals sent across the start of the paperboat it asks (paperboat#256)
+add_executable(toolkit_signal_probe toolkit_signal_probe.cpp)
+target_link_libraries(toolkit_signal_probe PRIVATE paperboat::toolkit paperboat_warnings)
+target_compile_definitions(paperboat_tests PRIVATE PAPERBOAT_TEST_SIGNAL_PROBE="$<TARGET_FILE:toolkit_signal_probe>")
+add_dependencies(paperboat_tests toolkit_signal_probe)
+
 include(Catch)
 catch_discover_tests(paperboat_tests)
