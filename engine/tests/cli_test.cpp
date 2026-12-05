@@ -1235,3 +1235,40 @@ TEST_CASE("a record's PID reused by another process isn't ours; stop and web sto
   core::StationManager::unregister_running_station(port);
   core::ProcessRunner::kill_pid(other, SIGKILL, 200);
 }
+
+TEST_CASE("toolkit list as a command: paperboat's answer when it gives one; a hung paperboat holds it 10 s at most and never holds exit (pb#256)") {
+  const fs::path cli = find_cli();
+  REQUIRE(fs::is_regular_file(cli));
+  const fs::path tmp = fs::temp_directory_path() / "pb_cli_toolkit_list_paperboat";
+  fs::remove_all(tmp);
+  fs::create_directories(tmp);
+  const auto fake = [&](const std::string& name, const std::string& body) {
+    const fs::path f = tmp / name;
+    std::ofstream(f) << "#!/bin/sh\n[ \"$1 $2 $3\" = \"toolkit list --json\" ] || exit 2\n" << body << "\n";
+    fs::permissions(f, fs::perms::owner_all, fs::perm_options::replace);
+    return f.string();
+  };
+  const auto run = [&](const std::string& pb, std::vector<std::string> args) {
+    args.insert(args.begin(), cli.string());
+    return core::ProcessRunner::run_sync(args, {}, {{"PAPERBOAT_BIN", pb}, {"PAPERBOAT_DATA_DIR", ""}}, std::chrono::seconds(60));
+  };
+  // a working paperboat: its list, at once
+  auto t0 = std::chrono::steady_clock::now();
+  auto r = run(fake("works", R"(echo '[{"name":"fromcli","kind":"optional","repo":"r","commits":{"v1.0.0":"1111111111111111111111111111111111111111"}}]')"),
+               {"toolkit", "list", "--json"});
+  INFO(r.stderr_text);
+  CHECK(r.exit_code == 0);
+  CHECK_THAT(r.stdout_text, ContainsSubstring("\"fromcli\""));
+  CHECK(std::chrono::steady_clock::now() - t0 < std::chrono::seconds(5));
+  // a hung one: the list answers by 10 s (toolkits.toml) and the process ends then, not when paperboat would
+  for (const auto& args : {std::vector<std::string>{"toolkit", "list", "--json"}, std::vector<std::string>{"toolkit", "install", "no-such-kit"}}) {
+    t0 = std::chrono::steady_clock::now();
+    r = run(fake("hangs", "sleep 90; echo '[]'"), args);
+    const auto took = std::chrono::steady_clock::now() - t0;
+    INFO(args[1] << ": " << std::chrono::duration_cast<std::chrono::seconds>(took).count() << " s; " << r.stderr_text);
+    CHECK(took < std::chrono::seconds(13));
+    CHECK_THAT(r.stderr_text, ContainsSubstring("didn't answer in 10 s"));
+  }
+  CHECK(std::system("for i in $(seq 20); do pgrep -f '[s]leep 90' > /dev/null || exit 0; sleep 0.1; done; exit 1") == 0);  // killed with its process group
+  fs::remove_all(tmp);
+}

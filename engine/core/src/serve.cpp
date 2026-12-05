@@ -539,6 +539,7 @@ struct LiveLists {
 constexpr const char* kSharePath = "/__paperboat/share";
 
 int serve_files(const fs::path& dir, int port, const std::string& host, const fs::path& folder) {
+  toolkit::paperboat_in_background();  // long-lived: a slow paperboat never holds a page
   ix::initNetSystem();
   std::error_code ec;
   if (!folder.empty()) {
@@ -816,6 +817,7 @@ void Server::stop() {
 }
 
 int serve(const Station& station, int port) {
+  toolkit::paperboat_in_background();  // long-lived: a slow paperboat never holds a page
   Server server(station, port);
   if (auto error = server.start(); !error.empty()) {
     std::cerr << "cannot listen on port " << port << ": " << error << '\n';

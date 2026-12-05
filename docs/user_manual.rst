@@ -129,8 +129,15 @@ Julia and Python stations run (``paperboat launcher --page runtimes``).
 block library lists as not installed) opens the package manager: **toolkits**, the optional
 toolkits installed into the engine that serves the station, each with its version, Update when a
 newer release is out, and × to remove it (not one the station needs); **registry**, every toolkit
-paperboat's ``toolkits.toml`` lists, to search, read and add at a release (or ``dev``). Simplicial
-finds that file beside the ``paperboat`` command (or in ``$PAPERBOAT_DATA_DIR``); without it the
+paperboat lists, to search, read and add at a pinned release (or ``dev``). The registry is
+``paperboat toolkit list --json``: the toolkit packages of paperboat's indexes, with their pinned
+releases (pb#256). Simplicial never reads an index itself. A command (``simplicial toolkit list``,
+``toolkit install``) waits for paperboat's answer, 10 s at most, then stops it. The station and page
+servers ask in the background, so a slow paperboat never holds the Toolkits window or a start: they use
+the last answer or ``toolkits.toml`` meanwhile. A reply over 8 MB, or a toolkit name that isn't a
+package name, isn't used. With ``$PAPERBOAT_DATA_DIR`` set, or a
+``paperboat`` older than that, it reads paperboat's ``toolkits.toml`` (beside the ``paperboat``
+command, or in ``$PAPERBOAT_DATA_DIR``), which ships for one more release. Without either, the
 registry says so and lists none. Installing builds the
 toolkit against the engine; the Console shows what it prints. **Restart station** brings its blocks
 in.

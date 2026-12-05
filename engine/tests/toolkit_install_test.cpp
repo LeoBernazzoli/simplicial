@@ -37,6 +37,7 @@ namespace fs = std::filesystem;
 using paperboat::toolkit::HostBuild;
 using paperboat::toolkit::ToolkitEntry;
 using paperboat::toolkit::install_toolkit;
+using paperboat::toolkit::list_toolkit_versions;
 using paperboat::toolkit::list_toolkits;
 using paperboat::toolkit::load_toolkits_manifest;
 using paperboat::toolkit::toolkit_registry;
@@ -442,6 +443,93 @@ TEST_CASE("the registry beside the paperboat on PATH: an absolute entry's execut
   fs::current_path(cwd);
   for (const auto& [v, old] : saved) old ? setenv(v.c_str(), old->c_str(), 1) : unsetenv(v.c_str());
   CHECK(found == fs::weakly_canonical(tmp / "prefix" / "share" / "paperboat" / "toolkits.toml"));
+  fs::remove_all(tmp, ec);
+}
+
+TEST_CASE("the toolkits paperboat lists from its index, else toolkits.toml for an older paperboat (pb#256)") {
+  const fs::path tmp = fs::temp_directory_path() / "paperboat_registry_from_cli";
+  std::error_code ec;
+  fs::remove_all(tmp, ec);
+  // a stand-in paperboat: `toolkit list --json` runs `body` (a warning on stderr too, as an index's may), in a build
+  // folder's layout with a toolkits.toml beside it
+  const auto stand_in = [&](const std::string& name, const std::string& body) {
+    const fs::path dir = tmp / name;
+    write_file(dir / "paperboat", "#!/bin/sh\n[ \"$1 $2 $3\" = \"toolkit list --json\" ] || exit 2\necho 'paperboat: index x: a warning' >&2\n" + body + "\n");
+    fs::permissions(dir / "paperboat", fs::perms::owner_all, fs::perm_options::replace);
+    write_file(dir / "toolkits.toml", "[[toolkits]]\nname = \"fromfile\"\nkind = \"optional\"\nrepo = \"r\"\n");
+    setenv("PAPERBOAT_BIN", (dir / "paperboat").c_str(), 1);
+  };
+  const auto prints = [](const std::string& list) { return "cat <<'EOF'\n" + list + "\nEOF"; };
+  std::map<std::string, std::optional<std::string>> saved;
+  for (const char* v : {"PAPERBOAT_DATA_DIR", "PAPERBOAT_BIN", "PATH"}) {
+    const char* old = std::getenv(v);
+    saved[v] = old ? std::optional<std::string>(old) : std::nullopt;
+  }
+  unsetenv("PAPERBOAT_DATA_DIR");
+  setenv("PATH", "/usr/bin:/bin", 1);
+  const fs::path root = tmp / "root";
+  const auto names = [&] {
+    std::vector<std::string> out;
+    for (const auto& e : list_toolkits(root))
+      if (!e.builtin) out.push_back(e.name);
+    return out;
+  };
+
+  stand_in("new", prints(R"([{"name":"base","kind":"base","repo":"b","description":"","needs":[],"blocks":[],"commits":{}},
+    {"name":"control","kind":"optional","repo":"https://example.org/control.git","description":"Control","needs":["optimization"],
+     "blocks":["pid","lqr"],"commits":{"v1.0.0":"1111111111111111111111111111111111111111"},"installed":false,"extra":{"a":[1,2,3]}},
+    {"name":"../../evil","kind":"optional","repo":"r","commits":{}}])"));
+  const auto list = list_toolkits(root);
+  const auto control = std::ranges::find_if(list, [](const ToolkitEntry& e) { return e.name == "control"; });
+  REQUIRE(control != list.end());
+  CHECK(control->needs == std::vector<std::string>{"optimization"});
+  CHECK(control->blocks == std::vector<std::string>{"pid", "lqr"});
+  CHECK(control->commits.at("v1.0.0") == std::string(40, '1'));
+  CHECK(control->repo == "https://example.org/control.git");
+  CHECK(names() == std::vector<std::string>{"control"});  // base is the built-in entry; a name that isn't one, skipped
+
+  // an older paperboat (no pins in its list), one that fails, or a reply past 8 MB: the toolkits.toml beside it
+  stand_in("old", prints(R"([{"name":"control","kind":"optional","repo":"r","description":"","installed":false}])"));
+  CHECK(names() == std::vector<std::string>{"fromfile"});
+  stand_in("broken", prints("not json"));
+  CHECK(names() == std::vector<std::string>{"fromfile"});
+  stand_in("huge", "printf '[{\"name\":\"control\",\"commits\":{},\"description\":\"'; head -c 9000000 /dev/zero | tr '\\0' x; printf '\"}]'");
+  CHECK(names() == std::vector<std::string>{"fromfile"});
+
+  // a command (this process, not a server) waits for paperboat: a working one's answer is used at once, a hung one's
+  // after 10 s at most, its process killed
+  stand_in("hung", "sleep 61; " + prints("[]"));
+  auto t0 = std::chrono::steady_clock::now();
+  CHECK(names() == std::vector<std::string>{"fromfile"});
+  CHECK(std::chrono::steady_clock::now() - t0 < std::chrono::seconds(12));
+  CHECK(std::chrono::steady_clock::now() - t0 >= std::chrono::seconds(9));
+  CHECK(std::system("for i in $(seq 20); do pgrep -f '[s]leep 61' > /dev/null || exit 0; sleep 0.1; done; exit 1") == 0);  // killed, its process group with it
+
+  // a long-lived server never waits: the last answer (or toolkits.toml) meanwhile, the new one on a thread; an install
+  // still waits, 10 s at most
+  paperboat::toolkit::paperboat_in_background(true);
+  stand_in("hung2", "sleep 62; " + prints("[]"));
+  t0 = std::chrono::steady_clock::now();
+  CHECK(names() == std::vector<std::string>{"fromfile"});
+  CHECK(std::chrono::steady_clock::now() - t0 < std::chrono::seconds(2));
+  list_toolkit_versions("none", root);
+  CHECK(std::chrono::steady_clock::now() - t0 < std::chrono::seconds(12));
+  stand_in("new3", prints(R"([{"name":"control","kind":"optional","repo":"r","commits":{}}])"));
+  CHECK(names() == std::vector<std::string>{"fromfile"});  // asked now, on its thread
+  for (int i = 0; i < 100 && names() != std::vector<std::string>{"control"}; ++i) std::this_thread::sleep_for(std::chrono::milliseconds(50));
+  CHECK(names() == std::vector<std::string>{"control"});
+  paperboat::toolkit::paperboat_in_background(false);
+
+  // $PAPERBOAT_DATA_DIR names the registry outright (a fixture, CI's checkout): paperboat isn't asked
+  stand_in("new2", prints(R"([{"name":"control","kind":"optional","repo":"r","commits":{}}])"));
+  write_file(tmp / "data" / "toolkits.toml", "[[toolkits]]\nname = \"fromdata\"\nkind = \"optional\"\nrepo = \"r\"\n");
+  setenv("PAPERBOAT_DATA_DIR", (tmp / "data").c_str(), 1);
+  CHECK(names() == std::vector<std::string>{"fromdata"});
+  // nor a toolkits.toml name that isn't one
+  write_file(tmp / "data" / "toolkits.toml", "[[toolkits]]\nname = \"../../evil\"\nkind = \"optional\"\nrepo = \"r\"\n");
+  CHECK_THROWS(load_toolkits_manifest(tmp / "data" / "toolkits.toml"));
+
+  for (const auto& [v, old] : saved) old ? setenv(v.c_str(), old->c_str(), 1) : unsetenv(v.c_str());
   fs::remove_all(tmp, ec);
 }
 
