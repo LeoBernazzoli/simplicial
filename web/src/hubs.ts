@@ -10,6 +10,8 @@ import type { Example } from "@paperboatlab/ui";
 import type { StationFlow, StationFlow0, SubsystemFile } from "./protocol.ts";
 import { parsePss } from "./flow/pss.ts";
 import { parseFlow } from "./project.ts";
+import type { NeedCheck } from "@paperboatlab/ui/packages";
+import type { Need } from "./needs.ts";
 
 export { parseFlow };
 
@@ -124,6 +126,22 @@ export const openInApp = async (r: Root, app: string, path: string): Promise<{ u
 export const openInMalachite = async (hub: string) => void (await ask(`/__paperboat/hub/malachite${q({ hub })}`, page()));
 /** Manage runtimes…: the CLI opens the Paperboat Launcher on its Runtimes page. */
 export const manageRuntimes = async () => void (await ask("/__paperboat/launcher", page()));
+/** Find in Packages… (a need no index has): the Launcher on its Packages page. */
+export const openPackages = async () => void (await ask("/__paperboat/launcher?page=packages", page()));
+/** What a file needs, as `paperboat package check` answers (paperboat#259): a row per need; null when it can't be asked
+ *  (no Paperboat, or the page has no server of its own), and the page then says nothing. */
+export async function checkNeeds(needs: Need[]): Promise<NeedCheck[] | null> {
+  try {
+    const rows = (await (await ask("/__paperboat/package/check", page(needs))).json()) as NeedCheck[];
+    return Array.isArray(rows) ? rows : null;
+  } catch {
+    return null;
+  }
+}
+/** Install the version the check offered (`paperboat package install <package>@<version>`); a refusal throws the
+ *  CLI's words. */
+export const installPackage = async (name: string, version: string) =>
+  void (await ask(`/__paperboat/package/install?${new URLSearchParams({ package: name, version })}`, page()));
 /** Paperboat's examples for Simplicial (`paperboat example list`, paperboat#72): Ctrl+K's Open example: <name>. None
  *  without Paperboat, or when the page has no server of its own. */
 export async function listExamples(): Promise<Example[]> {

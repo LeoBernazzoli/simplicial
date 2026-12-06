@@ -50,7 +50,7 @@ std::string status_of(int port, const std::string& path, const std::string& host
 }
 
 // The whole answer (status line, headers, body) to `method path` from this computer's page (its own header).
-std::string answer_of(int port, const std::string& method, const std::string& path) {
+std::string answer_of(int port, const std::string& method, const std::string& path, const std::string& body = "") {
   const int fd = ::socket(AF_INET, SOCK_STREAM, 0);
   sockaddr_in addr{};
   addr.sin_family = AF_INET;
@@ -59,7 +59,7 @@ std::string answer_of(int port, const std::string& method, const std::string& pa
   std::string out;
   if (::connect(fd, reinterpret_cast<sockaddr*>(&addr), sizeof addr) == 0) {
     const std::string req = method + " " + path + " HTTP/1.1\r\nHost: 127.0.0.1:" + std::to_string(port) +
-                            "\r\nX-Paperboat-Page: 1\r\nContent-Length: 0\r\nConnection: close\r\n\r\n";
+                            "\r\nX-Paperboat-Page: 1\r\nContent-Length: " + std::to_string(body.size()) + "\r\nConnection: close\r\n\r\n" + body;
     (void)::send(fd, req.data(), req.size(), 0);
     char buf[4096];
     for (ssize_t n; (n = ::recv(fd, buf, sizeof buf, 0)) > 0;) out.append(buf, static_cast<std::size_t>(n));
@@ -168,7 +168,8 @@ TEST_CASE("the page server answers its routes only to this computer's name, and 
                                            "/__paperboat/toolkits", "/__paperboat/workspace", "/__paperboat/recent", "/__paperboat/settings",
                                            "/__paperboat/hubs", "/__paperboat/examples", "/__paperboat/station/log?port=1",
                                            "/__paperboat/station/find?name=x", "/__paperboat/hub/files?folder=" + root.string(),
-                                           "/__paperboat/hub/apps", "/__paperboat/hub/sessions"};
+                                           "/__paperboat/hub/apps", "/__paperboat/hub/sessions", "/__paperboat/package/check",
+                                           "/__paperboat/package/install"};
   for (const auto& route : routes) {
     INFO(route);
     for (const std::string ok : {here, "localhost:" + std::to_string(port), "[::1]:" + std::to_string(port)})
@@ -227,6 +228,54 @@ TEST_CASE("the page server lists the CLI's apps and sessions, and opens a file o
   int opens = 0;
   while (std::getline(in, line)) opens += line.starts_with("app open malachite " + (root / "ws").string() + " --no-open");
   CHECK(opens == 1);
+
+  core::ProcessRunner::kill_pid(pid);
+  fs::remove_all(root);
+}
+
+// What a .pss needs (paperboat#259, #282): the page asks the CLI (`package check --needs`, the one version rule) and
+// installs what it offers (`package install <package>@<version>`); a refusal is the CLI's words; only from the page.
+TEST_CASE("the page server checks a file's needs with the CLI and installs what it offers") {
+  ix::initNetSystem();
+  const fs::path root = fs::temp_directory_path() / ("pb_needs_" + std::to_string(::getpid()));
+  fs::remove_all(root);
+  fs::create_directories(root / "web" / "dist");
+  fs::create_directories(root / "engine" / "toolkit");
+  std::ofstream(root / "commands.toml") << "";
+  std::ofstream(root / "web" / "dist" / "index.html") << "<!doctype html>";
+  const fs::path cli = root / "paperboat", said = root / "said";
+  std::ofstream(cli) << "#!/bin/sh\nprintf '%s\\n' \"$*\" >> " << said.string() << "\ncase \"$1 $2 $3\" in\n"
+                     << "  \"package check --needs\") echo '[{\"kind\":\"toolkit\",\"name\":\"control\",\"range\":\"^0.3.1\",\"state\":\"missing\",\"have\":null,"
+                     << "\"from\":null,\"install\":{\"package\":\"control\",\"version\":\"0.3.1\",\"update\":false}}]' ;;\n"
+                     << "  \"package install control@0.3.1\") exit 0 ;;\n"
+                     << "  \"package install mpc@0.2.0\") echo 'mpc can'\"'\"'t be installed: ControlSystems 1.10 needs Polynomials 4' >&2; exit 1 ;;\n"
+                     << "  *) exit 1 ;;\nesac\n";
+  fs::permissions(cli, fs::perms::owner_all);
+  const int port = test_port();
+  const int pid = core::ProcessRunner::run_detached({PAPERBOAT_TEST_CLI, "web", "start", "--port", std::to_string(port), "--folder", root.string()},
+                                                    root, {{"PAPERBOAT_ROOT", root.string()}, {"PAPERBOAT_NO_SCRATCHPAD", "1"}, {"PAPERBOAT_BIN", cli.string()}},
+                                                    root / "web.log");
+  REQUIRE(pid > 0);
+  for (int i = 0; i < 100 && status_of(port, "/", "127.0.0.1:" + std::to_string(port)).empty(); ++i) std::this_thread::sleep_for(std::chrono::milliseconds(100));
+
+  const std::string needs = R"([{"kind":"toolkit","name":"control","range":"^0.3.1"}])";
+  const std::string checked = answer_of(port, "POST", "/__paperboat/package/check", needs);
+  CHECK(checked.starts_with("HTTP/1.1 200"));
+  CHECK(checked.find(R"("install":{"package":"control","update":false,"version":"0.3.1"})") != std::string::npos);
+  CHECK(answer_of(port, "POST", "/__paperboat/package/check", "control").starts_with("HTTP/1.1 400"));
+  CHECK(answer_of(port, "POST", "/__paperboat/package/install?package=control&version=0.3.1").starts_with("HTTP/1.1 200"));
+  const std::string refused = answer_of(port, "POST", "/__paperboat/package/install?package=mpc&version=0.2.0");
+  CHECK(refused.starts_with("HTTP/1.1 502"));
+  CHECK(refused.find("ControlSystems 1.10 needs Polynomials 4") != std::string::npos);
+  // a GET, or words that would be an option or a path: refused, and the CLI never asked
+  CHECK(answer_of(port, "GET", "/__paperboat/package/install?package=control&version=0.3.1").starts_with("HTTP/1.1 405"));
+  CHECK(answer_of(port, "POST", "/__paperboat/package/install?package=--from&version=0.3.1").starts_with("HTTP/1.1 400"));
+  CHECK(answer_of(port, "POST", "/__paperboat/package/install?package=control&version=..%2Fx").starts_with("HTTP/1.1 400"));
+  std::ifstream in(said);
+  std::vector<std::string> lines;
+  for (std::string line; std::getline(in, line);)
+    if (line.starts_with("package ")) lines.push_back(line);  // the server asks other things as it starts (hub list, …)
+  CHECK(lines == std::vector<std::string>{"package check --needs " + needs + " --json", "package install control@0.3.1", "package install mpc@0.2.0"});
 
   core::ProcessRunner::kill_pid(pid);
   fs::remove_all(root);

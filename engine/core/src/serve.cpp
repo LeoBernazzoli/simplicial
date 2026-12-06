@@ -316,6 +316,32 @@ std::string paperboat_cli() {
   return env && *env ? env : "paperboat";
 }
 
+// What a .pss needs (paperboat#259, P7, #282), for the kit's NeedsNotice: POST /__paperboat/package/check with the needs
+// as its body (`paperboat package check --needs <json> --json`, a row per need: the CLI holds the one version rule), and
+// POST /__paperboat/package/install?package=&version= (`paperboat package install <package>@<version>`, from the page
+// only; PAPERBOAT_FROM, which bin/simplicial sets, tells the bell and the other apps it came from Simplicial). A refusal
+// is the CLI's own words.
+ix::HttpResponsePtr package_route(const std::string& path, const ix::HttpRequestPtr& request, const std::string& cli) {
+  if (request->method != "POST" || !from_page(request)) return respond(405, "text/plain", "POST from the page\n");
+  const auto said = [&](const ProcessResult& r) {
+    return respond(502, "text/plain", r.stderr_text.empty() ? "can't run " + cli + "\n" : r.stderr_text);
+  };
+  if (path == "/__paperboat/package/check") {
+    const json needs = json::parse(request->body, nullptr, false);
+    if (!needs.is_array()) return respond(400, "text/plain", "the needs: a JSON array\n");
+    const auto r = ProcessRunner::run_sync({cli, "package", "check", "--needs", needs.dump(), "--json"}, {}, {}, std::chrono::seconds(60));
+    const json rows = r.ok() ? json::parse(r.stdout_text, nullptr, false) : json();
+    return rows.is_array() ? respond(200, "application/json", rows.dump()) : said(r);
+  }
+  const std::string name = query(request->uri, "package"), version = query(request->uri, "version");
+  const auto word = [](const std::string& w, const char* also) {
+    return !w.empty() && w.front() != '-' && std::all_of(w.begin(), w.end(), [&](char c) { return std::isalnum(static_cast<unsigned char>(c)) || std::strchr(also, c); });
+  };
+  if (!word(name, "-_") || !word(version, ".-+")) return respond(400, "text/plain", "which package, at which version?\n");
+  const auto r = ProcessRunner::run_sync({cli, "package", "install", name + "@" + version}, {}, {}, std::chrono::minutes(30));
+  return r.ok() ? respond(200, "application/json", "{}") : said(r);
+}
+
 // What the page works in, switched at runtime (one per page server; plans/2026-11-26_11-05_one_file_workflow.md).
 std::mutex workspace_lock;
 json current_workspace = nullptr;  // {kind, root, name, hub?} or null: the Start page
@@ -403,12 +429,14 @@ ix::HttpResponsePtr hub_route(const std::string& path, const ix::HttpRequestPtr&
   const bool store = path == "/__paperboat/workspace" || path == "/__paperboat/recent" || path == "/__paperboat/settings";
   const bool launcher = path == "/__paperboat/launcher";
   const bool example = path == "/__paperboat/examples" || path == "/__paperboat/example/open" || path == "/__paperboat/example/copy";
-  if (!path.starts_with("/__paperboat/hub") && !station && !store && !launcher && !example) return nullptr;
+  const bool package = path == "/__paperboat/package/check" || path == "/__paperboat/package/install";
+  if (!path.starts_with("/__paperboat/hub") && !station && !store && !launcher && !example && !package) return nullptr;
   if (!from_here(remote)) return respond(403, "text/plain", "hubs are only for this computer\n");
   const std::string cli = paperboat_cli();
-  if (launcher) {  // Run › Manage runtimes…: the Launcher on its Runtimes page (paperboat#69)
+  if (launcher) {  // Run › Manage runtimes…: the Launcher on its Runtimes page (paperboat#69); ?page=packages: Find in Packages…
     if (request->method != "POST" || !from_page(request)) return respond(405, "text/plain", "POST from the page\n");
-    const auto r = ProcessRunner::run_sync({cli, "launcher", "--page", "runtimes"}, {}, {}, std::chrono::seconds(10));
+    const std::string on = query(request->uri, "page") == "packages" ? "toolkits" : "runtimes";  // the Launcher's Packages page
+    const auto r = ProcessRunner::run_sync({cli, "launcher", "--page", on}, {}, {}, std::chrono::seconds(10));
     return r.ok() ? respond(200, "application/json", "{}") : respond(502, "text/plain", r.stderr_text.empty() ? "can't run " + cli + "\n" : r.stderr_text);
   }
   if (path == "/__paperboat/examples") return respond(200, "application/json", hubs::examples(cli).dump());
@@ -419,6 +447,7 @@ ix::HttpResponsePtr hub_route(const std::string& path, const ix::HttpRequestPtr&
     return r.contains("error") ? respond(502, "text/plain", r["error"].get<std::string>() + "\n") : respond(200, "application/json", r.dump());
   }
   if (station) return station_route(path, request, cli);
+  if (package) return package_route(path, request, cli);
   if (store) return workspace_route(path, request, cli);
   if (path == "/__paperboat/hubs") return respond(200, "application/json", hubs::list(cli).dump());
   // the hub's other apps (paperboat-ui#129): the installed ones and the types each opens (`app list`, apps.toml

@@ -98,25 +98,12 @@ export function inlineDefault(params: Variables, name: string, value: number | b
   });
 }
 
-// ---- The toolkit check: which optional toolkits a file's blocks come from, and whether this station has them ----
+// ---- What a file records: which optional toolkits its blocks come from (paperboat package check says whether you have them) ----
 
 const semver = (v?: string) => {
   const m = /^v?(\d+)\.(\d+)\.(\d+)/.exec(v ?? "");
   return m ? [+m[1], +m[2], +m[3]] : null;
 };
-const cmp = (a: number[], b: number[]) => a[0] - b[0] || a[1] - b[1] || a[2] - b[2];
-
-/** Whether `version` is in `range`: "^0.3.1" is 0.3.1 or newer with the same major (the owner's rule for .pss, #235,
- *  so 0.x is not locked to its minor as npm's caret is), ">=0.3.1" that or newer, "0.3.1" (or "=0.3.1") that one. No
- *  range, or a version that isn't one (dev), fits; a range this can't read fits nothing. */
-export function fits(version: string | undefined, range: string | undefined): boolean {
-  if (!range) return true;
-  const have = semver(version);
-  if (!have) return true;
-  const m = /^(\^|>=|=)?\s*(.+)$/.exec(range.trim()), want = semver(m?.[2]);
-  if (!m || !want) return false;
-  return m[1] === "^" ? have[0] === want[0] && cmp(have, want) >= 0 : m[1] === ">=" ? cmp(have, want) >= 0 : cmp(have, want) === 0;
-}
 
 /** The optional toolkits `types` come from, each at ^ its installed version: a block's palette group is its toolkit
  *  (the station's `toolkits.status`, from the registry's manifest); built-in packages and the station's own blocks
@@ -132,26 +119,6 @@ export function neededToolkits(types: string[], blocks: BlockDef[], toolkits: To
     out.set(t.name, semver(t.version) ? { name: t.name, version: `^${t.version}` } : { name: t.name });
   }
   return { toolkits: [...out.values()].sort((a, b) => a.name.localeCompare(b.name)), unknown: [...unknown] };
-}
-
-/** A needed toolkit this station can't offer as it is: not in the registry, not installed, or a version out of range.
- *  `install` is a version to offer that fits: the newest listed, else the registry's default when it fits; none when
- *  nothing known fits (`problem` then says what is wrong, and nothing is offered). */
-export type ToolkitGap = { name: string; want?: string; have?: string; problem: "unknown" | "missing" | "old" | "newer"; install?: string };
-
-export function toolkitGaps(needs: ToolkitNeed[], toolkits: ToolkitStatus[]): ToolkitGap[] {
-  const gaps: ToolkitGap[] = [];
-  for (const n of needs) {
-    const t = toolkits.find((x) => !x.builtin && x.name === n.name);
-    const want = n.version ? { want: n.version } : {};
-    if (!t) { gaps.push({ name: n.name, ...want, problem: "unknown" }); continue; }
-    if (t.installed && fits(t.version, n.version)) continue;
-    const have = semver(t.version), floor = semver(n.version?.replace(/^(\^|>=|=)\s*/, ""));
-    const newer = t.installed && !!have && !!floor && have[0] > floor[0];
-    const install = newer ? undefined : [...(t.versions ?? []), ...(t.default ? [t.default] : [])].find((v) => semver(v) && fits(v, n.version) && v !== t.version);
-    gaps.push({ name: n.name, ...want, ...(t.installed ? { have: t.version } : {}), problem: !t.installed ? "missing" : newer ? "newer" : "old", ...(install ? { install } : {}) });
-  }
-  return gaps;
 }
 
 // ---- A group's parameters (its mask), and a group as a file ----

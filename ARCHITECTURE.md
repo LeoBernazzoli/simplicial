@@ -92,7 +92,8 @@ page ── paperboat/0 ── simplicial-engine host <station> ── paperboat
   an installed station, `scratchpad` or an installed toolkit's example (`StationManager::toolkit_examples`, `ocv-01`);
   the hub and station routes (`/__paperboat/hub/…`, `/__paperboat/station/find|start|log`) take the workspace as
   `hub=<id>` or `folder=<absolute path>`, answer this computer only, write only `.psf` and start a station only with
-  the page's own header. `workspace.cpp`: the one file workflow's server side (plans/2026-11-26_11-05_one_file_workflow.md,
+  the page's own header. `/__paperboat/package/check|install` (paperboat#259) ask `paperboat package check --needs`
+  and `package install`, POST with the page's header only. `workspace.cpp`: the one file workflow's server side (plans/2026-11-26_11-05_one_file_workflow.md,
   "The contract every app follows"): `$PAPERBOAT_HOME` (as paperboat's `paths.cpp`), the store every app shares
   (`recent.json`, `settings.json`, written whole to a temp file, then renamed) and the workspace a folder is (the hub
   whose folder holds it, else itself); `serve.cpp` keeps the page server's workspace, switched at runtime
@@ -137,7 +138,7 @@ page ── paperboat/0 ── simplicial-engine host <station> ── paperboat
     as it draws a live run; a run goes as fast as it can by default, a flow with an interactive block live at 1×);
     Toolkits… (`Toolkits.tsx`: the kit's `PackageWindow` and `PackagePanel` over `toolkits.status`; `toolkit.install`,
     `toolkit.uninstall`, `toolkit.versions` and `station.restart` are the station's); Manage runtimes… (`POST
-    /__paperboat/launcher`: `paperboat launcher --page runtimes`, the Launcher on its Runtimes page, paperboat#69). It holds the Flow's blocks and wires (what `graph.run` sends, `toGraph`), their undo (the
+    /__paperboat/launcher`: `paperboat launcher --page runtimes`, the Launcher on its Runtimes page, paperboat#69; `?page=packages`: `--page toolkits`, the needs notice's Find in Packages…). It holds the Flow's blocks and wires (what `graph.run` sends, `toGraph`), their undo (the
     kit's `useUndo`) and the open level. `app.css` draws only what the kit doesn't.
   - `src/station/`: the Station page. `StationPage.tsx`: the 3D view on the kit's stage (`@paperboatlab/ui/stage`; a click
     picks the object a part belongs to, its properties float over the corner) and the Graph view (objects and joints as the
@@ -152,6 +153,9 @@ page ── paperboat/0 ── simplicial-engine host <station> ── paperboat
     (`/__paperboat/variables.remote`, as `pageVariables`, with no station or before Julix finds one): `liveOf` shows
     the station's and then those, and `useEngine` hands the page's server's list to the station (`variables.set` with
     the source), so a station started later runs with them at once.
+  - `src/needs.ts`: what a `.pss` needs (#282): its toolkits as `package check` needs (`pssNeeds`), the kit's
+    NeedsNotice rows with the file's lost blocks each brings (`needRows`), and a refusal's words; App.tsx checks on
+    open and when the toolkits change (`checkNeeds`), installs (`installPackage`) and restarts the station once.
   - `src/hubs.ts`: the workspace and its files, as the page's server gives them: the workspace, switched at runtime
     (`/__paperboat/workspace`: a folder, a hub, a file's folder or hub, nothing), the hubs (`/__paperboat/hubs`, which
     runs `paperboat hub list --json`: no Malachite, no hub), a workspace's tree and its `.psf` files
