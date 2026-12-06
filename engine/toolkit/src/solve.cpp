@@ -5,9 +5,10 @@
 #include <limits>
 #include <stdexcept>
 
+#include "paperboat/toolkit/number.hpp"
+
 #ifdef PAPERBOAT_WITH_SUNDIALS
 #include "implicit.hpp"
-#include "paperboat/toolkit/number.hpp"
 #endif
 
 namespace paperboat::toolkit::solve {
