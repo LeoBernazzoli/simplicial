@@ -2,7 +2,7 @@
 // page only `?station=`). The page opens the file on the station's starter as File › Open does: the spring's x0 = 2
 // override is on the Station and in the run (a Display on x shows about 2, not the starter's 1), and it says it opened.
 // The station started again (a toolkit install restarts it, --psf kept) sends the file again: the page, reconnected,
-// doesn't open it again over what the user did since.
+// doesn't open it again over what the user did since, and keeps its flow and its Station: x0 = 2 is still in the run (#298).
 import assert from "node:assert/strict";
 import { spawn, spawnSync, type ChildProcess } from "node:child_process";
 import fs from "node:fs";
@@ -70,6 +70,12 @@ test("a station started on a format 1 flow file opens it with its overrides appl
     await until("a run on it to end", `document.querySelector(".run-status.status-done, .run-status.status-failed")`, 40000);
     await sleep(1000);
     assert.equal(await run<number>("window.__opened"), 0, "the file was opened again over the page's flow");
+    // and the page kept its flow (the file's Display, not the starter's Scope) and its Station, the file's x0 = 2 with
+    // it, rather than the restarted station's starter (#298)
+    assert.equal(await run<boolean>(`!!document.querySelector(".run-status.status-done")`), true, "the run after the restart");
+    await until("the Display after the restart", `(${display}) !== ""`);
+    const after = Number((await run<string>(display)).replace("−", "-"));
+    assert.ok(after > 1.9 && after <= 2, `x = ${after} after the restart: the page's Station (x0 = 2) is kept`);
     assert.deepEqual(page.errors, []);
   } finally {
     await Promise.race([page?.cmd("Browser.close"), sleep(2000)]);

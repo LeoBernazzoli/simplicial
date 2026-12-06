@@ -65,8 +65,10 @@ or a version has it again.
 A station started on a flow file (``paperboat open name.psf``, which gives it ``--psf``) sends its own
 starter and then the whole file (``psf.load``), and the page opens it on the starter the same way,
 once: the station sends it again after every reconnect or restart, and the page doesn't put it back
-over what was done since (a reload of the page neither). Another file asks first when there are
-changes, as **Open** does. The page doesn't know where the file is, so Save asks where to write it.
+over what was done since (a reload of the page neither). When the same station comes back (a restart),
+the page keeps its flow, as it is, and its own Station and variables, the file's overrides and any
+edit, and sends them back to it, saying so in the Console; another station on the same address takes its own starter. Another
+file asks first when there are changes, as **Open** does. The page doesn't know where the file is, so Save asks where to write it.
 
 Running one headless
 --------------------

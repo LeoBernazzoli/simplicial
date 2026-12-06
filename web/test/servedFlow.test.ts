@@ -50,3 +50,57 @@ test("psf.load keeps the station's starter and holds the file for the page to op
   assert.deepEqual(s.station, starter.station);  // the page opens the file (App's load), which tells the station
   assert.deepEqual(s.served, { name: "flow", psf: one });
 });
+
+// The same station restarted (#298): it sends its starter again on connect. The page keeps its flow, and its own
+// Station and variables (a served file's overrides, an edit) and sends them back (useEngine, `back`); another station
+// takes its own.
+test("a station restart keeps the page's flow, Station and variables, and says so; another station takes its own", () => {
+  const hello = (engine: string) => ({ type: "hello", protocol: "paperboat/0", engine, version: "0.1.8" }) as const;
+  const connect = (s: ReturnType<typeof reduce>, engine: string) => {
+    s = reduce(s, { type: "connection", value: "open" });
+    s = reduce(s, hello(engine) as never);
+    s = reduce(s, { type: "graph.load", graph: structuredClone(flow) });
+    s = reduce(s, { type: "variables.load", variables: starter.variables });
+    return reduce(s, { type: "station.load", station: starter.station! });
+  };
+  let s = connect(initial, "rig");
+  assert.equal(s.back, undefined, "a first connection takes the starter");
+  const o = opened(one, starter, defs, "rig");
+  s = reduce(s, { type: "file.open", opened: o });
+  assert.equal(s.station?.objects[0]?.props?.mass, 4);
+
+  s = reduce(s, { type: "connection", value: "closed" });
+  s = connect(s, "rig");
+  assert.equal(s.station?.objects[0]?.props?.mass, 4, "the file's overrides kept");
+  assert.equal(s.loaded, o.flow, "the file's flow kept, not the starter's");
+  assert.deepEqual(s.variables.map((v) => [v.name, v.value]), [["level", 5], ["gain", 3]]);
+  assert.deepEqual(s.starter.station, starter.station, "the starter is still the station's: New and Save diff against it");
+  assert.deepEqual(s.back, { n: 1, graph: o.flow, station: o.station, variables: o.variables }, "sent back to the station");
+  assert.match(s.logs.at(-1)!.text, /kept the page's Station and variables/);
+
+  // an edit by hand, then a second restart: the same
+  const edited = { objects: [{ ...o.station!.objects[0], props: { mass: 3, max_force: 50 } }] };
+  s = reduce(s, { type: "edit", station: edited });
+  s = connect(reduce(s, { type: "connection", value: "closed" }), "rig");
+  assert.equal(s.station, edited);
+  assert.equal(s.back?.n, 2);
+
+  // nothing of the page's own: its flow (the canvas, edited or not) kept, nothing sent, nothing said
+  let plain = connect(initial, "rig");
+  const canvas = plain.loaded!;
+  plain = connect(reduce(plain, { type: "connection", value: "closed" }), "rig");
+  assert.deepEqual(plain.back, { n: 1, graph: canvas });
+  assert.equal(plain.loaded, canvas, "the canvas isn't loaded again");
+  assert.deepEqual(plain.station, starter.station);
+  assert.doesNotMatch(plain.logs.at(-1)!.text, /kept/);
+
+  // another station on the same URL: its own starter
+  const other = { objects: [{ id: "slider-1", type: "slider", props: { mass: 9, max_force: 1 } }] };
+  s = reduce(reduce(s, { type: "connection", value: "closed" }), { type: "connection", value: "open" });
+  s = reduce(s, hello("other") as never);
+  s = reduce(s, { type: "graph.load", graph: { nodes: [], edges: [] } });
+  s = reduce(s, { type: "station.load", station: other });
+  assert.equal(s.back, undefined);
+  assert.equal(s.station, other);
+  assert.deepEqual(s.loaded, { nodes: [], edges: [] }, "its own flow");
+});

@@ -62,6 +62,10 @@ export type EngineState = {
   variables: Variables;
   /** What the station started with, before any edit: what New project goes back to. */
   starter: { graph: Graph | null; station: Station | null; variables: Variables };
+  /** The same station come back (a restart, #298): what the page keeps over the starter the station sends again. Its
+   *  flow (the canvas, with any edit since), and its own Station and variables (a flow file's overrides, an edit),
+   *  which it sends back to the station (useEngine). `n` counts the returns. */
+  back?: { n: number; graph?: Graph; station?: Station; variables?: Variables };
   /** Live variables from another client (variables.remote: Julix's session); never part of the flow. */
   remoteVariables: Variables;
   /** Who sent them ("julix"). */
@@ -245,9 +249,21 @@ export function reduce(s: EngineState, m: Action): EngineState {
     }
     case "hello": {
       const text = `connected to ${m.engine}`;
-      const logs = s.logs.at(-1)?.text === text ? s.logs : pushLog(s.logs, { level: "info", text });
+      let logs = s.logs.at(-1)?.text === text ? s.logs : pushLog(s.logs, { level: "info", text });
+      // The same station back (#298): it sends its starter again, which would replace the page's flow, Station and
+      // variables. Another station on the URL takes its own starter.
+      const same = !!s.engine && s.engine === m.engine;
+      const graph = same && s.loaded ? s.loaded : undefined;
+      const station = same && s.station !== s.starter.station && s.station ? s.station : undefined;
+      const variables = same && s.variables !== s.starter.variables ? s.variables : undefined;
+      const kept = [station && "Station", variables && "variables"].filter(Boolean).join(" and ");
+      if (kept) logs = pushLog(logs, { level: "info", text: `kept the page's ${kept} and sent them back to ${m.engine}` });
       return {
         ...s,
+        back: kept || graph
+          ? { n: (s.back?.n ?? 0) + 1, ...(graph ? { graph } : {}), ...(station ? { station } : {}), ...(variables ? { variables } : {}) }
+          : undefined,
+        ...(s.engine && !same ? { starter: initial.starter } : {}),
         engine: m.engine,
         version: m.version,
         stationView: m.station ?? { view: "scene" },
@@ -268,11 +284,11 @@ export function reduce(s: EngineState, m: Action): EngineState {
       return { ...s, entities, view: m.view ?? s.view };
     }
     case "graph.load":
-      return { ...s, loaded: m.graph, starter: { ...s.starter, graph: m.graph } };
+      return { ...s, loaded: s.back?.graph ?? m.graph, starter: { ...s.starter, graph: m.graph } };
     case "station.load":
-      return { ...s, station: m.station, starter: { ...s.starter, station: m.station } };
+      return { ...s, station: s.back?.station ?? m.station, starter: { ...s.starter, station: m.station } };
     case "variables.load":
-      return { ...s, variables: m.variables, starter: { ...s.starter, variables: m.variables } };
+      return { ...s, variables: s.back?.variables ?? m.variables, starter: { ...s.starter, variables: m.variables } };
     case "edit":
       return { ...s, ...(m.station ? { station: m.station } : {}), ...(m.variables ? { variables: m.variables } : {}) };
     case "variables.remote":
@@ -538,6 +554,15 @@ export function useEngine(url: string) {
     const timer = window.setInterval(() => void poll(), 1000);
     return () => { stopped = true; window.clearInterval(timer); };
   }, []);
+  // The same station back (#298): the page's own variables, then its Station (the scene is built with them), as File ›
+  // Open tells them; the station handles them after the starter it sends on connect.
+  const backN = state.back?.n;
+  useEffect(() => {
+    const back = state.back;
+    if (!back || state.connection !== "open" || socket.current?.readyState !== WebSocket.OPEN) return;
+    if (back.variables) socket.current.send(JSON.stringify({ type: "variables.set", variables: back.variables }));
+    if (back.station) socket.current.send(JSON.stringify({ type: "station.set", station: back.station }));
+  }, [backN]); // eslint-disable-line react-hooks/exhaustive-deps -- once per return
   const handed = useRef("[]");  // the list this connection's station last had from the page
   useEffect(() => {
     if (state.connection !== "open") { handed.current = "[]"; return; }
