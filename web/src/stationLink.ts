@@ -41,6 +41,23 @@ export function versionNote(file: string, made: StationRef, at: { name: string; 
 export const apartNote = (file: string, station: string, from: string, to: string): Note =>
   ({ title: `Saved ${file} in ${to}`, detail: `${station} stays in ${from}, so the flow will find it by name next time.`, state: "warning" });
 
+/**
+ * What opening a flow does when its station isn't this window's (#263). The window that opened on the file (`auto`,
+ * `?open=` with no station yet) switches to the flow's station; another asks first (E5: Switch, New window). But the
+ * window that switch started (`started`, `?start=`) whose station calls itself another name than the flow's (a
+ * station whose engine name isn't its station.toml name) doesn't offer Switch again: a switch would start another
+ * copy of it, which would call itself the same, and so on. It says which names differ and offers to open it here.
+ */
+export const otherWay = (o: { auto: boolean; started: boolean }): "switch" | "ask" | "started" =>
+  o.started ? "started" : o.auto ? "switch" : "ask";
+
+/** The word for a started station that calls itself another name than the flow's (`otherWay`'s "started"). */
+export const startedNote = (file: string, flow: string, engine: string) => ({
+  title: `Open ${file} on ${engine}?`,
+  text: [`Simplicial started ${flow} for ${file}, but it calls itself ${engine}, not ${flow}. Open ${file} on this station, or cancel; ` +
+    "starting it again would start another copy under the same name."],
+});
+
 /** What starts a found station: its .pst or folder in the hub or folder, or an installed one by name; nothing when it runs. */
 export const startOf = (p: Place, root?: Root): Which | null =>
   p.port ? null : (p.where === "path" || p.where === "workspace") && root ? { ...root, path: p.path } : { name: p.name, version: p.version };

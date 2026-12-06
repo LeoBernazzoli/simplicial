@@ -84,6 +84,10 @@ What Simplicial says when a flow and its station don't meet:
 - **Can't find** the station anywhere it looked: **Find the station…** (a ``.pst`` in the hub; one
   with another name asks before it is used), **Open without a station** (the flow read only, its
   blocks unknown, nothing runs), or Cancel.
+- The station Simplicial **started** for the flow calls itself another name than the flow's (a station
+  whose engine name isn't its ``station.toml`` name): it is started once, never again. Simplicial says
+  which names differ and offers **Open on this station** (the flow on the station it started) or
+  Cancel; the station keeps running in the window.
 - Found **elsewhere** than the flow's path: it opens there, and the flow is marked changed; the
   notification's **Save** keeps the new place.
 - Another **version** of the station, or the same one changed since the flow was saved: a warning.

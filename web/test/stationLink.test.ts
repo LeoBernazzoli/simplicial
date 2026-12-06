@@ -1,7 +1,7 @@
 // What the page says when a flow opens on its station, and its address across a station switch (stationLink.ts).
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { apartNote, fromSearch, lookedList, movedNote, startOf, toSearch, versionNote } from "../src/stationLink.ts";
+import { apartNote, fromSearch, lookedList, movedNote, otherWay, startOf, startedNote, toSearch, versionNote } from "../src/stationLink.ts";
 
 const at = { where: "workspace" as const, path: "stations/cart-pole.pst", name: "cart-pole", version: "0.3.0", sha256: "b" };
 const misfit = { key: "variables.h_max", why: "cart-pole 0.3.0 has no variable h_max", part: {} };
@@ -48,4 +48,21 @@ test("?open= survives the switch, with what started the station", () => {
   assert.deepEqual(fromSearch(toSearch({ open: { path: "a.psf" }, nostation: true, use: true })), { open: { path: "a.psf" }, use: true, nostation: true });
   assert.deepEqual(fromSearch("start=nope"), {});
   assert.deepEqual(fromSearch("open=flows%2Fa.psf"), { open: { path: "flows/a.psf" } });  // another app's bare path
+});
+
+// #263: a station whose engine name isn't its station.toml name. The window that opened on the flow starts it
+// (?start=); that window, whose station still calls itself another name, must not start it again, nor offer to.
+test("the window a switch started doesn't switch again when its station calls itself another name", () => {
+  // the first window: opened on the file with no station yet, it switches
+  assert.equal(otherWay({ auto: true, started: false }), "switch");
+  // File › Open in a window on another station: asks first (E5)
+  assert.equal(otherWay({ auto: false, started: false }), "ask");
+  // the window the switch started (?start= and ?open=): the station says cpp-motor, the flow says motor
+  const opening = fromSearch(`?${toSearch({ station: "ws://localhost:51303", open: { hub: "h", path: "a/motor.psf" }, start: { hub: "h", path: "motor.pst" } })}`);
+  const second = otherWay({ auto: !opening.start, started: !!opening.start });
+  assert.notEqual(second, "switch", "would start another copy");
+  assert.notEqual(second, "ask", "its Switch would start another copy");
+  assert.equal(second, "started");
+  const word = startedNote("motor", "motor", "cpp-motor");
+  assert.match(word.text[0], /calls itself cpp-motor, not motor/);
 });
