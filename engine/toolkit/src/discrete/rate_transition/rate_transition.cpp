@@ -13,16 +13,16 @@
 namespace paperboat::toolkit::discrete {
 namespace {
 
-class RateTransition final : public Block {
+class RateTransition final : public NumericBlock {  // input u, output y
  public:
   RateTransition(bool delay, double initial) : delay_(delay), y_(initial) {}
   bool feedthrough() const override { return !delay_; }
-  Values outputs() const override { return {{"y", y_}}; }
+  void outputs_into(std::span<double> out) const override { out[0] = y_; }
   // at its hits (the run holds its output between): hold gives its input now; delay takes it after the pass, so
   // what it gives at a hit is what it took at the previous one
-  Values step(const Context&, const Values& in) override {
-    y_ = get_or(in, "u");
-    return delay_ ? Values{} : outputs();
+  void step_into(const Context&, Ports ports) override {
+    y_ = ports.in[0];
+    if (!delay_) ports.out[0] = y_;
   }
 
  private:

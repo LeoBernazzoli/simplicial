@@ -15,10 +15,8 @@ void add_hypot(Registry& registry) {
   add_pointwise(registry, make_template(
       "math", "hypot", "Hypot", {"a", "b"}, {"y"}, {},
       [](const Values&, const Config&) {
-        return std::make_unique<Stateless>([](const Context&, const Values& in) {
-          double a = in.contains("a") ? get_or(in, "a") : get_or(in, "x", 0.0);
-          double b = in.contains("b") ? get_or(in, "b") : get_or(in, "y", 0.0);
-          return Values{{"y", std::hypot(a, b)}};
+        return std::make_unique<NumericStateless>([](const Context&, std::span<const double> in, std::span<double> out) {
+          out[0] = std::hypot(in[0], in[1]);  // a, b (unwired: 0)
         });
       },
       "Computes the Euclidean distance hypot(a, b) = sqrt(a*a + b*b).", {.compact = true, .glyph = "hypot"}));

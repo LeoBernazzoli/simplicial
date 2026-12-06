@@ -17,8 +17,8 @@ void add_arithmetic(Registry& registry) {
       {{.id = "op", .type = "enum", .default_text = "+", .options = {"+", "-", "*", "/", "%", "^"}}},
       [](const Values& p, const Config&) {
         int op = static_cast<int>(get_or(p, "op", 0.0));
-        return std::make_unique<Stateless>([op](const Context&, const Values& in) {
-          double a = get_or(in, "a"), b = get_or(in, "b");
+        return std::make_unique<NumericStateless>([op](const Context&, std::span<const double> in, std::span<double> out) {
+          double a = in[0], b = in[1];
           double y = 0.0;
           switch (op) {
             case 0: y = a + b; break;
@@ -29,7 +29,7 @@ void add_arithmetic(Registry& registry) {
             case 5: y = std::pow(a, b); break;
             default: y = a + b; break;
           }
-          return Values{{"y", y}};
+          out[0] = y;
         });
       },
       "Applies an arithmetic operator to a and b.", {.compact = true, .glyph = "{op}", .value = "{op}"}));

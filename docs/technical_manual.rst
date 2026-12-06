@@ -380,9 +380,15 @@ keeping the benchmark's WebAssembly digests. What it has done so far:
 - **Blocks of numbers on arrays.** A ``NumericBlock`` (:doc:`stations`) takes its inputs and gives its outputs as
   arrays of doubles. The run fills a node's input array from its wires and writes its outputs into the node's
   output map in place, so a block further on, a monitor or a Values block reads them as before. Its derivatives and
-  zero crossings go straight into the solver's and the event finder's arrays. Converted so far: Gain, Sum,
-  Saturation, Absolute, every generator (``Generator``, and the expression generators: Step, Sine, Pulse…) and
-  Clock. The rest follow. ``Values`` blocks of numbers are deprecated and removed at 1.0.
+  zero crossings go straight into the solver's and the event finder's arrays. Converted so far:
+  - Gain, Sum, Saturation, Absolute, Deadband, Arithmetic, Hypot and Wrap angle;
+  - every generator (``Generator``, the expression generators Step, Sine, Pulse…, and Clock);
+  - the transfer-function family (Transfer function, Zero-pole-gain, Derivative: ``Lti`` and ``Designed``);
+  - Integrator and PID;
+  - Zero-order hold, Discrete integrator, Rate transition and Relay.
+
+  The rest follow. A block that carries any kind of value (Unit delay) keeps ``Values``. ``Values`` blocks of
+  numbers are deprecated and removed at 1.0.
 
 The run core's tests
 ~~~~~~~~~~~~~~~~~~~~

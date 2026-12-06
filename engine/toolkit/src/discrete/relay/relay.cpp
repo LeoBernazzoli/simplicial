@@ -11,19 +11,21 @@
 namespace paperboat::toolkit::discrete {
 namespace {
 
-class Relay final : public Block {
+class Relay final : public NumericBlock {  // input u, output y
  public:
   Relay(double on_at, double off_at, double on, double off) : on_at_(on_at), off_at_(off_at), on_(on), off_(off) {}
-  Values step(const Context& ctx, const Values& in) override {
-    const double u = get_or(in, "u");
+  void step_into(const Context& ctx, Ports ports) override {
+    const double u = ports.in[0];
     if (!ctx.minor) {
       if (u >= on_at_) on_now_ = true;
       else if (u <= off_at_) on_now_ = false;
     }
-    return {{"y", on_now_ ? on_ : off_}};
+    ports.out[0] = on_now_ ? on_ : off_;
   }
-  std::vector<double> zero_crossings(const Context&, const Values& in) const override {
-    return {get_or(in, "u") - on_at_, get_or(in, "u") - off_at_};
+  std::size_t zero_crossing_count() const override { return 2; }
+  void zero_crossings_into(const Context&, std::span<const double> in, std::span<double> g) const override {
+    g[0] = in[0] - on_at_;
+    g[1] = in[0] - off_at_;
   }
 
  private:

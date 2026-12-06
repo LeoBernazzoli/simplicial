@@ -194,7 +194,7 @@ struct LtiOptions {
 };
 
 // One realization of (num, den) in s or z.
-class Lti : public Block {
+class Lti : public NumericBlock {
  public:
   Lti(const Coefficients& num, const Coefficients& den, std::string_view domain, LtiOptions options)
       : options_(std::move(options)), s_domain_(domain == "s") {
@@ -252,22 +252,23 @@ class Lti : public Block {
     return num_[0] != 0.0 || options_.sample_time > 0;
   }
   // Without feedthrough: what step() is about to return, from the state before it advances.
-  Values outputs() const override {
+  double held() const {
     double y = 0.0;
     if (s_domain_)
       for (std::size_t i = 0; i < order_; ++i) y += C_[i] * x_[i];
     else if (order_ > 0)
       y = s_[0];
-    return {{"y", y}};
+    return y;
   }
+  void outputs_into(std::span<double> out) const override { out[0] = held(); }
 
   // y = D u + C x without advancing x (an algebraic loop's solver). Not for a sampled z block
   // or before a steady start: those need the step itself.
-  std::optional<Values> outputs_for(const Context&, const Values& in) const override {
-    if (options_.sample_time > 0 || (options_.steady_start && !started_)) return std::nullopt;
-    const double u = get_or(in, "u");
-    auto y = get_or(outputs(), "y");
-    return Values{{"y", y + (s_domain_ ? D_ : num_[0]) * u}};
+  bool outputs_for_into(const Context&, Ports ports) const override {
+    if (options_.sample_time > 0 || (options_.steady_start && !started_)) return false;
+    const double u = ports.in[0];
+    ports.out[0] = held() + (s_domain_ ? D_ : num_[0]) * u;
+    return true;
   }
 
   // Continuous form (simplicial#108): an s block on the run's solver lets the run integrate x with
@@ -277,34 +278,32 @@ class Lti : public Block {
   }
   std::vector<double> state() const override { return x_; }
   void set_state(const std::vector<double>& x) override { x_.assign(x.begin(), x.end()); }
-  std::vector<double> derivatives(const Context&, const Values& in) const override {
-    const double u = get_or(in, "u");
-    std::vector<double> dx(order_, 0.0);
-    for (std::size_t i = 0; i < order_; ++i) {
+  void derivatives_into(const Context&, std::span<const double> in, std::span<double> dx) const override {
+    const double u = in[0];
+    for (std::size_t i = 0; i < order_ && i < dx.size(); ++i) {
       dx[i] = B_[i] * u;
       for (std::size_t j = 0; j < order_; ++j) dx[i] += A_(i, j) * x_[j];
     }
-    return dx;
   }
   void integrated() override { by_run_ = true; }
 
-  Values step(const Context& ctx, const Values& in) override {
-    const double u = get_or(in, "u");
+  void step_into(const Context& ctx, Ports ports) override {
+    const double u = ports.in[0];
     if (by_run_) {
       if (!started_ && options_.steady_start) settle(u);
       started_ = true;
       double y = D_ * u;
       for (std::size_t i = 0; i < order_; ++i) y += C_[i] * x_[i];
-      return {{"y", y_ = y}};
+      ports.out[0] = y_ = y;
+      return;
     }
     if (!started_) {
       started_ = true;
       sampler_.period = s_domain_ ? 0.0 : options_.sample_time;
       if (options_.steady_start) settle(u);
     }
-    if (!sampler_.due(ctx.t)) return {{"y", y_}};  // hold between samples
-    y_ = s_domain_ ? step_solver(ctx, u) : step_discrete(u);
-    return {{"y", y_}};
+    if (sampler_.due(ctx.t)) y_ = s_domain_ ? step_solver(ctx, u) : step_discrete(u);  // else held between samples
+    ports.out[0] = y_;
   }
 
  private:
@@ -377,7 +376,7 @@ struct Design {
 using DesignFn = std::function<Design(double T)>;
 
 // A block that designs its coefficients for the step it runs at, then runs them as an Lti.
-class Designed : public Block {
+class Designed : public NumericBlock {
  public:
   Designed(DesignFn design, bool tustin, LtiOptions options)
       : design_(std::move(design)), tustin_(tustin), options_(std::move(options)) {
@@ -393,25 +392,28 @@ class Designed : public Block {
 
   // Tustin builds at the run's step and always has a direct term.
   bool feedthrough() const override { return !lti_ || lti_->feedthrough(); }
-  Values outputs() const override { return lti_ ? lti_->outputs() : Values{{"y", 0.0}}; }
+  void outputs_into(std::span<double> out) const override {
+    if (lti_) lti_->outputs_into(out);
+    else out[0] = 0.0;
+  }
   // Continuous form: the Lti's, when it is integrated on the run's solver (a Tustin build has none).
   std::size_t states() const override { return lti_ && !tustin_ ? lti_->states() : 0; }
   std::vector<double> state() const override { return lti_ ? lti_->state() : std::vector<double>{}; }
   void set_state(const std::vector<double>& x) override { if (lti_) lti_->set_state(x); }
-  std::vector<double> derivatives(const Context& ctx, const Values& in) const override {
-    return lti_ ? lti_->derivatives(ctx, in) : std::vector<double>{};
+  void derivatives_into(const Context& ctx, std::span<const double> in, std::span<double> dx) const override {
+    if (lti_) lti_->derivatives_into(ctx, in, dx);
   }
   void integrated() override { if (lti_) lti_->integrated(); }
-  std::optional<Values> outputs_for(const Context& ctx, const Values& in) const override {
+  bool outputs_for_into(const Context& ctx, Ports ports) const override {
     const double T = options_.sample_time > 0 ? options_.sample_time : ctx.dt;
-    if (!lti_ || (tustin_ && T != T_)) return std::nullopt;  // built at its first step
-    return lti_->outputs_for(ctx, in);
+    if (!lti_ || (tustin_ && T != T_)) return false;  // built at its first step
+    return lti_->outputs_for_into(ctx, ports);
   }
 
-  Values step(const Context& ctx, const Values& in) override {
+  void step_into(const Context& ctx, Ports ports) override {
     const double T = options_.sample_time > 0 ? options_.sample_time : ctx.dt;
     if (!lti_ || (tustin_ && T != T_)) build(T);  // ponytail: a new dt restarts the state
-    return lti_->step(ctx, in);
+    lti_->step_into(ctx, ports);
   }
 
  private:

@@ -17,7 +17,7 @@ namespace {
 
 // No direct feedthrough: it outputs its state (outputs()), then takes the step's input after the pass
 // (step()), so a loop through it is not an algebraic loop.
-class Integrator : public Block {
+class Integrator : public NumericBlock {  // inputs u, reset; output y
  public:
   Integrator(double initial, std::string solver, bool limit, double lower, double upper)
       : initial_(initial),
@@ -26,7 +26,7 @@ class Integrator : public Block {
         y_(std::clamp(initial, lower_, upper_)),
         solver_name_(std::move(solver)),
         solver_(solve::make(solver_name_)) {}
-  Values outputs() const override { return {{"y", y_}}; }
+  void outputs_into(std::span<double> out) const override { out[0] = y_; }
   std::optional<LinearModel> linearize(const Values&) const override {
     return LinearModel{.inputs = {"u"}, .outputs = {"y"}, .states = 1, .A = {0}, .B = {1}, .C = {1}, .D = {0}};
   }
@@ -35,36 +35,41 @@ class Integrator : public Block {
   std::size_t states() const override { return solver_name_ == "auto" || solver_name_.empty() ? 1 : 0; }
   std::vector<double> state() const override { return {y_}; }
   void set_state(const std::vector<double>& x) override { y_ = std::clamp(x.at(0), lower_, upper_); }
-  std::vector<double> derivatives(const Context&, const Values& in) const override { return {rate(get_or(in, "u"))}; }
+  void derivatives_into(const Context&, std::span<const double> in, std::span<double> dx) const override { dx[0] = rate(in[0]); }
   void integrated() override { integrated_ = true; }
   // its reset (the run ends a step where it rises, so it lands there, #156 review) and its limits, when it has
   // them (a step ends where it reaches one, #114)
-  std::vector<double> zero_crossings(const Context&, const Values& in) const override {
-    const double reset = get_or(in, "reset") > 0 ? 1.0 : -1.0;
-    if (!std::isfinite(upper_)) return {reset};
-    return {reset, y_ - upper_, y_ - lower_};
+  std::size_t zero_crossing_count() const override { return std::isfinite(upper_) ? 3 : 1; }
+  void zero_crossings_into(const Context&, std::span<const double> in, std::span<double> g) const override {
+    g[0] = in[1] > 0 ? 1.0 : -1.0;
+    if (!std::isfinite(upper_)) return;
+    g[1] = y_ - upper_;
+    g[2] = y_ - lower_;
   }
 
-  Values step(const Context& ctx, const Values& in) override {
+  void step_into(const Context& ctx, Ports ports) override {
     // a reset's rising edge: back to the initial value (the run then starts its solver afresh)
-    const bool high = get_or(in, "reset") > 0;
+    const bool high = ports.in[1] > 0;
     const bool reset = high && !was_high_;
     was_high_ = high;
     if (reset) {
-      y_ = std::clamp(initial_, lower_, upper_);
-      return outputs();
+      ports.out[0] = y_ = std::clamp(initial_, lower_, upper_);  // gives its outputs too, as it always has
+      return;
     }
-    if (integrated_) return outputs();
+    if (integrated_) {
+      ports.out[0] = y_;
+      return;
+    }
+    const double u = ports.in[0];
     solve::State s = {y_};
     solver_->step(s, ctx.t, ctx.dt, [&](double, const solve::State& x) {
       const double saved = y_;
       y_ = std::clamp(x[0], lower_, upper_);
-      const double r = rate(get_or(in, "u"));
+      const double r = rate(u);
       y_ = saved;
       return solve::State{r};
     });
-    y_ = std::clamp(s[0], lower_, upper_);
-    return outputs();
+    ports.out[0] = y_ = std::clamp(s[0], lower_, upper_);
   }
 
  private:

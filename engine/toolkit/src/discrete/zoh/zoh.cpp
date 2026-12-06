@@ -9,12 +9,12 @@
 namespace paperboat::toolkit::discrete {
 namespace {
 
-class Zoh final : public Block {
+class Zoh final : public NumericBlock {  // input u, output y
  public:
   explicit Zoh(double period) : sampler_{period} {}
-  Values step(const Context& ctx, const Values& in) override {
-    if (sampler_.due(ctx.t)) y_ = get_or(in, "u");  // the run calls it at its hits; a Step flow, every step
-    return {{"y", y_}};
+  void step_into(const Context& ctx, Ports ports) override {
+    if (sampler_.due(ctx.t)) y_ = ports.in[0];  // the run calls it at its hits; a Step flow, every step
+    ports.out[0] = y_;
   }
 
  private:

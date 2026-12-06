@@ -14,28 +14,32 @@
 namespace paperboat::toolkit::discrete {
 namespace {
 
-class DiscreteIntegrator final : public Block {
+class DiscreteIntegrator final : public NumericBlock {  // inputs u, reset; output y
  public:
   DiscreteIntegrator(std::string method, double period, double lower, double upper, double initial)
       : method_(std::move(method)), sampler_{period}, lower_(lower), upper_(upper), initial_(initial), y_(initial), out_(initial) {}
-  Values step(const Context& ctx, const Values& in) override {
-    const double u = get_or(in, "u");
-    if (get_or(in, "reset") > 0.5) {
-      y_ = out_ = initial_, prev_u_ = u;
-      return {{"y", out_}};
-    }
-    if (!sampler_.due(ctx.t)) return {{"y", out_}};  // hold between samples
-    const double T = sampler_.period > 0 ? sampler_.period : ctx.dt;
-    if (method_ == "forward") out_ = y_, y_ += T * u;  // gives the sum before this sample's input
-    else if (method_ == "backward") y_ += T * u, out_ = y_;
-    else y_ += T * (u + prev_u_) / 2, out_ = y_;
-    prev_u_ = u;
-    if (lower_ < upper_) y_ = std::clamp(y_, lower_, upper_), out_ = std::clamp(out_, lower_, upper_);
-    return {{"y", out_}};
+  void step_into(const Context& ctx, Ports ports) override {
+    ports.out[0] = step_u(ctx, ports.in[0], ports.in[1]);
   }
 
  private:
+  double step_u(const Context& ctx, double u, double reset) {
+    if (reset > 0.5) {
+      y_ = out_ = initial_, prev_u_ = u;
+      return out_;
+    }
+    if (!sampler_.due(ctx.t)) return out_;  // hold between samples
+    const double T = sampler_.period > 0 ? sampler_.period : ctx.dt;
+    if (forward_) out_ = y_, y_ += T * u;  // gives the sum before this sample's input
+    else if (backward_) y_ += T * u, out_ = y_;
+    else y_ += T * (u + prev_u_) / 2, out_ = y_;
+    prev_u_ = u;
+    if (lower_ < upper_) y_ = std::clamp(y_, lower_, upper_), out_ = std::clamp(out_, lower_, upper_);
+    return out_;
+  }
+
   std::string method_;
+  bool forward_ = method_ == "forward", backward_ = method_ == "backward";  // its method, read once
   continuous::Sampler sampler_;
   double lower_, upper_, initial_, y_, out_, prev_u_ = 0.0;
 };

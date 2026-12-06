@@ -18,13 +18,14 @@ namespace {
 // difference). With limits (u_min < u_max), u is clamped and the integral is kept from winding
 // up: `clamp` stops integrating while ki·e drives u further into the limit; `back_calc` bleeds I by
 // kt (u − u_raw). A vector error runs one PID per element, as lanes: those stay discrete.
-class Pid : public Block {
+class Pid : public NumericBlock {  // input e, output u
  public:
   struct Options {
     double n = 0.0, u_min = 0.0, u_max = 0.0, kt = 1.0;
     std::string anti_windup = "clamp";
   };
-  Pid(double kp, double ki, double kd, Options o) : kp_(kp), ki_(ki), kd_(kd), o_(std::move(o)) {}
+  Pid(double kp, double ki, double kd, Options o)
+      : kp_(kp), ki_(ki), kd_(kd), o_(std::move(o)), clamp_(o_.anti_windup == "clamp"), back_calc_(o_.anti_windup == "back_calc") {}
 
   // Continuous form (simplicial#108): I' = ki e, the derivative's filter w' = n (e − w), d = kd n (e − w),
   // the run integrating them with the Models and evaluating e at its minor steps. A derivative
@@ -32,24 +33,26 @@ class Pid : public Block {
   std::size_t states() const override { return kd_ == 0 || o_.n > 0 ? 2 : 0; }
   std::vector<double> state() const override { return {i_, w_}; }
   void set_state(const std::vector<double>& x) override { i_ = x.at(0), w_ = x.at(1); }
-  std::vector<double> derivatives(const Context&, const Values& in) const override {
-    const double e = get_or(in, "e");
+  void derivatives_into(const Context&, std::span<const double> in, std::span<double> dx) const override {
+    const double e = in[0];
     const double raw = continuous_raw(e), u = limited(raw);
     double di = ki_ * e;
     if (u != raw) {
-      if (o_.anti_windup == "clamp" && (raw - u) * ki_ * e > 0) di = 0;  // e drives it further in
-      else if (o_.anti_windup == "back_calc") di += o_.kt * (u - raw);
+      if (clamp_ && (raw - u) * ki_ * e > 0) di = 0;  // e drives it further in
+      else if (back_calc_) di += o_.kt * (u - raw);
     }
-    return {di, o_.n > 0 ? o_.n * (e - w_) : 0.0};
+    dx[0] = di;
+    dx[1] = o_.n > 0 ? o_.n * (e - w_) : 0.0;
   }
   void integrated() override { integrated_ = true; }
 
-  Values step(const Context& ctx, const Values& in) override {
-    const double e = get_or(in, "e");
+  void step_into(const Context& ctx, Ports ports) override { ports.out[0] = step_e(ctx, ports.in[0]); }
+
+  double step_e(const Context& ctx, double e) {
     if (integrated_) {
       if (!prev_) w_ = e;  // no derivative kick on the first step, as the discrete form
       prev_ = e;
-      return {{"u", limited(continuous_raw(e))}};
+      return limited(continuous_raw(e));
     }
     const double i_before = i_;
     i_ += ki_ * e * ctx.dt;  // forward Euler
@@ -60,17 +63,20 @@ class Pid : public Block {
     }
     prev_ = e;
     const double raw = kp_ * e + i_ + d_;
-    if (o_.u_min >= o_.u_max) return {{"u", raw}};  // no limits
+    if (o_.u_min >= o_.u_max) return raw;  // no limits
     const double u = std::clamp(raw, o_.u_min, o_.u_max);
     if (u != raw) {
-      if (o_.anti_windup == "clamp" && (raw - u) * ki_ * e > 0) i_ = i_before;  // e drives it further in
-      else if (o_.anti_windup == "back_calc") i_ += o_.kt * (u - raw) * ctx.dt;
+      if (clamp_ && (raw - u) * ki_ * e > 0) i_ = i_before;  // e drives it further in
+      else if (back_calc_) i_ += o_.kt * (u - raw) * ctx.dt;
     }
-    return {{"u", u}};
+    return u;
   }
 
   // What step() would give, from a copy (an algebraic loop's solver calls it many times).
-  std::optional<Values> outputs_for(const Context& ctx, const Values& in) const override { return Pid(*this).step(ctx, in); }
+  bool outputs_for_into(const Context& ctx, Ports ports) const override {
+    ports.out[0] = Pid(*this).step_e(ctx, ports.in[0]);
+    return true;
+  }
 
   // kp + ki/s + kd n s / (s + n), unsaturated: x1 = ∫e, x2' = −n x2 + e (the derivative filter).
   std::optional<LinearModel> linearize(const Values&) const override {
@@ -97,6 +103,7 @@ class Pid : public Block {
   double limited(double raw) const { return o_.u_min >= o_.u_max ? raw : std::clamp(raw, o_.u_min, o_.u_max); }
 
   Options o_;
+  bool clamp_, back_calc_;  // its anti_windup, read once
   double i_ = 0.0, d_ = 0.0;
   double w_ = 0.0;            // the derivative filter's state, in continuous form
   bool integrated_ = false;   // the run integrates i_ and w_ (integrated())
