@@ -4,6 +4,7 @@
 #include <cmath>
 #include <stdexcept>
 #include <utility>
+#include "paperboat/toolkit/number.hpp"
 
 namespace paperboat::toolkit::scene {
 
@@ -72,7 +73,7 @@ std::vector<Entity> spring(const std::string& id, Vec a, Vec b, int coils, doubl
     return Vec{a[0] + f * d[0] + side * across[0], a[1] + f * d[1] + side * across[1], a[2] + f * d[2] + side * across[2]};
   };
   std::vector<Entity> out;
-  for (int i = 0; i + 1 < points; ++i) out.push_back(line(id + "/" + std::to_string(i), at(i), at(i + 1), color));
+  for (int i = 0; i + 1 < points; ++i) out.push_back(line(id + "/" + integer_text(i), at(i), at(i + 1), color));
   return out;
 }
 

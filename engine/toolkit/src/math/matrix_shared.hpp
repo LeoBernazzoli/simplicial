@@ -15,6 +15,7 @@
 #include <vector>
 
 #include "common.hpp"
+#include "paperboat/toolkit/number.hpp"
 
 namespace paperboat::toolkit::math {
 
@@ -35,9 +36,9 @@ inline void require_rectangular(const Table& matrix, std::string_view name) {
   if (matrix.empty()) return;
   for (std::size_t i = 0; i < matrix.size(); ++i)
     if (matrix[i].size() != matrix.front().size())
-      throw std::invalid_argument(std::string(name) + ": row " + std::to_string(i) + " has " +
-                                  std::to_string(matrix[i].size()) + " columns, expected " +
-                                  std::to_string(matrix.front().size()));
+      throw std::invalid_argument(std::string(name) + ": row " + integer_text(i) + " has " +
+                                  integer_text(matrix[i].size()) + " columns, expected " +
+                                  integer_text(matrix.front().size()));
 }
 
 inline Eigen::MatrixXd to_eigen(const Table& matrix, std::string_view name) {

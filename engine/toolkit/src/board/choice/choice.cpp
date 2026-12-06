@@ -10,6 +10,7 @@
 #include <algorithm>
 #include <string>
 #include <vector>
+#include "paperboat/toolkit/number.hpp"
 
 namespace paperboat::toolkit::board {
 namespace {
@@ -46,7 +47,7 @@ class Choice final : public Block {
     if (ctx.keys_down) {
       const std::string prefix = std::string(ctx.node) + ":";
       for (std::size_t i = 0; i < options_.size(); ++i) {
-        if (ctx.keys_down->contains(prefix + std::to_string(i))) {
+        if (ctx.keys_down->contains(prefix + integer_text(i))) {
           index_ = static_cast<int>(i);
           break;
         }

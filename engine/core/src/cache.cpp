@@ -1,16 +1,16 @@
 #include "paperboat/core/cache.hpp"
 
 #include <algorithm>
-#include <bit>
-#include <cstdint>
 #include <type_traits>
 #include <variant>
+
+#include <paperboat/toolkit/number.hpp>
 
 namespace paperboat::core {
 
 namespace {
 
-bool same_number(double a, double b) { return std::bit_cast<std::uint64_t>(a) == std::bit_cast<std::uint64_t>(b); }
+using toolkit::same_number;  // NaNs of any sign or payload are the same (#255)
 
 bool same_numbers(const toolkit::Vector& a, const toolkit::Vector& b) {
   return std::ranges::equal(a, b, same_number);

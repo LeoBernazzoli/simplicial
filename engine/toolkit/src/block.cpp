@@ -11,6 +11,7 @@
 #include <sstream>
 #include <stdexcept>
 #include <string_view>
+#include "paperboat/toolkit/number.hpp"
 
 namespace paperboat::toolkit {
 
@@ -114,7 +115,7 @@ std::vector<std::string> parse_names(std::string_view text, const std::vector<st
   }
   take();
   if (out.empty()) throw std::invalid_argument("names: give at least one name");
-  if (out.size() > 64) throw std::invalid_argument("names: at most 64 names, not " + std::to_string(out.size()));
+  if (out.size() > 64) throw std::invalid_argument("names: at most 64 names, not " + integer_text(out.size()));
   return out;
 }
 
@@ -257,7 +258,7 @@ std::string value_to_text(const Value& value) {
       if (std::isinf(d)) return d > 0 ? "inf" : "-inf";
       if (d == 0.0) return "0";
       char buf[64];
-      std::snprintf(buf, sizeof(buf), "%.12g", d);
+      std::snprintf(buf, sizeof(buf), "%.12g", d);  // nan-ok: NaNs handled above
       return buf;
     }
     std::string operator()(const std::string& s) const { return s; }
@@ -340,10 +341,10 @@ std::optional<std::string> shape_mismatch(const PortDef& from, const PortDef& to
   const auto from_size = vector_dimension(from);
   const auto to_size = vector_dimension(to);
   if (from_size && to_size && *from_size != *to_size)
-    return points ? "carries points of " + std::to_string(*from_size) + " coordinates into a port expecting " +
-                        std::to_string(*to_size)
-                  : "carries a vector of " + std::to_string(*from_size) + " values into a port expecting " +
-                        std::to_string(*to_size);
+    return points ? "carries points of " + integer_text(*from_size) + " coordinates into a port expecting " +
+                        integer_text(*to_size)
+                  : "carries a vector of " + integer_text(*from_size) + " values into a port expecting " +
+                        integer_text(*to_size);
   const std::size_t components = std::max(from.components.size(), to.components.size());
   const auto unit_at = [](const PortDef& p, std::size_t i) -> std::string_view {
     if (i < p.components.size() && !p.components[i].unit.empty()) return p.components[i].unit;
@@ -353,7 +354,7 @@ std::optional<std::string> shape_mismatch(const PortDef& from, const PortDef& to
     const auto from_unit = unit_at(from, i);
     const auto to_unit = unit_at(to, i);
     if (!from_unit.empty() && !to_unit.empty() && from_unit != to_unit)
-      return std::string(points ? "carries point coordinate " : "carries vector component ") + std::to_string(i) + " in " +
+      return std::string(points ? "carries point coordinate " : "carries vector component ") + integer_text(i) + " in " +
              std::string(from_unit) + " into a port in " + std::string(to_unit);
   }
   // A list's one unit is that of every item: checked as a number's is. (A vector's, without
@@ -443,8 +444,8 @@ Table parse_matrix_rows(std::string_view text, std::string_view what) {
     }
     if (row.empty()) continue;
     if (!out.empty() && row.size() != out.front().size())
-      throw std::invalid_argument(std::string(what) + ": row " + std::to_string(out.size()) + " has " +
-                                  std::to_string(row.size()) + " columns, expected " + std::to_string(out.front().size()));
+      throw std::invalid_argument(std::string(what) + ": row " + integer_text(out.size()) + " has " +
+                                  integer_text(row.size()) + " columns, expected " + integer_text(out.front().size()));
     out.push_back(std::move(row));
   }
   return out;
@@ -458,8 +459,8 @@ std::optional<std::string> vector_value_mismatch(const PortDef& port, const Valu
     const std::size_t columns = table->front().size();
     for (std::size_t i = 0; i < table->size(); ++i)
       if ((*table)[i].size() != columns)
-        return "has row " + std::to_string(i) + " of " + std::to_string((*table)[i].size()) +
-               " columns, expected " + std::to_string(columns);
+        return "has row " + integer_text(i) + " of " + integer_text((*table)[i].size()) +
+               " columns, expected " + integer_text(columns);
     return std::nullopt;
   }
   if (port.type == "points") {
@@ -469,15 +470,15 @@ std::optional<std::string> vector_value_mismatch(const PortDef& port, const Valu
     if (const auto dimension = vector_dimension(port))
       for (std::size_t i = 0; i < table->size(); ++i)
         if ((*table)[i].size() != *dimension)
-          return "has point " + std::to_string(i) + " of " + std::to_string((*table)[i].size()) + " coordinates, expected " +
-                 std::to_string(*dimension);
+          return "has point " + integer_text(i) + " of " + integer_text((*table)[i].size()) + " coordinates, expected " +
+                 integer_text(*dimension);
     return std::nullopt;
   }
   if (!is_vector_type(port.type)) return std::nullopt;
   const auto* vector = std::get_if<Vector>(&value);
   if (!vector) return "expects a vector value";
   if (const auto dimension = vector_dimension(port); dimension && vector->size() != *dimension)
-    return "has " + std::to_string(vector->size()) + " values, expected " + std::to_string(*dimension);
+    return "has " + integer_text(vector->size()) + " values, expected " + integer_text(*dimension);
   return std::nullopt;
 }
 
@@ -502,19 +503,19 @@ class Lanes final : public Block {
         n = v->size();
         first = port;
       } else if (v->size() != n) {
-        throw std::invalid_argument("input " + port + " has " + std::to_string(v->size()) + " values, but " + first +
-                                    " has " + std::to_string(n) + ": the vectors into an element-wise block are one length");
+        throw std::invalid_argument("input " + port + " has " + integer_text(v->size()) + " values, but " + first +
+                                    " has " + integer_text(n) + ": the vectors into an element-wise block are one length");
       }
     }
     if (first.empty()) n = lanes_.empty() ? std::max<std::size_t>(n_, 1) : lanes_.size();  // only numbers: each lane takes them
     if (n_ > 0 && n != n_)
-      throw std::invalid_argument("input " + first + " has " + std::to_string(n) + " values, expected " + std::to_string(n_));
+      throw std::invalid_argument("input " + first + " has " + integer_text(n) + " values, expected " + integer_text(n_));
     if (n == 0) return empty(ctx, in);
     if (!lanes_.empty() && n != lanes_.size()) {
       // A list (#24) that changed length: lanes without state are made again for it.
       if (!std::ranges::all_of(lanes_, [](const auto& lane) { return lane->stateless(); }))
-        throw std::invalid_argument("input " + first + " has " + std::to_string(n) + " values, but had " +
-                                    std::to_string(lanes_.size()) + ": this block keeps a state per element, so the list "
+        throw std::invalid_argument("input " + first + " has " + integer_text(n) + " values, but had " +
+                                    integer_text(lanes_.size()) + ": this block keeps a state per element, so the list "
                                     "into it can't change length during a run");
       lanes_.clear();
     }

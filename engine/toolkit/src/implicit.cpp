@@ -26,6 +26,7 @@
 #include <string>
 #include <type_traits>
 #include <utility>
+#include "paperboat/toolkit/number.hpp"
 
 namespace paperboat::toolkit::solve {
 namespace {
@@ -72,7 +73,7 @@ class Implicit : public Solver {
       ls_ = y_ && a_ ? SUNLinSol_Dense(y_, a_, ctx_) : nullptr;
       if (!y_ || !yp_ || !a_ || !ls_) {
         free_vectors();
-        throw std::runtime_error(std::string(name()) + ": out of memory for a state of " + std::to_string(x.size()));
+        throw std::runtime_error(std::string(name()) + ": out of memory for a state of " + integer_text(x.size()));
       }
       t_ = kNone;
     }
@@ -116,8 +117,8 @@ class Implicit : public Solver {
       x_.assign(in, in + n_);
       const State dx = (*f_)(t, x_);
       if (dx.size() != n_)
-        throw std::runtime_error("the equations returned " + std::to_string(dx.size()) + " values for a state of " +
-                                 std::to_string(n_));
+        throw std::runtime_error("the equations returned " + integer_text(dx.size()) + " values for a state of " +
+                                 integer_text(n_));
       for (std::size_t i = 0; i < n_; ++i) {
         if (!std::isfinite(dx[i])) return 1;
         out[i] = dx[i];
@@ -154,7 +155,7 @@ class Implicit : public Solver {
     std::string msg = std::string(name()) + ": " + (error_.empty() ? std::string(what) + " failed" : error_) + " (" +
                       flag_name(flag) + ")";
     if (flag == -1)  // CV_TOO_MUCH_WORK, IDA_TOO_MUCH_WORK
-      msg += ": more than max_steps " + std::to_string(o_.max_steps) + " internal steps in one clock step";
+      msg += ": more than max_steps " + integer_text(o_.max_steps) + " internal steps in one clock step";
     throw std::runtime_error(msg);
   }
 
@@ -275,7 +276,7 @@ class Ida final : public Implicit {
     if (const int flag = eval(t, y_, N_VGetArrayPointer(yp_)); flag != 0) {
       if (flag < 0) check(flag, "start");  // rethrows the equations' exception
       restart();
-      throw std::runtime_error("ida: the equations returned a value that isn't a number at t = " + std::to_string(t));
+      throw std::runtime_error("ida: the equations returned a value that isn't a number at t = " + number_text(t));
     }
     if (mem_) return IDAReInit(mem_, t, y_, yp_);
     mem_ = IDACreate(ctx_);

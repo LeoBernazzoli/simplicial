@@ -9,6 +9,7 @@
 #include <vector>
 
 #include "paperboat/core/executor.hpp"
+#include "paperboat/toolkit/number.hpp"
 
 namespace paperboat::core {
 namespace {
@@ -27,8 +28,8 @@ class Clock final : public Executor {
       std::snprintf(what, sizeof what, "running %zu blocks on %zu station objects indefinitely",
                     run.graph().order.size(), run.station().size());
     else
-      std::snprintf(what, sizeof what, "running %zu blocks on %zu station objects for %g s", run.graph().order.size(),
-                    run.station().size(), s.duration);
+      std::snprintf(what, sizeof what, "running %zu blocks on %zu station objects for %s s", run.graph().order.size(),
+                    run.station().size(), toolkit::number_text(s.duration).c_str());
     run.log("info", what);
     const int steps = s.duration > 0 ? static_cast<int>(std::lround(s.duration / s.dt)) : 0;
     const double eps = 1e-9 * std::max(1.0, s.duration);
@@ -79,8 +80,8 @@ class Once final : public Executor {
     }
     for (const auto& s : samples) run.emit(s);
     run.emit(run.scene(true));
-    std::string what = "evaluated " + std::to_string(run.graph().order.size()) + " blocks";
-    if (run.reused() > 0) what += " (" + std::to_string(run.reused()) + " reused from an earlier run)";
+    std::string what = "evaluated " + toolkit::integer_text(run.graph().order.size()) + " blocks";
+    if (run.reused() > 0) what += " (" + toolkit::integer_text(run.reused()) + " reused from an earlier run)";
     run.log("info", what);
     return "done";
   }
@@ -98,7 +99,7 @@ class Steps final : public Executor {
     const bool listens = std::ranges::any_of(g.hats, [&](const std::string& h) { return g.nodes.at(h).step->may_start(); });
     char what[96];
     if (s.duration > 0) {
-      std::snprintf(what, sizeof what, "running; hats listen until Cancel, Stop or %g s", s.duration);
+      std::snprintf(what, sizeof what, "running; hats listen until Cancel, Stop or %s s", toolkit::number_text(s.duration).c_str());
     } else {
       std::snprintf(what, sizeof what, "running; hats listen until Cancel or Stop");
     }
@@ -223,7 +224,8 @@ class Steps final : public Executor {
         framed = t;
       }
       char at[64];
-      std::snprintf(at, sizeof at, " at t = %.2f s", t);
+      if (std::isnan(t)) std::snprintf(at, sizeof at, " at t = nan s");
+      else std::snprintf(at, sizeof at, " at t = %.2f s", t);  // nan-ok: NaN handled above
       if (stopped) {
         run.log("info", "stopped by " + *stopped + at);
         break;
@@ -238,7 +240,7 @@ class Steps final : public Executor {
       }
       if (s.duration > 0 && t >= s.duration - 1e-9 * std::max(1.0, s.duration)) {
         char limit[64];
-        std::snprintf(limit, sizeof limit, "stopped after %g s", s.duration);
+        std::snprintf(limit, sizeof limit, "stopped after %s s", toolkit::number_text(s.duration).c_str());
         run.log("info", limit);
         break;
       }

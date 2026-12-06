@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <filesystem>
 #include <set>
+#include <paperboat/toolkit/number.hpp>
 
 namespace paperboat::core {
 
@@ -126,8 +127,8 @@ void lift_elementwise(Graph& g, const json& edges) {
         d = {.vector = true, .n = s.n, .components = s.components, .port = port};
         changed = true;
       } else if (s.n > 0 && d.n > 0 && s.n != d.n) {
-        throw GraphError(to, to + ": input " + port + " gets a vector of " + std::to_string(s.n) + " values, but " +
-                                 (d.port.empty() ? std::string("its vectors have ") : d.port + " gets ") + std::to_string(d.n) +
+        throw GraphError(to, to + ": input " + port + " gets a vector of " + toolkit::integer_text(s.n) + " values, but " +
+                                 (d.port.empty() ? std::string("its vectors have ") : d.port + " gets ") + toolkit::integer_text(d.n) +
                                  ": the vectors into an element-wise block are one length");
       } else if (d.n == 0 && s.n > 0) {
         d.n = s.n;

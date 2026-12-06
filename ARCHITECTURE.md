@@ -210,6 +210,9 @@ page ── paperboat/0 ── simplicial-engine host <station> ── paperboat
    `paperboat::core`), a process, a plugin or the OS, so it builds for WebAssembly (#255); only
    `engine/core/src/serve.cpp` touches WebSockets; `Run` and `Executor` emit through the `Emit`
    callback; core and toolkit never name an example station or an external simulation tool.
+   The run core never reads a NaN's sign or payload (the NaN rule, #255): it compares doubles with
+   `toolkit::same_number` and prints them with `toolkit::number_text` (`paperboat/toolkit/number.hpp`), and
+   `scripts/nan_lint.py` checks it in CI.
 6. **Variables are resolved before construction.** `{"var"}`/`{"expr"}` references are resolved before
    any `Block` or `StationObject` exists; `Context::set_variable` is buffered and committed at the end of
    the pass. A live client's variables (`variables.set` with a `source`: Julix, plans/2026-11-27_00-15) are the

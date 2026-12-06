@@ -11,6 +11,7 @@
 #include "common.hpp"
 #include "continuous/matrix.hpp"
 #include "paperboat/toolkit/solve.hpp"
+#include "paperboat/toolkit/number.hpp"
 
 namespace paperboat::toolkit::continuous {
 namespace {
@@ -62,9 +63,9 @@ class StateSpaceBlock : public Block {
   std::optional<LinearModel> linearize(const Values&) const override {
     const std::size_t n = model_.n, m = model_.m, p = model_.p;
     LinearModel out{.states = n, .A = model_.A.values, .B = model_.B.values};
-    for (std::size_t k = 0; k < m; ++k) out.inputs.push_back("u#" + std::to_string(k));
-    for (std::size_t k = 0; k < p; ++k) out.outputs.push_back("y#" + std::to_string(k));
-    for (std::size_t k = 0; k < n; ++k) out.outputs.push_back("x#" + std::to_string(k));
+    for (std::size_t k = 0; k < m; ++k) out.inputs.push_back("u#" + integer_text(k));
+    for (std::size_t k = 0; k < p; ++k) out.outputs.push_back("y#" + integer_text(k));
+    for (std::size_t k = 0; k < n; ++k) out.outputs.push_back("x#" + integer_text(k));
     out.C = model_.C.values;
     out.D = model_.D.values;
     for (std::size_t k = 0; k < n; ++k) {
@@ -80,8 +81,8 @@ class StateSpaceBlock : public Block {
     Vector u = as_vector(in, "u");
     if (u.empty()) u.assign(model_.m, 0.0);  // an unconnected input reads as zeros
     if (u.size() != model_.m)
-      throw std::invalid_argument("u: expected " + std::to_string(model_.m) + " values, got " +
-                                  std::to_string(u.size()));
+      throw std::invalid_argument("u: expected " + integer_text(model_.m) + " values, got " +
+                                  integer_text(u.size()));
     return u;
   }
 

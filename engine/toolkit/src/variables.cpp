@@ -8,6 +8,7 @@
 
 #include "paperboat/toolkit/descriptor.hpp"
 #include "paperboat/toolkit/expression.hpp"
+#include "paperboat/toolkit/number.hpp"
 
 namespace paperboat::toolkit {
 
@@ -59,12 +60,6 @@ std::size_t distance(std::string_view a, std::string_view b) {
     }
   }
   return row[b.size()];
-}
-
-std::string number_text(double x) {
-  char buf[32];
-  std::snprintf(buf, sizeof buf, "%g", x);
-  return buf;
 }
 
 std::string kind_of(const json& v) {

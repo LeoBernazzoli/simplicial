@@ -123,6 +123,9 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
       - run: python3 protocol/gen_ts.py --check
+      # the NaN rule (#255): the run core never reads a NaN's sign or payload
+      - name: NaN lint (run core)
+        run: python3 scripts/nan_lint.py --self-test && python3 scripts/nan_lint.py
       # every workflow parses: release.yml didn't after #125, and GitHub ran none of its jobs, a tag's included
       - name: Workflows parse, actions pinned
         run: |

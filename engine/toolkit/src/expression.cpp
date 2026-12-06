@@ -5,6 +5,7 @@
 #include <cmath>
 #include <map>
 #include <numbers>
+#include "paperboat/toolkit/number.hpp"
 
 namespace paperboat::toolkit {
 
@@ -78,7 +79,7 @@ class Parser {
 
  private:
   [[noreturn]] void fail(const std::string& what) const {
-    throw ExpressionError("at " + std::to_string(i_ + 1) + ": " + what);
+    throw ExpressionError("at " + integer_text(i_ + 1) + ": " + what);
   }
   void space() {
     while (i_ < s_.size() && std::isspace(static_cast<unsigned char>(s_[i_]))) ++i_;
@@ -214,7 +215,7 @@ class Parser {
     const auto arity = [&](std::size_t want) {
       if (args.size() != want) {
         i_ = start;
-        fail(name + "() takes " + std::to_string(want) + " argument" + (want == 1 ? "" : "s"));
+        fail(name + "() takes " + integer_text(want) + " argument" + (want == 1 ? "" : "s"));
       }
     };
     if (auto f = kOne.find(name); f != kOne.end()) {

@@ -6,6 +6,7 @@
 
 #include "common.hpp"
 #include "math/matrix_shared.hpp"
+#include "paperboat/toolkit/number.hpp"
 
 namespace paperboat::toolkit::math {
 
@@ -25,11 +26,11 @@ void add_solve(Registry& registry) {
       require_rectangular(a, "solve: a");
       require_rectangular(b, "solve: b");
       if (rows(a) == 0 || rows(a) != columns(a))
-        throw std::invalid_argument("solve: a must be square, got " + std::to_string(rows(a)) + " × " +
-                                    std::to_string(columns(a)));
+        throw std::invalid_argument("solve: a must be square, got " + integer_text(rows(a)) + " × " +
+                                    integer_text(columns(a)));
       if (rows(b) != rows(a))
-        throw std::invalid_argument("solve: b has " + std::to_string(rows(b)) + " rows, expected " +
-                                    std::to_string(rows(a)));
+        throw std::invalid_argument("solve: b has " + integer_text(rows(b)) + " rows, expected " +
+                                    integer_text(rows(a)));
       const Eigen::MatrixXd matrix = to_eigen(a, "solve: a");
       const Eigen::FullPivLU<Eigen::MatrixXd> lu(matrix);
       if (!lu.isInvertible()) throw std::invalid_argument("solve: a is singular");

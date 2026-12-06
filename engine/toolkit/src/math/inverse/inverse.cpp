@@ -4,6 +4,7 @@
 
 #include "common.hpp"
 #include "math/matrix_shared.hpp"
+#include "paperboat/toolkit/number.hpp"
 
 namespace paperboat::toolkit::math {
 
@@ -21,8 +22,8 @@ void add_inverse(Registry& registry) {
       const Table matrix = matrix_at(in, "a");
       require_rectangular(matrix, "inverse");
       if (rows(matrix) == 0 || rows(matrix) != columns(matrix))
-        throw std::invalid_argument("inverse: expects a square matrix, got " + std::to_string(rows(matrix)) + " × " +
-                                    std::to_string(columns(matrix)));
+        throw std::invalid_argument("inverse: expects a square matrix, got " + integer_text(rows(matrix)) + " × " +
+                                    integer_text(columns(matrix)));
       const Eigen::MatrixXd a = to_eigen(matrix, "inverse");
       const Eigen::FullPivLU<Eigen::MatrixXd> lu(a);
       if (!lu.isInvertible()) throw std::invalid_argument("inverse: the matrix is singular");

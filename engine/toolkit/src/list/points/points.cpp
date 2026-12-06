@@ -3,6 +3,7 @@
 #include "common.hpp"
 #include "list/list_shared.hpp"
 #include "list/points/icon.hpp"
+#include "paperboat/toolkit/number.hpp"
 
 namespace paperboat::toolkit::list {
 
@@ -31,8 +32,8 @@ void add_points(Registry& registry) {
           n = size;
           first = name;
         } else if (size != n) {
-          throw std::invalid_argument("input " + name + " has " + std::to_string(size) + " items, but " + first + " has " +
-                                      std::to_string(n) + ": the lists into Points are one length");
+          throw std::invalid_argument("input " + name + " has " + integer_text(size) + " items, but " + first + " has " +
+                                      integer_text(n) + ": the lists into Points are one length");
         }
       }
       Table points(n, std::vector<double>(names.size(), 0.0));  // an unwired coordinate is 0

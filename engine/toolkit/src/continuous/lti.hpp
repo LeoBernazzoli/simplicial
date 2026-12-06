@@ -30,6 +30,7 @@
 #include "continuous/matrix.hpp"
 #include "continuous/sampler.hpp"
 #include "paperboat/toolkit/solve.hpp"
+#include "paperboat/toolkit/number.hpp"
 
 namespace paperboat::toolkit::continuous {
 
@@ -180,8 +181,8 @@ inline Polynomials bilinear(const Coefficients& num, const Coefficients& den, do
 inline double warp(double w, double T, std::string_view param = "cutoff") {
   if (T <= 0) return w;
   if (w * T / 2.0 >= std::numbers::pi / 2.0)
-    throw std::invalid_argument(std::string(param) + ": " + std::to_string(w / (2.0 * std::numbers::pi)) +
-                                " Hz is at or above the Nyquist frequency of a " + std::to_string(T) +
+    throw std::invalid_argument(std::string(param) + ": " + number_text(w / (2.0 * std::numbers::pi)) +
+                                " Hz is at or above the Nyquist frequency of a " + number_text(T) +
                                 " s step; use a smaller step or a lower frequency");
   return 2.0 / T * std::tan(w * T / 2.0);
 }

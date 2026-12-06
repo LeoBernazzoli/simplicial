@@ -6,6 +6,7 @@
 
 #include "common.hpp"
 #include "math/matrix_shared.hpp"
+#include "paperboat/toolkit/number.hpp"
 
 namespace paperboat::toolkit::math {
 
@@ -23,8 +24,8 @@ void add_determinant(Registry& registry) {
       const Table matrix = matrix_at(in, "a");
       require_rectangular(matrix, "determinant");
       if (rows(matrix) == 0 || rows(matrix) != columns(matrix))
-        throw std::invalid_argument("determinant: expects a square matrix, got " + std::to_string(rows(matrix)) + " × " +
-                                    std::to_string(columns(matrix)));
+        throw std::invalid_argument("determinant: expects a square matrix, got " + integer_text(rows(matrix)) + " × " +
+                                    integer_text(columns(matrix)));
       return Values{{"det", to_eigen(matrix, "determinant").determinant()}};
     });
   };

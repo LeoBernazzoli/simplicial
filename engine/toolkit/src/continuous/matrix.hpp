@@ -25,6 +25,7 @@
 #include <vector>
 
 #include "common.hpp"
+#include "paperboat/toolkit/number.hpp"
 
 namespace paperboat::toolkit::continuous {
 
@@ -142,8 +143,8 @@ inline Matrix parse_nested_rows(std::string_view text, std::string_view param) {
     if (out.rows == 0) {
       out.cols = row.size();
     } else if (row.size() != out.cols) {
-      matrix_error(param, "row " + std::to_string(out.rows) + " has " + std::to_string(row.size()) +
-                              " values, expected " + std::to_string(out.cols));
+      matrix_error(param, "row " + integer_text(out.rows) + " has " + integer_text(row.size()) +
+                              " values, expected " + integer_text(out.cols));
     }
     out.values.insert(out.values.end(), row.begin(), row.end());
     ++out.rows;
@@ -164,8 +165,8 @@ inline Matrix parse_flat_rows(std::string_view text, std::string_view param) {
     if (out.rows == 0) {
       out.cols = row.size();
     } else if (row.size() != out.cols) {
-      matrix_error(param, "row " + std::to_string(out.rows) + " has " + std::to_string(row.size()) +
-                              " values, expected " + std::to_string(out.cols));
+      matrix_error(param, "row " + integer_text(out.rows) + " has " + integer_text(row.size()) +
+                              " values, expected " + integer_text(out.cols));
     }
     out.values.insert(out.values.end(), row.begin(), row.end());
     ++out.rows;
@@ -206,13 +207,13 @@ inline Coefficients parse_coefficients(std::string_view text, std::string_view p
   const Matrix m = parse_matrix(text, param);
   if (m.rows == 0) matrix_error(param, "expected at least one coefficient");
   if (m.rows != 1 && m.cols != 1)
-    matrix_error(param, "expected a list of coefficients (a row or a column), got a " + std::to_string(m.rows) + "x" +
-                            std::to_string(m.cols) + " matrix");
+    matrix_error(param, "expected a list of coefficients (a row or a column), got a " + integer_text(m.rows) + "x" +
+                            integer_text(m.cols) + " matrix");
   return m.values;
 }
 
 inline std::string shape_text(const Matrix& matrix) {
-  return std::to_string(matrix.rows) + "x" + std::to_string(matrix.cols);
+  return integer_text(matrix.rows) + "x" + integer_text(matrix.cols);
 }
 
 inline Matrix require_square(Matrix matrix, std::string_view param) {
@@ -327,7 +328,7 @@ inline StateInputs parse_state_inputs(const Values& params, const Config& config
   out.B = parse_matrix_param(params, config, "B", "1");
   if (out.B.rows == 0 || out.B.cols == 0) matrix_error("B", "expected a non-empty matrix");
   if (out.B.rows != out.n)
-    matrix_error("B", "expected " + std::to_string(out.n) + " rows (one per state), got " + shape_text(out.B) +
+    matrix_error("B", "expected " + integer_text(out.n) + " rows (one per state), got " + shape_text(out.B) +
                           (out.B.rows == 1 && out.B.cols == 1 ? "; a single number is a 1x1 matrix" : ""));
   out.m = out.B.cols;
   return out;
@@ -340,7 +341,7 @@ inline StateOutputs parse_state_outputs(const Values& params, const Config& conf
   out.C = parse_matrix_param(params, config, "C", "1");
   if (out.C.rows == 0 || out.C.cols == 0) matrix_error("C", "expected a non-empty matrix");
   if (out.C.cols != out.n)
-    matrix_error("C", "expected " + std::to_string(out.n) + " columns (one per state), got " + shape_text(out.C) +
+    matrix_error("C", "expected " + integer_text(out.n) + " columns (one per state), got " + shape_text(out.C) +
                           (out.C.rows == 1 && out.C.cols == 1 ? "; a single number is a 1x1 matrix" : ""));
   out.p = out.C.rows;
   return out;
@@ -354,14 +355,14 @@ inline StateSpace parse_state_space(const Values& params, const Config& config) 
   out.B = parse_matrix_param(params, config, "B", "1");
   if (out.B.rows == 0 || out.B.cols == 0) matrix_error("B", "expected a non-empty matrix");
   if (out.B.rows != out.n)
-    matrix_error("B", "expected " + std::to_string(out.n) + " rows (one per state), got " + shape_text(out.B) +
+    matrix_error("B", "expected " + integer_text(out.n) + " rows (one per state), got " + shape_text(out.B) +
                           (out.B.rows == 1 && out.B.cols == 1 ? "; a single number is a 1x1 matrix" : ""));
   out.m = out.B.cols;
 
   out.C = parse_matrix_param(params, config, "C", "1");
   if (out.C.rows == 0 || out.C.cols == 0) matrix_error("C", "expected a non-empty matrix");
   if (out.C.cols != out.n)
-    matrix_error("C", "expected " + std::to_string(out.n) + " columns (one per state), got " + shape_text(out.C) +
+    matrix_error("C", "expected " + integer_text(out.n) + " columns (one per state), got " + shape_text(out.C) +
                           (out.C.rows == 1 && out.C.cols == 1 ? "; a single number is a 1x1 matrix" : ""));
   out.p = out.C.rows;
 
@@ -371,10 +372,10 @@ inline StateSpace parse_state_space(const Values& params, const Config& config) 
   } else if (out.D.rows == 1 && out.D.cols == 1 && (out.p != 1 || out.m != 1)) {
     if (out.D(0, 0) == 0.0) out.D = Matrix::zeros(out.p, out.m);  // "0" means the zero matrix
     else
-      matrix_error("D", "expected a " + std::to_string(out.p) + "x" + std::to_string(out.m) +
+      matrix_error("D", "expected a " + integer_text(out.p) + "x" + integer_text(out.m) +
                             " matrix, got 1x1; give the full matrix, or [] for zeros");
   } else if (out.D.rows != out.p || out.D.cols != out.m) {
-    matrix_error("D", "expected a " + std::to_string(out.p) + "x" + std::to_string(out.m) + " matrix, got " +
+    matrix_error("D", "expected a " + integer_text(out.p) + "x" + integer_text(out.m) + " matrix, got " +
                           shape_text(out.D));
   }
   return out;
@@ -387,10 +388,10 @@ inline Vector parse_initial_state(const Values& params, const Config& config, st
   if (m.rows == 0 || m.cols == 0) return Vector(n, 0.0);
   if (m.rows == 1 && m.cols == 1 && n != 1 && m(0, 0) == 0.0) return Vector(n, 0.0);
   if (m.rows != 1 && m.cols != 1)
-    matrix_error("x0", "expected a vector of " + std::to_string(n) + " values, got " + shape_text(m));
+    matrix_error("x0", "expected a vector of " + integer_text(n) + " values, got " + shape_text(m));
   if (m.values.size() != n)
-    matrix_error("x0", "expected " + std::to_string(n) + " values (one per state), got " +
-                           std::to_string(m.values.size()));
+    matrix_error("x0", "expected " + integer_text(n) + " values (one per state), got " +
+                           integer_text(m.values.size()));
   return m.values;
 }
 

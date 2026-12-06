@@ -11,6 +11,7 @@
 
 #include <nlohmann/json.hpp>
 #include <toml++/toml.hpp>
+#include "paperboat/toolkit/number.hpp"
 
 namespace paperboat::toolkit {
 namespace {
@@ -20,7 +21,7 @@ namespace {
 using json = nlohmann::ordered_json;
 
 std::string at_line(const toml::source_region& where) {
-  return "line " + std::to_string(where.begin.line);
+  return "line " + integer_text(where.begin.line);
 }
 
 json to_json(const toml::node& node) {
@@ -53,7 +54,7 @@ double number_of(const json& v) { return v.is_boolean() ? (v.get<bool>() ? 1.0 :
 
 std::string where(std::size_t index, const json& entry) {
   std::string name = entry.value("type", entry.value("use", std::string{}));
-  return "blocks[" + std::to_string(index) + "]" + (name.empty() ? "" : " (" + name + ")");
+  return "blocks[" + integer_text(index) + "]" + (name.empty() ? "" : " (" + name + ")");
 }
 
 // Typos in a descriptor should fail loudly, not be ignored.
@@ -300,7 +301,7 @@ void load_board(const json& doc, Catalog& catalog) {
   const json list = d.value("instruments", json::array());
   for (std::size_t i = 0; i < list.size(); ++i) {
     const auto& e = list[i];
-    const auto at = "board.instruments[" + std::to_string(i) + "]";
+    const auto at = "board.instruments[" + integer_text(i) + "]";
     only_fields(e, {"block", "size", "at", "span", "tab", "settings"}, at);
     if (!e.contains("block") || !e["block"].is_string()) throw DescriptorError(at + ": needs \"block\", a monitor block's id");
     if (!seen.insert(e["block"].get<std::string>()).second)
@@ -340,7 +341,7 @@ void load_board(const json& doc, Catalog& catalog) {
     const auto& dlist = d["decorations"];
     for (std::size_t i = 0; i < dlist.size(); ++i) {
       const auto& e = dlist[i];
-      const auto at = "board.decorations[" + std::to_string(i) + "]";
+      const auto at = "board.decorations[" + integer_text(i) + "]";
       only_fields(e, {"kind", "text", "at", "span", "style", "tab"}, at);
       const std::string kind = e.contains("kind") && e["kind"].is_string() ? e["kind"].get<std::string>() : "";
       if (kind != "section" && kind != "hline" && kind != "vline" && kind != "label" &&
@@ -349,8 +350,8 @@ void load_board(const json& doc, Catalog& catalog) {
       if (!e.contains("at")) throw DescriptorError(at + ": needs \"at\": [column, row]");
       check_at(e["at"], at);
       if (e["at"][0].get<int>() >= columns)
-        throw DescriptorError(at + ": at is in column " + std::to_string(e["at"][0].get<int>()) + ", past the last of " +
-                              std::to_string(columns));
+        throw DescriptorError(at + ": at is in column " + integer_text(e["at"][0].get<int>()) + ", past the last of " +
+                              integer_text(columns));
       json item = {{"kind", kind}, {"at", e["at"]}};
       const bool line = kind == "hline" || kind == "vline";
       if (e.contains("span")) {
@@ -364,8 +365,8 @@ void load_board(const json& doc, Catalog& catalog) {
         const int c = e["at"][0].get<int>();
         const int w = line ? (kind == "hline" ? span.get<int>() : 1) : span[0].get<int>();
         if (c + w > columns)
-          throw DescriptorError(at + ": spans past the last column (" + std::to_string(columns) + "): at column " + std::to_string(c) + " it can take " +
-                                std::to_string(columns - c));
+          throw DescriptorError(at + ": spans past the last column (" + integer_text(columns) + "): at column " + integer_text(c) + " it can take " +
+                                integer_text(columns - c));
         item["span"] = span;
       } else if (line) {
         throw DescriptorError(at + ": a separator needs a span: how many cells it runs");
@@ -401,7 +402,7 @@ void load_variables(const json& doc, Catalog& catalog) {
   json out = json::array();
   for (std::size_t i = 0; i < list.size(); ++i) {
     json v = list[i];
-    const auto at = "variables[" + std::to_string(i) + "]";
+    const auto at = "variables[" + integer_text(i) + "]";
     only_fields(v, {"name", "type", "value", "expr", "unit", "min", "max", "step", "whole", "options", "note", "group", "exposed", "dock", "tunable"}, at);
     if (!v.contains("type")) {
       const json& value = v.value("value", json());
@@ -434,7 +435,7 @@ void load_starters(const json& doc, Catalog& catalog) {
   std::set<std::string> ids;
   for (std::size_t i = 0; i < graph["nodes"].size(); ++i) {
     auto& n = graph["nodes"][i];
-    const auto at = "graph.nodes[" + std::to_string(i) + "]";
+    const auto at = "graph.nodes[" + integer_text(i) + "]";
     only_fields(n, {"id", "type", "params", "pos", "ports"}, at);
     if (n.contains("ports")) only_fields(n["ports"], {"left", "right", "top", "bottom"}, at + ".ports");
     if (!n.contains("id") || !n.contains("type")) throw DescriptorError(at + ": needs an id and a type");
@@ -451,7 +452,7 @@ void load_starters(const json& doc, Catalog& catalog) {
   // for step wires (its ports: in, next).
   for (std::size_t i = 0; i < groups.size(); ++i) {
     const auto& g = groups[i];
-    const auto at = "graph.groups[" + std::to_string(i) + "]";
+    const auto at = "graph.groups[" + integer_text(i) + "]";
     only_fields(g, {"id", "kind", "label", "nodes", "parent", "collapsed", "pos", "params", "ports", "release", "expose"}, at);
     if (g.contains("ports")) only_fields(g["ports"], {"left", "right", "top", "bottom"}, at + ".ports");
     if (!g.contains("id") || !g.contains("nodes")) throw DescriptorError(at + ": needs an id and nodes");
@@ -486,7 +487,7 @@ void load_starters(const json& doc, Catalog& catalog) {
   for (const auto& g : groups)
     if (g.contains("parent")) parent_of[g["id"].get<std::string>()] = g["parent"].get<std::string>();
   for (std::size_t i = 0; i < groups.size(); ++i) {
-    const auto at = "graph.groups[" + std::to_string(i) + "]";
+    const auto at = "graph.groups[" + integer_text(i) + "]";
     auto id = groups[i]["id"].get<std::string>();
     for (std::size_t depth = 0; parent_of.contains(id); ++depth) {
       const auto& up = parent_of.at(id);
@@ -498,7 +499,7 @@ void load_starters(const json& doc, Catalog& catalog) {
   }
   for (std::size_t i = 0; i < graph["edges"].size(); ++i) {
     const auto& e = graph["edges"][i];
-    const auto at = "graph.edges[" + std::to_string(i) + "]";
+    const auto at = "graph.edges[" + integer_text(i) + "]";
     only_fields(e, {"from", "to"}, at);
     for (const char* end : {"from", "to"}) {
       if (!e.contains(end) || e[end].size() != 2) throw DescriptorError(at + ": " + end + " must be [node, port]");
@@ -533,7 +534,7 @@ void load_starters(const json& doc, Catalog& catalog) {
   station = {{"objects", station.value("objects", json::array())}};
   for (std::size_t i = 0; i < station["objects"].size(); ++i) {
     auto& o = station["objects"][i];
-    const auto at = "station.objects[" + std::to_string(i) + "]";
+    const auto at = "station.objects[" + integer_text(i) + "]";
     only_fields(o, {"id", "type", "props", "links", "pos"}, at);
     if (!o.contains("id") || !o.contains("type")) throw DescriptorError(at + ": needs an id and a type");
     if (!catalog.find_object(o["type"].get<std::string>())) {
@@ -676,7 +677,7 @@ Catalog load_descriptor(std::string_view toml_text, const Registry& registry, co
   const json objects = doc.value("objects", json::array());
   for (std::size_t i = 0; i < objects.size(); ++i) {
     const auto& e = objects[i];
-    const auto at = "objects[" + std::to_string(i) + "]" +
+    const auto at = "objects[" + integer_text(i) + "]" +
                     (e.contains("use") || e.contains("type") ? " (" + e.value("type", e.value("use", std::string{})) + ")" : "");
     try {
       if (!e.contains("use"))
@@ -755,7 +756,8 @@ Catalog load_descriptor(std::string_view toml_text, const Registry& registry, co
       if (t->abstract) continue;  // a parent only
       if (const auto* had = catalog.find(t->def.type)) {
         if ((had->group == "continuous" || had->group == "discrete") && package != had->group)
-          std::cerr << package << "'s " << t->def.type << " is built in now: the engine's is used (" << t->name << " is skipped)\n";
+          // nan-ok: names only, no number
+      std::cerr << package << "'s " << t->def.type << " is built in now: the engine's is used (" << t->name << " is skipped)\n";
         continue;
       }
       catalog.entries.push_back({.def = t->def, .from = t, .config = t->config, .group = package});
@@ -857,7 +859,7 @@ std::string descriptor_domain(std::string_view toml_text) {
 Catalog load_descriptor_file(const std::filesystem::path& path, const Registry& registry, const DescriptorOptions& options) {
   std::ifstream in(path);
   if (!in) throw DescriptorError("cannot open " + path.string());
-  std::stringstream text;
+  std::stringstream text;  // nan-ok: a file's text read whole, no number written
   text << in.rdbuf();
   Catalog catalog = load_descriptor(text.str(), registry, options);
   catalog.dir = std::filesystem::absolute(path).parent_path();

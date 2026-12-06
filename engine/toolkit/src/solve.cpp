@@ -7,6 +7,7 @@
 
 #ifdef PAPERBOAT_WITH_SUNDIALS
 #include "implicit.hpp"
+#include "paperboat/toolkit/number.hpp"
 #endif
 
 namespace paperboat::toolkit::solve {
@@ -16,8 +17,8 @@ namespace {
 State call(const Deriv& f, double t, const State& x) {
   State dx = f(t, x);
   if (dx.size() != x.size())
-    throw std::runtime_error("the equations returned " + std::to_string(dx.size()) + " values for a state of " +
-                             std::to_string(x.size()));
+    throw std::runtime_error("the equations returned " + integer_text(dx.size()) + " values for a state of " +
+                             integer_text(x.size()));
   return dx;
 }
 
@@ -115,7 +116,7 @@ class Rk45 final : public Solver {
     State k1 = call(f, t, x), y(n), err(n);
     for (int steps = 0;; ++steps) {
       if (steps >= o_.max_steps)
-        throw std::runtime_error("rk45 needed more than " + std::to_string(o_.max_steps) +
+        throw std::runtime_error("rk45 needed more than " + integer_text(o_.max_steps) +
                                  " sub-steps in one clock step: the system is too stiff, or the tolerance too tight");
       const double eps = 1e-12 * std::max(1.0, std::abs(end));
       const bool last = t + h >= end - eps;
@@ -163,8 +164,8 @@ class Rk45 final : public Solver {
         h *= std::max(0.2, grow);
       }
       if (o_.min_step > 0 && h < o_.min_step)
-        throw std::runtime_error("rk45: the step size fell below min_step " + std::to_string(o_.min_step) +
-                                 " at t = " + std::to_string(t) + " (a stiff system, or the tolerance too tight)");
+        throw std::runtime_error("rk45: the step size fell below min_step " + number_text(o_.min_step) +
+                                 " at t = " + number_text(t) + " (a stiff system, or the tolerance too tight)");
       if (h < 1e-14 * std::max(1.0, std::abs(t))) throw std::runtime_error("rk45: the step size fell to nothing (a singularity?)");
     }
   }

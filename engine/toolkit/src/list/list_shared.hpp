@@ -12,6 +12,7 @@
 
 #include "common.hpp"
 #include "paperboat/toolkit/bases.hpp"
+#include "paperboat/toolkit/number.hpp"
 
 namespace paperboat::toolkit::list {
 
@@ -22,7 +23,7 @@ inline constexpr std::size_t kMaxItems = 1'000'000;
 inline std::size_t count_param(const Values& params, std::string_view id) {
   const double n = get_or(params, id);
   if (!std::isfinite(n) || n < 0 || n != std::floor(n) || n > static_cast<double>(kMaxItems))
-    throw std::invalid_argument(std::string(id) + " must be a whole number from 0 to " + std::to_string(kMaxItems));
+    throw std::invalid_argument(std::string(id) + " must be a whole number from 0 to " + integer_text(kMaxItems));
   return static_cast<std::size_t>(n);
 }
 
@@ -56,8 +57,8 @@ inline std::size_t at_index(double index, std::size_t n) {
   const double i = index < 0 ? index + static_cast<double>(n) : index;
   if (n == 0) throw std::invalid_argument("the list is empty: there is no item " + value_to_text(index));
   if (i < 0 || i >= static_cast<double>(n))
-    throw std::invalid_argument("index " + value_to_text(index) + " is outside a list of " + std::to_string(n) +
-                                " items (0 to " + std::to_string(n - 1) + ", or -1 for the last)");
+    throw std::invalid_argument("index " + value_to_text(index) + " is outside a list of " + integer_text(n) +
+                                " items (0 to " + integer_text(n - 1) + ", or -1 for the last)");
   return static_cast<std::size_t>(i);
 }
 

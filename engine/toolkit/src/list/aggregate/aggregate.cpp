@@ -5,6 +5,7 @@
 
 #include "common.hpp"
 #include "list/list_shared.hpp"
+#include "paperboat/toolkit/number.hpp"
 
 namespace paperboat::toolkit::list {
 
@@ -52,8 +53,8 @@ void add_aggregate(Registry& registry) {
         column.reserve(list.size());
         for (std::size_t i = 0; i < list.size(); ++i) {
           if (list[i].size() != d)
-            throw std::invalid_argument("point " + std::to_string(i) + " has " + std::to_string(list[i].size()) +
-                                        " coordinates, but point 0 has " + std::to_string(d));
+            throw std::invalid_argument("point " + integer_text(i) + " has " + integer_text(list[i].size()) +
+                                        " coordinates, but point 0 has " + integer_text(d));
           column.push_back(list[i][c]);
         }
         y[c] = reduce(op, column, name.c_str());
