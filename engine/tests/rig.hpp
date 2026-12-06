@@ -80,6 +80,28 @@ struct Ball final : tk::Model {
   double e;
 };
 
+// The ball, counting its bounces in its discrete state (articula#183): d = [bounces], outside x, changed only by
+// on_event. Its gravity stops after `stop` bounces (so derivatives() reads d), and it gives the count as an output.
+struct CountingBall final : tk::Model {
+  explicit CountingBall(const tk::Values& p)
+      : Model({tk::get_or(p, "h0", 1), 0.0}), e(tk::get_or(p, "e", 0.8)), stop(tk::get_or(p, "stop", 1e9)) {
+    discrete() = {0.0};
+  }
+  tk::solve::State derivatives(double, const tk::solve::State& s, const tk::Values&) const override {
+    return {s[1], d()[0] >= stop ? 0.0 : -9.81};
+  }
+  tk::solve::State events(double, const tk::solve::State& s, const tk::Values&) const override { return {s[0]}; }
+  void on_event(std::size_t, double, tk::solve::State& s, const tk::Values&) override {
+    if (s[1] >= 0) return;
+    s = {0.0, -e * s[1]};
+    discrete()[0] += 1;
+  }
+  std::vector<tk::StateDef> discrete_states() const override { return {{.id = "bounces"}}; }
+  tk::Values read() const override { return {{"h", x()[0]}, {"v", x()[1]}, {"bounces", d()[0]}}; }
+  std::vector<tk::Entity> entities(const std::string&, double) const override { return {}; }
+  double e, stop;
+};
+
 // A PID in continuous form (#108): u = kp·e + ki·∫e + kd·n·(e − z), z' = n·(e − z) (the derivative
 // through a first-order filter of bandwidth n). Its states are the run's to integrate: step() gives
 // u at them and never integrates.
@@ -236,6 +258,14 @@ inline const tk::Registry& registry() {
                 .props = {{.id = "h0", .default_value = 1}, {.id = "e", .default_value = 0.8}},
                 .links = {},
                 .block = tk::BlockDef{.type = "ball", .label = "Ball", .kind = tk::Kind::Source, .outputs = {{"h"}, {"v"}}}}));
+    out.add(tk::define_object<CountingBall>(
+        "rig", {.type = "counting-ball",
+                .label = "Counting ball",
+                .role = "body",
+                .props = {{.id = "h0", .default_value = 1}, {.id = "e", .default_value = 0.8}, {.id = "stop", .default_value = 1e9}},
+                .links = {},
+                .block = tk::BlockDef{.type = "counting-ball", .label = "Counting ball", .kind = tk::Kind::Source,
+                                      .outputs = {{"h"}, {"v"}, {"bounces"}}}}));
     out.add(tk::define_object<Spring>(
         "rig", {.type = "spring",
                 .label = "Spring",

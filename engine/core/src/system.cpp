@@ -75,6 +75,9 @@ int32_t guarded(F&& f) {
   } catch (const std::exception& e) {
     last_error() = e.what();
     return PB_E_FAILED;
+  } catch (...) {  // reported, not hidden: never out of an extern "C" function (a trap in WebAssembly)
+    last_error() = "an exception that is not a std::exception";
+    return PB_E_FAILED;
   }
 }
 
@@ -109,9 +112,10 @@ struct System {
   std::string type;
   json props;
   StationObjects objects;  // the one instance
-  const tk::Model* model = nullptr;
+  tk::Model* model = nullptr;
   std::optional<std::string> linked;  // its linked block's type
-  std::vector<Port> inputs, outputs, states, parameters;
+  std::vector<Port> inputs, outputs, states, parameters, discrete;
+  std::size_t events = 0;  // its event functions: counted once (Model::events gives the same number on every call)
   std::vector<double> parameter_values;
 };
 
@@ -138,7 +142,11 @@ const std::vector<Port>& ports(const System& s, int32_t what) {
     case PB_INPUTS: return s.inputs;
     case PB_OUTPUTS: return s.outputs;
     case PB_PARAMETERS: return s.parameters;
-    default: throw Refused{PB_E_ARGUMENT, "no such list " + tk::integer_text(what) + ": PB_STATES, PB_INPUTS, PB_OUTPUTS or PB_PARAMETERS"};
+    case PB_DISCRETE: return s.discrete;
+    case PB_EVENTS: throw Refused{PB_E_ARGUMENT, "event functions have no names: PB_EVENTS is for pb_system_count only"};
+    default:
+      throw Refused{PB_E_ARGUMENT, "no such list " + tk::integer_text(what) +
+                                       ": PB_STATES, PB_INPUTS, PB_OUTPUTS, PB_PARAMETERS, PB_DISCRETE or PB_EVENTS"};
   }
 }
 
@@ -406,7 +414,7 @@ int32_t pb_system_new(const char* type, size_t type_size, const char* props, siz
     } catch (const GraphError& e) {
       throw Refused{PB_E_ARGUMENT, e.what()};
     }
-    s->model = dynamic_cast<const tk::Model*>(s->objects.front().instance.get());
+    s->model = dynamic_cast<tk::Model*>(s->objects.front().instance.get());
     if (!s->model) throw Refused{PB_E_ARGUMENT, s->type + " isn't a system: its instance isn't a Model"};
     if (entry->def.block) {
       s->linked = entry->def.block->type;
@@ -418,6 +426,16 @@ int32_t pb_system_new(const char* type, size_t type_size, const char* props, siz
       throw Refused{PB_E_FAILED, s->type + " names " + tk::integer_text(states.size()) + " states for " +
                                      tk::integer_text(s->model->x().size())};
     for (const auto& st_def : states) s->states.push_back({st_def.id, st_def.unit});
+    const auto discrete = s->model->discrete_states();
+    if (discrete.size() != s->model->d().size())
+      throw Refused{PB_E_FAILED, s->type + " names " + tk::integer_text(discrete.size()) + " discrete states for " +
+                                     tk::integer_text(s->model->d().size())};
+    for (const auto& d_def : discrete) s->discrete.push_back({d_def.id, d_def.unit});
+    {  // its event functions, counted once: at t = 0, its start, every input at 0
+      tk::Values zero;
+      for (const auto& in : s->inputs) zero[in.id] = 0.0;
+      s->events = s->model->events(0, s->model->x(), zero).size();
+    }
     for (const auto& p : entry->def.props) {
       if (!p.is_number()) continue;
       s->parameters.push_back({p.id, p.unit});
@@ -438,7 +456,10 @@ int32_t pb_system_free(int32_t system) {
 }
 
 int32_t pb_system_count(int32_t system, int32_t what) {
-  return guarded([&] { return static_cast<int32_t>(ports(system_of(system), what).size()); });
+  return guarded([&] {
+    const System& s = system_of(system);
+    return static_cast<int32_t>(what == PB_EVENTS ? s.events : ports(s, what).size());
+  });
 }
 
 const char* pb_system_name(int32_t system, int32_t what, int32_t index) {
@@ -450,7 +471,10 @@ const char* pb_system_unit(int32_t system, int32_t what, int32_t index) {
 }
 
 int32_t pb_system_kind(int32_t system) {
-  return guarded([&] { return system_of(system).model->linear() ? PB_KIND_LINEAR : PB_KIND_ODE; });
+  return guarded([&] {
+    const System& s = system_of(system);
+    return s.events == 0 && s.model->linear() ? PB_KIND_LINEAR : PB_KIND_ODE;  // a hybrid one is never linear
+  });
 }
 
 int32_t pb_system_parameters(int32_t system, double* p) {
@@ -474,6 +498,7 @@ int32_t pb_system_start(int32_t system, double* x0) {
 int32_t pb_system_matrices(int32_t system, double* A, double* B, double* C, double* D) {
   return guarded([&] {
     const System& s = system_of(system);
+    if (s.events > 0) throw Refused{PB_E_UNSUPPORTED, s.type + " has events: a hybrid system has no matrices"};
     const auto lin = s.model->linear();
     if (!lin) throw Refused{PB_E_ARGUMENT, s.type + " isn't linear"};
     const std::size_t n = s.states.size(), m = s.inputs.size(), p = s.outputs.size();
@@ -507,6 +532,78 @@ int32_t pb_system_g(int32_t system, double t, const double* x, const double* u, 
     // as a run gives them: the inputs only with feedthrough
     const auto out = s.model->outputs(t, state_of(s, x), s.model->feedthrough() ? inputs_of(s, u) : tk::Values{});
     write_outputs(s.outputs, out, y);
+    return PB_OK;
+  });
+}
+
+int32_t pb_system_discrete(int32_t system, double* d) {
+  return guarded([&] {
+    const System& s = system_of(system);
+    if (!s.discrete.empty()) require(d, "d");
+    const auto& now = s.model->d();
+    if (now.size() != s.discrete.size())  // never past the host's PB_DISCRETE values (pb_system_event keeps the size)
+      throw Refused{PB_E_FAILED, s.type + " holds " + tk::integer_text(now.size()) + " discrete states, not its " +
+                                     tk::integer_text(s.discrete.size())};
+    std::copy_n(now.begin(), s.discrete.size(), d);
+    return PB_OK;
+  });
+}
+
+int32_t pb_system_set_discrete(int32_t system, const double* d) {
+  return guarded([&] {
+    System& s = system_of(system);
+    if (!s.discrete.empty()) require(d, "d");
+    s.model->set_d(tk::solve::State(d, d + s.discrete.size()));
+    return PB_OK;
+  });
+}
+
+// Its event functions at (t, x, u): as many as it said when made, else PB_E_FAILED.
+tk::solve::State events_of(const System& s, double t, const tk::solve::State& x, const tk::Values& in) {
+  auto g = s.model->events(t, x, in);
+  if (g.size() != s.events)
+    throw Refused{PB_E_FAILED, s.type + " gave " + tk::integer_text(g.size()) + " event functions, not its " +
+                                   tk::integer_text(s.events)};
+  return g;
+}
+
+int32_t pb_system_events(int32_t system, double t, const double* x, const double* u, double* g) {
+  return guarded([&] {
+    const System& s = system_of(system);
+    const auto out = events_of(s, t, state_of(s, x), inputs_of(s, u));  // u always: an event may read it
+    if (!out.empty()) require(g, "g");
+    std::ranges::copy(out, g);
+    return PB_OK;
+  });
+}
+
+int32_t pb_system_event(int32_t system, int32_t which, double t, double* x, const double* u) {
+  return guarded([&] {
+    System& s = system_of(system);
+    if (which < 0 || static_cast<std::size_t>(which) >= s.events)
+      throw Refused{PB_E_ARGUMENT, "event " + tk::integer_text(which) + " out of range: there are " + tk::integer_text(s.events)};
+    auto state = state_of(s, x);
+    const auto in = inputs_of(s, u);
+    tk::solve::State before = s.model->d();
+    // A failed event leaves things as they were: x untouched (written back only below), d put back whatever
+    // the event did to it, its size included, so pb_system_discrete keeps to PB_DISCRETE values.
+    const auto failed = [&](const std::string& why) {
+      s.model->restore_d(std::move(before));
+      return Refused{PB_E_FAILED, s.type + "'s event " + tk::integer_text(which) + " failed: " + why};
+    };
+    try {
+      s.model->on_event(static_cast<std::size_t>(which), t, state, in);
+      if (state.size() != s.states.size())
+        throw std::runtime_error("its event left " + tk::integer_text(state.size()) + " states for " + tk::integer_text(s.states.size()));
+      if (s.model->d().size() != s.discrete.size())
+        throw std::runtime_error("its event left " + tk::integer_text(s.model->d().size()) + " discrete states for " +
+                                 tk::integer_text(s.discrete.size()));
+    } catch (const std::exception& e) {
+      throw failed(e.what());
+    } catch (...) {
+      throw failed("an exception that is not a std::exception");
+    }
+    std::ranges::copy(state, x);
     return PB_OK;
   });
 }

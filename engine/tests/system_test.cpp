@@ -6,6 +6,7 @@
 #include <cmath>
 #include <cstring>
 #include <span>
+#include <stdexcept>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -44,6 +45,43 @@ struct Tank final : tk::Model {
   double tau, d;
 };
 
+// A hybrid Model that also says it is linear: x' = −x, d = [latched]. Its event (x = 0.5) latches d; at t < 0
+// the event fails after changing d and x, as an event iteration that doesn't settle.
+struct Latch final : tk::Model {
+  explicit Latch(const tk::Values&) : Model({1.0}) { discrete() = {0.0}; }
+  tk::solve::State derivatives(double, const tk::solve::State& x, const tk::Values&) const override { return {-x[0]}; }
+  tk::solve::State events(double, const tk::solve::State& x, const tk::Values&) const override { return {x[0] - 0.5}; }
+  void on_event(std::size_t, double t, tk::solve::State& x, const tk::Values&) override {
+    discrete()[0] = 1;
+    x[0] = 7;
+    if (t < 0) throw std::runtime_error("no settling");
+  }
+  std::optional<tk::LinearModel> linear() const override {
+    return tk::LinearModel{.inputs = {}, .outputs = {"x"}, .states = 1, .A = {-1}, .B = {}, .C = {1}, .D = {}};
+  }
+  tk::Values read() const override { return {{"x", x()[0]}}; }
+  std::vector<tk::Entity> entities(const std::string&, double) const override { return {}; }
+};
+
+// A hybrid Model whose events break the contract (the review of #284): event 0 grows d (and so fails the ABI's
+// size check), event 1 changes d and throws something that is not a std::exception.
+struct Grower final : tk::Model {
+  explicit Grower(const tk::Values&) : Model({1.0}) { discrete() = {3.0}; }
+  tk::solve::State derivatives(double, const tk::solve::State&, const tk::Values&) const override { return {0.0}; }
+  tk::solve::State events(double, const tk::solve::State& x, const tk::Values&) const override { return {x[0], x[0]}; }
+  void on_event(std::size_t which, double, tk::solve::State& x, const tk::Values&) override {
+    x[0] = 7;
+    if (which == 0) {
+      discrete().push_back(9);
+      return;
+    }
+    discrete()[0] = 5;
+    throw 42;
+  }
+  tk::Values read() const override { return {{"x", x()[0]}}; }
+  std::vector<tk::Entity> entities(const std::string&, double) const override { return {}; }
+};
+
 const tk::Registry& registry() {
   static const tk::Registry r = [] {
     tk::Registry out = rig::registry();
@@ -54,6 +92,10 @@ const tk::Registry& registry() {
                           {.id = "d", .default_value = 0}, {.id = "label", .type = "text", .default_text = "a tank"}},
                 .block = tk::BlockDef{.type = "tank", .label = "Tank", .kind = tk::Kind::Source, .inputs = {{.id = "u", .unit = "m"}},
                                       .outputs = {{.id = "x", .unit = "m"}, {.id = "y", .unit = "m"}, {.id = "u", .unit = "m"}}}}));
+    out.add(tk::define_object<Grower>(
+        "rig", {.type = "grower", .label = "Grower", .block = tk::BlockDef{.type = "grower", .label = "Grower", .kind = tk::Kind::Source, .outputs = {{"x"}}}}));
+    out.add(tk::define_object<Latch>(
+        "rig", {.type = "latch", .label = "Latch", .block = tk::BlockDef{.type = "latch", .label = "Latch", .kind = tk::Kind::Source, .outputs = {{"x"}}}}));
     return out;
   }();
   return r;
@@ -183,6 +225,99 @@ TEST_CASE("a linear system gives its matrices exactly; another kind is an ODE") 
   CHECK(pb_system_kind(spring) == PB_KIND_ODE);
   CHECK(pb_system_matrices(spring, &A, &B, C, D) == PB_E_ARGUMENT);
   CHECK(text(pb_system_name(spring, PB_STATES, 1)) == "x2");  // the default names
+}
+
+TEST_CASE("a hybrid system: its discrete state, got and set, its events, and an event changing x and d (articula#183)") {
+  Open open;
+  const int32_t s = system_of("counting-ball", R"({"h0": 2, "e": 0.5, "stop": 1})");
+  REQUIRE(s > 0);
+  CHECK(pb_system_count(s, PB_STATES) == 2);  // x only
+  CHECK(pb_system_count(s, PB_DISCRETE) == 1);
+  CHECK(pb_system_count(s, PB_EVENTS) == 1);
+  CHECK(text(pb_system_name(s, PB_DISCRETE, 0)) == "bounces");
+  CHECK(text(pb_system_unit(s, PB_DISCRETE, 0)).empty());
+  CHECK(pb_system_name(s, PB_EVENTS, 0) == nullptr);  // event functions have no names
+  CHECK(pb_system_kind(s) == PB_KIND_ODE);
+  double d = -1;
+  REQUIRE(pb_system_discrete(s, &d) == PB_OK);
+  CHECK(d == 0);
+  // the events at the start: the height
+  double x[2] = {2, 0}, ev = 0;
+  REQUIRE(pb_system_events(s, 0, x, nullptr, &ev) == PB_OK);
+  CHECK(ev == 2);
+  // a bounce: x changed in place, d counted inside the system
+  double at_floor[2] = {0, -4};
+  REQUIRE(pb_system_event(s, 0, 0.6, at_floor, nullptr) == PB_OK);
+  CHECK((at_floor[0] == 0 && at_floor[1] == 2));
+  REQUIRE(pb_system_discrete(s, &d) == PB_OK);
+  CHECK(d == 1);
+  // f reads d: past `stop` bounces, no gravity
+  double dx[2] = {};
+  REQUIRE(pb_system_f(s, 0, at_floor, nullptr, dx) == PB_OK);
+  CHECK((dx[0] == 2 && dx[1] == 0));
+  // set and get back, as a host restoring a saved state
+  const double zero = 0;
+  REQUIRE(pb_system_set_discrete(s, &zero) == PB_OK);
+  REQUIRE(pb_system_discrete(s, &d) == PB_OK);
+  CHECK(d == 0);
+  REQUIRE(pb_system_f(s, 0, at_floor, nullptr, dx) == PB_OK);
+  CHECK(dx[1] == -9.81);
+  // refusals
+  CHECK(pb_system_event(s, 1, 0, at_floor, nullptr) == PB_E_ARGUMENT);
+  CHECK(pb_system_event(s, -1, 0, at_floor, nullptr) == PB_E_ARGUMENT);
+  CHECK(pb_system_set_discrete(s, nullptr) == PB_E_ARGUMENT);
+  // a system without them: none, and nothing to write
+  const int32_t spring = system_of("spring");
+  CHECK(pb_system_count(spring, PB_DISCRETE) == 0);
+  CHECK(pb_system_count(spring, PB_EVENTS) == 0);
+  CHECK(pb_system_discrete(spring, nullptr) == PB_OK);
+  const double force = 0;
+  CHECK(pb_system_events(spring, 0, x, &force, nullptr) == PB_OK);
+  CHECK(pb_system_event(spring, 0, 0, x, &force) == PB_E_ARGUMENT);
+  CHECK(pb_system_events(spring, 0, x, nullptr, nullptr) == PB_E_ARGUMENT);  // u always goes in
+}
+
+TEST_CASE("a hybrid system is never linear, and a failed event leaves x and its discrete state as they were") {
+  Open open;
+  const int32_t s = system_of("latch");
+  REQUIRE(s > 0);
+  CHECK(pb_system_count(s, PB_EVENTS) == 1);
+  CHECK(pb_system_kind(s) == PB_KIND_ODE);  // linear() given, but it has events
+  double A = 0, C = 0;
+  CHECK(pb_system_matrices(s, &A, nullptr, &C, nullptr) == PB_E_UNSUPPORTED);
+  double x = 0.5, d = -1;
+  CHECK(pb_system_event(s, 0, -1, &x, nullptr) == PB_E_FAILED);
+  CHECK(text(pb_error()).find("no settling") != std::string::npos);
+  CHECK(x == 0.5);
+  REQUIRE(pb_system_discrete(s, &d) == PB_OK);
+  CHECK(d == 0);
+  REQUIRE(pb_system_event(s, 0, 1, &x, nullptr) == PB_OK);
+  CHECK(x == 7);
+  REQUIRE(pb_system_discrete(s, &d) == PB_OK);
+  CHECK(d == 1);
+}
+
+TEST_CASE("an event that resizes the discrete state, or throws what isn't a std::exception, leaves it as it was") {
+  Open open;
+  const int32_t s = system_of("grower");
+  REQUIRE(s > 0);
+  REQUIRE(pb_system_count(s, PB_DISCRETE) == 1);
+  double x = 1;
+  CHECK(pb_system_event(s, 0, 0, &x, nullptr) == PB_E_FAILED);  // d grew to 2
+  CHECK(text(pb_error()).find("discrete states") != std::string::npos);
+  CHECK(x == 1);
+  double d[2] = {-1, -1};  // the host's buffer holds PB_DISCRETE values; d[1] stands for what comes after it
+  REQUIRE(pb_system_discrete(s, d) == PB_OK);
+  CHECK(d[0] == 3);
+  CHECK(d[1] == -1);  // nothing written past PB_DISCRETE
+  const double back = 4;
+  CHECK(pb_system_set_discrete(s, &back) == PB_OK);  // its size as it was: the host can still set it
+  CHECK(pb_system_event(s, 1, 0, &x, nullptr) == PB_E_FAILED);  // changes d, then throws 42
+  CHECK(text(pb_error()).find("failed") != std::string::npos);
+  CHECK(x == 1);
+  REQUIRE(pb_system_discrete(s, d) == PB_OK);
+  CHECK(d[0] == 4);
+  CHECK(d[1] == -1);
 }
 
 TEST_CASE("a system refused: an unknown type, an object that isn't a Model, bad props, an index out of range") {

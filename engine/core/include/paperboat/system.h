@@ -62,10 +62,12 @@ extern "C" {
 #define PB_INPUTS 1
 #define PB_OUTPUTS 2
 #define PB_PARAMETERS 3
+#define PB_DISCRETE 4  /* pb_system_count, _name, _unit: its discrete states (Model::discrete_states) */
+#define PB_EVENTS 5    /* pb_system_count only: its event functions (the size of Model::events, fixed) */
 
 /* pb_system_kind. */
 #define PB_KIND_ODE 0     /* dx/dt = f(t, x, u), y = g(t, x, u) */
-#define PB_KIND_LINEAR 1  /* and exactly x' = A x + B u, y = C x + D u (pb_system_matrices) */
+#define PB_KIND_LINEAR 1  /* and exactly x' = A x + B u, y = C x + D u (pb_system_matrices); never one with events */
 
 /* How a table input reads between its rows (before the first and after the last it holds the end row). */
 #define PB_TABLE_LINEAR 0
@@ -110,9 +112,27 @@ PB_API(pb_system_kind) int32_t pb_system_kind(int32_t system);
 PB_API(pb_system_parameters) int32_t pb_system_parameters(int32_t system, double* p);
 PB_API(pb_system_start) int32_t pb_system_start(int32_t system, double* x0);
 PB_API(pb_system_matrices) int32_t pb_system_matrices(int32_t system, double* A, double* B, double* C, double* D);
-/* f and g at time t, state x (n) and inputs u (m): dx (n) and y (p). */
+/* f and g at time t, state x (n) and inputs u (m), with its discrete state now: dx (n) and y (p). */
 PB_API(pb_system_f) int32_t pb_system_f(int32_t system, double t, const double* x, const double* u, double* dx);
 PB_API(pb_system_g) int32_t pb_system_g(int32_t system, double t, const double* x, const double* u, double* y);
+
+/* A hybrid system (articula#183): one with events (pb_system_count's PB_EVENTS > 0; its kind stays PB_KIND_ODE)
+   keeps a discrete state outside x, which only its events change; f, g and the events read it. A host saves and
+   restores it with x. PB_EVENTS is counted once, when the system is made; a later call giving another number of
+   event functions is PB_E_FAILED. A run (pb_run_*) makes its own instances: a system's discrete state never
+   reaches one. */
+/* Its discrete state now (PB_DISCRETE values): after pb_system_new, its start. */
+PB_API(pb_system_discrete) int32_t pb_system_discrete(int32_t system, double* d);
+/* Sets it, as a host restoring a saved state does. */
+PB_API(pb_system_set_discrete) int32_t pb_system_set_discrete(int32_t system, const double* d);
+/* Its event functions at time t, state x (n) and inputs u (m), with its discrete state: g (PB_EVENTS). An event
+   is a sign change of one of them. u always goes in (feedthrough or not). */
+PB_API(pb_system_events) int32_t pb_system_events(int32_t system, double t, const double* x, const double* u, double* g);
+/* Event `which` (0 .. PB_EVENTS − 1) at time t (Model::on_event): x (n) in and out, with its discrete state
+   changed inside the system (pb_system_discrete reads it). PB_E_FAILED when the event throws, such as an event
+   iteration that doesn't settle, or resizes the discrete state: x and the discrete state (its size included)
+   are then as they were. */
+PB_API(pb_system_event) int32_t pb_system_event(int32_t system, int32_t which, double t, double* x, const double* u);
 
 /* A run on the clock, a major step at a time, with explicit settings (JSON: dt, duration, solver,
    solver_options, as graph.run's; null or empty: the station's). Its host paces it.

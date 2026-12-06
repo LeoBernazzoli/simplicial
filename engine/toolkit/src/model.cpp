@@ -1,5 +1,6 @@
 #include "paperboat/toolkit/model.hpp"
 
+#include <stdexcept>
 #include <utility>
 
 #include "paperboat/toolkit/number.hpp"
@@ -34,6 +35,19 @@ std::vector<StateDef> Model::states() const {
   std::vector<StateDef> out;
   out.reserve(x_.size());
   for (std::size_t i = 0; i < x_.size(); ++i) out.push_back({.id = "x" + integer_text(i + 1)});
+  return out;
+}
+
+void Model::set_d(const solve::State& d) {
+  if (d.size() != d_.size())
+    throw std::invalid_argument("a discrete state of " + integer_text(d.size()) + " values for " + integer_text(d_.size()));
+  d_.assign(d.begin(), d.end());
+}
+
+std::vector<StateDef> Model::discrete_states() const {
+  std::vector<StateDef> out;
+  out.reserve(d_.size());
+  for (std::size_t i = 0; i < d_.size(); ++i) out.push_back({.id = "d" + integer_text(i + 1)});
   return out;
 }
 

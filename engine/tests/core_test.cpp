@@ -2679,6 +2679,45 @@ TEST_CASE("a discrete block on the clock runs at the clock's hits only, beside a
   }
 }
 
+TEST_CASE("a Model's discrete state: outside x, changed by its events, read by its equations (articula#183)") {
+  // a Model's own: none by default; d1, d2… named by default; set_d() keeps its size
+  const rig::Ball plain({});
+  CHECK(plain.d().empty());
+  CHECK(plain.discrete_states().empty());
+  rig::CountingBall ball({{"stop", 1}});
+  REQUIRE(ball.d() == tk::solve::State{0.0});
+  CHECK(ball.states().size() == 2);  // x only: height and velocity
+  REQUIRE(ball.discrete_states().size() == 1);
+  CHECK(ball.discrete_states()[0].id == "bounces");
+  ball.set_d({3.0});
+  CHECK(ball.d() == tk::solve::State{3.0});
+  CHECK_THROWS_AS(ball.set_d({1.0, 2.0}), std::invalid_argument);
+  CHECK(ball.derivatives(0, {1.0, 0.0}, {})[1] == 0.0);  // past `stop` bounces: derivatives() reads d
+  ball.set_d({0.0});
+  CHECK(ball.derivatives(0, {1.0, 0.0}, {})[1] == -9.81);
+  struct Two final : tk::Model {
+    Two() : Model({1.0}) { discrete() = {0.0, 0.0}; }
+    tk::solve::State derivatives(double, const tk::solve::State&, const tk::Values&) const override { return {0.0}; }
+    tk::Values read() const override { return {}; }
+    std::vector<tk::Entity> entities(const std::string&, double) const override { return {}; }
+  };
+  const Two two;
+  REQUIRE(two.discrete_states().size() == 2);
+  CHECK((two.discrete_states()[0].id == "d1" && two.discrete_states()[1].id == "d2" && two.discrete_states()[0].unit.empty()));
+
+  // in a run: each bounce counted by on_event; after the first (stop = 1) no gravity, so the ball rises steadily
+  Collected out;
+  const core::Station spec{.engine = "test", .catalog = &spring_catalog(), .run = {.duration = 1, .real_time = false}};
+  const json station = {{"objects", {{{"id", "ball"}, {"type", "counting-ball"}, {"props", {{"h0", 1}, {"e", 0.8}, {"stop", 1}}}}}}};
+  const json graph = {{"nodes", {{{"id", "ball"}, {"type", "counting-ball"}}, {{"id", "gh"}, {"type", "graph"}}, {{"id", "gn"}, {"type", "graph"}}}},
+                      {"edges", {{{"from", {"ball", "h"}}, {"to", {"gh", "in"}}}, {{"from", {"ball", "bounces"}}, {"to", {"gn", "in"}}}}}};
+  REQUIRE(core::run("r", graph, station, spec, out.emit(), nullptr, {},
+                    {{"solver", "rk45"}, {"solver_options", {{"rtol", 1e-9}, {"atol", 1e-12}, {"max_step", 0.02}}}}) == "done");
+  const double g = 9.81, t1 = std::sqrt(2 / g), v1 = g * t1;
+  CHECK(out.last_signal("gn") == 1.0);
+  CHECK_THAT(out.last_signal("gh"), WithinAbs(0.8 * v1 * (1 - t1), 1e-6));
+}
+
 TEST_CASE("events: a ball bounces at the floor exactly, its step ended at the crossing; the bounce's apex as e² h0 (#114)") {
   Collected out;
   const core::Station spec{.engine = "test", .catalog = &spring_catalog(), .run = {.duration = 6, .real_time = false}};

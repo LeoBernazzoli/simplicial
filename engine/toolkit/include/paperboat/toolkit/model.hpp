@@ -73,12 +73,28 @@ class Model : public StationObject {
   // Events (#114, as Simulink's zero crossings and CVODE's rootfinding): functions of time, state and inputs
   // whose sign change is an event. A run on its solver locates one inside a step, ends the step there, and
   // calls on_event with the event's index, the time and the state there, which it may change (a bounce
-  // reverses a velocity); the solver then starts afresh. None (the default): it has none. A Model on a
-  // solver of its own steps itself and has no events located.
+  // reverses a velocity), as it may change its discrete state (discrete(), below); the solver then starts
+  // afresh. events() gives the same number of functions on every call (the station ABI's PB_EVENTS counts them
+  // once). None (the default): it has none. A Model on a solver of its own steps itself and has no events
+  // located.
   virtual solve::State events(double /*t*/, const solve::State& /*x*/, const Values& /*in*/) const { return {}; }
   virtual void on_event(std::size_t /*which*/, double /*t*/, solve::State& /*x*/, const Values& /*in*/) {}
   // Its state, set by a run that integrates it (#108).
   void set_x(const solve::State& x) { x_.assign(x.begin(), x.end()); }
+
+  // Its discrete state (articula#183): the values a hybrid Model holds between events, outside x. They are a
+  // Modelica model's Integer, Boolean and discrete Real variables, its held relations and its when-conditions,
+  // each as a double. Only the constructor and on_event change them; derivatives(), outputs(), events() and
+  // read() read them through d(). No solver integrates them or sees them in its error control, and states(),
+  // linear() and the ABI's PB_STATES leave them out. None (the default): an ODE Model.
+  const solve::State& d() const { return d_; }
+  // Sets it, as a host restoring a saved state does. The size must be d()'s, else std::invalid_argument.
+  void set_d(const solve::State& d);
+  // Puts back a d saved earlier, whatever d's size is now: the station ABI's undo of an event that failed
+  // after resizing it (which breaks discrete()'s contract), so the host's PB_DISCRETE stays d()'s size.
+  void restore_d(solve::State d) { d_ = std::move(d); }
+  // Its discrete states' names and units, in d()'s order. The default: d1, d2… without units.
+  virtual std::vector<StateDef> discrete_states() const;
 
   // Change the solver advancing this model.
   void set_solver(std::string_view solver);
@@ -94,9 +110,13 @@ class Model : public StationObject {
  protected:
   // For a model that changes its own state between steps (a bounce, a reset).
   solve::State& state() { return x_; }
+  // For the constructor (its initial discrete state, sized there once) and on_event (an event changes its
+  // values, never its size: the station ABI refuses an event that resizes it, and a run doesn't check).
+  solve::State& discrete() { return d_; }
 
  private:
   solve::State x_;
+  solve::State d_;
   std::unique_ptr<solve::Solver> solver_;
   bool follows_run_ = false;
 };

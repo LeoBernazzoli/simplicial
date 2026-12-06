@@ -41,7 +41,7 @@ page ── paperboat/0 ── simplicial-engine host <station> ── paperboat
   `scripts/package_station.py` packs it, refusing one built from older sources, and names it in `PACKAGE.json`'s
   `module` (sha256, abi, build_image, sources; `format` stays 0), and `unpack --verify` checks it.
 - `engine/toolkit/`: `paperboat::toolkit`, the SDK (`Block`, `Step`, `StationObject`, `Model`: f as
-  `derivatives`, g as `outputs` with or without feedthrough, #256; value types), the descriptor loader, variables and expressions, and the built-in toolkits (run core);
+  `derivatives`, g as `outputs` with or without feedthrough, #256; a hybrid one's discrete state `d()` outside x, articula#183; value types), the descriptor loader, variables and expressions, and the built-in toolkits (run core);
   `paperboat::solvers`, the solvers (RK*, SUNDIALS cvode and
   ida behind `PAPERBOAT_WITH_SUNDIALS`; run core); `paperboat::toolkit_host`, the plugin loader, the toolkit and app
   installers, the platform layer and updates (`installer`, `platform`, `self`, `update`, `plugin`; host). The

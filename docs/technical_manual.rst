@@ -141,10 +141,26 @@ directly, and a run calls them through the Model's linked block:
   units.
 - **linear()** gives A, B, C and D exactly, as the toolkit's ``LinearModel``, for a Model that is linear (an
   Articula linear station). It defaults to none.
+- **The discrete state**, ``d()`` (`articula#183 <https://github.com/paperboatlab/articula/issues/183>`_), holds
+  what a hybrid Model keeps between events, outside x: a Modelica model's Integer, Boolean and discrete Real
+  variables, its held relations and its when-conditions, each as a double.
+
+  - The constructor sizes and starts it through the protected ``discrete()``, and only ``on_event`` changes it,
+    its values but never its size.
+    ``derivatives``, ``outputs``, ``events`` and ``read`` read it through ``d()``.
+  - No solver integrates it or sees it in its error control. ``states()``, ``linear()`` and the ABI's
+    ``PB_STATES`` leave it out.
+  - ``discrete_states()`` names its slots, ``d1``, ``d2`` … by default.
+  - ``set_d()`` sets it, as a host restoring a saved state does, and refuses another size.
+  - A run needs nothing more: d is constant inside a step (the run re-integrates x only, from the step's start,
+    to locate a crossing), and the run restarts the solver before ``on_event``.
+  - ``events()`` gives the same number of functions on every call.
 
 Articula's generator emits ``outputs`` and ``feedthrough`` for a Modelica model, with ``states`` from its
 states and ``linear`` for a linear station
-(`articula#178 <https://github.com/paperboatlab/articula/issues/178>`_).
+(`articula#178 <https://github.com/paperboatlab/articula/issues/178>`_). For a model with events it also emits
+the discrete state and its names, ``events`` and ``on_event`` (F3,
+`articula#183 <https://github.com/paperboatlab/articula/issues/183>`_).
 
 The station ABI
 ~~~~~~~~~~~~~~~
@@ -188,6 +204,24 @@ Conventions:
 - ``pb_system_start`` gives x0, ``pb_system_parameters`` the parameters' values, and ``pb_system_f`` and
   ``pb_system_g`` call ``derivatives`` and ``outputs``. ``g`` gets the inputs only with feedthrough, as a run
   gives them.
+
+**A hybrid system** is one with events: ``pb_system_count(s, PB_EVENTS) > 0``, counted once when it is made, at
+t = 0 from its start with every input at 0.
+
+- Its kind stays ``PB_KIND_ODE``. It is never linear: ``pb_system_matrices`` gives ``PB_E_UNSUPPORTED``.
+- ``PB_DISCRETE`` lists its discrete states' names and units. ``pb_system_discrete`` and
+  ``pb_system_set_discrete`` get and set them, so a host saves and restores them with x. ``f``, ``g`` and the
+  events read the system's discrete state as it is now.
+- ``pb_system_events(t, x, u)`` gives its event functions; an event is a sign change of one. ``u`` always goes
+  in.
+- ``pb_system_event(which, t, x, u)`` takes event ``which``: ``on_event`` changes x in place and the discrete
+  state inside the system. If it throws (an event iteration that doesn't settle), whatever it throws, it gives
+  ``PB_E_FAILED`` and leaves both as they were. An event that resizes the discrete state fails the same way and
+  has it put back (``Model::restore_d``), so ``pb_system_discrete`` always writes exactly ``PB_DISCRETE`` values.
+  A call giving another number of event functions is ``PB_E_FAILED`` too.
+- For DifferentialEquations.jl, ``pb_system_events`` is a ``VectorContinuousCallback``'s condition and
+  ``pb_system_event`` its ``affect!``.
+- A run makes its own instances from props, so a system's discrete state never reaches one.
 
 **A run** runs on the clock, a major step at a time (``SteppedRun``), and its host paces it:
 
