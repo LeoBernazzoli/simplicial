@@ -1,11 +1,14 @@
-# find_package(Paperboat CONFIG): paperboat::core, paperboat::toolkit, paperboat::solvers,
-# paperboat::warnings.
+# find_package(Paperboat CONFIG): paperboat::core (the native host, with the rest), paperboat::run (the run
+# core), paperboat::toolkit, paperboat::toolkit_host, paperboat::solvers, paperboat::warnings. A core-only SDK
+# (PAPERBOAT_CORE_ONLY, the WebAssembly build) has paperboat::run, paperboat::toolkit and paperboat::solvers.
 @PACKAGE_INIT@
 
 include(CMakeFindDependencyMacro)
-find_dependency(Threads)  # ixwebsocket's
 find_dependency(nlohmann_json 3.11 HINTS "${PACKAGE_PREFIX_DIR}")
-find_dependency(ixwebsocket HINTS "${PACKAGE_PREFIX_DIR}")
+if(NOT @PAPERBOAT_CORE_ONLY@)  # the host's server
+  find_dependency(Threads)  # ixwebsocket's
+  find_dependency(ixwebsocket HINTS "${PACKAGE_PREFIX_DIR}")
+endif()
 if(@PAPERBOAT_WITH_SUNDIALS@)  # the toolkit's implicit solvers: static, so a station links them too
   find_dependency(SUNDIALS 7 CONFIG COMPONENTS cvode ida HINTS "${PACKAGE_PREFIX_DIR}")
 endif()

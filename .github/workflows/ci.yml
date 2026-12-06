@@ -76,6 +76,26 @@ jobs:
       - run: npm run e2e
         timeout-minutes: 20  # each test has its own limit (--test-timeout), and a file ends with its tests (--test-force-exit)
 
+  # the run core for WebAssembly (#255): run, toolkit, solvers and SUNDIALS for wasm32-wasip1 with the pinned
+  # wasi-sdk (scripts/wasm_toolchain.sh); the host stays native. On a pull request only when the engine changed.
+  wasm:
+    name: Run core for WebAssembly
+    needs: changes
+    if: ${{ !cancelled() && needs.changes.outputs.engine != 'false' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+      - name: Install build tools
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends ninja-build
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6.1.0
+        with:
+          path: ~/.cache/simplicial-wasm
+          key: wasm-toolchain-${{ hashFiles('scripts/wasm_toolchain.sh') }}
+      - name: Toolchain (wasi-sdk 34, Wasmtime 48.0.11, pinned)
+        run: scripts/wasm_toolchain.sh "$HOME/.cache/simplicial-wasm" >> "$GITHUB_ENV"
+      - run: scripts/build_wasm.sh
+
   # paperboat check on a bare host: Fedora's python3 and nothing pip installs (#57). On a pull request only when the
   # engine, CMake or packaging changed (a skipped job reports success); if `changes` fails it runs anyway.
   check:

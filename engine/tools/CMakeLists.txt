@@ -1,5 +1,5 @@
 add_executable(paperboat-catalog paperboat_catalog.cpp)
-target_link_libraries(paperboat-catalog PRIVATE paperboat::toolkit nlohmann_json::nlohmann_json paperboat_warnings)
+target_link_libraries(paperboat-catalog PRIVATE paperboat::toolkit_host nlohmann_json::nlohmann_json paperboat_warnings)
 if(TARGET paperboat_toolkit_opencv AND NOT PAPERBOAT_SHARED_LIBS)  # knows the optional packages that were built
   target_link_libraries(paperboat-catalog PRIVATE paperboat::toolkit_opencv)
   target_compile_definitions(paperboat-catalog PRIVATE PAPERBOAT_HAS_OPENCV)
@@ -14,7 +14,7 @@ if(TARGET paperboat_toolkit_control AND NOT PAPERBOAT_SHARED_LIBS)
 endif()
 
 add_executable(paperboat-toolkit paperboat_toolkit.cpp)
-target_link_libraries(paperboat-toolkit PRIVATE paperboat::toolkit paperboat_warnings)
+target_link_libraries(paperboat-toolkit PRIVATE paperboat::toolkit_host paperboat_warnings)
 if(TARGET paperboat_toolkit_opencv AND NOT PAPERBOAT_SHARED_LIBS)
   target_link_libraries(paperboat-toolkit PRIVATE paperboat::toolkit_opencv)
   target_compile_definitions(paperboat-toolkit PRIVATE PAPERBOAT_HAS_OPENCV)
@@ -34,7 +34,7 @@ include(new_templates.cmake)
 paperboat_embed_templates(${CMAKE_CURRENT_BINARY_DIR}/new_templates.cpp)
 add_library(paperboat_new STATIC paperboat_new.cpp ${CMAKE_CURRENT_BINARY_DIR}/new_templates.cpp)
 target_include_directories(paperboat_new PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
-target_link_libraries(paperboat_new PRIVATE paperboat::toolkit paperboat_warnings)
+target_link_libraries(paperboat_new PRIVATE paperboat::toolkit_host paperboat_warnings)
 
 # The engine's CLI: `simplicial-engine`, never `paperboat` (the platform's CLI has that name).
 add_executable(simplicial-engine paperboat_cli.cpp)

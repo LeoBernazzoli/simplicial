@@ -8,6 +8,8 @@
 # (A manifest with an explicit `register = [...]` list keeps that list instead.)
 # A manifest's `flows = ["signal"]` is the flow types its blocks work in (#9), for each block
 # that names none of its own; without it, they work in every flow type.
+# paperboat_toolkit is the numeric side (#255): it builds for wasm32-wasip1 too, so nothing in it starts a
+# process, loads a library or touches the user's machine. Those are paperboat_toolkit_host's, native only.
 set(PAPERBOAT_TOOLKIT_CORE_SOURCES
   src/block.cpp
   src/bases.cpp
@@ -15,11 +17,6 @@ set(PAPERBOAT_TOOLKIT_CORE_SOURCES
   src/registry.cpp
   src/descriptor.cpp
   src/variables.cpp
-  src/installer.cpp
-  src/self.cpp
-  src/platform.cpp
-  src/update.cpp
-  src/plugin.cpp
   # For domain code: solvers, Model (a station object of ODEs), scene builders.
   src/solve_param.cpp
   src/model.cpp
@@ -167,8 +164,25 @@ target_compile_definitions(paperboat_toolkit PRIVATE BOOST_MATH_STANDALONE=1)
 set_target_properties(paperboat_toolkit PROPERTIES EXPORT_NAME toolkit)
 target_link_libraries(paperboat_toolkit
   PUBLIC nlohmann_json::nlohmann_json paperboat::solvers  # variables.hpp takes the protocol's JSON
-  PRIVATE ${CMAKE_DL_LIBS}  # plugin.cpp's dlopen
   PRIVATE $<BUILD_INTERFACE:tomlplusplus::tomlplusplus> $<BUILD_INTERFACE:paperboat_eigen> paperboat_warnings)
-if(WIN32)
-  target_link_libraries(paperboat_toolkit PRIVATE advapi32 user32)
+
+# The toolkit's host side, native only: the toolkit and app installers, the platform layer (processes, users,
+# signals), where the engine itself lives, updates and the plugin loader (dlopen). Its headers stay in the
+# toolkit's include folder (paperboat/toolkit/installer.hpp, platform.hpp, self.hpp, update.hpp, plugin.hpp).
+if(NOT PAPERBOAT_CORE_ONLY)
+  add_library(paperboat_toolkit_host ${PAPERBOAT_LIB_TYPE}
+    src/installer.cpp
+    src/self.cpp
+    src/platform.cpp
+    src/update.cpp
+    src/plugin.cpp)
+  add_library(paperboat::toolkit_host ALIAS paperboat_toolkit_host)
+  set_target_properties(paperboat_toolkit_host PROPERTIES EXPORT_NAME toolkit_host)
+  target_link_libraries(paperboat_toolkit_host
+    PUBLIC paperboat::toolkit
+    PRIVATE ${CMAKE_DL_LIBS}  # plugin.cpp's dlopen
+    PRIVATE $<BUILD_INTERFACE:tomlplusplus::tomlplusplus> paperboat_warnings)
+  if(WIN32)
+    target_link_libraries(paperboat_toolkit_host PRIVATE advapi32 user32)
+  endif()
 endif()

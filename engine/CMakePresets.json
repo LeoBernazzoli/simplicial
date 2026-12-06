@@ -12,11 +12,23 @@
       "displayName": "Release, no tests",
       "binaryDir": "${sourceDir}/build/release",
       "cacheVariables": { "CMAKE_BUILD_TYPE": "Release", "PAPERBOAT_BUILD_TESTS": "OFF" }
+    },
+    {
+      "name": "wasm",
+      "displayName": "The run core for wasm32-wasip1 (WASI_SDK_PREFIX: scripts/wasm_toolchain.sh)",
+      "binaryDir": "${sourceDir}/build/wasm",
+      "toolchainFile": "$env{WASI_SDK_PREFIX}/share/cmake/wasi-sdk-p1.cmake",
+      "cacheVariables": {
+        "CMAKE_BUILD_TYPE": "Release", "WASI_SDK_PREFIX": "$env{WASI_SDK_PREFIX}", "PAPERBOAT_CORE_ONLY": "ON",
+        "PAPERBOAT_BUILD_TESTS": "OFF", "PAPERBOAT_BUILD_TOOLS": "OFF", "PAPERBOAT_INSTALL": "OFF",
+        "FETCHCONTENT_TRY_FIND_PACKAGE_MODE": "NEVER"
+      }
     }
   ],
   "buildPresets": [
     { "name": "dev", "configurePreset": "dev" },
-    { "name": "release", "configurePreset": "release" }
+    { "name": "release", "configurePreset": "release" },
+    { "name": "wasm", "configurePreset": "wasm" }
   ],
   "testPresets": [
     { "name": "dev", "configurePreset": "dev", "output": { "outputOnFailure": true } }

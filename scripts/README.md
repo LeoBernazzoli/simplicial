@@ -6,6 +6,8 @@ unless `JOBS` says otherwise (CI sets `JOBS=4`). A build goes through ccache whe
 | script | what | when |
 | --- | --- | --- |
 | `build.sh [<cmake args>]` | configure and build the engine into `engine/build` (`BUILD_DIR`, `BUILD_TYPE`, `TARGET`) | before the tests or the e2e: `scripts/build.sh -DPAPERBOAT_BUILD_TESTS=ON` |
+| `build_wasm.sh [<cmake args>]` | the run core (`paperboat_run`, `paperboat_toolkit`, `paperboat_solvers`, SUNDIALS) for `wasm32-wasip1` into `engine/build/wasm` (`BUILD_DIR`), with the `wasm` preset; the toolchain is `WASI_SDK_PREFIX`'s, else `wasm_toolchain.sh`'s | CI's `wasm` job (#255) |
+| `wasm_toolchain.sh [<dir>]` | download the pinned wasi-sdk 34 and Wasmtime 48.0.11 into `<dir>` (`WASM_TOOLS`, default `~/.cache/simplicial-wasm`), checked by sha256, and print `WASI_SDK_PREFIX=` and `WASMTIME=` | `build_wasm.sh`; CI appends its output to `$GITHUB_ENV` |
 | `test.sh [<ctest args>]` | the engine's tests (ctest), in a sandbox (`sandbox.sh --`); run directly or by ctest, `paperboat_tests` refuses outside one | after `build.sh -DPAPERBOAT_BUILD_TESTS=ON` |
 | `check_bare_host.sh` | `check` on a bare Fedora host: no websockets or jsonschema, the protocol's conformance, a new C++ station | in `fedora:43` (CI); it fails on a machine with either module |
 | `changed.sh <name>=<paths>...` | whether a group of paths changed since the base (`BASE`), as `<name>=true\|false` | CI's `Changed paths`: what a pull request must run |

@@ -2,6 +2,27 @@
 # them, and serves the protocol over WebSocket (and a web station over HTTP, same port). A domain station links it and
 # provides only its descriptor, starters and own templates (GUIDELINES §6).
 
+# paperboat_run, the run core (#255): the station, the graph compiler, the cache, the run loop and its
+# executors, analyses. It builds for wasm32-wasip1 as well as natively, so it never touches a socket, a
+# process or a plugin; it reports through Emit. Everything else here is the native host, paperboat_core.
+add_library(paperboat_run ${PAPERBOAT_LIB_TYPE}
+  src/station.cpp
+  src/graph.cpp
+  src/cache.cpp
+  src/run.cpp
+  src/executors.cpp
+  src/analysis.cpp
+)
+add_library(paperboat::run ALIAS paperboat_run)
+target_include_directories(paperboat_run PUBLIC $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include> $<INSTALL_INTERFACE:${CMAKE_INSTALL_INCLUDEDIR}>)
+set_target_properties(paperboat_run PROPERTIES EXPORT_NAME run)
+target_link_libraries(paperboat_run
+  PUBLIC paperboat::toolkit nlohmann_json::nlohmann_json
+  PRIVATE paperboat_warnings)
+if(PAPERBOAT_CORE_ONLY)
+  return()
+endif()
+
 # The web station bridge (web/station.js), embedded so every station serves it.
 file(READ web/station.js PAPERBOAT_STATION_JS)
 configure_file(src/station_js.cpp.in ${CMAKE_CURRENT_BINARY_DIR}/station_js.cpp @ONLY)
@@ -15,13 +36,7 @@ else()
 endif()
 
 add_library(paperboat_core ${PAPERBOAT_LIB_TYPE}
-  src/station.cpp
-  src/graph.cpp
-  src/cache.cpp
-  src/run.cpp
-  src/executors.cpp
   src/session.cpp
-  src/analysis.cpp
   src/serve.cpp
   src/hubs.cpp
   src/workspace.cpp
@@ -40,7 +55,7 @@ target_include_directories(paperboat_core PUBLIC $<BUILD_INTERFACE:${CMAKE_CURRE
 target_compile_definitions(paperboat_core PRIVATE PAPERBOAT_VERSION="${PAPERBOAT_VERSION}")
 set_target_properties(paperboat_core PROPERTIES EXPORT_NAME core)
 target_link_libraries(paperboat_core
-  PUBLIC paperboat::toolkit nlohmann_json::nlohmann_json
+  PUBLIC paperboat::run paperboat::toolkit_host nlohmann_json::nlohmann_json
   PRIVATE ixwebsocket $<BUILD_INTERFACE:tomlplusplus::tomlplusplus> paperboat_warnings)
 if(WIN32)
   target_link_libraries(paperboat_core PRIVATE ws2_32 iphlpapi)  # port checks in station_manager

@@ -8,8 +8,10 @@ the `paperboat/0` WebSocket session server and the `paperboat` command-line tool
 ## Layout
 
 ```text
-toolkit/   paperboat::toolkit: built-in block and station packages, plugin loader and descriptor parser
-core/      paperboat::core: Station, Flow graph scheduler, solvers and WebSocket server
+toolkit/   paperboat::toolkit: built-in block and station packages, descriptor parser (run core);
+           paperboat::solvers; paperboat::toolkit_host: installers, platform layer, plugin loader (host)
+core/      paperboat::run: Station, graph compiler, run loop, executors (run core);
+           paperboat::core: session, WebSocket server, records, processes (host)
 tools/     paperboat CLI, paperboat-scratchpad and paperboat-catalog binaries
 tests/     Catch2 test suite and SDK test stations
 ```
@@ -22,6 +24,9 @@ Requires CMake 3.25+, Ninja and a C++20 compiler:
 cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release
 cmake --build build
 ```
+
+The run core alone for WebAssembly (`wasm32-wasip1`, the pinned wasi-sdk): `../scripts/build_wasm.sh`
+([Technical Manual](../docs/technical_manual.rst), "The run core and the host").
 
 ## Check
 

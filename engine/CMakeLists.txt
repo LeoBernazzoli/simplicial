@@ -15,13 +15,31 @@ set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 option(PAPERBOAT_BUILD_TESTS "Build the Catch2 tests" ${PROJECT_IS_TOP_LEVEL})
 option(PAPERBOAT_BUILD_TOOLS "Build paperboat-catalog" ${PROJECT_IS_TOP_LEVEL})
 include(GNUInstallDirs)
+# The run core alone (#255): paperboat_run, paperboat_toolkit and paperboat_solvers (with SUNDIALS), no host,
+# server, tools or scratchpad. What a WebAssembly build makes (wasm32-wasip1, CMakePresets.json's "wasm"), where
+# it is the default; a native build can ask for it too.
+set(_pb_core_only_default OFF)
+if(CMAKE_SYSTEM_NAME STREQUAL "WASI")
+  set(_pb_core_only_default ON)
+endif()
+option(PAPERBOAT_CORE_ONLY "Build only the run core (run, toolkit, solvers): no host, server or tools" ${_pb_core_only_default})
+if(CMAKE_SYSTEM_NAME STREQUAL "WASI")
+  if(NOT PAPERBOAT_CORE_ONLY)
+    message(FATAL_ERROR "A WebAssembly build is the run core only: the host (server, processes, installers) stays native")
+  endif()
+  # C++ exceptions in the new encoding (exnref); no fused multiply-add contracted by the compiler, so the
+  # module's doubles follow the source; no threads and no relaxed SIMD (wasm32-wasip1's defaults).
+  add_compile_options($<$<COMPILE_LANGUAGE:CXX>:-fwasm-exceptions> "$<$<COMPILE_LANGUAGE:CXX>:SHELL:-mllvm -wasm-use-legacy-eh=false>"
+                      -ffp-contract=off)
+  add_link_options(-fwasm-exceptions -lunwind)
+endif()
 option(PAPERBOAT_STATIC_RUNTIME "Link libstdc++ and libgcc statically, so a release binary needs only glibc" OFF)
 # Shared engine libraries (pb#352): one copy of the registry, the solvers' run defaults and the toolkit
 # code per process, so a toolkit is a plugin the hosts load at runtime and installs without an engine
 # rebuild. On for a standalone build on Linux and macOS; static when a station pulls
 # the engine in, and on Windows (its SDK uses the static MSVC runtime, #222).
 set(_pb_shared_default OFF)
-if(PROJECT_IS_TOP_LEVEL AND NOT WIN32)
+if(PROJECT_IS_TOP_LEVEL AND NOT WIN32 AND NOT CMAKE_SYSTEM_NAME STREQUAL "WASI")
   set(_pb_shared_default ON)
 endif()
 option(PAPERBOAT_SHARED_LIBS "Build paperboat_core, paperboat_toolkit and paperboat_solvers as shared libraries" ${_pb_shared_default})
@@ -79,6 +97,7 @@ else()
 endif()
 
 # WebSocket for engine/core's server.
+if(NOT PAPERBOAT_CORE_ONLY)
 set(USE_TLS OFF CACHE BOOL "" FORCE)
 set(USE_ZLIB OFF CACHE BOOL "" FORCE)
 set(IXWEBSOCKET_INSTALL ${PAPERBOAT_INSTALL} CACHE BOOL "" FORCE)  # the SDK links it: core uses it privately
@@ -86,6 +105,7 @@ FetchContent_Declare(ixwebsocket SYSTEM  # SYSTEM goes right after the name: CMa
   URL https://github.com/machinezone/IXWebSocket/archive/refs/tags/v12.1.0.tar.gz
   URL_HASH SHA256=55f3a5d3a1a2c5f19d737c24e6aced28d1200f8f5deb45ecd8e5d46f765b5288)
 FetchContent_MakeAvailable(ixwebsocket)
+endif()
 
 # Implicit solvers (solve.hpp: "cvode", "ida") from SUNDIALS (BSD-3, LLNL): CVODE and IDA only, static,
 # serial, no MPI, OpenMP, LAPACK or examples. Off: the engine has only its explicit solvers.
@@ -198,7 +218,7 @@ if(APPLE)
     endif()
     # The toolkit is not linked against core, so it needs the definition on its own target too.
     target_compile_definitions(paperboat_toolkit PUBLIC _LIBCPP_ENABLE_EXPERIMENTAL)
-    target_compile_definitions(paperboat_core PUBLIC _LIBCPP_ENABLE_EXPERIMENTAL)
+    target_compile_definitions(paperboat_run PUBLIC _LIBCPP_ENABLE_EXPERIMENTAL)
   endif()
 endif()
 
@@ -206,7 +226,11 @@ if(PAPERBOAT_INSTALL)
   include(CMakePackageConfigHelpers)
   set(PAPERBOAT_CMAKE_DIR ${CMAKE_INSTALL_LIBDIR}/cmake/Paperboat)
   # Shared, the libraries are the runtime's (the binary needs them); their link names and archives are the SDK's.
-  install(TARGETS paperboat_core paperboat_toolkit paperboat_solvers paperboat_warnings EXPORT PaperboatTargets
+  set(_pb_installed paperboat_run paperboat_toolkit paperboat_solvers paperboat_warnings)
+  if(NOT PAPERBOAT_CORE_ONLY)
+    list(APPEND _pb_installed paperboat_core paperboat_toolkit_host)
+  endif()
+  install(TARGETS ${_pb_installed} EXPORT PaperboatTargets
           ARCHIVE DESTINATION ${CMAKE_INSTALL_LIBDIR} COMPONENT dev
           LIBRARY DESTINATION ${CMAKE_INSTALL_LIBDIR} COMPONENT runtime NAMELINK_COMPONENT dev
           RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR} COMPONENT runtime)
@@ -225,6 +249,9 @@ endif()
 # Optional toolkit packages are self-contained folders with a toolkit.toml and a
 # CMakeLists.txt. The folder decides whether its dependency is available/enabled.
 file(GLOB optional_toolkit_manifests CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/toolkit/*/toolkit.toml")
+if(PAPERBOAT_CORE_ONLY)  # an optional toolkit is a native plugin until W2 links toolkits into the module
+  set(optional_toolkit_manifests "")
+endif()
 foreach(manifest IN LISTS optional_toolkit_manifests)
   get_filename_component(toolkit_dir "${manifest}" DIRECTORY)
   if(EXISTS "${toolkit_dir}/CMakeLists.txt")
@@ -249,10 +276,10 @@ endforeach()
 
 # The scratchpad station (base, math, signal, and installed optional toolkits, no domain).
 # Only a standalone engine build serves it; a station that pulls the engine in has its own.
-if(PROJECT_IS_TOP_LEVEL)
+if(PROJECT_IS_TOP_LEVEL AND NOT PAPERBOAT_CORE_ONLY)
   add_subdirectory(scratchpad)
 endif()
-if(PAPERBOAT_BUILD_TOOLS)
+if(PAPERBOAT_BUILD_TOOLS AND NOT PAPERBOAT_CORE_ONLY)
   add_subdirectory(tools)
 endif()
 # Stations (examples/stations/*-cpp) are projects of their own that use the engine; the
@@ -304,7 +331,7 @@ if(PROJECT_IS_TOP_LEVEL)
   include(CPack)
 endif()
 
-if(PAPERBOAT_BUILD_TESTS)
+if(PAPERBOAT_BUILD_TESTS AND NOT PAPERBOAT_CORE_ONLY)
   enable_testing()
   FetchContent_Declare(Catch2
     URL https://github.com/catchorg/Catch2/archive/refs/tags/v3.16.1.tar.gz

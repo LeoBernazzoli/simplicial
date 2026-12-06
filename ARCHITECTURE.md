@@ -26,15 +26,22 @@ page ── paperboat/0 ── simplicial-engine host <station> ── paperboat
 
 ## 2. Codemap
 
+- The engine is split in two (#255): the **run core** (`paperboat::run`, `paperboat::toolkit`, `paperboat::solvers`),
+  which computes every number of a run and builds natively and for `wasm32-wasip1` (`scripts/build_wasm.sh`, the
+  `wasm` preset, `PAPERBOAT_CORE_ONLY`), and the **host** (`paperboat::toolkit_host`, `paperboat::core`), native only.
+  `paperboat::core` links the run core, so a station links it as before. The ctest `run_core_reaches_no_host`
+  (`tests/core_boundary_test.cmake`) fails when a run core file includes a host header.
 - `engine/toolkit/`: `paperboat::toolkit`, the SDK (`Block`, `Step`, `StationObject`, `Model`,
-  value types), the descriptor loader, variables and expressions, the solvers (RK*, SUNDIALS cvode and
-  ida behind `PAPERBOAT_WITH_SUNDIALS`), the plugin loader, the toolkit and app installers, and the
+  value types), the descriptor loader, variables and expressions, and the built-in toolkits (run core);
+  `paperboat::solvers`, the solvers (RK*, SUNDIALS cvode and
+  ida behind `PAPERBOAT_WITH_SUNDIALS`; run core); `paperboat::toolkit_host`, the plugin loader, the toolkit and app
+  installers, the platform layer and updates (`installer`, `platform`, `self`, `update`, `plugin`; host). The
   built-in toolkits in `src/<package>/` (one folder per block, each with its `web/` instrument adapter); their home is
   here (the `simplicial-toolkit-base` repository is retired).
   Optional toolkits install into `engine/toolkit/<name>/` and are picked up at configure time.
-- `engine/core/`: `paperboat::core`, the graph compiler (`graph.cpp`: sort, loops), the run loop and
-  executors, the cache, the record, the `paperboat/0` session and server (`session.cpp`, `serve.cpp`),
-  `ProcessRunner` and the `StationManager`. `main.cpp`: a station's command line; `--run` writes the protocol's JSON
+- `engine/core/`: `paperboat::run` (run core: `station.cpp`, the graph compiler `graph.cpp`: sort, loops, the run loop
+  and executors, the cache, `analysis.cpp`) and `paperboat::core` (host: the record, the `paperboat/0` session and server (`session.cpp`, `serve.cpp`),
+  `ProcessRunner` and the `StationManager`). `main.cpp`: a station's command line; `--run` writes the protocol's JSON
   lines to a copy of stdout and points stdout at stderr while the station runs, so nothing else reaches them (#254). `remote.cpp`: Julia and Python stations (#7): `RemoteRuntime` holds the
   lease (paperboatd, started on demand) and the runtime's socket, loads the station file (`station.toml` `run`) and
   turns each type it registered into a normal template whose instance is a `RemoteBlock`, `RemoteStep`,
@@ -198,7 +205,9 @@ page ── paperboat/0 ── simplicial-engine host <station> ── paperboat
 4. **One engine.** Every framework capability (protocol, descriptors, variables, expressions, sorting,
    vector lifting, pacing) is implemented once in C++. An out-of-process adapter implements only
    `Block`, `Step`, `StationObject`, `Model` and `DomainState` (`remote.cpp`: all but `DomainState` so far).
-5. **Dependencies point one way.** `engine/toolkit` never depends on `engine/core` or networking; only
+5. **Dependencies point one way.** `engine/toolkit` never depends on `engine/core` or networking; the run core
+   (`paperboat::run`, `paperboat::toolkit`, `paperboat::solvers`) never depends on the host (`paperboat::toolkit_host`,
+   `paperboat::core`), a process, a plugin or the OS, so it builds for WebAssembly (#255); only
    `engine/core/src/serve.cpp` touches WebSockets; `Run` and `Executor` emit through the `Emit`
    callback; core and toolkit never name an example station or an external simulation tool.
 6. **Variables are resolved before construction.** `{"var"}`/`{"expr"}` references are resolved before

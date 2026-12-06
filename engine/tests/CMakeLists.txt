@@ -13,6 +13,25 @@ else()
   message(STATUS "python3 not found: the install-tree bundle check is off")
 endif()
 
+# The run core reaches no host header (#255): paperboat_run's, paperboat_toolkit's and paperboat_solvers' sources
+# and the run's headers.
+file(GLOB core_boundary_files "${CMAKE_CURRENT_SOURCE_DIR}/../toolkit/include/paperboat/toolkit/*.hpp")
+list(FILTER core_boundary_files EXCLUDE REGEX "/(installer|platform|self|update|plugin)\\.hpp$")
+foreach(header IN ITEMS run graph executor station cache)
+  list(APPEND core_boundary_files "${CMAKE_CURRENT_SOURCE_DIR}/../core/include/paperboat/core/${header}.hpp")
+endforeach()
+foreach(target IN ITEMS paperboat_run paperboat_toolkit paperboat_solvers)
+  get_target_property(target_sources ${target} SOURCES)
+  get_target_property(target_dir ${target} SOURCE_DIR)
+  foreach(source IN LISTS target_sources)
+    cmake_path(ABSOLUTE_PATH source BASE_DIRECTORY "${target_dir}")
+    list(APPEND core_boundary_files "${source}")
+  endforeach()
+endforeach()
+list(JOIN core_boundary_files "|" core_boundary_files)
+add_test(NAME run_core_reaches_no_host
+  COMMAND ${CMAKE_COMMAND} "-DFILES=${core_boundary_files}" -P ${CMAKE_CURRENT_SOURCE_DIR}/core_boundary_test.cmake)
+
 # The release tarball's folder (scripts/pack.sh) opens a flow on its scratchpad (#92).
 if(UNIX)
   add_test(NAME release_opens_on_scratchpad COMMAND sh ${CMAKE_CURRENT_SOURCE_DIR}/release_test.sh ${CMAKE_BINARY_DIR})
@@ -131,7 +150,7 @@ endif()
 
 # the signal test's own process: signals sent across the start of the paperboat it asks (paperboat#256)
 add_executable(toolkit_signal_probe toolkit_signal_probe.cpp)
-target_link_libraries(toolkit_signal_probe PRIVATE paperboat::toolkit paperboat_warnings)
+target_link_libraries(toolkit_signal_probe PRIVATE paperboat::toolkit_host paperboat_warnings)
 target_compile_definitions(paperboat_tests PRIVATE PAPERBOAT_TEST_SIGNAL_PROBE="$<TARGET_FILE:toolkit_signal_probe>")
 add_dependencies(paperboat_tests toolkit_signal_probe)
 
