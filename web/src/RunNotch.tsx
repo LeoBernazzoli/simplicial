@@ -5,7 +5,7 @@
 // settings) and ⋯ (the next run's length and ∞, loop, Run settings…). It never covers the Flow's canvas tools; the
 // minimap steps aside when there is no room.
 import { useEffect, useRef, useState, type Ref } from "react";
-import { Key, Notch, NotchKey, Popover, Select, type NotchAvoid, type NotchHandle } from "@paperboatlab/ui";
+import { Key, Notch, NotchChip, NotchSep, NotchTime, Popover, Select, type NotchAvoid, type NotchHandle } from "@paperboatlab/ui";
 import type { RunState } from "./engine.ts";
 import type { RunSettings } from "./protocol.ts";
 import { REPLAY_SPEEDS, type Playback, type ReplayState } from "./replay.ts";
@@ -16,6 +16,9 @@ import { fidelity, peekOf } from "./runNotch.ts";
 import { changed } from "./runSettings.ts";
 
 const AVOID: NotchAvoid[] = [".hub-fly", ".pg-flow .canvas-tools", { selector: ".pg-flow .react-flow__panel.bottom.right", yieldTo: true }];
+/** What a narrow room drops, in turn (the kit's Notch `drops`, app.css): the fidelity (Run settings is under ⋯ too); then
+ *  the time's length and the keys' words, a shorter line; then the time and the speed (under ⋯). */
+const DROPS = ["fidelity", "short", "tight"];
 
 type Next = { defaults: RunSettings; value: RunSettings; onChange: (v: RunSettings) => void };
 /** Only what changed from the station's defaults goes with the run. */
@@ -105,7 +108,7 @@ export function RunNotch(p: RunNotchProps) {
     <>
       <span className={`vh run-state run-status${p.run ? ` status-${p.run.status}` : ""}`} data-status={p.run?.status ?? ""} aria-live="polite" aria-atomic="true">{status}</span>
       <Notch label="Run controls" shortcut={null} keys="Ctrl ." handle={p.handle} openOn={p.run?.id} avoid={AVOID}
-        peek={<NotchKey icon={peek.icon} ring={peek.ring} progress={peek.progress} tone={peek.tone}>{peek.time}{peek.unit && <i> {peek.unit}</i>}</NotchKey>}>
+        peek={peek} drops={DROPS}>
         {/* Esc closes the notch while it is open (the kit handles it); only a closed notch leaves Esc to stop a run */}
         <span className="run-player" data-own-keys>
           {p.running
@@ -113,14 +116,14 @@ export function RunNotch(p: RunNotchProps) {
             : <Key kind="primary" icon="play" aria-label="Run" disabled={!!p.whyNot} title={p.whyNot || "Run (Ctrl R)"} onClick={p.onRun}><span className="run-word">Run</span></Key>}
           {timeline && <Key kind="quiet" round icon={playing ? "debug-pause" : "play"} label={playing ? "Pause the replay" : "Replay the run"} onClick={() => p.controls.play(!playing)} />}
           {/* Pause and Step for a run in progress go here once paperboat/0 has run.pause and run.step (simplicial#204) */}
-          <i className="sep" />
+          <NotchSep />
           {failed ? <span className="run-status status-failed" title={p.failed}>{p.failed ?? "failed"}</span> : <>
-            <span className="run-time">{time.toFixed(digits)} <i>/ {duration > 0 || timeline ? `${+to.toFixed(digits)} s` : "∞"}</i></span>
+            <NotchTime className="run-time" value={time.toFixed(digits)} unit={`/ ${duration > 0 || timeline ? `${+to.toFixed(digits)} s` : "∞"}`} />
             <RunLine from={from} to={to} time={time} playing={playing} controls={timeline ? p.controls : undefined} />
           </>}
           <span className="run-speed">{speed}</span>
-          <i className="sep before-fidelity" />
-          <button type="button" className="run-fidelity" disabled={!p.onSettings} title="Run settings: the solver and the clock step" onClick={p.onSettings}>{fidelity(p.value, p.defaults)}</button>
+          <NotchSep className="before-fidelity" />
+          <NotchChip className="run-fidelity" disabled={!p.onSettings} title="Run settings: the solver and the clock step" onClick={p.onSettings}>{fidelity(p.value, p.defaults)}</NotchChip>
           <span ref={moreRef} className="run-more">
             <Key kind="quiet" round icon="kebab-vertical" label="More: the run's length, loop, run settings" aria-expanded={more} onClick={toggleMore} />
             {more && (

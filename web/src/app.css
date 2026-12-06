@@ -74,24 +74,24 @@ body { background: var(--surface-ground); color: var(--text); font: var(--size-s
 .win[data-mode="lookout"].nost .pcol { grid-template-columns: minmax(0, 1fr) var(--flw); grid-template-areas: "bd fl"; }
 /* the run notch (RunNotch.tsx, on the kit's Notch): the player in the bay's bottom edge, over no strip of its own */
 .run-player { display: contents; }
-/* a narrow room (a 960 px window; the notch's room is the container) drops the fidelity first: Run settings is under ⋯
-   too; narrower still, it wraps to a second row (the kit's) */
-@container (max-width: 640px) { .run-player > .run-fidelity, .run-player > .sep.before-fidelity { display: none; } }
+/* a narrow room (a 960 px window; the kit's Notch `drops`, RunNotch.tsx DROPS: as few go as let it fit) drops the
+   fidelity first: Run settings is under ⋯ too */
+:where(.notch-content[data-drop~="fidelity"]) .run-player > .run-fidelity, :where(.notch-content[data-drop~="fidelity"]) .run-player > .sep.before-fidelity { display: none; }
 /* narrower still (960 px at 125 %): the time without its length, Run and Stop by their glyphs, a shorter line, a narrower speed */
-@container (max-width: 420px) { .run-player .run-time i, .run-player .run-word { display: none; } .run-player .replay-line { flex-basis: 90px; } .run-player .select-wrap { min-width: 58px; } }
+:where(.notch-content[data-drop~="short"]) .run-player .run-time i, :where(.notch-content[data-drop~="short"]) .run-player .run-word { display: none; }
+:where(.notch-content[data-drop~="short"]) .run-player .replay-line { flex-basis: 90px; }
+:where(.notch-content[data-drop~="short"]) .run-player .select-wrap { min-width: 58px; }
 /* narrowest (960 px at 125 %): no time (the key at rest has it), the speed under ⋯ */
-@container (max-width: 320px) { .run-player .run-time, .run-player > .sep:first-of-type { display: none; } .run-player .replay-line { flex-basis: 64px; } .run-player .run-speed { display: none; } }
-.run-player .sep { width: 1px; height: 18px; background: var(--line); flex: none; }
-.run-player .run-time { font: var(--size-xs) var(--font-mono); font-variant-numeric: tabular-nums; }
-.run-player .run-time i { font-style: normal; color: var(--text-muted); }
-.run-player .run-status.status-failed { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; font: var(--size-xs) var(--font-mono); color: var(--danger-text); }
+:where(.notch-content[data-drop~="tight"]) .run-player .run-time, :where(.notch-content[data-drop~="tight"]) .run-player > .sep:first-of-type { display: none; }
+:where(.notch-content[data-drop~="tight"]) .run-player .replay-line { flex-basis: 64px; }
+:where(.notch-content[data-drop~="tight"]) .run-player .run-speed { display: none; }
+/* a failure keeps its words (16 characters, or all of a shorter one) while the fidelity, the keys' words and the speed drop
+   first; a length, not a percentage, so the content's own width counts it (a percentage of the content is cyclic, counted as 0) */
+.run-player .run-status.status-failed { flex: 1; min-width: 16ch; min-width: calc-size(max-content, min(size, 16ch)); overflow: hidden; text-overflow: ellipsis; font: var(--size-xs) var(--font-mono); color: var(--danger-text); }
 .run-player .key[aria-pressed="true"] { color: var(--accent-text); }
 .run-player .select-wrap { flex: none; min-width: 66px; }  /* wider for a custom speed (12.35×): never cut */
 /* the speed a step further from the line than the notch's gap: 16 px (--space-4), its thumb never at the well */
 .run-player .run-speed > .select-wrap { margin-inline-start: var(--space-2); }
-.run-fidelity { all: unset; flex: none; height: 24px; padding: 0 8px; border-radius: var(--radius-sm); font: var(--size-2xs) var(--font-mono); color: var(--text-muted); cursor: pointer; }
-.run-fidelity:hover:not(:disabled) { background: var(--surface-sunken); color: var(--text); }
-.run-fidelity:focus-visible { outline: 2px solid var(--focus); }
 .run-more { display: inline-flex; flex: none; }  /* not positioned: ⋯ is placed in the notch's room */
 /* ⋯ floats over the page above its key (RunNotch: the kit's Popover): the notch's content may scroll and would clip it */
 .run-more-pop { display: grid; gap: 8px; justify-items: start; white-space: nowrap; }

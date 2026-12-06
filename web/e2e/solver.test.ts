@@ -551,6 +551,35 @@ test("Esc closes the run notch while it is open, even only hovered, and stops a 
   await until("the run stopped", `document.querySelector(".run-state").dataset.status === "cancelled"`);
 }, { bin: STATION, flow: { ...sineOn([], [{ from: ["sine", "y"], to: ["scope", "a"] }]), run: { duration: 60, dt: 0.2, speed: 1 } } }));
 
+test("a failed run keeps its words in a narrow notch: the fidelity and the keys' words drop first (960×600 at 125 %)", { skip: missing, timeout: 180_000 }, () => onStation("notch-failed-narrow", async (page, shot) => {
+  const { cmd, run, until } = page;
+  // a Paperboat window at 125 % zooms itself: 960×600 is 768×480 CSS px, 1.25 device px each
+  await cmd("Emulation.setDeviceMetricsOverride", { width: 768, height: 480, deviceScaleFactor: 1.25, mobile: false });
+  await openNotch(page);
+  await page.click(".notch-content .key.primary", "Run");
+  // the variable block names a variable the station has none of: it fails, and the run with it
+  await until("the run failed", `document.querySelector(".notch-full .run-status.status-failed")`, 40000);
+  await openNotch(page);
+  await sleep(600);  // it rises, then widens
+  const measure = () => run<{ sw: number; cw: number; drop: string; whole: boolean; fits: boolean; width: number; ch16: number; text: string }>(`(() => {
+    const c = document.querySelector(".notch-content"), f = c.querySelector(".run-status.status-failed");
+    const probe = document.createElement("span");
+    probe.style.cssText = "position: absolute; visibility: hidden; width: 16ch";
+    f.append(probe);
+    const ch16 = probe.offsetWidth;
+    probe.remove();
+    return { sw: c.scrollWidth, cw: c.clientWidth, drop: c.dataset.drop ?? "", whole: f.scrollWidth <= f.clientWidth + 1, fits: c.scrollWidth <= c.clientWidth + 1, width: f.clientWidth, ch16, text: f.textContent };
+  })()`);
+  await shot("notch-failed-narrow");
+  // a block with a long name failed: its failure keeps 16 characters while the fidelity drops, never cut to "pi…"
+  const fit = await measure();
+  assert.equal(fit.text, "pid_controller_outer_loop failed", "the notch names the failed block");
+  assert.equal(fit.fits, true, `the content fits its room: ${JSON.stringify(fit)}`);
+  assert.match(fit.drop, /fidelity/, `the fidelity drops before the failure gives way: ${JSON.stringify(fit)}`);
+  assert.ok(fit.width >= fit.ch16 - 1, `the failure keeps 16 characters: ${JSON.stringify(fit)}`);
+  await cmd("Emulation.setDeviceMetricsOverride", { width: 1440, height: 900, deviceScaleFactor: 1, mobile: false });
+}, { bin: STATION, flow: { flow: { nodes: [{ id: "pid_controller_outer_loop", type: "variable", params: { name: "nope" }, pos: [0, 0] }, { id: "scope", type: "scope", pos: [400, 0] }], edges: [{ from: ["pid_controller_outer_loop", "y"], to: ["scope", "a"] }] }, run: { duration: 4, dt: 0.2 } } }));
+
 test("Ctrl . with Run disabled puts focus in the run notch (its first enabled control), and again gives it back", { skip: missing, timeout: 180_000 }, () => onStation("notch-disabled", async (page) => {
   const { run, until, key } = page;
   await until("Run disabled", `document.querySelector(".notch-content .key.primary")?.disabled`);
