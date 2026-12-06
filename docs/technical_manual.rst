@@ -106,6 +106,22 @@ without Wasmtime's NaN canonicalisation, which is slow.
 - The rule covers our code. SUNDIALS (C, third-party) is linked into the module but not linted; as far as
   we know CVODE and IDA never branch on a NaN's sign, and W5's bit-for-bit runs on six platforms test it.
 
+A run a step at a time
+~~~~~~~~~~~~~~~~~~~~~~
+
+A station module's host asks for each major step itself
+(`simplicial#256 <https://github.com/paperboatlab/simplicial/issues/256>`_), so the clock executor's loop is a
+step at a time:
+
+- ``ClockSteps`` takes one major step per call (a pass, the station objects and the domain state advanced over
+  it, a frame when one is due). The clock executor takes them all, so a native run is unchanged.
+- ``SteppedRun`` is ``core::run``'s run taken a step at a time: the same messages and records in the same order,
+  which ``run_steps_test.cpp`` checks for every solver, adaptive steps, events and failures. ``Run::start`` and
+  ``Run::end`` are ``Run::go`` in parts.
+- A stepped run runs as fast as it can (no real-time pacing, speed 0): its host keeps real time.
+- Only a run on the clock is taken a step at a time. A Step flow, a run-once or a station's own executor fails
+  at once and says why; those still run through ``core::run``.
+
 The run core's tests
 ~~~~~~~~~~~~~~~~~~~~
 

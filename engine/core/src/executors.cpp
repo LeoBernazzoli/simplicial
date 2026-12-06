@@ -22,44 +22,10 @@ constexpr int kMaxHops = 100;  // instant blocks one path passes in a clock step
 class Clock final : public Executor {
  public:
   std::string execute(Run& run) override {
-    const auto& s = run.settings();
-    char what[96];
-    if (s.duration <= 0)
-      std::snprintf(what, sizeof what, "running %zu blocks on %zu station objects indefinitely",
-                    run.graph().order.size(), run.station().size());
-    else
-      std::snprintf(what, sizeof what, "running %zu blocks on %zu station objects for %s s", run.graph().order.size(),
-                    run.station().size(), toolkit::number_text(s.duration).c_str());
-    run.log("info", what);
-    const int steps = s.duration > 0 ? static_cast<int>(std::lround(s.duration / s.dt)) : 0;
-    const double eps = 1e-9 * std::max(1.0, s.duration);
-    bool fixed = true;  // every step so far the clock step: t is k·dt, as it always was
-    double t = 0, framed = 0;
-    for (int k = 0;; ++k) {
+    ClockSteps steps(run);
+    do {
       if (run.cancelled()) return "cancelled";
-      const double h = run.next_step(t, s.duration > 0 ? s.duration - t : 0);
-      fixed = fixed && h == s.dt;
-      run.at_time(t);
-      const Samples samples = run.pass();  // blocks see dt as the step since the last pass
-      run.context().dt = h;              // the step the station objects now take
-      const auto ended = run.advance();
-      const double taken = run.context().dt;  // an event (a zero crossing) may end it sooner (#114)
-      fixed = fixed && taken == s.dt;
-      const bool last = s.duration > 0 && (fixed ? k == steps : t >= s.duration - eps);
-      const auto progress = s.duration > 0 ? std::optional(last ? 1.0 : std::min(1.0, t / s.duration)) : std::nullopt;
-      // a frame every emit_every clock steps, or that much sim time when a solver sets the steps
-      const bool due = fixed ? k % s.emit_every == 0 : t - framed >= s.emit_every * s.dt - eps;
-      if (due || last || ended) {
-        run.frame(samples, progress);
-        framed = t;
-      }
-      if (ended) {
-        run.log("warn", *ended);
-        break;
-      }
-      if (last) break;
-      t = fixed ? (k + 1) * s.dt : t + taken;
-    }
+    } while (steps.step());
     return "done";
   }
 };
@@ -251,6 +217,49 @@ class Steps final : public Executor {
 };
 
 }  // namespace
+
+ClockSteps::ClockSteps(Run& run) : run_(run) {
+  const auto& s = run.settings();
+  char what[96];
+  if (s.duration <= 0)
+    std::snprintf(what, sizeof what, "running %zu blocks on %zu station objects indefinitely",
+                  run.graph().order.size(), run.station().size());
+  else
+    std::snprintf(what, sizeof what, "running %zu blocks on %zu station objects for %s s", run.graph().order.size(),
+                  run.station().size(), toolkit::number_text(s.duration).c_str());
+  run.log("info", what);
+  steps_ = s.duration > 0 ? static_cast<int>(std::lround(s.duration / s.dt)) : 0;
+  eps_ = 1e-9 * std::max(1.0, s.duration);
+}
+
+bool ClockSteps::step() {
+  if (over_) return false;
+  const auto& s = run_.settings();
+  const double h = run_.next_step(t_, s.duration > 0 ? s.duration - t_ : 0);
+  fixed_ = fixed_ && h == s.dt;
+  run_.at_time(t_);
+  const Samples samples = run_.pass();  // blocks see dt as the step since the last pass
+  run_.context().dt = h;                // the step the station objects now take
+  const auto ended = run_.advance();
+  const double taken = run_.context().dt;  // an event (a zero crossing) may end it sooner (#114)
+  fixed_ = fixed_ && taken == s.dt;
+  const bool last = s.duration > 0 && (fixed_ ? k_ == steps_ : t_ >= s.duration - eps_);
+  const auto progress = s.duration > 0 ? std::optional(last ? 1.0 : std::min(1.0, t_ / s.duration)) : std::nullopt;
+  // a frame every emit_every clock steps, or that much sim time when a solver sets the steps
+  const bool due = fixed_ ? k_ % s.emit_every == 0 : t_ - framed_ >= s.emit_every * s.dt - eps_;
+  if (due || last || ended) {
+    run_.frame(samples, progress);
+    framed_ = t_;
+  }
+  if (ended) run_.log("warn", *ended);
+  if (ended || last) {
+    over_ = true;
+    return false;
+  }
+  t_ = fixed_ ? (k_ + 1) * s.dt : t_ + taken;
+  ++k_;
+  return true;
+}
 
 std::unique_ptr<Executor> clock_executor() { return std::make_unique<Clock>(); }
 std::unique_ptr<Executor> once_executor() { return std::make_unique<Once>(); }

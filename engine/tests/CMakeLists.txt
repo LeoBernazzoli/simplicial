@@ -16,6 +16,7 @@ add_executable(paperboat_core_tests
   math_signal_test.cpp
   matrix_test.cpp
   vector_test.cpp
+  run_steps_test.cpp
   list_test.cpp
   nan_test.cpp
   sample_test.cpp

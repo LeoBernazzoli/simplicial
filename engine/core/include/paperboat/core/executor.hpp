@@ -73,6 +73,12 @@ class Run {
   // with the station's executor (or the default) and reports the end. Returns "done",
   // "failed" or "cancelled".
   std::string go(const json& graph, const json& station, const json& variables = nullptr);
+  // go() in parts, for a run taken a step at a time (SteppedRun): start() makes the station and graph and plans
+  // the run as go() does, and returns false when that failed (the run has then finished, failed); end() reports
+  // the end as go() does: with a status, or "failed" with what a step threw.
+  bool start(const json& graph, const json& station, const json& variables = nullptr);
+  std::string end(const std::string& status);
+  std::string end(const std::exception& error);
 
   // ---- For executors ----
   Graph& graph() { return g_; }
@@ -321,6 +327,27 @@ class Executor {
   virtual std::string execute(Run& run) = 0;
 };
 
+// The clock executor's loop, a major step at a time (#256): clock_executor() takes every step, a station
+// module's ABI one per call. Logs what it runs when made.
+class ClockSteps {
+ public:
+  explicit ClockSteps(Run& run);
+  // One major step: a pass, the station objects and the domain state advanced over it, a frame when one is due.
+  // Returns false once it was the run's last (its duration reached, or the domain state ended the run).
+  bool step();
+  // The run clock at the start of the next step (after the last: where the last one started).
+  double t() const { return t_; }
+
+ private:
+  Run& run_;
+  int steps_ = 0;     // the clock steps in the duration (0: no end)
+  double eps_ = 0;    // how close to the duration counts as there
+  bool fixed_ = true;  // every step so far the clock step: t is k·dt, as it always was
+  double t_ = 0, framed_ = 0;
+  int k_ = 0;
+  bool over_ = false;
+};
+
 std::unique_ptr<Executor> clock_executor();
 std::unique_ptr<Executor> once_executor();
 std::unique_ptr<Executor> step_executor();
@@ -328,5 +355,35 @@ std::unique_ptr<Executor> step_executor();
 // The core's choice: steps if the graph has step blocks or stories, else once or clock by
 // the settings' mode.
 std::unique_ptr<Executor> default_executor(const Graph& graph, const RunSettings& settings);
+
+// A clock run taken a major step at a time (the station ABI, #256): core::run's run, with the same messages and
+// records in the same order, but its caller asks for each step and paces it. It runs as fast as it can
+// (RunSettings::real_time off, speed 0): the host keeps real time. A Step flow, a run-once and a station's own
+// executor run only through core::run: such a run fails at once, and unsupported() says why.
+class SteppedRun {
+ public:
+  SteppedRun(std::string id, const json& graph, const json& station, const Station& spec, Emit emit, const json& settings = nullptr,
+             const json& variables = nullptr, Records records = nullptr);
+  ~SteppedRun();
+  SteppedRun(const SteppedRun&) = delete;
+  SteppedRun& operator=(const SteppedRun&) = delete;
+  // Takes the next major step. Returns false once the run has finished; status() then says how.
+  bool step();
+  // The run clock at the start of the next step.
+  double t() const;
+  // "" while it runs, then "done" or "failed".
+  const std::string& status() const { return status_; }
+  // Whether it failed because the graph doesn't run on the clock (a Step flow, a run-once, its own executor).
+  bool unsupported() const { return unsupported_; }
+  // The run, for its graph and station (null when its settings were refused).
+  Run* run() { return run_.get(); }
+
+ private:
+  RunSettings settings_;
+  std::unique_ptr<Run> run_;
+  std::unique_ptr<ClockSteps> steps_;
+  std::string status_;
+  bool unsupported_ = false;
+};
 
 }  // namespace paperboat::core

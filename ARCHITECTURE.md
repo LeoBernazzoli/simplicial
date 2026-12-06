@@ -40,7 +40,7 @@ page ── paperboat/0 ── simplicial-engine host <station> ── paperboat
   here (the `simplicial-toolkit-base` repository is retired).
   Optional toolkits install into `engine/toolkit/<name>/` and are picked up at configure time.
 - `engine/core/`: `paperboat::run` (run core: `station.cpp`, the graph compiler `graph.cpp`: sort, loops, the run loop
-  and executors, the cache, `analysis.cpp`, `sample.cpp`: a sample's `signal` message, the host's JSON for the run's
+  and executors (the clock's a step at a time in `ClockSteps`, and `SteppedRun` for the station ABI, #256), the cache, `analysis.cpp`, `sample.cpp`: a sample's `signal` message, the host's JSON for the run's
   flat records) and `paperboat::core` (host: the record, the `paperboat/0` session and server (`session.cpp`, `serve.cpp`),
   `ProcessRunner` and the `StationManager`). `main.cpp`: a station's command line; `--run` writes the protocol's JSON
   lines to a copy of stdout and points stdout at stderr while the station runs, so nothing else reaches them (#254).

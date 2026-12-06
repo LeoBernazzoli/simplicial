@@ -283,7 +283,7 @@ Run::Run(std::string id, const Station& spec, RunSettings settings, Emit emit, K
   ctx_.frame_fn = &frame_;
 }
 
-std::string Run::go(const json& graph_given, const json& station_given, const json& variables) {
+bool Run::start(const json& graph_given, const json& station_given, const json& variables) {
   pace_wall_ = std::chrono::steady_clock::now();
   pace_t_ = 0;
   paced_ = true;
@@ -300,7 +300,8 @@ std::string Run::go(const json& graph_given, const json& station_given, const js
     live_variables_ = variable_values(vars_);
   } catch (const toolkit::VariableError& err) {
     fail(names_node(graph_given, station_given, err.where) ? err.where : "", std::string("invalid variables: ") + err.what());
-    return finish("failed");
+    finish("failed");
+    return false;
   }
   try {
     objects_ = make_station(station_json, *spec_.catalog);
@@ -345,10 +346,12 @@ std::string Run::go(const json& graph_given, const json& station_given, const js
     }
   } catch (const GraphError& err) {
     fail(err.node, std::string("invalid graph: ") + err.what());
-    return finish("failed");
+    finish("failed");
+    return false;
   } catch (const std::exception& err) {  // malformed JSON
     emit_(log_msg("error", std::string("invalid graph: ") + err.what()));
-    return finish("failed");
+    finish("failed");
+    return false;
   }
   {
     const json first = scene_message(objects_, state_.get(), spec_.view);
@@ -371,7 +374,8 @@ std::string Run::go(const json& graph_given, const json& station_given, const js
     sample_times();
   } catch (const GraphError& err) {
     fail(err.node, err.what());
-    return finish("failed");
+    finish("failed");
+    return false;
   }
   // A continuous block (a Sine) is evaluated at the solver's steps, so it follows the solver too.
   // (With no continuous state, the hits of a discrete block hold every step to the clock: nothing follows it then.)
@@ -385,17 +389,28 @@ std::string Run::go(const json& graph_given, const json& station_given, const js
   const bool adaptive = settings_.solver == "rk45" || settings_.solver == "cvode" || settings_.solver == "ida";
   integrated_ = settings_.mode != RunSettings::Mode::Clock || !follows ? "none"
                 : continuous_blocks_ && !hits_ && adaptive ? "solver" : "clock";
+  return true;
+}
+
+std::string Run::go(const json& graph, const json& station, const json& variables) {
+  if (!start(graph, station, variables)) return "failed";
   try {
     auto executor = spec_.executor ? spec_.executor(g_, settings_) : nullptr;
     if (!executor) executor = default_executor(g_, settings_);
     return finish(executor->execute(*this));
-  } catch (const GraphError& err) {  // a path looped, a Step flow without a hat…
-    fail(err.node.empty() ? failed_ : err.node, err.what());
-    return finish("failed");
-  } catch (const std::exception& err) {  // a block found its inputs unusable, or failed:
-    fail(failed_, err.what());          // the run fails, never the station
-    return finish("failed");
+  } catch (const std::exception& err) {
+    return end(err);
   }
+}
+
+std::string Run::end(const std::string& status) { return finish(status); }
+
+std::string Run::end(const std::exception& error) {
+  if (const auto* err = dynamic_cast<const GraphError*>(&error))  // a path looped, a Step flow without a hat…
+    fail(err->node.empty() ? failed_ : err->node, err->what());
+  else  // a block found its inputs unusable, or failed: the run fails, never the station
+    fail(failed_, error.what());
+  return finish("failed");
 }
 
 // An error, tagged with the block (or station object) at fault, which the UI marks.
@@ -1843,5 +1858,67 @@ std::string run(const std::string& id, const json& graph, const json& station, c
   toolkit::solve::set_defaults({s.solver, s.solver_options});
   return Run(id, spec, s, emit, keys, stop, tune, speed, cache, records).go(graph, station, variables);
 }
+
+namespace {
+// This thread's "auto" solvers: the run's while it is made and while it steps, as they were after (as core::run).
+struct SolverDefaults {
+  explicit SolverDefaults(const RunSettings& s) { toolkit::solve::set_defaults({s.solver, s.solver_options}); }
+  SolverDefaults(const SolverDefaults&) = delete;
+  SolverDefaults& operator=(const SolverDefaults&) = delete;
+  ~SolverDefaults() { toolkit::solve::set_defaults(before); }
+  toolkit::solve::Defaults before = toolkit::solve::defaults();
+};
+}  // namespace
+
+SteppedRun::SteppedRun(std::string id, const json& graph, const json& station, const Station& spec, Emit emit,
+                       const json& settings, const json& variables, Records records) {
+  try {
+    settings_ = with_overrides(spec.run, settings);
+  } catch (const std::invalid_argument& err) {  // as core::run reports it
+    emit({{"type", "run.started"}, {"run", id}});
+    emit(log_msg("error", err.what()));
+    emit({{"type", "run.finished"}, {"run", id}, {"status", "failed"}});
+    status_ = "failed";
+    return;
+  }
+  settings_.real_time = false;  // the host keeps real time
+  settings_.speed = 0;
+  const SolverDefaults defaults(settings_);
+  run_ = std::make_unique<Run>(std::move(id), spec, settings_, std::move(emit), nullptr, std::stop_token{}, nullptr, nullptr, nullptr,
+                               std::move(records));
+  if (!run_->start(graph, station, variables)) {
+    status_ = "failed";
+    return;
+  }
+  if (spec.executor || run_->graph().has_steps || settings_.mode != RunSettings::Mode::Clock) {
+    unsupported_ = true;
+    run_->log("error", spec.executor ? "this station runs its graphs its own way, which can't be taken a step at a time"
+                       : run_->graph().has_steps ? "a Step flow can't be taken a step at a time yet: only a run on the clock can"
+                                                 : "a run-once can't be taken a step at a time: only a run on the clock can");
+    status_ = run_->end(std::string("failed"));
+    return;
+  }
+  try {
+    steps_ = std::make_unique<ClockSteps>(*run_);
+  } catch (const std::exception& err) {
+    status_ = run_->end(err);
+  }
+}
+
+SteppedRun::~SteppedRun() = default;
+
+bool SteppedRun::step() {
+  if (!status_.empty()) return false;
+  const SolverDefaults defaults(settings_);
+  try {
+    if (steps_->step()) return true;
+    status_ = run_->end(std::string("done"));
+  } catch (const std::exception& err) {
+    status_ = run_->end(err);
+  }
+  return false;
+}
+
+double SteppedRun::t() const { return steps_ ? steps_->t() : 0.0; }
 
 }  // namespace paperboat::core
