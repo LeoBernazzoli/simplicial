@@ -77,7 +77,8 @@ Running one headless
 the page, reading it as the page does: its ``flow`` and ``run``, and, in format 1, the station's
 starter with the ``overrides`` applied (the variables, then the objects removed, changed and added)
 and the flow's own ``variables`` after the station's. A format 0 file's ``station_objects`` are taken
-whole, and its ``variables`` replace the station's of the same name (the others are kept). An override
+whole, and its ``variables`` replace the station's of the same name (the others are kept); in a file
+that says format 1 they are not read, and a ``warn`` line says so. An override
 that no longer fits is left out of the run, said as a ``warn`` log line and listed in the record's
 ``left_out``; the file is not changed. ``--var name=value`` is set over the flow's variables. A file
 whose parts don't have their shape (``overrides`` not an object, an added object without an ``id``, a node whose ``id`` isn't text…)

@@ -314,6 +314,9 @@ FlowStart read_flow(const toolkit::Catalog& catalog, const json& psf) {
     return start;
   }
   // Format 1: the overrides over the station's starter, as the page applies them (web/src/project.ts applyOverrides).
+  // Format 0's full copies in a file that says 1 (a hand-written one): left out, with a word (#304).
+  if (psf.contains("station_objects"))
+    start.misfits.push_back("station_objects: format 1 reads the Station's changes from \"overrides\", not \"station_objects\" (format 0's)");
   const json overrides = part(psf, "overrides", json::object());
   expect(overrides.is_object(), "\"overrides\" is not an object");
   const json variable_changes = part(overrides, "variables", json::object());

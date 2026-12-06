@@ -407,6 +407,28 @@ TEST_CASE("a format 1 flow file removes, changes and adds station objects, leavi
   CHECK(core::flow_start(catalog, removing).station.at("objects").empty());
 }
 
+TEST_CASE("a format 1 flow file's station_objects are left out with a word, not silently (#304)") {
+  const auto& catalog = rig::catalog();
+  // format 0's copies in a file that says format 1 (hand-written): format 1 reads overrides only
+  json psf = {{"paperboat", 1}, {"station", {{"name", "rig"}}}, {"flow", json::parse(catalog.graph)}};
+  psf["station_objects"] = {{"objects", json::array({json{{"id", "slider-1"}, {"type", "slider"}, {"props", {{"mass", 9}}}}})}};
+  const auto start = core::flow_start(catalog, psf);
+  CHECK(start.station.at("objects").at(0).at("props").at("mass") == 1);  // the starter's
+  REQUIRE(start.misfits.size() == 1);
+  CHECK_THAT(start.misfits[0], ContainsSubstring("station_objects"));
+  CHECK_THAT(start.misfits[0], ContainsSubstring("overrides"));
+  // and a headless run says it: a warn line
+  core::Station station{.engine = "rig", .catalog = &catalog, .run = {.duration = 0.1, .real_time = false}};
+  station.initial_psf = psf;
+  std::ostringstream out;
+  core::run_starter(station, out);
+  CHECK_THAT(out.str(), ContainsSubstring(R"("level":"warn")"));
+  CHECK_THAT(out.str(), ContainsSubstring("flow file: left out station_objects"));
+  // format 0 still takes them
+  psf["paperboat"] = 0;
+  CHECK(core::flow_start(catalog, psf).station.at("objects").at(0).at("props").at("mass") == 9);
+}
+
 TEST_CASE("a malformed flow file is refused with a message, never an abort (#253)") {
   const auto& catalog = rig::catalog();
   for (const char* text : {R"({"paperboat": "1"})", R"({"paperboat": 1, "overrides": []})", R"({"paperboat": 1, "overrides": {"added": ["x"]}})",
