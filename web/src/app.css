@@ -73,8 +73,6 @@ body { background: var(--surface-ground); color: var(--text); font: var(--size-s
 .win[data-mode="lookout"].hide-fl .pcol { --flw: 38px; }
 .win[data-mode="lookout"].nost .pcol { grid-template-columns: minmax(0, 1fr) var(--flw); grid-template-areas: "bd fl"; }
 /* the run notch (RunNotch.tsx, on the kit's Notch): the player in the bay's bottom edge, over no strip of its own */
-/* a morph (the kit's Morph, morph mode) grows from and lands in the focus panel the notch sits on: the notch hides till it is done */
-body:has(> .morph) .notch { visibility: hidden; }
 .run-player { display: contents; }
 /* a narrow room (a 960 px window; the notch's room is the container) drops the fidelity first: Run settings is under ⋯
    too; narrower still, it wraps to a second row (the kit's) */
