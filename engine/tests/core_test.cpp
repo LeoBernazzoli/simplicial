@@ -24,6 +24,7 @@
 
 #include "paperboat/core/server.hpp"
 #include "paperboat/core/executor.hpp"
+#include "paperboat/core/process.hpp"
 #include "rig.hpp"
 #include "received.hpp"
 
@@ -423,6 +424,31 @@ edges = [{ from = ["c", "y"], to = ["show", "in"] }]
   json one = {{"paperboat", 1}, {"station", {{"name", "rig"}}}};
   one["overrides"]["objects"]["slider-1"]["pos"] = nullptr;
   CHECK_FALSE(core::flow_start(rig::catalog(), one).station.at("objects").at(0).contains("pos"));
+}
+
+TEST_CASE("a headless run prints only the protocol's JSON lines, whatever the station's code prints (#254)") {
+  const auto began = std::chrono::steady_clock::now();
+  const auto r = core::ProcessRunner::run_sync({PAPERBOAT_TEST_CHATTY_STATION, "--run"}, {}, {}, std::chrono::seconds(60));
+  // the helper it leaves running (sleep 3) doesn't hold its stdout open: the protocol's copy isn't inherited
+  CHECK(std::chrono::steady_clock::now() - began < std::chrono::milliseconds(2500));
+  INFO("stdout:\n" << r.stdout_text << "\nstderr:\n" << r.stderr_text);
+  CHECK(r.exit_code == 0);
+  std::istringstream lines(r.stdout_text);
+  std::string line;
+  int parsed = 0;
+  bool finished = false;
+  while (std::getline(lines, line)) {
+    INFO(line);
+    REQUIRE(json::accept(line));
+    finished = finished || json::parse(line).value("type", "") == "run.finished";
+    ++parsed;
+  }
+  CHECK(parsed > 3);
+  CHECK(finished);
+  // what the station printed went to stderr
+  CHECK_THAT(r.stderr_text, ContainsSubstring("LOG_SOLVER | info | CVODE"));
+  CHECK_THAT(r.stderr_text, ContainsSubstring("a C++ library's line"));
+  CHECK_THAT(r.stderr_text, ContainsSubstring("a raw write to descriptor 1"));
 }
 
 // --- Not a simulation: a Step flow, a run that evaluates once, and a domain's own blocks

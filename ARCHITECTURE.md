@@ -34,7 +34,8 @@ page ── paperboat/0 ── simplicial-engine host <station> ── paperboat
   Optional toolkits install into `engine/toolkit/<name>/` and are picked up at configure time.
 - `engine/core/`: `paperboat::core`, the graph compiler (`graph.cpp`: sort, loops), the run loop and
   executors, the cache, the record, the `paperboat/0` session and server (`session.cpp`, `serve.cpp`),
-  `ProcessRunner` and the `StationManager`. `remote.cpp`: Julia and Python stations (#7): `RemoteRuntime` holds the
+  `ProcessRunner` and the `StationManager`. `main.cpp`: a station's command line; `--run` writes the protocol's JSON
+  lines to a copy of stdout and points stdout at stderr while the station runs, so nothing else reaches them (#254). `remote.cpp`: Julia and Python stations (#7): `RemoteRuntime` holds the
   lease (paperboatd, started on demand) and the runtime's socket, loads the station file (`station.toml` `run`) and
   turns each type it registered into a normal template whose instance is a `RemoteBlock`, `RemoteStep`,
   `RemoteObject` or `RemoteModel` forwarding its calls (`call`, `new`, `drop`; a runtime's `log` to the Console);

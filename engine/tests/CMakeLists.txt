@@ -91,6 +91,11 @@ target_link_libraries(paperboat_solver_station PRIVATE paperboat::toolkit paperb
 target_include_directories(paperboat_solver_station PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
 target_compile_definitions(paperboat_solver_station
   PRIVATE PAPERBOAT_DESCRIPTOR="${CMAKE_CURRENT_SOURCE_DIR}/solver-station/descriptor.toml" PAPERBOAT_TEST_DATA="${CMAKE_CURRENT_SOURCE_DIR}/data")
+# A station whose object prints to stdout while it runs, as an FMU's runtime does (#254).
+add_executable(paperboat_chatty_station chatty-station/main.cpp)
+target_link_libraries(paperboat_chatty_station PRIVATE paperboat::toolkit paperboat::core paperboat_warnings)
+add_dependencies(paperboat_tests paperboat_chatty_station)
+target_compile_definitions(paperboat_tests PRIVATE PAPERBOAT_TEST_CHATTY_STATION="$<TARGET_FILE:paperboat_chatty_station>")
 # Toolkit plugins (pb#352): two tiny ones, one built for another paperboat.
 if(PAPERBOAT_SHARED_LIBS)
   foreach(plugin good bad)

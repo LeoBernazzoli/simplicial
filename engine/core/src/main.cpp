@@ -2,6 +2,7 @@
 // test that checks a station's result without a UI.
 
 #include <algorithm>
+#include <cstdio>
 #include <cstdlib>
 #include <iostream>
 #include <mutex>
@@ -14,7 +15,9 @@
 #define WIN32_LEAN_AND_MEAN
 #define NOMINMAX
 #include <windows.h>
+#include <io.h>
 #else
+#include <fcntl.h>
 #include <unistd.h>
 #endif
 
@@ -23,6 +26,56 @@
 
 namespace paperboat::core {
 namespace {
+
+// `--run`'s own stdout (#254): the protocol goes to a copy of descriptor 1 taken at start, and
+// descriptor 1 is pointed at stderr while the station runs, so nothing its code or a library
+// prints (an FMU's runtime writes its log to stdout) reaches the JSON lines.
+class ProtocolOut final : std::streambuf {
+ public:
+  ProtocolOut() {
+    std::cout.flush();
+    std::fflush(stdout);
+    // The copy is never inherited: a child the station starts (a helper left running) would hold the
+    // run's stdout open, and a reader waiting for its end would wait for that child.
+#if defined(_WIN32)
+    const int copy = _dup(_fileno(stdout));
+    if (copy >= 0) SetHandleInformation(reinterpret_cast<HANDLE>(_get_osfhandle(copy)), HANDLE_FLAG_INHERIT, 0);
+    file_ = copy >= 0 ? _fdopen(copy, "wb") : nullptr;  // binary: the JSON lines end in \n, as on every platform
+    if (file_ && _dup2(_fileno(stderr), _fileno(stdout)) != 0) close();
+    // and the process's standard output handle, for code on another C runtime (an FMU built with MinGW) or WriteFile
+    if (file_) SetStdHandle(STD_OUTPUT_HANDLE, GetStdHandle(STD_ERROR_HANDLE));
+    if (file_) std::setvbuf(stdout, nullptr, _IONBF, 0);  // MSVC's _IOLBF is full buffering
+#else
+    const int copy = ::fcntl(STDOUT_FILENO, F_DUPFD_CLOEXEC, 3);
+    file_ = copy >= 0 ? ::fdopen(copy, "w") : nullptr;
+    if (file_ && ::dup2(STDERR_FILENO, STDOUT_FILENO) < 0) close();
+    if (file_) std::setvbuf(stdout, nullptr, _IOLBF, BUFSIZ);  // what is printed reaches stderr line by line, in order
+#endif
+    if (!file_) std::cerr << "warning: --run could not set stdout apart: what the station prints goes into the protocol's lines\n";
+  }
+  ~ProtocolOut() override { close(); }
+  ProtocolOut(const ProtocolOut&) = delete;
+  ProtocolOut& operator=(const ProtocolOut&) = delete;
+  // The stream to write the protocol to: std::cout when stdout couldn't be set apart.
+  std::ostream& stream() { return file_ ? out_ : std::cout; }
+
+ private:
+  void close() {
+    if (file_) std::fclose(file_);
+    file_ = nullptr;
+  }
+  int_type overflow(int_type c) override {
+    if (traits_type::eq_int_type(c, traits_type::eof())) return traits_type::not_eof(c);
+    return std::fputc(traits_type::to_char_type(c), file_) == EOF ? traits_type::eof() : c;
+  }
+  std::streamsize xsputn(const char* s, std::streamsize n) override {
+    return static_cast<std::streamsize>(std::fwrite(s, 1, static_cast<std::size_t>(n), file_));
+  }
+  int sync() override { return std::fflush(file_) == 0 ? 0 : -1; }
+
+  std::FILE* file_ = nullptr;
+  std::ostream out_{this};
+};
 
 std::mutex g_restart_mutex;
 std::vector<std::string> g_restart_args;
@@ -401,7 +454,8 @@ int main(const Station& station, int argc, char** argv, int default_port) {
   }
   if (options.run) {
     try {
-      return run_starter(b, std::cout, options.vars, options.duration) == "done" ? 0 : 1;
+      ProtocolOut protocol;
+      return run_starter(b, protocol.stream(), options.vars, options.duration) == "done" ? 0 : 1;
     } catch (const std::invalid_argument& err) {
       std::cerr << err.what() << '\n';
       return 2;
