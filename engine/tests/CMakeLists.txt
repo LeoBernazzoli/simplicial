@@ -27,6 +27,7 @@ add_executable(paperboat_core_tests
   system_test.cpp
   outputs_shape_test.cpp
   numeric_block_test.cpp
+  numeric_model_test.cpp
 )
 target_link_libraries(paperboat_core_tests PRIVATE paperboat::run Catch2::Catch2WithMain paperboat_warnings)
 target_compile_definitions(paperboat_core_tests PRIVATE PAPERBOAT_TEST_DATA="${CMAKE_CURRENT_SOURCE_DIR}/data")

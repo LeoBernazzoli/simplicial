@@ -603,7 +603,8 @@ void Run::sample_times() {
     const bool passive = linked != g_.nodes.end() && linked->second.commented && linked->second.comment_mode == "out";
     if (model && model->follows_run() && !steps) {
       const Node* from = linked != g_.nodes.end() && linked->second.object && !passive ? &linked->second : nullptr;
-      continuous_.push_back({.model = model, .linked = from, .size = model->x().size()});
+      continuous_.push_back(
+          {.model = model, .numeric = dynamic_cast<toolkit::NumericModel*>(model), .linked = from, .size = model->x().size()});
       continuous.insert(item.id);
       states.insert(item.id);
       kind(item.id, "continuous");
@@ -802,6 +803,12 @@ toolkit::solve::State Run::derivatives(double t, const toolkit::solve::State& x)
     }
     const auto& id = c.model ? (c.linked ? c.linked->id : std::string()) : c.block->id;
     const auto call = calling(id);
+    if (c.numeric) {  // u and dx as arrays (#258)
+      const auto at = dx.size();
+      dx.resize(at + c.size, 0.0);
+      c.numeric->derivatives_into(t, c.model->x(), model_inputs(c), std::span<double>(dx).subspan(at, c.size));
+      continue;
+    }
     if (!c.model)
       if (auto* numeric = numeric_of(*c.block)) {  // into dx, no vector made (#258)
         numbers_in(*c.block);
@@ -1079,6 +1086,15 @@ std::uint64_t Run::numbers_in(const Node& node) {
   return wired;
 }
 
+std::span<const double> Run::model_inputs(const Continuous& c) {
+  if (c.linked) {
+    numbers_in(*c.linked);
+    return c.linked->x;
+  }
+  no_inputs_.assign(c.numeric->input_ids().size(), 0.0);
+  return no_inputs_;
+}
+
 void Run::put_numbers(Node& node) {
   const auto& ports = node.def.outputs;
   if (node.out_shape != outputs_shape_ || node.out_slots.size() != ports.size()) {
@@ -1320,6 +1336,14 @@ void Run::give_outputs(Node& node) {
       }
     }
     set_outputs(*node.out, std::move(out));
+  } else if (node.numeric_model) {  // the same as arrays (#258): u read only with feedthrough, else all 0
+    const auto& m = *node.numeric_model;
+    if (m.feedthrough()) numbers_in(node);
+    else node.x.assign(node.def.inputs.size(), 0.0);
+    node.y.assign(node.def.outputs.size(), 0.0);
+    m.outputs_into(ctx_.t, m.x(), node.x, node.y);
+    put_numbers(node);
+    return;
   } else if (node.model) {  // g(t, x, in) at the pass's time and state (#256); its inputs only with feedthrough
     set_outputs(*node.out, node.model->outputs(ctx_.t, node.model->x(), node.model->feedthrough() ? inputs_of(node) : toolkit::Values{}));
   } else if (node.object) {
@@ -1693,7 +1717,8 @@ std::optional<std::string> Run::advance() {
     auto& item = continuous_[c];
     auto x = item.model->x();
     const auto call = calling(item.linked ? item.linked->id : std::string());
-    item.model->on_event(which, t0 + ctx_.dt, x, item.linked ? inputs_of(*item.linked) : toolkit::Values{});
+    if (item.numeric) item.numeric->take_event(which, t0 + ctx_.dt, x, model_inputs(item));
+    else item.model->on_event(which, t0 + ctx_.dt, x, item.linked ? inputs_of(*item.linked) : toolkit::Values{});
     item.model->set_x(x);
   }
   ctx_.t = t0;
@@ -1739,6 +1764,15 @@ toolkit::solve::State Run::crossings(double t, const toolkit::solve::State& x) {
   for (std::size_t c = 0; c < continuous_.size(); ++c) {
     const auto& item = continuous_[c];
     if (!item.model) continue;
+    if (item.numeric) {  // into g (#258)
+      const auto count = item.numeric->event_count();
+      if (count == 0) continue;
+      const auto at = g.size();
+      g.resize(at + count, 0.0);
+      item.numeric->events_into(t, item.model->x(), model_inputs(item), std::span<double>(g).subspan(at, count));
+      for (std::size_t i = 0; i < count; ++i) crossing_owner_.emplace_back(c, i);
+      continue;
+    }
     const auto e = item.model->events(t, item.model->x(), item.linked ? inputs_of(*item.linked) : toolkit::Values{});
     for (std::size_t i = 0; i < e.size(); ++i) {
       g.push_back(e[i]);

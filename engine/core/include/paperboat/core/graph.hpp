@@ -19,6 +19,7 @@
 
 namespace paperboat::toolkit {
 class Model;  // model.hpp
+class NumericModel;
 }
 
 namespace paperboat::core {
@@ -35,6 +36,7 @@ struct Node {
   std::unique_ptr<toolkit::Step> step;        // step blocks
   toolkit::StationObject* object = nullptr;   // linked blocks: the station object they act on
   const toolkit::Model* model = nullptr;      // ... when it is a Model: its outputs are outputs(t, x, in) (#256)
+  const toolkit::NumericModel* numeric_model = nullptr;  // ... and a Model of numbers: outputs_into (#258)
   std::unique_ptr<toolkit::Block> monitor;    // monitors that convert what they show
   toolkit::Values params = {};                // what it was made with, to make it again
   toolkit::Config text = {};

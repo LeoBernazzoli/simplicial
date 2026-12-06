@@ -36,6 +36,7 @@
 
 #include "stations/MotorMSDLumped/domain/motor_msd_lumped.hpp"
 #include "stations/MotorMSDPID/domain/motor_msdpid.hpp"
+#include "numbers/numbers.hpp"
 
 namespace core = paperboat::core;
 namespace tk = paperboat::toolkit;
@@ -48,6 +49,7 @@ struct Fixture {
   std::string station;  // stations/<station>/descriptor.toml
   std::string flow;     // flows/<flow>
   std::vector<std::string> solvers;
+  bool numbers = false;  // QA's stations on NumericModel (numbers/), not as generated today
 };
 
 // The fixtures (engine/bench/README.md says where each comes from).
@@ -55,20 +57,28 @@ const std::vector<Fixture>& fixtures() {
   static const std::vector<Fixture> all = {
       {"pid-position", "MotorMSDLumped", "pid-position.psf", {"rk4", "rk45", "cvode"}},
       {"modelica-pid", "MotorMSDPID", "modelica-pid.psf", {"rk4", "rk45", "cvode"}},
+      {"pid-position-numbers", "MotorMSDLumped", "pid-position.psf", {"rk4", "rk45", "cvode"}, true},
+      {"modelica-pid-numbers", "MotorMSDPID", "modelica-pid.psf", {"rk4", "rk45", "cvode"}, true},
       {"block-chain", "Blocks", "block-chain.psf", {"rk4", "rk45"}},
       {"discrete", "Blocks", "discrete.psf", {"rk4"}},
   };
   return all;
 }
 
-const tk::Registry& registry() {
-  static const tk::Registry r = [] {
+const tk::Registry& registry(bool numbers) {
+  static const tk::Registry values = [] {
     tk::Registry out = tk::builtins();
     motor_msd_lumped::register_motor_msd_lumped(out);
     motor_msdpid::register_motor_msdpid(out);
     return out;
   }();
-  return r;
+  static const tk::Registry on_numbers = [] {
+    tk::Registry out = tk::builtins();
+    motor_msd_lumped_numbers::register_motor_msd_lumped(out);
+    motor_msdpid_numbers::register_motor_msdpid(out);
+    return out;
+  }();
+  return numbers ? on_numbers : values;
 }
 
 std::string read_file(const std::string& path) {
@@ -120,7 +130,7 @@ class Bench {
   explicit Bench(std::string dir) : dir_(std::move(dir)) {}
 
   Result run(const Fixture& f, const std::string& solver, std::optional<double> duration) {
-    const auto& cat = catalog(f.station);
+    const auto& cat = catalog(f.station, f.numbers);
     const json psf = json::parse(read_file(dir_ + "/flows/" + f.flow));
     const json station = cat.station.empty() ? json{{"objects", json::array()}} : json::parse(cat.station);
     json settings = psf.value("run", json::object());
@@ -163,10 +173,11 @@ class Bench {
   }
 
  private:
-  const tk::Catalog& catalog(const std::string& station) {
-    auto it = catalogs_.find(station);
+  const tk::Catalog& catalog(const std::string& station, bool numbers) {
+    const auto key = station + (numbers ? " numbers" : "");
+    auto it = catalogs_.find(key);
     if (it == catalogs_.end())
-      it = catalogs_.emplace(station, tk::load_descriptor_file(dir_ + "/stations/" + station + "/descriptor.toml", registry())).first;
+      it = catalogs_.emplace(key, tk::load_descriptor_file(dir_ + "/stations/" + station + "/descriptor.toml", registry(numbers))).first;
     return it->second;
   }
   std::string dir_;

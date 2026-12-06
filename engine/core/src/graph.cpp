@@ -270,6 +270,10 @@ Graph prepare_graph(const json& graph, const toolkit::Catalog& catalog, StationO
       } else {
         node.object = it->instance.get();
         node.model = dynamic_cast<const toolkit::Model*>(node.object);
+        if (auto* numeric = dynamic_cast<toolkit::NumericModel*>(node.object)) {  // u and y as this block's ports (#258)
+          numeric->set_ports(ids_of(node.def.inputs), ids_of(node.def.outputs));
+          node.numeric_model = numeric;
+        }
       }
     } else if (def.kind == toolkit::Kind::Monitor && def.outputs.empty()) {
       // The core samples monitors; one from a template may turn its input into what it

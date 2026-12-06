@@ -61,6 +61,7 @@ using toolkit::Step;
 namespace solve = toolkit::solve;
 namespace scene = toolkit::scene;
 using toolkit::Model;
+using toolkit::NumericModel;
 
 // Kinds of block to derive from (bases.hpp): a signal f(t), a step over `seconds`.
 using toolkit::Generator;

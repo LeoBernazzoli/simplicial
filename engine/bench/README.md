@@ -27,6 +27,7 @@ build before it, as above, until W4 ([#257](https://github.com/paperboatlab/simp
 | `pid-position` | MotorMSDLumped | rk4, rk45, cvode | A generated Modelica model (2 states) in a loop with Step, Sum and PID blocks; a Scope and two Graphs. |
 | `modelica-pid` | MotorMSDPID | rk4, rk45, cvode | A generated Modelica model holding its own PID (4 states), with a Step and two Graphs. |
 | `block-chain` | Blocks | rk4, rk45 | 22 built-in scalar blocks, including transfer functions, a PID, saturations, a limited integrator (zero crossings) and a derivative. |
+| `pid-position-numbers`, `modelica-pid-numbers` | the same | rk4, rk45, cvode | The same flows with QA's two stations moved to `NumericModel` (`numbers/`): what a station from Articula's generator gives once it emits Models of numbers. Their digests are their Values twins', bit for bit. |
 | `discrete` | Blocks | rk4 | Discrete blocks at several rates (zero-order hold, discrete integrator, unit delay with an offset, rate transition, a z-domain transfer function) feeding a continuous integrator. |
 
 The digests are over 3 s of each fixture. The timings default to 60 s.
@@ -41,6 +42,9 @@ The digests are over 3 s of each fixture. The timings default to 60 s.
 - `flows/pid-position.psf` and `flows/modelica-pid.psf` are QA's flows for those stations, unchanged. Their
   `station.path` points at the `.pst` they came with; the bench ignores it and runs the flow on the descriptor
   under `stations/`.
+- `numbers/motor_msd_lumped.cpp` and `numbers/motor_msdpid.cpp` are QA's two `domain/` files moved to
+  `NumericModel` by hand, exactly as docs/stations.rst ("What Articula's generator changes") says the generator
+  will: the same equations on arrays. The `-numbers` fixtures run them on the same descriptors and flows.
 - `stations/Blocks/descriptor.toml`, `flows/block-chain.psf` and `flows/discrete.psf` were written for the bench.
   They use built-in blocks only.
 

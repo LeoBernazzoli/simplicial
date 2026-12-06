@@ -283,4 +283,6 @@ page ── paperboat/0 ── simplicial-engine host <station> ── paperboat
     (a story's release, the algebraic loop's torn outputs) bumps the shape itself. A node's rate (`Node::on_clock`,
     `rate_period`, `last_hit`) is set once by `sample_times`. A `NumericBlock` (block.hpp) runs on arrays of doubles
     (`Run::numbers_in`, `Run::put_numbers`, `numeric_of`), its ports set by whoever makes it from the instance's
-    BlockDef; its Values forms are adapters. `engine/bench` measures this, and its WebAssembly digests must not change.
+    BlockDef; its Values forms are adapters. A `NumericModel` (model.hpp) is the same for a Model: the run
+    (`Node::numeric_model`, `Continuous::numeric`, `Run::model_inputs`) and the station ABI (`System::numeric`) call
+    its array forms, its ports set by `define_object` and the engine from its linked block. `engine/bench` measures this, and its WebAssembly digests must not change.

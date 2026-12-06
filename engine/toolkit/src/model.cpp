@@ -1,6 +1,7 @@
 #include "paperboat/toolkit/model.hpp"
 
 #include <stdexcept>
+#include <variant>
 #include <utility>
 
 #include "paperboat/toolkit/number.hpp"
@@ -52,5 +53,52 @@ std::vector<StateDef> Model::discrete_states() const {
 }
 
 void Model::restart() { solver_->restart(); }
+
+std::vector<double> NumericModel::numbers_of(const Values& in) const {
+  std::vector<double> u(inputs_.size(), 0.0);
+  for (std::size_t i = 0; i < inputs_.size(); ++i)
+    if (const auto it = in.find(inputs_[i]); it != in.end())
+      if (const double* v = std::get_if<double>(&it->second)) u[i] = *v;  // anything else reads 0, as get_or
+  return u;
+}
+
+Values NumericModel::values_of(std::span<const double> y) const {
+  Values out;
+  for (std::size_t j = 0; j < outputs_.size(); ++j) out.emplace(outputs_[j], y[j]);
+  return out;
+}
+
+solve::State NumericModel::derivatives(double t, const solve::State& x, const Values& in) const {
+  solve::State dx(x.size(), 0.0);
+  derivatives_into(t, x, numbers_of(in), dx);
+  return dx;
+}
+
+Values NumericModel::outputs(double t, const solve::State& x, const Values& in) const {
+  std::vector<double> y(outputs_.size(), 0.0);
+  outputs_into(t, x, numbers_of(in), y);
+  return values_of(y);
+}
+
+solve::State NumericModel::events(double t, const solve::State& x, const Values& in) const {
+  solve::State g(event_count(), 0.0);
+  events_into(t, x, numbers_of(in), g);
+  return g;
+}
+
+void NumericModel::on_event(std::size_t which, double t, solve::State& x, const Values& in) { take_event(which, t, x, numbers_of(in)); }
+
+Values NumericModel::read() const {
+  std::vector<double> u = held_, y(outputs_.size(), 0.0);
+  u.resize(inputs_.size(), 0.0);
+  outputs_into(t_, x(), feedthrough() ? u : std::vector<double>(inputs_.size(), 0.0), y);
+  return values_of(y);
+}
+
+void NumericModel::step(const Context& ctx, const Values& in) {
+  held_ = numbers_of(in);
+  Model::step(ctx, in);
+  t_ = ctx.t + ctx.dt;
+}
 
 }  // namespace paperboat::toolkit

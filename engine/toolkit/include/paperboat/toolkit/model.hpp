@@ -18,6 +18,7 @@
 
 #include <memory>
 #include <optional>
+#include <span>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -119,6 +120,65 @@ class Model : public StationObject {
   solve::State d_;
   std::unique_ptr<solve::Solver> solver_;
   bool follows_run_ = false;
+};
+
+// A Model of numbers (#258): its equations on arrays of doubles. x in states()' order, u in its linked block's
+// inputs' order (an unwired one reads 0), y in its outputs' order. The engine and the station ABI call these forms
+// directly, with no map made per call. Model's Values forms are its adapters here, by the port ids set_ports gave (the
+// engine and define_object give the linked block's). A Model on Values is deprecated and goes at 1.0.
+//
+//   struct Mass final : paperboat::NumericModel {
+//     explicit Mass(const paperboat::Values& p) : NumericModel({paperboat::get_or(p, "x0"), 0.0}), k_(paperboat::get_or(p, "k")) {}
+//     void derivatives_into(double, std::span<const double> x, std::span<const double> u, std::span<double> dx) const override {
+//       dx[0] = x[1];
+//       dx[1] = u[0] - k_ * x[0];  // u[0]: its linked block's first input, "force"
+//     }
+//     void outputs_into(double, std::span<const double> x, std::span<const double>, std::span<double> y) const override {
+//       y[0] = x[0];
+//     }
+//     …
+//   };
+class NumericModel : public Model {
+ public:
+  using Model::Model;
+
+  // dx/dt at time t in state x under inputs u, into dx (x's size).
+  virtual void derivatives_into(double t, std::span<const double> x, std::span<const double> u, std::span<double> dx) const = 0;
+  // Its outputs g(t, x, u) into y (zeros on entry). Without feedthrough u is all 0: the outputs come from the time
+  // and state alone. The default gives none (zeros).
+  virtual void outputs_into(double /*t*/, std::span<const double> /*x*/, std::span<const double> /*u*/,
+                            std::span<double> /*y*/) const {}
+  // Its event functions: how many (the same on every call), and their values at (t, x, u) into g (that size).
+  virtual std::size_t event_count() const { return 0; }
+  virtual void events_into(double /*t*/, std::span<const double> /*x*/, std::span<const double> /*u*/,
+                           std::span<double> /*g*/) const {}
+  // Event `which` at time t, in state x (which it may change, as on_event) under inputs u.
+  virtual void take_event(std::size_t /*which*/, double /*t*/, std::span<double> /*x*/, std::span<const double> /*u*/) {}
+
+  // The adapters: Model's Values forms, by the port ids below. read() is its outputs at the end of its last step(),
+  // under the inputs that step held.
+  solve::State derivatives(double t, const solve::State& x, const Values& in) const final;
+  Values outputs(double t, const solve::State& x, const Values& in) const final;
+  solve::State events(double t, const solve::State& x, const Values& in) const final;
+  void on_event(std::size_t which, double t, solve::State& x, const Values& in) final;
+  Values read() const final;
+  void step(const Context& ctx, const Values& in) final;
+
+  // Its linked block's input and output ids, in port order: what the adapters name u and y by.
+  void set_ports(std::vector<std::string> inputs, std::vector<std::string> outputs) {
+    inputs_ = std::move(inputs);
+    outputs_ = std::move(outputs);
+  }
+  const std::vector<std::string>& input_ids() const { return inputs_; }
+  const std::vector<std::string>& output_ids() const { return outputs_; }
+
+ private:
+  std::vector<double> numbers_of(const Values& in) const;
+  Values values_of(std::span<const double> y) const;
+
+  std::vector<std::string> inputs_, outputs_;
+  std::vector<double> held_;  // the inputs its last step() held, for read()
+  double t_ = 0.0;            // the end of its last step()
 };
 
 }  // namespace paperboat::toolkit

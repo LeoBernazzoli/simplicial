@@ -2,6 +2,7 @@
 #include "domain/tank.hpp"
 
 #include <optional>
+#include <span>
 #include <string>
 #include <vector>
 
@@ -10,15 +11,18 @@ namespace {
 
 using paperboat::Values;
 using paperboat::get_or;
-using paperboat::solve::State;
 
-class Tank final : public paperboat::Model {
+// A Model of numbers (#258): x, u and y are arrays, u and y in the linked block's ports' order.
+class Tank final : public paperboat::NumericModel {
  public:
-  explicit Tank(const Values& p) : Model({get_or(p, "x0")}), tau_(get_or(p, "tau", 1)), d_(get_or(p, "d")) {}
-  State derivatives(double, const State& x, const Values& in) const override { return {(get_or(in, "u") - x[0]) / tau_}; }
-  Values outputs(double, const State& x, const Values& in) const override {
-    const double u = get_or(in, "u");
-    return {{"x", x[0]}, {"y", x[0] + d_ * u}, {"u", u}};
+  explicit Tank(const Values& p) : NumericModel({get_or(p, "x0")}), tau_(get_or(p, "tau", 1)), d_(get_or(p, "d")) {}
+  void derivatives_into(double, std::span<const double> x, std::span<const double> u, std::span<double> dx) const override {
+    dx[0] = (u[0] - x[0]) / tau_;
+  }
+  void outputs_into(double, std::span<const double> x, std::span<const double> u, std::span<double> y) const override {
+    y[0] = x[0];
+    y[1] = x[0] + d_ * u[0];
+    y[2] = u[0];
   }
   bool feedthrough() const override { return d_ != 0; }
   std::vector<paperboat::toolkit::StateDef> states() const override { return {{.id = "level", .unit = "m"}}; }
@@ -26,7 +30,6 @@ class Tank final : public paperboat::Model {
     return paperboat::toolkit::LinearModel{.inputs = {"u"}, .outputs = {"x", "y", "u"}, .states = 1, .A = {-1 / tau_}, .B = {1 / tau_},
                                            .C = {1, 1, 0}, .D = {0, d_, 1}};
   }
-  Values read() const override { return {{"x", x()[0]}}; }
   std::vector<paperboat::Entity> entities(const std::string& id, double z) const override {
     return {{.id = id + "/water", .shape = "box", .pos = {0, x()[0] / 2, z}, .size = {1, x()[0], 1}}};
   }

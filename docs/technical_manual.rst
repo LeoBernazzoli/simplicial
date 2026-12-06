@@ -128,7 +128,10 @@ A Model as a dynamical system
 A station object that is a ``paperboat::Model`` (``paperboat/toolkit/model.hpp``) is a dynamical system:
 dx/dt = f(t, x, u) is ``derivatives(t, x, in)``, and y = g(t, x, u) is ``outputs(t, x, in)``
 (`simplicial#256 <https://github.com/paperboatlab/simplicial/issues/256>`_). The station ABI (W2) calls the two
-directly, and a run calls them through the Model's linked block:
+directly, and a run calls them through the Model's linked block. A ``NumericModel`` has the same on arrays
+(``derivatives_into``, ``outputs_into``, ``events_into``, ``take_event``, :doc:`stations`), and the Values forms
+below are its adapters; ``Values`` Models are deprecated and removed at 1.0
+(`simplicial#258 <https://github.com/paperboatlab/simplicial/issues/258>`_):
 
 - **outputs(t, x, in)** gives the linked block's outputs. A run calls it at every pass, at the pass's time and
   state, and at the solver's minor steps when a continuous state reads them. It defaults to ``read()``, so a
@@ -206,7 +209,7 @@ Conventions:
   gives them.
 
 **A hybrid system** is one with events: ``pb_system_count(s, PB_EVENTS) > 0``, counted once when it is made, at
-t = 0 from its start with every input at 0.
+t = 0 from its start with every input at 0 (a ``NumericModel``'s ``event_count()``).
 
 - Its kind stays ``PB_KIND_ODE``. It is never linear: ``pb_system_matrices`` gives ``PB_E_UNSUPPORTED``.
 - ``PB_DISCRETE`` lists its discrete states' names and units. ``pb_system_discrete`` and
@@ -389,6 +392,11 @@ keeping the benchmark's WebAssembly digests. What it has done so far:
 
   The rest follow. A block that carries any kind of value (Unit delay) keeps ``Values``. ``Values`` blocks of
   numbers are deprecated and removed at 1.0.
+- **Models of numbers.** A ``NumericModel`` (:doc:`stations`) gives its derivatives, outputs and event functions
+  into arrays from x and u as arrays. In a run, u is its linked block's input array and its outputs are written in
+  place, as a numeric block's. The station ABI hands it the host's x, u, dx, y and g as they are. ``Values``
+  Models are deprecated with ``Values`` blocks. QA's Articula stations in the benchmark are still ``Values``
+  Models: they move when Articula's generator does (:doc:`stations`, "What Articula's generator changes").
 
 The run core's tests
 ~~~~~~~~~~~~~~~~~~~~

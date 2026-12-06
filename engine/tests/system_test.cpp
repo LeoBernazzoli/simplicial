@@ -82,6 +82,55 @@ struct Grower final : tk::Model {
   std::vector<tk::Entity> entities(const std::string&, double) const override { return {}; }
 };
 
+// The tank and rig::CountingBall on numbers (#258): the ABI hands them its arrays as they are.
+struct NumericTank final : tk::NumericModel {
+  explicit NumericTank(const tk::Values& p) : NumericModel({tk::get_or(p, "x0")}), tau(tk::get_or(p, "tau", 1)), d(tk::get_or(p, "d")) {}
+  void derivatives_into(double, std::span<const double> x, std::span<const double> u, std::span<double> dx) const override {
+    dx[0] = (u[0] - x[0]) / tau;
+  }
+  void outputs_into(double, std::span<const double> x, std::span<const double> u, std::span<double> y) const override {
+    y[0] = x[0];
+    y[1] = x[0] + d * u[0];
+    y[2] = u[0];
+  }
+  bool feedthrough() const override { return d != 0; }
+  std::vector<tk::StateDef> states() const override { return {{.id = "level", .unit = "m"}}; }
+  std::optional<tk::LinearModel> linear() const override {
+    return tk::LinearModel{.inputs = {"u"}, .outputs = {"x", "y", "u"}, .states = 1, .A = {-1 / tau}, .B = {1 / tau}, .C = {1, 1, 0},
+                           .D = {0, d, 1}};
+  }
+  std::vector<tk::Entity> entities(const std::string&, double) const override { return {}; }
+  double tau, d;
+};
+
+struct NumericCountingBall final : tk::NumericModel {
+  explicit NumericCountingBall(const tk::Values& p)
+      : NumericModel({tk::get_or(p, "h0", 1), 0.0}), e(tk::get_or(p, "e", 0.8)), stop(tk::get_or(p, "stop", 1e9)) {
+    discrete() = {0.0};
+  }
+  void derivatives_into(double, std::span<const double> s, std::span<const double>, std::span<double> dx) const override {
+    dx[0] = s[1];
+    dx[1] = d()[0] >= stop ? 0.0 : -9.81;
+  }
+  void outputs_into(double, std::span<const double> s, std::span<const double>, std::span<double> y) const override {
+    y[0] = s[0];
+    y[1] = s[1];
+    y[2] = d()[0];
+  }
+  std::size_t event_count() const override { return 1; }
+  void events_into(double, std::span<const double> s, std::span<const double>, std::span<double> g) const override { g[0] = s[0]; }
+  void take_event(std::size_t, double t, std::span<double> s, std::span<const double>) override {
+    if (s[1] >= 0) return;
+    s[0] = 0.0;
+    s[1] = -e * s[1];
+    discrete()[0] += 1;
+    if (t < 0) throw std::runtime_error("no settling");  // after changing x and d
+  }
+  std::vector<tk::StateDef> discrete_states() const override { return {{.id = "bounces"}}; }
+  std::vector<tk::Entity> entities(const std::string&, double) const override { return {}; }
+  double e, stop;
+};
+
 const tk::Registry& registry() {
   static const tk::Registry r = [] {
     tk::Registry out = rig::registry();
@@ -92,6 +141,19 @@ const tk::Registry& registry() {
                           {.id = "d", .default_value = 0}, {.id = "label", .type = "text", .default_text = "a tank"}},
                 .block = tk::BlockDef{.type = "tank", .label = "Tank", .kind = tk::Kind::Source, .inputs = {{.id = "u", .unit = "m"}},
                                       .outputs = {{.id = "x", .unit = "m"}, {.id = "y", .unit = "m"}, {.id = "u", .unit = "m"}}}}));
+    out.add(tk::define_object<NumericTank>(
+        "rig", {.type = "numeric-tank",
+                .label = "Tank",
+                .props = {{.id = "x0", .default_value = 0, .unit = "m"}, {.id = "tau", .default_value = 1, .unit = "s"},
+                          {.id = "d", .default_value = 0}, {.id = "label", .type = "text", .default_text = "a tank"}},
+                .block = tk::BlockDef{.type = "numeric-tank", .label = "Tank", .kind = tk::Kind::Source, .inputs = {{.id = "u", .unit = "m"}},
+                                      .outputs = {{.id = "x", .unit = "m"}, {.id = "y", .unit = "m"}, {.id = "u", .unit = "m"}}}}));
+    out.add(tk::define_object<NumericCountingBall>(
+        "rig", {.type = "numeric-counting-ball",
+                .label = "Ball",
+                .props = {{.id = "h0", .default_value = 1}, {.id = "e", .default_value = 0.8}, {.id = "stop", .default_value = 1e9}},
+                .block = tk::BlockDef{.type = "numeric-counting-ball", .label = "Ball", .kind = tk::Kind::Source,
+                                      .outputs = {{"h"}, {"v"}, {"bounces"}}}}));
     out.add(tk::define_object<Grower>(
         "rig", {.type = "grower", .label = "Grower", .block = tk::BlockDef{.type = "grower", .label = "Grower", .kind = tk::Kind::Source, .outputs = {{"x"}}}}));
     out.add(tk::define_object<Latch>(
@@ -318,6 +380,59 @@ TEST_CASE("an event that resizes the discrete state, or throws what isn't a std:
   REQUIRE(pb_system_discrete(s, d) == PB_OK);
   CHECK(d[0] == 4);
   CHECK(d[1] == -1);
+}
+
+TEST_CASE("a NumericModel's system gives the bits of the same Model on Values, its arrays crossing as they are (#258)") {
+  Open open;
+  for (const char* props : {R"({"x0": 0.5, "tau": 2, "d": 0.25})", R"({"x0": 0.5, "tau": 2})"}) {
+    const int32_t a = system_of("tank", props), b = system_of("numeric-tank", props);
+    REQUIRE((a > 0 && b > 0));
+    CHECK(pb_system_kind(b) == PB_KIND_LINEAR);
+    const double x = 0.3, u = 0.9;
+    double dxa = 0, dxb = 1, ya[3] = {}, yb[3] = {1, 1, 1};
+    REQUIRE(pb_system_f(a, 0.1, &x, &u, &dxa) == PB_OK);
+    REQUIRE(pb_system_f(b, 0.1, &x, &u, &dxb) == PB_OK);
+    CHECK(dxa == dxb);
+    REQUIRE(pb_system_g(a, 0.1, &x, &u, ya) == PB_OK);
+    REQUIRE(pb_system_g(b, 0.1, &x, &u, yb) == PB_OK);
+    CHECK((ya[0] == yb[0] && ya[1] == yb[1] && ya[2] == yb[2]));  // without feedthrough, u reads 0 in both
+    CHECK(pb_system_f(b, 0, &x, nullptr, &dxb) == PB_E_ARGUMENT);  // u is required, as before
+    // a run of each, step by step
+    const int32_t ra = pb_run_system(a, R"({"solver": "rk4"})", 17), rb = pb_run_system(b, R"({"solver": "rk4"})", 17);
+    const double times[] = {0, 0.5, 1}, values[] = {0, 1, 0.25};
+    REQUIRE(pb_run_table(ra, 0, times, values, 3, PB_TABLE_LINEAR) == PB_OK);
+    REQUIRE(pb_run_table(rb, 0, times, values, 3, PB_TABLE_LINEAR) == PB_OK);
+    for (int32_t status = PB_OK; status == PB_OK;) {
+      double y1[3] = {}, y2[3] = {}, t1 = 0, t2 = 0;
+      status = pb_run_step(ra, y1, &t1);
+      REQUIRE(pb_run_step(rb, y2, &t2) == status);
+      REQUIRE(status >= 0);
+      CHECK((t1 == t2 && y1[0] == y2[0] && y1[1] == y2[1] && y1[2] == y2[2]));
+    }
+  }
+  // a hybrid one: its events, an event changing x and d, and a failed event leaving them as they were
+  const int32_t a = system_of("counting-ball", R"({"h0": 2, "e": 0.5, "stop": 1})");
+  const int32_t b = system_of("numeric-counting-ball", R"({"h0": 2, "e": 0.5, "stop": 1})");
+  CHECK(pb_system_count(b, PB_EVENTS) == 1);
+  double x[2] = {2, 0}, ea = 0, eb = 1;
+  REQUIRE(pb_system_events(a, 0, x, nullptr, &ea) == PB_OK);
+  REQUIRE(pb_system_events(b, 0, x, nullptr, &eb) == PB_OK);
+  CHECK(ea == eb);
+  double fa[2] = {0, -4}, fb[2] = {0, -4}, da = 0, db = 0;
+  CHECK(pb_system_event(b, 0, -1, fb, nullptr) == PB_E_FAILED);
+  CHECK((fb[0] == 0 && fb[1] == -4));
+  REQUIRE(pb_system_discrete(b, &db) == PB_OK);
+  CHECK(db == 0);
+  REQUIRE(pb_system_event(a, 0, 0.6, fa, nullptr) == PB_OK);
+  REQUIRE(pb_system_event(b, 0, 0.6, fb, nullptr) == PB_OK);
+  CHECK((fa[0] == fb[0] && fa[1] == fb[1]));
+  REQUIRE(pb_system_discrete(a, &da) == PB_OK);
+  REQUIRE(pb_system_discrete(b, &db) == PB_OK);
+  CHECK((da == 1 && db == 1));
+  double dxa[2] = {}, dxb[2] = {1, 1};
+  REQUIRE(pb_system_f(a, 0, fa, nullptr, dxa) == PB_OK);
+  REQUIRE(pb_system_f(b, 0, fb, nullptr, dxb) == PB_OK);
+  CHECK((dxa[0] == dxb[0] && dxa[1] == dxb[1]));
 }
 
 TEST_CASE("a system refused: an unknown type, an object that isn't a Model, bad props, an index out of range") {

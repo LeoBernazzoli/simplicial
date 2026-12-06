@@ -113,6 +113,7 @@ struct System {
   json props;
   StationObjects objects;  // the one instance
   tk::Model* model = nullptr;
+  tk::NumericModel* numeric = nullptr;  // the Model, when it is one of numbers: u, x and y cross as they are (#258)
   std::optional<std::string> linked;  // its linked block's type
   std::vector<Port> inputs, outputs, states, parameters, discrete;
   std::size_t events = 0;  // its event functions: counted once (Model::events gives the same number on every call)
@@ -159,6 +160,17 @@ const Port& port_at(const System& s, int32_t what, int32_t index) {
 
 void require(const void* p, const char* what) {
   if (!p) throw Refused{PB_E_ARGUMENT, std::string(what) + " is null"};
+}
+
+// u as a NumericModel sees it: the host's array (#258).
+std::span<const double> numbers_in(const System& s, const double* u) {
+  if (!s.inputs.empty()) require(u, "u");
+  return {u, s.inputs.size()};
+}
+
+std::span<const double> numbers_of_state(const System& s, const double* x) {
+  if (!s.states.empty()) require(x, "x");
+  return {x, s.states.size()};
 }
 
 // The inputs a Model sees: u by its linked block's input ids.
@@ -421,6 +433,13 @@ int32_t pb_system_new(const char* type, size_t type_size, const char* props, siz
       for (const auto& p : entry->def.block->inputs) s->inputs.push_back({p.id, p.unit});
       for (const auto& p : entry->def.block->outputs) s->outputs.push_back({p.id, p.unit});
     }
+    s->numeric = dynamic_cast<tk::NumericModel*>(s->model);
+    if (s->numeric) {  // u and y in the order the ABI lists them
+      std::vector<std::string> in, out;
+      for (const auto& p : s->inputs) in.push_back(p.id);
+      for (const auto& p : s->outputs) out.push_back(p.id);
+      s->numeric->set_ports(std::move(in), std::move(out));
+    }
     const auto states = s->model->states();
     if (states.size() != s->model->x().size())
       throw Refused{PB_E_FAILED, s->type + " names " + tk::integer_text(states.size()) + " states for " +
@@ -431,7 +450,9 @@ int32_t pb_system_new(const char* type, size_t type_size, const char* props, siz
       throw Refused{PB_E_FAILED, s->type + " names " + tk::integer_text(discrete.size()) + " discrete states for " +
                                      tk::integer_text(s->model->d().size())};
     for (const auto& d_def : discrete) s->discrete.push_back({d_def.id, d_def.unit});
-    {  // its event functions, counted once: at t = 0, its start, every input at 0
+    if (s->numeric) {
+      s->events = s->numeric->event_count();
+    } else {  // its event functions, counted once: at t = 0, its start, every input at 0
       tk::Values zero;
       for (const auto& in : s->inputs) zero[in.id] = 0.0;
       s->events = s->model->events(0, s->model->x(), zero).size();
@@ -516,6 +537,13 @@ int32_t pb_system_matrices(int32_t system, double* A, double* B, double* C, doub
 int32_t pb_system_f(int32_t system, double t, const double* x, const double* u, double* dx) {
   return guarded([&] {
     const System& s = system_of(system);
+    if (s.numeric) {  // into dx, no vector or map made (#258)
+      const auto xs = numbers_of_state(s, x);
+      const auto us = numbers_in(s, u);
+      if (!s.states.empty()) require(dx, "dx");
+      s.numeric->derivatives_into(t, xs, us, {dx, s.states.size()});
+      return PB_OK;
+    }
     const auto d = s.model->derivatives(t, state_of(s, x), inputs_of(s, u));
     if (d.size() != s.states.size())
       throw Refused{PB_E_FAILED, s.type + " gave " + tk::integer_text(d.size()) + " derivatives for " + tk::integer_text(s.states.size()) +
@@ -530,6 +558,15 @@ int32_t pb_system_g(int32_t system, double t, const double* x, const double* u, 
   return guarded([&] {
     const System& s = system_of(system);
     // as a run gives them: the inputs only with feedthrough
+    if (s.numeric) {  // into y (#258)
+      const auto xs = numbers_of_state(s, x);
+      const std::vector<double> zeros(s.numeric->feedthrough() ? 0 : s.inputs.size(), 0.0);
+      const auto us = s.numeric->feedthrough() ? numbers_in(s, u) : std::span<const double>(zeros);
+      if (!s.outputs.empty()) require(y, "y");
+      std::fill_n(y, s.outputs.size(), 0.0);
+      s.numeric->outputs_into(t, xs, us, {y, s.outputs.size()});
+      return PB_OK;
+    }
     const auto out = s.model->outputs(t, state_of(s, x), s.model->feedthrough() ? inputs_of(s, u) : tk::Values{});
     write_outputs(s.outputs, out, y);
     return PB_OK;
@@ -570,6 +607,14 @@ tk::solve::State events_of(const System& s, double t, const tk::solve::State& x,
 int32_t pb_system_events(int32_t system, double t, const double* x, const double* u, double* g) {
   return guarded([&] {
     const System& s = system_of(system);
+    if (s.numeric) {  // into g (#258); u always: an event may read it
+      const auto xs = numbers_of_state(s, x);
+      const auto us = numbers_in(s, u);
+      if (s.events > 0) require(g, "g");
+      std::fill_n(g, s.events, 0.0);
+      s.numeric->events_into(t, xs, us, {g, s.events});
+      return PB_OK;
+    }
     const auto out = events_of(s, t, state_of(s, x), inputs_of(s, u));  // u always: an event may read it
     if (!out.empty()) require(g, "g");
     std::ranges::copy(out, g);
@@ -583,7 +628,8 @@ int32_t pb_system_event(int32_t system, int32_t which, double t, double* x, cons
     if (which < 0 || static_cast<std::size_t>(which) >= s.events)
       throw Refused{PB_E_ARGUMENT, "event " + tk::integer_text(which) + " out of range: there are " + tk::integer_text(s.events)};
     auto state = state_of(s, x);
-    const auto in = inputs_of(s, u);
+    const auto in = s.numeric ? tk::Values{} : inputs_of(s, u);
+    const auto us = s.numeric ? numbers_in(s, u) : std::span<const double>{};
     tk::solve::State before = s.model->d();
     // A failed event leaves things as they were: x untouched (written back only below), d put back whatever
     // the event did to it, its size included, so pb_system_discrete keeps to PB_DISCRETE values.
@@ -592,7 +638,8 @@ int32_t pb_system_event(int32_t system, int32_t which, double t, double* x, cons
       return Refused{PB_E_FAILED, s.type + "'s event " + tk::integer_text(which) + " failed: " + why};
     };
     try {
-      s.model->on_event(static_cast<std::size_t>(which), t, state, in);
+      if (s.numeric) s.numeric->take_event(static_cast<std::size_t>(which), t, state, us);
+      else s.model->on_event(static_cast<std::size_t>(which), t, state, in);
       if (state.size() != s.states.size())
         throw std::runtime_error("its event left " + tk::integer_text(state.size()) + " states for " + tk::integer_text(s.states.size()));
       if (s.model->d().size() != s.discrete.size())

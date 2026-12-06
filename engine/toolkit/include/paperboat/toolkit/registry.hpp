@@ -12,6 +12,7 @@
 
 #include "paperboat/toolkit/analysis.hpp"
 #include "paperboat/toolkit/block.hpp"
+#include "paperboat/toolkit/model.hpp"
 #include "paperboat/toolkit/station.hpp"
 
 namespace paperboat::toolkit {
@@ -129,13 +130,35 @@ Template define_block(const std::string& package, BlockDef def, Config config = 
   return t;
 }
 
+// A Model on Values (#258): deprecated, removed at 1.0. A Model derives from NumericModel (model.hpp).
+template <class M>
+[[deprecated(
+    "a Values Model: derive it from paperboat::NumericModel (the span forms derivatives_into, outputs_into, …). "
+    "Values Models are removed at 1.0 (simplicial#258)")]] constexpr void values_model_is_deprecated() {}
+
 template <class O>
 StationTemplate define_object(const std::string& package, ObjectDef def) {
   static_assert(std::is_base_of_v<StationObject, O>, "O must derive from StationObject");
+#ifndef PAPERBOAT_ALLOW_VALUES_BLOCKS  // the engine's own tests, which run Values Models on purpose until 1.0
+  if constexpr (std::is_base_of_v<Model, O> && !std::is_base_of_v<NumericModel, O>) values_model_is_deprecated<O>();
+#endif
   StationTemplate t;
   t.name = package + "/" + def.type;
   t.def = std::move(def);
-  t.make = [](const Values& props) { return construct<O, StationObject>(props, {}); };
+  if constexpr (std::is_base_of_v<NumericModel, O>) {  // its ports: its linked block's
+    std::vector<std::string> inputs, outputs;
+    if (t.def.block) {
+      for (const auto& p : t.def.block->inputs) inputs.push_back(p.id);
+      for (const auto& p : t.def.block->outputs) outputs.push_back(p.id);
+    }
+    t.make = [inputs, outputs](const Values& props) -> std::unique_ptr<StationObject> {
+      auto made = construct<O, O>(props, {});
+      made->set_ports(inputs, outputs);
+      return made;
+    };
+  } else {
+    t.make = [](const Values& props) { return construct<O, StationObject>(props, {}); };
+  }
   return t;
 }
 

@@ -62,6 +62,80 @@ To move a block to numbers:
    the table above.
 4. Change nothing else. The results are the same bits.
 
+A Model of numbers
+~~~~~~~~~~~~~~~~~~
+
+A station object that is a dynamical system derives from ``paperboat::NumericModel`` (``model.hpp``). Its state x
+is an array in ``states()``' order, u its linked block's inputs in their ports' order (an unwired one reads 0), and y
+its outputs in theirs. The engine and the station ABI call these forms directly, with no map made per call
+(`simplicial#258 <https://github.com/paperboatlab/simplicial/issues/258>`_):
+
+.. code-block:: cpp
+
+   struct Tank final : paperboat::NumericModel {
+     explicit Tank(const paperboat::Values& p) : NumericModel({paperboat::get_or(p, "x0")}), tau(paperboat::get_or(p, "tau", 1)) {}
+     void derivatives_into(double, std::span<const double> x, std::span<const double> u, std::span<double> dx) const override {
+       dx[0] = (u[0] - x[0]) / tau;
+     }
+     void outputs_into(double, std::span<const double> x, std::span<const double>, std::span<double> y) const override {
+       y[0] = x[0];
+     }
+     std::vector<paperboat::Entity> entities(const std::string&, double) const override { return {}; }
+     double tau;
+   };
+
+Each of ``Model``'s Values forms has a numeric one:
+
+=========================================  ===========================================================
+``Model`` (Values)                         ``NumericModel``
+=========================================  ===========================================================
+``derivatives(t, x, in) -> dx``            ``derivatives_into(t, x, u, dx)``
+``outputs(t, x, in) -> outputs``           ``outputs_into(t, x, u, y)``: y is zeros on entry
+``events(t, x, in) -> g``                  ``event_count()`` and ``events_into(t, x, u, g)``
+``on_event(which, t, x, in)``              ``take_event(which, t, x, u)``: x changed in place
+``read()``                                 none: the adapter gives ``outputs_into`` at its last step
+=========================================  ===========================================================
+
+Without feedthrough, ``outputs_into`` gets u as zeros, as ``outputs`` gets no inputs. The rest (``feedthrough``,
+``states``, ``linear``, ``d()`` and ``discrete()``, ``discrete_states``, the solver and ``entities``) is the same
+for both. ``NumericModel``'s Values forms are adapters to the numeric ones, by the port ids its linked block has:
+``define_object`` and the engine set them (``set_ports``).
+
+**Values Models are deprecated** with Values blocks (the owner's decision, 2026-12-06), and removed at 1.0. Until
+then the engine runs them as before, and ``define_object`` prints a compile-time deprecation warning naming one.
+
+To move a Model to numbers:
+
+1. Derive from ``paperboat::NumericModel`` instead of ``paperboat::Model``.
+2. Replace ``derivatives`` with ``derivatives_into``. ``get_or(in, "u")`` becomes ``u[i]``, where ``i`` is ``u``'s
+   place in the linked block's inputs. Write each derivative into ``dx[k]``.
+3. Replace ``outputs`` with ``outputs_into``, writing each output into ``y[j]`` in the linked block's outputs'
+   order. Drop ``read()``: a NumericModel's is its outputs. A Model that has only ``read()`` moves it into
+   ``outputs_into``.
+4. With events, replace ``events`` with ``event_count`` and ``events_into``, and ``on_event`` with ``take_event``.
+5. Drop a ``step`` override that only held the inputs for ``read()``: the adapter holds them.
+6. Change nothing else. The results are the same bits.
+
+What Articula's generator changes
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+A station Articula generates from a Modelica model (``articula generate``, ODE and linear paths) moves as above:
+
+- The generated class derives from ``paperboat::NumericModel``.
+- ``eval(t, x, in)`` takes ``std::span<const double> x`` and ``std::span<const double> u``. Its inputs are read as
+  ``v.u = u[0]``, in the linked block's inputs' order (the ``.inputs`` it writes in ``register_…``), not with
+  ``get_or``.
+- ``derivatives`` becomes ``derivatives_into(t, x, u, dx)``, writing ``dx[k] = v.der_…`` in the states' order.
+- ``outputs`` becomes ``outputs_into(t, x, u, y)``, writing ``y[j] = v.…`` in the linked block's outputs' order.
+  ``read()``, the ``step`` override, and the members it holds the inputs in (``in_``, ``t_``) go.
+- A hybrid model's ``events`` becomes ``event_count()`` (the number of its zero-crossing functions) and
+  ``events_into``, and ``on_event`` becomes ``take_event``, with x as a span changed in place. Its discrete state
+  stays ``discrete()`` and ``d()``.
+- ``feedthrough``, ``states``, ``linear``, ``discrete_states``, the props, ``Params`` and ``register_…`` stay
+  as they are.
+
+The station ABI is unchanged: it already passes flat arrays, and now hands them to a NumericModel as they are.
+
 Python and Julia stations
 -------------------------
 

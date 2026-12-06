@@ -16,6 +16,7 @@
 #include <memory>
 #include <optional>
 #include <set>
+#include <span>
 #include <stop_token>
 #include <string>
 #include <string_view>
@@ -253,12 +254,16 @@ class Run {
   // inputs' (continuous if any is, else discrete if any is, else constant). Sent as run.sample_times.
   struct Continuous {
     toolkit::Model* model = nullptr;  // a Model's state, else
+    toolkit::NumericModel* numeric = nullptr;  // (that Model, when it is one of numbers: no maps, #258)
     Node* block = nullptr;            // a block's continuous states
     const Node* linked = nullptr;     // the Model's linked block, if it has one: its inputs
     const StoryStep* story = nullptr; // the story it is in, if any: integrated only while it is active
     std::size_t size = 0;
     toolkit::solve::State scratch = {};  // its part of a minor step's state, reused
   };
+  // A NumericModel's inputs as numbers (#258): its linked block's, else all 0.
+  std::span<const double> model_inputs(const Continuous& c);
+  std::vector<double> no_inputs_ = {};
   void sample_times();
   // dX/dt at (t, X) for every continuous state, the continuous blocks evaluated there.
   toolkit::solve::State derivatives(double t, const toolkit::solve::State& x);
