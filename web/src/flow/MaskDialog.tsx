@@ -150,7 +150,7 @@ export function MaskDialog({ id, nodes, known, setNodes, onSave, lock, onClose }
           {!blocks.length && <p className="hint">No blocks inside yet.</p>}
         </section>
         <section aria-label="Its parameters">
-          <table className="mask-table">
+          <table className="mask-table table dense">
             <thead><tr><th>Name</th><th>Label</th><th>Default</th><th>Unit</th><th>Min</th><th>Max</th><th>Heading</th></tr></thead>
             <tbody>
               {mask.map((m) => (
