@@ -1,5 +1,7 @@
 #include "paperboat/toolkit/solve.hpp"
 
+#include "paperboat/toolkit/number.hpp"
+
 #include <algorithm>
 #include <cmath>
 #include <limits>
