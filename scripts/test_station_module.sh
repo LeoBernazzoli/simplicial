@@ -30,3 +30,14 @@ echo "station.wasm: $one here, $two from $copy"
 for path in "$PWD" "$copy" "$WASI_SDK_PREFIX"; do
   if grep -qaF "$path" "$module" "$again"; then echo "FAIL: station.wasm holds the path $path" >&2; exit 1; fi
 done
+# What the build wrote beside the module, as package_station.py reads it: the ABI, the build, and the sources'
+# hash, which must be the one pack computes from the station's folder
+python3 -I - "$module" "$PWD/scripts" "$PWD/engine/tests/module-station" <<'PY'
+import json, pathlib, sys
+sys.path.insert(0, sys.argv[2])
+import package_station as p
+about = json.loads(pathlib.Path(sys.argv[1]).with_name("station.wasm.json").read_text())
+assert about["abi"] == 1 and about["build_image"].startswith("wasi-sdk-34.0 + paperboat "), about
+assert about["sources"] == p.module_sources(pathlib.Path(sys.argv[3])), (about, "pack's hash differs")
+print("station.wasm.json:", json.dumps(about))
+PY

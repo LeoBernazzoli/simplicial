@@ -25,6 +25,9 @@ DEFAULT_IGNORES = [
     "build",
     "build/*",
     "build/**",
+    "build-wasm",
+    "build-wasm/**",
+    "station.wasm.json",
     "cmake-build-*",
     "cmake-build-*/**",
     ".paperboat-build.stamp",
@@ -143,6 +146,50 @@ def bundle_deps(station_dir: Path, tmp: Path) -> dict[str, Path] | str:
     return "no requirements.txt, pyproject.toml or Project.toml to bundle"
 
 
+# A station's module (#256): station.wasm, where scripts/build_station_module.sh puts it or at the station's top, with
+# what its build wrote beside it (station.wasm.json: the ABI it exports, the toolchain and engine it was built with,
+# and the hash of the sources it was built from).
+MODULE = "station.wasm"
+MODULE_PLACES = (MODULE, f"build-wasm/{MODULE}")
+
+
+def module_sources(station_dir: Path) -> str | None:
+    """The hash of what a station's module is built from: main.cpp and every file under domain/. sha256 of one line
+    "<path> <sha256 of the file>\n" per file, sorted by path ('/'-separated). engine/cmake/station_module_about.cmake
+    computes the same when the module is built. None without a main.cpp."""
+    if not (station_dir / "main.cpp").is_file():
+        return None
+    files = ["main.cpp"]
+    domain = station_dir / "domain"
+    if domain.is_dir():
+        files += [f.relative_to(station_dir).as_posix() for f in domain.rglob("*") if f.is_file()]
+    lines = "".join(f"{rel} {sha256_file(station_dir / rel)}\n" for rel in sorted(files))
+    return hashlib.sha256(lines.encode("utf-8")).hexdigest()
+
+
+def find_module(station_dir: Path) -> tuple[Path, dict] | str | None:
+    """The station's module and its PACKAGE.json entry (without sha256), an error, or None when it has none."""
+    for rel in MODULE_PLACES:
+        wasm = station_dir / rel
+        if not wasm.is_file():
+            continue
+        about = wasm.with_name(MODULE + ".json")
+        try:
+            built = json.loads(about.read_text(encoding="utf-8"))
+        except (OSError, ValueError) as e:
+            return f"{rel} has no readable {about.name} beside it (build it with scripts/build_station_module.sh): {e}"
+        abi, image, sources = built.get("abi"), built.get("build_image"), built.get("sources")
+        if not isinstance(abi, int) or isinstance(abi, bool) or abi < 1 or not isinstance(image, str) or not image:
+            return f"{about.name} must give the module's abi (an integer ≥ 1) and build_image"
+        rebuild = f"rebuild it with scripts/build_station_module.sh {station_dir}"
+        if not isinstance(sources, str):
+            return f"{about.name} doesn't say which sources {rel} was built from: {rebuild}"
+        if sources != module_sources(station_dir):
+            return f"{rel} was built from other sources than the station's main.cpp and domain/ now: {rebuild}"
+        return wasm, {"path": MODULE, "abi": abi, "build_image": image, "sources": sources}
+    return None
+
+
 def deps_kind(station_dir: Path) -> str:
     for lock in ("requirements.txt", "pyproject.toml", "Project.toml"):
         if (station_dir / lock).is_file():
@@ -179,6 +226,11 @@ def cmd_pack(station_dir: Path, out_path: Path, bundle: bool = False) -> dict:
     patterns = load_ignore_patterns(station_dir)
 
     sources = walk_files(station_dir, station_dir, patterns)
+    module = find_module(station_dir)
+    if isinstance(module, str):
+        return {"ok": False, "error": module}
+    if module:
+        sources[MODULE] = module[0]
     deps = deps_kind(station_dir)
     with tempfile.TemporaryDirectory() as tmp:
         if bundle:
@@ -187,10 +239,10 @@ def cmd_pack(station_dir: Path, out_path: Path, bundle: bool = False) -> dict:
                 return {"ok": False, "error": extra}
             sources.update(extra)
             deps = "bundled"
-        return write_package(sources, out_path, name, version, language, engine, deps)
+        return write_package(sources, out_path, name, version, language, engine, deps, module[1] if module else None)
 
 
-def write_package(sources: dict[str, Path], out_path: Path, name, version, language, engine, deps) -> dict:
+def write_package(sources: dict[str, Path], out_path: Path, name, version, language, engine, deps, module=None) -> dict:
     files_to_pack = sorted(sources)
 
     manifest_files = []
@@ -211,6 +263,9 @@ def write_package(sources: dict[str, Path], out_path: Path, name, version, langu
         "manifest": "station.toml",
         "files": manifest_files,
     }
+    if module:  # format stays 0: older readers ignore the key
+        module = {**module, "sha256": next(f["sha256"] for f in manifest_files if f["path"] == module["path"])}
+        pkg_meta["module"] = module
 
     out_path.parent.mkdir(parents=True, exist_ok=True)
     with zipfile.ZipFile(out_path, "w", compression=zipfile.ZIP_DEFLATED) as zf:
@@ -231,6 +286,7 @@ def write_package(sources: dict[str, Path], out_path: Path, name, version, langu
         "total_bytes": total_bytes,
         "sha256": archive_digest,
         "deps": deps,
+        **({"module": module} if module else {}),
     }
 
 
@@ -288,6 +344,12 @@ def cmd_unpack(pkg_path: Path, dest_dir: Path, verify: bool) -> dict:
                 extracted += member.file_size
                 progress(i, len(members), extracted)
 
+            module = pkg_meta.get("module")
+            if verify and module is not None:
+                error = module_error(module, stage)
+                if error:
+                    return {"ok": False, "error": error}
+
             if verify and "files" in pkg_meta:
                 for item in pkg_meta["files"]:
                     target = stage / item["path"]
@@ -339,6 +401,22 @@ def cmd_unpack(pkg_path: Path, dest_dir: Path, verify: bool) -> dict:
     }
 
 
+def module_error(module, stage: Path) -> str | None:
+    """Why PACKAGE.json's module isn't the one unpacked in `stage`, or None."""
+    if not isinstance(module, dict) or not isinstance(module.get("path"), str) or not isinstance(module.get("sha256"), str):
+        return "PACKAGE.json's module needs a path and a sha256"
+    rel = module["path"]
+    if rel.startswith(("/", "\\")) or ".." in rel.replace("\\", "/").split("/"):
+        return f"PACKAGE.json's module has a bad path: {rel}"
+    target = stage / rel
+    if not target.is_file():
+        return f"the module {rel} is missing from the package"
+    actual = sha256_file(target)
+    if actual != module["sha256"]:
+        return f"the module {rel}: checksum mismatch, expected {module['sha256']}, got {actual}"
+    return None
+
+
 def cmd_info(paths: list[Path]) -> dict:
     """Each .pst's station: its name and version (station.toml read in the zip, else PACKAGE.json) and its sha256."""
     out = []
@@ -347,17 +425,24 @@ def cmd_info(paths: list[Path]) -> dict:
             with zipfile.ZipFile(p) as zf:
                 names = zf.namelist()
                 info = {}
+                try:
+                    pkg_meta = json.loads(zf.read("PACKAGE.json").decode("utf-8")) if "PACKAGE.json" in names else {}
+                except ValueError:
+                    pkg_meta = {}
                 if "station.toml" in names:
                     try:
                         import tomllib
                     except ImportError:
                         import tomli as tomllib
                     info = tomllib.loads(zf.read("station.toml").decode("utf-8")).get("station", {})
-                elif "PACKAGE.json" in names:
-                    info = json.loads(zf.read("PACKAGE.json").decode("utf-8"))
+                else:
+                    info = pkg_meta
             if not isinstance(info.get("name"), str):
                 raise ValueError("no station.toml with a name")
-            out.append({"path": str(p), "name": info["name"], "version": str(info.get("version", "0.1.0")), "sha256": sha256_file(p)})
+            entry = {"path": str(p), "name": info["name"], "version": str(info.get("version", "0.1.0")), "sha256": sha256_file(p)}
+            if isinstance(pkg_meta, dict) and isinstance(pkg_meta.get("module"), dict):
+                entry["module"] = pkg_meta["module"]
+            out.append(entry)
         except Exception as e:
             out.append({"path": str(p), "error": str(e)})
     return {"ok": True, "stations": out}
@@ -396,7 +481,8 @@ def main():
     unpack_p.add_argument("pos_pkg", nargs="?", type=Path, default=None, help="Input package path (.pst)")
     unpack_p.add_argument("--pkg", type=Path, default=None, help="Input package path (.pst)")
     unpack_p.add_argument("--dir", type=Path, required=True, help="Target extraction directory")
-    unpack_p.add_argument("--verify", action="store_true", default=True, help="Verify file checksums")
+    unpack_p.add_argument("--verify", action=argparse.BooleanOptionalAction, default=True,
+                          help="Verify file and module checksums (default; --no-verify skips it)")
 
     info_p = subparsers.add_parser("info")
     info_p.add_argument("pkgs", nargs="*", type=Path, help="Package paths (.pst)")
