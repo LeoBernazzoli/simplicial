@@ -10,6 +10,12 @@ import type { RunSettings } from "./protocol.ts";
 const f1 = (v: number) => v.toFixed(1);
 const part = (v: number) => Math.min(1, Math.max(0, v));
 
+/** Whether the open notch shows a failed run's error in place of its time and line: not while a new run runs, nor while
+ *  the failed run replays (up to where it stopped, #289), when the playhead and the line take its place. */
+export function failureShown(run: RunState | null, running: boolean, replay: ReplayState | null): boolean {
+  return !running && run?.status === "failed" && !replay?.active;
+}
+
 /**
  * The run as the notch shows it at rest: none yet, ▶ Run; running, a ring and the grabber fill with its progress
  * (a run until cancelled has no end: the ring is full, no grabber), with its time; a replay, ▶ and the playhead;

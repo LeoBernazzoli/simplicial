@@ -79,6 +79,35 @@ export class ReplayStore {
   get moved(): boolean {
     return this.frames.length > 0;
   }
+
+  /** The span the Station's history covers (#289): from the run's start (its base, at 0) to its last change; null when it never moved. */
+  span(): [number, number] | null {
+    if (!this.frames.length) return null;
+    return [Math.min(0, this.frames[0].t), this.frames[this.frames.length - 1].t];
+  }
+
+  /** The spacing of the Station's changes: the middle of the gaps between its last frames; undefined with fewer than two. */
+  step(): number | undefined {
+    const gaps: number[] = [];
+    for (let i = Math.max(1, this.frames.length - 200); i < this.frames.length; i++) {
+      const d = this.frames[i].t - this.frames[i - 1].t;
+      if (d > 0 && Number.isFinite(d)) gaps.push(d);
+    }
+    if (!gaps.length) return undefined;
+    gaps.sort((a, b) => a - b);
+    return gaps[Math.floor(gaps.length / 2)];
+  }
+}
+
+/**
+ * A run's timeline (#289): the span its monitors sampled and its Station moved, together. A flow with no Scope whose
+ * Station moved replays too; null when the run neither plotted nor moved anything.
+ */
+export function runSpan(traces: TraceStore, scene: ReplayStore): [number, number] | null {
+  const a = traces.span();
+  const b = scene.span();
+  if (!a || !b) return a ?? b;
+  return [Math.min(a[0], b[0]), Math.max(a[1], b[1])];
 }
 
 /** A scalar or vector value as a wire probe or readout writes it. */

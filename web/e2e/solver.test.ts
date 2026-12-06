@@ -23,7 +23,7 @@ const skipScratch = missing || (!fs.existsSync(TOOLKITS) && "no e2e toolkit (PAP
 
 /** A station (the solver station, or the scratchpad on `flow`), the page's server and a browser on it, its Board shown. */
 async function onStation(name: string, body: (page: Awaited<ReturnType<typeof connect>>, shot: (name: string) => Promise<void>) => Promise<void>,
-  on: { bin?: string; flow?: object; env?: Record<string, string>; before?: string } = {}) {
+  on: { bin?: string; flow?: object; env?: Record<string, string>; before?: string; noScope?: boolean } = {}) {
   const tmp = fs.mkdtempSync(path.join(process.env.SIMPLICIAL_E2E_TMP ?? os.tmpdir(), `simplicial-e2e-${name}-`));
   const folder = path.join(tmp, "flows"), profile = path.join(tmp, "profile");
   fs.mkdirSync(folder);
@@ -55,8 +55,10 @@ async function onStation(name: string, body: (page: Awaited<ReturnType<typeof co
     // the station's starter (a flow of the test's own is waited for next: it may leave Run disabled)
     if (!on.flow) await until("the station's starter", `document.querySelector('.notch-content .key:not([disabled])')?.textContent.includes("Run")`, 40000);
     if (on.flow) await until("the flow", `document.querySelector(".pg-flow .sum")?.textContent.startsWith("flow.psf")`, 40000);
-    await key("3", "Digit3", 51, 1);  // Alt 3: the Board
-    await until("the Scope", `document.querySelector(".pg-board .scope")`);
+    if (!on.noScope) {  // a flow with no Scope (#289) has none on the Board to wait for
+      await key("3", "Digit3", 51, 1);  // Alt 3: the Board
+      await until("the Scope", `document.querySelector(".pg-board .scope")`);
+    }
     await body(page, shot);
     assert.deepEqual(page.errors, []);
   } finally {
@@ -222,6 +224,50 @@ test("a run goes as fast as it can, then replays and scrubs; paced at 2× it tak
   assert.ok(paced > 1.6 && paced < 3.2, `4 s of sim time at 2× ran in ${paced} s`);
   await shot("paced-2x");
 }));
+
+test("a flow with no Scope replays: the Station's moves are the timeline, and the Station follows the playhead (#289)", { skip, timeout: 180_000 }, () => onStation("replay-no-scope", async (page, shot) => {
+  const { run, until, cmd } = page;
+  const now = () => run<number>(`Number(document.querySelector('.notch-full [role=slider]').getAttribute("aria-valuenow"))`);
+  assert.equal(await run<boolean>(`!!document.querySelector(".pg-board .scope")`), false, "nothing plots");
+  await timedRun(page);
+  // ▶ and the line, over the run's whole 20 s, though no monitor sampled anything
+  await until("the replay's line", `document.querySelector('.notch-full [role=slider]')`);
+  await openNotch(page);
+  assert.equal(await run<string>(`document.querySelector('.notch-full [role=slider]').getAttribute("aria-valuemax")`), "20");
+  assert.ok(await run<boolean>(`!!document.querySelector('.notch-full .key[aria-label="Replay the run"]')`), "▶ Replay the run");
+  await shot("no-scope-replay");
+
+  // a quarter of the way along is 5 s; at 15 s the Station is elsewhere (x = cos t)
+  await page.key("1", "Digit1", 49, 1);  // Alt 1: the Station
+  await until("the Station's view", `document.querySelector(".pg-station canvas")`);
+  const station = async () => {
+    await sleep(600);  // a frame or two of the 3D view
+    const box = await run<{ x: number; y: number; width: number; height: number }>(`(() => { const b = document.querySelector(".pg-station canvas").getBoundingClientRect(); return { x: b.x, y: b.y, width: b.width, height: b.height }; })()`);
+    const { result } = await cmd("Page.captureScreenshot", { format: "png", clip: { ...box, scale: 1 } }) as { result?: { data?: string } };
+    return result?.data ?? "";
+  };
+  await seek(page, 0.25);
+  await until("the playhead at 5 s", `Math.abs(Number(document.querySelector('.notch-full [role=slider]').getAttribute("aria-valuenow")) - 5) < 0.3`);
+  const at5 = await station();
+  await seek(page, 0.75);
+  await until("the playhead at 15 s", `Math.abs(Number(document.querySelector('.notch-full [role=slider]').getAttribute("aria-valuenow")) - 15) < 0.3`);
+  const at15 = await station();
+  assert.notEqual(at15, at5, "the Station follows the playhead");
+  await shot("no-scope-station-15s");
+
+  // → steps by the Station's own frames (no samples to step by)
+  const before = await now();
+  await run(`document.querySelector('.notch-full [role=slider]').focus()`);
+  await page.key("ArrowRight", "ArrowRight", 39);
+  await until("a step on", `Number(document.querySelector('.notch-full [role=slider]').getAttribute("aria-valuenow")) > ${before}`, 5000);
+  const step = (await now()) - before;
+  assert.ok(step > 0 && step < 2, `→ stepped ${step} s`);
+
+  // Play moves the playhead on
+  await page.click('.notch-full .key[aria-label="Replay the run"]');
+  await until("the playhead moving", `Number(document.querySelector('.notch-full [role=slider]').getAttribute("aria-valuenow")) > ${before + step + 0.2}`, 8000);
+  await page.click('.notch-full .key[aria-label="Pause the replay"]');
+}, { flow: { station: { name: "solver-station" }, flow: { nodes: [{ id: "spring-1", type: "spring", pos: [0, 0] }], edges: [] }, run: { duration: 20 } }, noScope: true }));
 
 // No WebGL (#102: no GPU, a VM, remote desktop): canvases get no WebGL context, as Chromium's when it can't start one.
 const NO_WEBGL = `{ const get = HTMLCanvasElement.prototype.getContext;

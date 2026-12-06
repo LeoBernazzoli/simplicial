@@ -1,7 +1,7 @@
 import type { Entity as StageEntity } from "@paperboatlab/ui/stage";
 import { useCallback, useEffect, useReducer, useRef } from "react";
 import { TraceStore } from "./traces.ts";
-import { ReplayStore, type Playback, type ReplayRecord, type ReplayState } from "./replay.ts";
+import { ReplayStore, runSpan, type Playback, type ReplayRecord, type ReplayState } from "./replay.ts";
 import type { AnalysisDef, BlockDef, ClientMsg, Connectors, BoardLayout, Entity, FlowType, Graph, MonitorState, ObjectDef, RunSettings, RunStatus, ServerMsg, Station, StationFlow, StationFlow0, StationView, ToolkitStatus, Variables, VectorComponent, View } from "./protocol.ts";
 
 /** The run the station is on, or last ran. */
@@ -215,15 +215,15 @@ function pushLog(logs: EngineState["logs"], entry: EngineState["logs"][number]):
 
 const clampTime = (t: number, from: number, to: number) => Math.min(to, Math.max(from, Number.isFinite(t) ? t : from));
 
-/** The replay the trace store allows, at `t`; null when there is nothing sampled. */
+/** The replay the run allows, at `t`: its samples and its Station's moves (#289); null when it has neither. */
 function replayAt(s: EngineState, t: number): ReplayState | null {
-  const span = s.traces.span();
+  const span = runSpan(s.traces, s.sceneHistory);
   if (!span) return null;
   const [from, to] = span;
   return { active: true, playing: false, time: clampTime(t, from, to), from, to };
 }
 /** The replay going on, else one at the run's end: a scrub, Play or a speed starts one. */
-const replayOf = (s: EngineState) => s.replay ?? replayAt(s, s.traces.span()?.[1] ?? 0);
+const replayOf = (s: EngineState) => s.replay ?? replayAt(s, runSpan(s.traces, s.sceneHistory)?.[1] ?? 0);
 
 export function reduce(s: EngineState, m: Action): EngineState {
   switch (m.type) {
@@ -290,10 +290,13 @@ export function reduce(s: EngineState, m: Action): EngineState {
       return { ...s, varValues: { ...s.varValues, ...m.values } };
     case "scene.patch": {
       // During a run, keep the patch on the run clock: that is what replay puts back (#284).
-      if (s.run?.status === "running") s.sceneHistory.add(m.t ?? s.run.simTime ?? 0, m.entities);
+      // The run's clock follows it too: a flow with no Scope has no signal to say where the run is (#289).
+      const running = s.run?.status === "running" ? s.run : null;
+      if (running) s.sceneHistory.add(m.t ?? running.simTime ?? 0, m.entities);
       const entities = { ...s.entities };
       for (const p of m.entities) if (entities[p.id]) entities[p.id] = { ...entities[p.id], ...p };
-      return { ...s, entities };
+      const run = running && m.t !== undefined && Number.isFinite(m.t) ? { ...running, simTime: Math.max(running.simTime ?? 0, m.t) } : s.run;
+      return { ...s, entities, run };
     }
     case "run.started":
       s.sceneHistory.reset(s.entities);
@@ -365,7 +368,7 @@ export function reduce(s: EngineState, m: Action): EngineState {
     case "log":
       return { ...s, logs: pushLog(s.logs, { level: m.level, text: m.text, node: m.node }) };
     case "replay.start": {
-      const replay = replayAt(s, s.traces.span()?.[1] ?? 0);
+      const replay = replayAt(s, runSpan(s.traces, s.sceneHistory)?.[1] ?? 0);
       return replay ? { ...s, replay } : s;
     }
     case "replay.exit":
@@ -377,7 +380,8 @@ export function reduce(s: EngineState, m: Action): EngineState {
     case "replay.step": {
       const r = replayOf(s);
       if (!r) return s;
-      const dt = s.traces.step(s.runDefaults.dt ?? 0.01);
+      // the samples' spacing, else the Station's frames' (a flow with no Scope), else the station's dt
+      const dt = s.traces.step(s.sceneHistory.step() ?? s.runDefaults.dt ?? 0.01);
       return { ...s, replay: { ...r, playing: false, time: clampTime(r.time + m.direction * dt, r.from, r.to) } };
     }
     case "replay.play": {
@@ -417,7 +421,7 @@ export function reduce(s: EngineState, m: Action): EngineState {
       }
       s.sceneHistory.reset(m.record.scene?.base ?? {});
       for (const frame of m.record.scene?.frames ?? []) s.sceneHistory.add(frame.t, frame.entities);
-      const span = s.traces.span();
+      const span = runSpan(s.traces, s.sceneHistory);
       if (!span) return s;
       const [from, to] = span;
       const said = m.record.run?.status;

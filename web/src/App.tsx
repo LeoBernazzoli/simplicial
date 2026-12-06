@@ -31,6 +31,7 @@ import { Board } from "./board/Board.tsx";
 import { loadSaved, save } from "./board/boardLayout.ts";
 import { useBoardWiring } from "./board/boardWiring.ts";
 import { sceneOf, useEngine } from "./engine.ts";
+import { runSpan } from "./replay.ts";
 import { useNews } from "./news.ts";
 import { StationPicker, useStations } from "./StationPicker.tsx";
 import { bindable, liveOf, renameRef, sourceLabel } from "./variableEdits.ts";
@@ -933,7 +934,7 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
     return typeof v === "number" && m.inputs?.length === 1 ? [[k, v, m.sources?.[m.inputs[0]]?.unit] as const] : [];  // one input: one reading
   }).slice(0, 4);
   // a finished clock run on the timeline: the notch's line scrubs it (ReplayBar.tsx)
-  const span = !running && state.runDefaults.mode === "clock" && state.run ? state.traces.span() : null;
+  const span = !running && state.runDefaults.mode === "clock" && state.run ? runSpan(state.traces, state.sceneHistory) : null;
   const notch = (
     <RunNotch run={state.run ?? null} running={running} whyNot={whyNot} onRun={run} onCancel={cancel} clock={state.runDefaults.mode === "clock"}
       defaults={state.runDefaults} value={runSettings} onChange={setRun} replay={state.replay} playback={state.playback} span={span} controls={replay}

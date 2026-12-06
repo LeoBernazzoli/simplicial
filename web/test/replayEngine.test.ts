@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { reduce, initial, type Action, type EngineState } from "../src/engine.ts";
-import { ReplayStore } from "../src/replay.ts";
+import { reduce, initial, sceneOf, type Action, type EngineState } from "../src/engine.ts";
+import { ReplayStore, runSpan } from "../src/replay.ts";
 import { TraceStore } from "../src/traces.ts";
 import type { ServerMsg } from "../src/protocol.ts";
 
@@ -139,4 +139,47 @@ test("the replay speed and loop the user picked outlast the replay: Esc and a ne
   // 10×: 0.05 s of wall time is 0.5 s of the run, from the start again
   for (const s of [afterEsc, afterRun]) assert.equal(reduce(s, { type: "replay.advance", dt: 0.05 }).replay?.time, 0.5);
   for (const s of [ended, afterEsc, afterRun]) assert.deepEqual(s.playback, { speed: 10, loop: true });
+});
+
+test("a flow with no Scope replays: the Station's moves are the run's timeline (#289)", () => {
+  const run = play([
+    { type: "run.started", run: "r1" },
+    { type: "scene", entities: [{ id: "bob", shape: "sphere", pos: [0, 0, 0] }] },
+    { type: "scene.patch", t: 0.5, entities: [{ id: "bob", pos: [1, 0, 0] }] },
+    { type: "scene.patch", t: 1, entities: [{ id: "bob", pos: [2, 0, 0] }] },
+    { type: "scene.patch", t: 1.5, entities: [{ id: "bob", pos: [3, 0, 0] }] },
+    { type: "run.finished", run: "r1", status: "done" },
+  ] as ServerMsg[]);
+  assert.equal(run.traces.span(), null, "nothing was plotted");
+  assert.equal(run.run?.simTime, 1.5, "the run's clock follows the Station too");
+  assert.deepEqual(runSpan(run.traces, run.sceneHistory), [0, 1.5]);
+
+  const started = reduce(run, { type: "replay.start" });
+  assert.deepEqual(started.replay, { active: true, playing: false, time: 1.5, from: 0, to: 1.5 });
+  const sought = reduce(started, { type: "replay.seek", t: 0.7 });
+  assert.deepEqual(sceneOf(sought).bob.pos, [1, 0, 0]);
+  const stepped = reduce(sought, { type: "replay.step", direction: 1 });
+  assert.equal(stepped.replay?.time, 1.2, "← → step by the Station's frames (0.5 s apart)");
+  const playing = reduce(run, { type: "replay.play", playing: true });
+  assert.deepEqual(playing.replay && [playing.replay.time, playing.replay.playing], [0, true]);
+  assert.deepEqual(sceneOf(reduce(playing, { type: "replay.advance", dt: 1 })).bob.pos, [2, 0, 0]);
+
+  // a run that neither plotted nor moved the Station has nothing to replay
+  const still = play([{ type: "run.started", run: "r2" }, { type: "run.finished", run: "r2", status: "done" }], run);
+  assert.equal(reduce(still, { type: "replay.start" }).replay, null);
+});
+
+test("a failed run replays up to where it stopped (#289)", () => {
+  const moves = (status: "failed" | "cancelled", scope: boolean) => play([
+    { type: "run.started", run: "r1" },
+    { type: "scene", entities: [{ id: "bob", shape: "sphere", pos: [0, 0, 0] }] },
+    ...(scope ? [{ type: "signal", node: "sc", port: "a", t: 0, v: 0 }, { type: "signal", node: "sc", port: "a", t: 1, v: 1 }] : []),
+    { type: "scene.patch", t: 0.5, entities: [{ id: "bob", pos: [1, 0, 0] }] },
+    { type: "scene.patch", t: 1.25, entities: [{ id: "bob", pos: [2, 0, 0] }] },
+    { type: "run.finished", run: "r1", status },
+  ] as ServerMsg[]);
+  for (const [status, scope] of [["failed", false], ["cancelled", false], ["failed", true]] as const) {
+    const r = reduce(moves(status, scope), { type: "replay.start" }).replay;
+    assert.deepEqual(r && [r.from, r.to, r.time], [0, 1.25, 1.25], `${status}${scope ? " with a Scope" : ""}`);
+  }
 });

@@ -128,7 +128,8 @@ page ── paperboat/0 ── simplicial-engine host <station> ── paperboat
     (`RunSettingsDialog.tsx` on the kit's `Dialog` and Settings' rows; `runSettings.ts`, pure and tested: the solvers the
     engine announced, the options each reads, and `changed`, what a flow keeps: only what differs from the station's);
     the replay bar (`ReplayBar.tsx`, above the run dock once a clock run has samples: play, scrub, speed, loop over
-    `engine.ts`'s `replay`; the Board hands its instruments `traces.until(playhead)`, so a Scope or Graph draws a replay
+    `engine.ts`'s `replay`; its timeline is `runSpan`, the monitors' samples and the Station's moves together, so a flow
+    with no Scope replays its Station (#289); the Board hands its instruments `traces.until(playhead)`, so a Scope or Graph draws a replay
     as it draws a live run; a run goes as fast as it can by default, a flow with an interactive block live at 1×);
     Toolkits… (`Toolkits.tsx`: the kit's `PackageWindow` and `PackagePanel` over `toolkits.status`; `toolkit.install`,
     `toolkit.uninstall`, `toolkit.versions` and `station.restart` are the station's); Manage runtimes… (`POST

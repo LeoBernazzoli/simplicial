@@ -1,7 +1,7 @@
 // The run notch at rest (simplicial#204): the run's state as its key visual, and the fidelity in words.
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { fidelity, peekOf } from "../src/runNotch.ts";
+import { failureShown, fidelity, peekOf } from "../src/runNotch.ts";
 import type { RunState } from "../src/engine.ts";
 
 const run = (status: RunState["status"], progress: number, simTime?: number): RunState => ({ id: "r1", status, progress, simTime });
@@ -27,4 +27,12 @@ test("a replay: the playhead in the grabber; done: ✓ and its length; failed: �
 test("the fidelity: the solver the run uses and its clock step", () => {
   assert.equal(fidelity({}, { solver: "rk45", dt: 0.01 }), "RK45 · dt 0.01 s");
   assert.equal(fidelity({ solver: "euler", dt: 0.001 }, { solver: "rk45", dt: 0.01 }), "Euler · dt 0.001 s");
+});
+
+test("a failed run's replay: the playhead and the line take the place of its error while it replays (#289)", () => {
+  const replay = { active: true, playing: false, time: 1, from: 0, to: 1.25 };
+  assert.equal(failureShown(run("failed", 0.5), false, null), true);
+  assert.equal(failureShown(run("failed", 0.5), false, replay), false);
+  assert.equal(failureShown(run("failed", 0.5), true, null), false, "a new run is running");
+  assert.equal(failureShown(run("done", 1), false, null), false);
 });

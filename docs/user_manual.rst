@@ -63,7 +63,10 @@ Scope, the Graph and the Station show where it ended. Then the **replay** row at
 dock plays it back on a timeline: play and pause, drag the line (or ← and →, a sample at a time; Home
 and End) to scrub, the replay's speed (0.1× to 10×, or **Custom…**: any from 0.1× to 100×) and loop. **Esc**, or a new run, goes back to where
 the run ended; the speed and loop you picked stay for the next replay.
-The Board's instruments, the Station page and the 3D view follow the playhead. To watch a run as it
+The Board's instruments, the Station page and the 3D view follow the playhead. A flow needs no Scope
+to be replayed: when the Station moved, its moves are the timeline, so ▶ replays the Station alone
+(← and → then step a frame of the Station at a time). A run that failed or was stopped replays up to
+where it stopped; a run that neither plotted nor moved the Station has nothing to replay. To watch a run as it
 goes instead, pace it: the dock's speed (**at**) is **max** (as fast as it can), or times real time:
 0.1×, 0.5×, **1× (real time)**, 2×, 10×. At max, a run is paced in real time anyway, and the
 Console says why, when it is meant to be worked or heard as it goes: a flow with a Key, a Key Hold,
