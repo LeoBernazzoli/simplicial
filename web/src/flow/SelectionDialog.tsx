@@ -1,9 +1,8 @@
 // The selection dialog (#54): floats above the blocks and groups picked on the Flow canvas (below them at the
 // top of the canvas) and says in words what is picked, then Comment ▾ and Group ▾ (each a menu; what can't
 // apply stays, greyed, and says why) and Delete. Linked blocks stay, and it says so.
-import { Icon, Key, Menu, type MenuEntry } from "@paperboatlab/ui";
+import { Icon, Key, MenuKey, type MenuEntry } from "@paperboatlab/ui";
 import { NodeToolbar, Position } from "@xyflow/react";
-import { useRef, useState } from "react";
 import type { GroupData, GroupNode } from "./groups.ts";
 import type { BlockNode, FlowNode, Wire } from "./flowModel.ts";
 
@@ -32,8 +31,6 @@ type Props = {
 };
 
 export function SelectionDialog(p: Props) {
-  const [open, setOpen] = useState<"comment" | "group" | null>(null);
-  const keys = { comment: useRef<HTMLSpanElement>(null), group: useRef<HTMLSpanElement>(null) };
   const counted = (n: number, one: string) => (n ? [`${n} ${one}${n === 1 ? "" : "s"}`] : []);
   const summary = [...counted(p.pickedBlocks.length, "block"), ...counted(p.pickedFrames.length, "group"), ...counted(p.pickedWires.length, "wire")].join(" · ");
   const why = (ok: boolean, otherwise: string) => (p.lock ? { disabled: true, why: p.lock } : ok ? {} : { disabled: true, why: otherwise });
@@ -53,10 +50,7 @@ export function SelectionDialog(p: Props) {
   const nothing = p.kept === p.pickedNodes.length && p.pickedWires.length === 0;
   const deleteWhy = p.lock || (nothing ? "Linked blocks come from the station: remove their object on the Station" : "");
   const unfold = (m: "comment" | "group", label: string) => (
-    <span className="sel-menu" ref={keys[m]}>
-      <Key size="sm" kind="quiet" aria-expanded={open === m} onClick={() => setOpen(open === m ? null : m)}>{label}<Icon name="chevron-down" size={12} /></Key>
-      {open === m && <Menu label={label} items={menus[m]} onClose={() => setOpen(null)} triggerRef={keys[m]} className="sel-pop" />}
-    </span>
+    <MenuKey size="sm" kind="quiet" menu={label} items={menus[m]} menuClassName="sel-pop">{label}<Icon name="chevron-down" size={12} /></MenuKey>
   );
   return (
     <NodeToolbar nodeId={p.pickedNodes.map((n) => n.id)} isVisible={p.isVisible} position={p.roomAbove ? Position.Top : Position.Bottom} offset={14}

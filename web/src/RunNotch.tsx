@@ -4,9 +4,8 @@
 // one line (progress while it runs, the replay's timeline after: ReplayBar.tsx), the speed, the fidelity (it opens Run
 // settings) and ⋯ (the next run's length and ∞, loop, Run settings…). It never covers the Flow's canvas tools; the
 // minimap steps aside when there is no room.
-import { useEffect, useRef, useState, type CSSProperties, type Ref } from "react";
-import { createPortal } from "react-dom";
-import { Key, Notch, NotchKey, pageZoom, Select, useDismiss, type NotchAvoid, type NotchHandle } from "@paperboatlab/ui";
+import { useEffect, useRef, useState, type Ref } from "react";
+import { Key, Notch, NotchKey, Popover, Select, type NotchAvoid, type NotchHandle } from "@paperboatlab/ui";
 import type { RunState } from "./engine.ts";
 import type { RunSettings } from "./protocol.ts";
 import { REPLAY_SPEEDS, type Playback, type ReplayState } from "./replay.ts";
@@ -88,17 +87,13 @@ export function RunNotch(p: RunNotchProps) {
   const peek = peekOf(p.run, duration, p.replay);
   const failed = !p.running && p.run?.status === "failed";
   const [more, setMore] = useState(false);
-  const moreRef = useRef<HTMLSpanElement>(null), popRef = useRef<HTMLDivElement>(null);
-  useDismiss(popRef, () => setMore(false), { enabled: more, triggerRef: moreRef });
-  // ⋯ floats over the page (a portal, fixed, as the kit's Select menus): the notch's content may scroll and would clip
+  const moreRef = useRef<HTMLSpanElement>(null);
+  // ⋯ is the kit's Popover, over its key and ending at its right edge: the notch's content may scroll and would clip
   // it. It also takes the player's speed when the notch is too narrow to show it (app.css)
-  const [moreAt, setMoreAt] = useState<{ at: CSSProperties; speed: boolean }>({ at: {}, speed: false });
+  const [speedInMore, setSpeedInMore] = useState(false);
   const toggleMore = () => {
-    const key = moreRef.current;
-    if (!more && key) {
-      const r = key.getBoundingClientRect(), z = pageZoom(), inline = key.closest(".run-player")?.querySelector(".run-speed");
-      setMoreAt({ at: { left: r.right / z, top: r.top / z }, speed: !!inline && getComputedStyle(inline).display === "none" });
-    }
+    const inline = moreRef.current?.closest(".run-player")?.querySelector(".run-speed");
+    if (!more) setSpeedInMore(!!inline && getComputedStyle(inline).display === "none");
     setMore(!more);
   };
   const status = p.running ? "running" : failed ? (p.failed ?? "failed") : p.run?.status ?? "";
@@ -128,13 +123,13 @@ export function RunNotch(p: RunNotchProps) {
           <button type="button" className="run-fidelity" disabled={!p.onSettings} title="Run settings: the solver and the clock step" onClick={p.onSettings}>{fidelity(p.value, p.defaults)}</button>
           <span ref={moreRef} className="run-more">
             <Key kind="quiet" round icon="kebab-vertical" label="More: the run's length, loop, run settings" aria-expanded={more} onClick={toggleMore} />
-            {more && createPortal(
-              <div ref={popRef} className="popover run-more-pop" role="group" aria-label="More" style={moreAt.at}>
-                {moreAt.speed && speed}
+            {more && (
+              <Popover anchor={moreRef} label="More" side="above" align="end" gap={12} className="run-more-pop" onClose={() => setMore(false)}>
+                {speedInMore && speed}
                 {p.clock && <RunLength defaults={p.defaults} value={p.value} onChange={p.onChange} speed={timeline} />}
                 {timeline && <Key size="sm" kind="quiet" className="run-loop" icon="debug-restart" aria-pressed={p.playback.loop} onClick={() => p.controls.loop(!p.playback.loop)}>Loop the replay</Key>}
                 {p.onSettings && <Key size="sm" kind="quiet" onClick={() => { setMore(false); p.onSettings!(); }}>Run settings…</Key>}
-              </div>, document.body,
+              </Popover>
             )}
           </span>
         </span>

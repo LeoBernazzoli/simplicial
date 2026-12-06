@@ -95,8 +95,8 @@ body:has(> .morph) .notch { visibility: hidden; }
 .run-fidelity:hover:not(:disabled) { background: var(--surface-sunken); color: var(--text); }
 .run-fidelity:focus-visible { outline: 2px solid var(--focus); }
 .run-more { display: inline-flex; flex: none; }  /* not positioned: ⋯ is placed in the notch's room */
-/* ⋯ floats over the page above its key (RunNotch: a portal, fixed): the notch's content may scroll and would clip it */
-.run-more-pop { position: fixed; right: auto; transform: translate(-100%, calc(-100% - 12px)); display: grid; gap: 8px; justify-items: start; white-space: nowrap; }
+/* ⋯ floats over the page above its key (RunNotch: the kit's Popover): the notch's content may scroll and would clip it */
+.run-more-pop { display: grid; gap: 8px; justify-items: start; white-space: nowrap; }
 .run-speed { display: contents; }
 .run-more-pop .run-options input { width: 64px; text-align: right; }
 .run-more-pop .run-options .select-wrap { width: 78px; }
@@ -151,8 +151,7 @@ body:has(> .morph) .notch { visibility: hidden; }
 .selection-dialog .sel-what { padding: 0 8px; color: var(--text-muted); }
 .selection-dialog .sep { height: 16px; margin: 0 2px; }
 .selection-dialog .key.sm .pb-icon { width: 12px; height: 12px; }
-.sel-menu { position: relative; }
-.sel-menu .sel-pop { position: absolute; top: calc(100% + 6px); left: 0; min-width: 210px; }
+.sel-pop { min-width: 210px; }
 /* a bound param's binding, under the card's head: the variable, Show, Unbind */
 .binding { display: flex; align-items: center; gap: 6px; font: var(--size-2xs) var(--font-mono); color: var(--text-muted); }
 .binding > span:first-child { margin-right: auto; }
