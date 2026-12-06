@@ -14,4 +14,6 @@ test("the subsystem's parameter table is the kit's .table, dense (paperboat-ui#1
   assert.match(kit("ui.css"), /\.table\.dense th, \.table\.dense td \{/);
   assert.match(fs.readFileSync(path.join(ROOT, "web/src/flow/MaskDialog.tsx"), "utf8"), /<table className="mask-table table dense">/);
   assert.doesNotMatch(css(), /\.mask-table (\{|th|td)/, "no table style of simplicial's own; only its fields");
+  // the kit's dense cells pad 8px a side; the fields keep the 4px they had, so a label reads in full
+  assert.match(css(), /\.mask-table\.table\.dense :is\(th, td\) \{ padding-inline: 4px; \}/);
 });
