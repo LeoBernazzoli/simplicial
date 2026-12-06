@@ -390,6 +390,76 @@ int open_control() {
 
 }  // namespace
 
+std::vector<std::string> used_kinds() {
+  std::vector<std::string> out;
+  std::stringstream in(env("PAPERBOAT_USES"));
+  for (std::string k; std::getline(in, k, ',');)
+    if (!k.empty()) out.push_back(k);
+  if (out.empty()) out.push_back("toolkit");
+  return out;
+}
+
+std::optional<json> toolkit_change(const json& event, const std::vector<std::string>& kinds) {
+  if (!event.is_object() || event.value("event", "") != "packages.changed") return std::nullopt;
+  const auto ours = [&](const json& k) { return k.is_string() && std::ranges::find(kinds, k.get<std::string>()) != kinds.end(); };
+  const auto mine = [&](const char* key) {
+    json out = json::array();
+    if (event.contains(key) && event[key].is_array())
+      for (const auto& a : event[key])
+        if (a.is_object() && a.contains("kind") && ours(a["kind"]))
+          out.push_back({{"name", a.value("name", "")}, {"version", a.value("version", "")}});
+    return out;
+  };
+  json change = {{"added", mine("added")}, {"removed", mine("removed")}, {"package", nullptr}, {"from", event.value("from", "")}};
+  if (change["added"].empty() && change["removed"].empty()) return std::nullopt;
+  if (event.contains("packages") && event["packages"].is_array() && !event["packages"].empty() && event["packages"][0].is_object()) {
+    const auto& p = event["packages"][0];
+    change["package"] = {{"name", p.value("name", "")}, {"version", p.value("version", "")}, {"was", p.value("was", "")}};
+  }
+  return change;
+}
+
+PackageWatch::PackageWatch(std::function<void(const json&)> on_change)
+    : thread_([on_change = std::move(on_change)](std::stop_token stop) {
+        const auto kinds = used_kinds();
+        const auto rest = [&] {  // a few seconds, ended early by the stop
+          for (int i = 0; i < 30 && !stop.stop_requested(); ++i) std::this_thread::sleep_for(100ms);
+        };
+        while (!stop.stop_requested()) {
+          const int fd = connect_unix(control_socket());  // a running paperboatd only
+          if (fd < 0) {
+            rest();
+            continue;
+          }
+          std::string buf;
+          if (write_all(fd, "{\"id\":1,\"op\":\"subscribe\"}\n"))
+            while (!stop.stop_requested()) {
+              pollfd p{fd, POLLIN, 0};
+              if (const int r = ::poll(&p, 1, 200); r <= 0) {
+                if (r < 0 && errno != EINTR) break;
+                continue;
+              }
+              char chunk[4096];
+              const ssize_t n = ::recv(fd, chunk, sizeof chunk, 0);
+              if (n <= 0) break;  // paperboatd went away: look for the next one
+              buf.append(chunk, static_cast<std::size_t>(n));
+              for (std::size_t at; (at = buf.find('\n')) != std::string::npos;) {
+                const json e = json::parse(buf.substr(0, at), nullptr, false);
+                buf.erase(0, at + 1);
+                if (auto change = toolkit_change(e, kinds)) try {
+                    on_change(*change);
+                  } catch (const std::exception& ex) {
+                    std::cerr << "simplicial: a package change: " << ex.what() << '\n';
+                  }
+              }
+            }
+          ::close(fd);
+          rest();
+        }
+      }) {}
+
+PackageWatch::~PackageWatch() = default;  // the jthread asks its stop and joins
+
 struct RemoteRuntime::State {
   std::string runtime;
   fs::path project;

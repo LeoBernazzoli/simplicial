@@ -9,7 +9,10 @@
 // compiler and run loop don't know (ARCHITECTURE invariant 4).
 
 #include <filesystem>
+#include <functional>
+#include <optional>
 #include <string>
+#include <thread>
 #include <string_view>
 #include <vector>
 
@@ -68,5 +71,27 @@ class RemoteRuntime {
 // station serves itself (core::main). `argv` holds the options after the folder; `process` the
 // whole command line, which `station.restart` runs again.
 int host_remote_station(const std::filesystem::path& dir, int argc, char** argv, std::vector<std::string> process);
+
+// Package changes (paperboat#258): paperboatd passes on `packages.changed` after every install, update or remove,
+// wherever it was made. The kinds Simplicial uses: PAPERBOAT_USES (`paperboat app open` sets it from apps.toml and
+// addons.toml), else "toolkit".
+std::vector<std::string> used_kinds();
+// What a `packages.changed` changed of `kinds` (paperboat's eventForApp rule), else nothing: {added: [{name,
+// version}], removed: [...], package: {name, version, was} or null, from}. A refusal (packages.failed) changed nothing.
+std::optional<nlohmann::json> toolkit_change(const nlohmann::json& event, const std::vector<std::string>& kinds);
+
+// While it lives, follows a running paperboatd's events (never starts one: the CLI tells only a running one) and passes
+// each change of the kinds Simplicial uses to `on_change`, on its own thread. No paperboatd yet: it looks again every
+// few seconds.
+class PackageWatch {
+ public:
+  explicit PackageWatch(std::function<void(const nlohmann::json& change)> on_change);
+  ~PackageWatch();
+  PackageWatch(const PackageWatch&) = delete;
+  PackageWatch& operator=(const PackageWatch&) = delete;
+
+ private:
+  std::jthread thread_;
+};
 
 }  // namespace paperboat::core

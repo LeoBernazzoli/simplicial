@@ -22,6 +22,9 @@ export type RunState = {
 /** Each block's resolved sample time in the last run (run.sample_times, #126), by node id. */
 export type SampleTimes = Extract<ServerMsg, { type: "run.sample_times" }>["nodes"];
 
+/** What a package change made anywhere did to the toolkits (toolkits.status' `changed`). */
+export type ToolkitChanged = NonNullable<Extract<ServerMsg, { type: "toolkits.status" }>["changed"]>;
+
 export type EngineState = {
   connection: "connecting" | "open" | "closed";
   engine: string;
@@ -33,6 +36,8 @@ export type EngineState = {
   runDefaults: RunSettings;
   /** Available optional toolkits and their installation status (from hello and toolkits.status). */
   toolkits: ToolkitStatus[];
+  /** The last toolkit change made anywhere (paperboat#258; toolkits.status' `changed`): a new object for each. */
+  toolkitChange?: ToolkitChanged;
   /** The flow types a sheet may be (from hello, #9); absent: an older station that doesn't say. */
   flows?: FlowType[];
   blocks: BlockDef[];
@@ -253,7 +258,7 @@ export function reduce(s: EngineState, m: Action): EngineState {
       };
     }
     case "toolkits.status":
-      return { ...s, toolkits: m.toolkits };
+      return { ...s, toolkits: m.toolkits, ...(m.changed ? { toolkitChange: { ...m.changed } } : {}) };
     case "catalog":
       return { ...s, blocks: m.blocks, connectors: m.connectors ?? {}, objects: m.objects ?? [], board: m.board, analyses: m.analyses ?? [] };
     case "scene": {

@@ -43,7 +43,13 @@ page ── paperboat/0 ── simplicial-engine host <station> ── paperboat
   and executors, the cache, `analysis.cpp`, `sample.cpp`: a sample's `signal` message, the host's JSON for the run's
   flat records) and `paperboat::core` (host: the record, the `paperboat/0` session and server (`session.cpp`, `serve.cpp`),
   `ProcessRunner` and the `StationManager`). `main.cpp`: a station's command line; `--run` writes the protocol's JSON
-  lines to a copy of stdout and points stdout at stderr while the station runs, so nothing else reaches them (#254). `remote.cpp`: Julia and Python stations (#7): `RemoteRuntime` holds the
+  lines to a copy of stdout and points stdout at stderr while the station runs, so nothing else reaches them (#254).
+  `remote.cpp` also has `PackageWatch` (paperboat#258): while a station serves
+  (`Server::start`), a thread follows a running paperboatd (`subscribe`; it never starts one) and passes each
+  `packages.changed` that touches a kind Simplicial uses (`PAPERBOAT_USES`, else `toolkit`; `toolkit_change`) to every
+  session as `toolkits.status` with `changed`; the page's `news.ts` offers Restart station when the station uses the
+  toolkit. `bin/simplicial` sets `PAPERBOAT_FROM=simplicial` for the app server when `app open` didn't.
+  `remote.cpp`: Julia and Python stations (#7): `RemoteRuntime` holds the
   lease (paperboatd, started on demand) and the runtime's socket, loads the station file (`station.toml` `run`) and
   turns each type it registered into a normal template whose instance is a `RemoteBlock`, `RemoteStep`,
   `RemoteObject` or `RemoteModel` forwarding its calls (`call`, `new`, `drop`; a runtime's `log` to the Console);

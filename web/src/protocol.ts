@@ -319,6 +319,12 @@ export type Station = {
   objects: StationObject[];
 };
 
+/** A toolkit a package change installed, updated or removed (paperboat#258). */
+export type ToolkitChange = {
+  name: string;
+  version: string;
+};
+
 /** One optional external toolkit from toolkits.toml and its status on this machine. */
 export type ToolkitStatus = {
   name: string;
@@ -970,6 +976,21 @@ export type ServerMsg =
   | {
     type: "toolkits.status";
     toolkits: ToolkitStatus[];
+    /** What a package change made anywhere did to the toolkits (paperboat#258: paperboatd's packages.changed, whoever ran it): sent with the statuses after it, so the page can offer a station restart. Absent: an install or removal this station ran. */
+    changed?: {
+      /** The toolkits installed or updated, each at its new version. */
+      added: ToolkitChange[];
+      /** The toolkits removed. */
+      removed: ToolkitChange[];
+      /** The Paperboat package that brought the change: name, version (empty when removed), was (empty when newly installed). */
+      package: {
+        name: string;
+        version: string;
+        was: string;
+      } | null;
+      /** Where the change was made: launcher, terminal, an app's name. */
+      from: string;
+    };
   }
   | {
     type: "analysis.result";

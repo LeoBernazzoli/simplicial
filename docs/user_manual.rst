@@ -147,6 +147,14 @@ add-ons of kind ``toolkit`` are Simplicial's, so ``paperboat addon add toolkit <
 and a package that holds a toolkit install it through ``toolkit install <name> --path <dir>``
 (Paperboat's technical manual, Packages).
 
+A toolkit installed, updated or removed anywhere while a station runs (Paperboat Launcher › **Packages**,
+``paperboat package install`` in a terminal, another app) is announced in the window: *Toolkit control
+updated to 0.3.1 · the station "cart" runs the old blocks until it restarts*, with **Restart station** and
+**Later**. A toolkit the station needs that was removed is said missing instead (*the station "cart"
+needs control to start again*), with no Restart, since it couldn't start without it. A station that
+doesn't use the toolkit has nothing to restart, and the note only says so. A
+toolkit Simplicial installs says *from Simplicial* in the Launcher's notifications.
+
 .. note:: Not written yet: run styles (Signal, Step, Once), the run dock, endless runs and Cancel,
    Board tiles, run records.
 

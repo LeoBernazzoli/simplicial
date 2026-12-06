@@ -32,6 +32,7 @@
 #include "paperboat/core/examples.hpp"
 #include "paperboat/core/hubs.hpp"
 #include "paperboat/core/process.hpp"
+#include "paperboat/core/remote.hpp"
 #include "paperboat/core/server.hpp"
 #include "paperboat/core/station_manager.hpp"
 #include "paperboat/core/workspace.hpp"
@@ -681,6 +682,16 @@ struct Server::State {
   std::mutex mutex;
   std::map<std::string, std::unique_ptr<Session>> sessions;  // by connection id
   LiveLists live;  // Julix's variables, shared by every session
+  std::unique_ptr<PackageWatch> packages;  // toolkits installed anywhere while it serves (paperboat#258)
+
+  void toolkits_changed(const json& change) {
+    std::vector<Session*> targets;
+    {
+      std::lock_guard lock(mutex);
+      for (auto& [id, session] : sessions) targets.push_back(session.get());
+    }
+    for (Session* session : targets) session->toolkits_changed(change);
+  }
 
   void broadcast_remote() {
     std::vector<Session*> targets;
@@ -799,6 +810,8 @@ std::string Server::start() {
   rb.ws_url = "ws://localhost:" + std::to_string(state_->port);
   rb.started_at = 0;
   StationManager::register_running_station(rb);
+  // a toolkit installed, updated or removed anywhere: each page hears it and offers a restart (paperboat#258)
+  state_->packages = std::make_unique<PackageWatch>([s = state_.get()](const json& change) { s->toolkits_changed(change); });
 
   set_restart_handler([this] {
     StationManager::unregister_running_station(state_->port);
@@ -810,6 +823,7 @@ std::string Server::start() {
 
 void Server::stop() {
   StationManager::unregister_running_station(state_->port);
+  state_->packages.reset();
   set_restart_handler(nullptr);
   state_->server.stop();
   std::lock_guard lock(state_->mutex);

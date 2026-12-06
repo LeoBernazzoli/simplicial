@@ -235,6 +235,10 @@ Session::Session(const Station& station, Send send, Remote remote, Live live)
   }
 }
 
+void Session::toolkits_changed(const json& change) {
+  state_->emit({{"type", "toolkits.status"}, {"toolkits", state_->current_toolkits()}, {"changed", change}});
+}
+
 void Session::send_message(const json& message) { state_->emit(message); }
 
 bool Session::on_own_thread() const {

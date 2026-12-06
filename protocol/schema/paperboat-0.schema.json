@@ -1137,6 +1137,16 @@
       ],
       "additionalProperties": false
     },
+    "ToolkitChange": {
+      "type": "object",
+      "description": "A toolkit a package change installed, updated or removed (paperboat#258).",
+      "properties": {
+        "name": { "type": "string" },
+        "version": { "type": "string" }
+      },
+      "required": ["name", "version"],
+      "additionalProperties": false
+    },
     "ToolkitStatus": {
       "type": "object",
       "description": "One optional external toolkit from toolkits.toml and its status on this machine.",
@@ -1706,6 +1716,39 @@
           "items": {
             "$ref": "#/$defs/ToolkitStatus"
           }
+        },
+        "changed": {
+          "type": "object",
+          "description": "What a package change made anywhere did to the toolkits (paperboat#258: paperboatd's packages.changed, whoever ran it): sent with the statuses after it, so the page can offer a station restart. Absent: an install or removal this station ran.",
+          "properties": {
+            "added": {
+              "type": "array",
+              "description": "The toolkits installed or updated, each at its new version.",
+              "items": { "$ref": "#/$defs/ToolkitChange" }
+            },
+            "removed": {
+              "type": "array",
+              "description": "The toolkits removed.",
+              "items": { "$ref": "#/$defs/ToolkitChange" }
+            },
+            "package": {
+              "type": ["object", "null"],
+              "description": "The Paperboat package that brought the change: name, version (empty when removed), was (empty when newly installed).",
+              "properties": {
+                "name": { "type": "string" },
+                "version": { "type": "string" },
+                "was": { "type": "string" }
+              },
+              "required": ["name", "version", "was"],
+              "additionalProperties": false
+            },
+            "from": {
+              "type": "string",
+              "description": "Where the change was made: launcher, terminal, an app's name."
+            }
+          },
+          "required": ["added", "removed", "package", "from"],
+          "additionalProperties": false
         }
       },
       "required": [

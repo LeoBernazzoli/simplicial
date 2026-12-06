@@ -133,7 +133,9 @@ const fmt = (v: unknown) => (typeof v === "number" ? String(Number(v.toPrecision
 export function App({ settings: loaded }: { settings: LoadedSettings }) {
   const { state, send, log, open: openFlow, replay } = useEngine(URL_);
   const notes = useToasts();
-  useNews(state, notes.show);
+  // a toolkit changed anywhere (paperboat#258): Restart station loads its new blocks
+  const restartStation = useCallback(() => send({ type: "station.restart" }), [send]);
+  useNews(state, notes.show, restartStation);
   // every app's settings ($PAPERBOAT_HOME/settings.json through the kit's schema), live: a change anywhere shows here
   const [shared, set] = useSettings(settingsIO, loaded);
   const theme = shared.theme;

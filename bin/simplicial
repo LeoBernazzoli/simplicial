@@ -20,6 +20,9 @@ case $1 in
         *) folder=$(cd "$1" && pwd) || exit 1; shift ;;
       esac
     done
+    # what it and its stations change through paperboat is "from Simplicial" in the Launcher (paperboat#258);
+    # `paperboat app open` sets it, and PAPERBOAT_USES, the kinds its stations follow
+    export PAPERBOAT_FROM="${PAPERBOAT_FROM:-simplicial}"
     set -- web start --port "$port" --host 127.0.0.1
     [ -n "$folder" ] && set -- "$@" --folder "$folder"
     exec "$engine" "$@" ;;
