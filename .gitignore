@@ -4,3 +4,7 @@ node_modules/
 web/dist/
 engine/build/
 .install.lock
+
+# Agent instruction files stay local
+AGENTS.md
+CLAUDE.md
