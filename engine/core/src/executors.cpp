@@ -239,6 +239,7 @@ bool ClockSteps::step() {
   fixed_ = fixed_ && h == s.dt;
   run_.at_time(t_);
   const Samples samples = run_.pass();  // blocks see dt as the step since the last pass
+  if (on_pass) on_pass();
   run_.context().dt = h;                // the step the station objects now take
   const auto ended = run_.advance();
   const double taken = run_.context().dt;  // an event (a zero crossing) may end it sooner (#114)

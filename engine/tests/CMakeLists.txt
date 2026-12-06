@@ -21,6 +21,7 @@ add_executable(paperboat_core_tests
   list_test.cpp
   nan_test.cpp
   sample_test.cpp
+  system_test.cpp
 )
 target_link_libraries(paperboat_core_tests PRIVATE paperboat::run Catch2::Catch2WithMain paperboat_warnings)
 target_compile_definitions(paperboat_core_tests PRIVATE PAPERBOAT_TEST_DATA="${CMAKE_CURRENT_SOURCE_DIR}/data")
@@ -57,9 +58,10 @@ endif()
 file(GLOB core_boundary_files "${CMAKE_CURRENT_SOURCE_DIR}/../toolkit/include/paperboat/toolkit/*.hpp")
 list(FILTER core_boundary_files EXCLUDE REGEX "/(installer|platform|self|update|plugin)\\.hpp$")
 # Keep in step with paperboat_run's headers and scripts/nan_lint.py's CORE_RUN_HEADERS.
-foreach(header IN ITEMS run graph executor station cache sample)
+foreach(header IN ITEMS run graph executor station cache sample system)
   list(APPEND core_boundary_files "${CMAKE_CURRENT_SOURCE_DIR}/../core/include/paperboat/core/${header}.hpp")
 endforeach()
+list(APPEND core_boundary_files "${CMAKE_CURRENT_SOURCE_DIR}/../core/include/paperboat/system.h")  # the station ABI
 foreach(target IN ITEMS paperboat_run paperboat_toolkit paperboat_solvers)
   get_target_property(target_sources ${target} SOURCES)
   get_target_property(target_dir ${target} SOURCE_DIR)

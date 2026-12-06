@@ -1923,4 +1923,8 @@ bool SteppedRun::step() {
 
 double SteppedRun::t() const { return steps_ ? steps_->t() : 0.0; }
 
+void SteppedRun::on_pass(std::function<void(Run&)> f) {
+  if (steps_) steps_->on_pass = [f = std::move(f), run = run_.get()] { f(*run); };
+}
+
 }  // namespace paperboat::core

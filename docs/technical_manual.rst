@@ -146,6 +146,70 @@ Articula's generator emits ``outputs`` and ``feedthrough`` for a Modelica model,
 states and ``linear`` for a linear station
 (`articula#178 <https://github.com/paperboatlab/articula/issues/178>`_).
 
+The station ABI
+~~~~~~~~~~~~~~~
+
+``paperboat/system.h`` (``PB_SYSTEM_ABI 1``) is what a station module exports, so Simplicial's station host
+and JulixBase.jl run a station's systems and flows (`simplicial#256
+<https://github.com/paperboatlab/simplicial/issues/256>`_). It is plain C; the run core implements it in
+``core/src/system.cpp``, and a native build has it too, for tests and native hosts.
+
+Conventions:
+
+- **Handles and statuses.** A call that makes something returns a handle (> 0) or a status below 0
+  (``PB_E_ARGUMENT``, ``PB_E_STATE``, ``PB_E_NOT_FOUND``, ``PB_E_FAILED``, ``PB_E_UNSUPPORTED``). The others
+  return ``PB_OK``, ``PB_DONE`` or a status, and ``pb_error()`` gives the last error's message.
+- **Text.** Text goes in as UTF-8 with its length and comes out NUL-terminated, owned by the module. The host
+  writes into the module's memory with ``pb_alloc`` and frees it with ``pb_free``.
+- **JSON goes in only:** a station object's props, a flow, its station and variables, and a run's settings, in
+  the shapes a ``.psf`` and ``graph.run`` use. The module parses them, so every host gets the same doubles from
+  the same text. Samples come out as flat records, never as JSON.
+- **Nothing on stdout.** A run's logs and its other messages are read with ``pb_run_messages``.
+- **Opening.** ``pb_open(descriptor)`` opens the station once from its descriptor's text, which the host hands
+  in. The module asks its entry for the ``Station`` (``core::set_system_opener``).
+- **Numbers cross as flat arrays of doubles** in a fixed order (states, inputs, outputs and parameters as
+  ``pb_system_name`` lists them), never as maps. What is behind them (the SDK's ``Values``, E1's spans) can
+  change without a new ``PB_SYSTEM_ABI``.
+- **A NaN is one value.** Any double that comes out may be NaN, and under WebAssembly a NaN's sign and payload
+  differ by CPU (see "The NaN rule"). A host canonicalises NaNs, or compares two doubles as equal when both are
+  NaN; it never compares a NaN's bits.
+- **In WebAssembly** (wasm32), every pointer and ``size_t`` is an ``i32`` offset into the module's ``memory``
+  (little-endian), ``int32_t`` and ``uint32_t`` are ``i32`` and ``double`` is ``f64``. ``pb_record`` is the only
+  struct that crosses: 32 bytes, 8-aligned, with node, port, kind and components at offsets 0, 4, 8 and 12, ``t``
+  at 16, first at 24 and count at 28. The header lists them for a host in another language.
+
+**A system** is a station object type whose instance is a ``Model``:
+
+- ``pb_system_new(type, props)`` makes one with its props.
+- ``pb_system_count``, ``pb_system_name`` and ``pb_system_unit`` list its states (``Model::states``), inputs and
+  outputs (its linked block's ports) and parameters (its number props, in order).
+- ``pb_system_kind`` says whether it is an ODE or linear, and for a linear one ``pb_system_matrices`` gives A,
+  B, C and D (``Model::linear``).
+- ``pb_system_start`` gives x0, ``pb_system_parameters`` the parameters' values, and ``pb_system_f`` and
+  ``pb_system_g`` call ``derivatives`` and ``outputs``. ``g`` gets the inputs only with feedthrough, as a run
+  gives them.
+
+**A run** runs on the clock, a major step at a time (``SteppedRun``), and its host paces it:
+
+- ``pb_run_flow(graph, station, variables, settings)`` runs a flow, its inputs being engine blocks.
+- ``pb_run_system(system, settings)`` runs one system. Before the first step, ``pb_run_table`` gives an input
+  from a table (linear between its rows or held, its end rows held outside them; its rows end the solver's
+  steps) and ``pb_run_callback`` gives one from the host's u(t), which isn't guaranteed. An input given neither
+  is unwired. The run is the engine's own: the system's linked block fed by internal source blocks, so its
+  bits are those of a flow with the same inputs.
+- ``pb_run_step(run, y, &t)`` takes the pass at ``t`` and advances the state. For a system run it writes the
+  outputs that pass gave into ``y``. It returns ``PB_DONE`` from the last step, whose ``t``, ``y`` and records
+  are valid like any other's; a call after it gives ``PB_E_STATE``.
+- ``pb_run_records`` hands out the samples since the last call as 32-byte ``pb_record``\ s: node, port, kind,
+  components, time, and where the values are (``pb_run_values``, or ``pb_run_text`` for text). Names come
+  from ``pb_run_name``, and a vector's components are a JSON list of ids and units.
+- Only a run on the clock is supported. A Step flow, a run-once or a station's own executor gives
+  ``PB_E_UNSUPPORTED``.
+
+``system_test.cpp`` drives the ABI as a host would. A flow's records and messages are a ``SteppedRun``'s, field
+for field. A system fed a held table gives the bits of a flow with a Number, and ``y`` is ``pb_system_g`` at
+each step. It also covers the callback, every refusal, natively and under Wasmtime.
+
 The run core's tests
 ~~~~~~~~~~~~~~~~~~~~
 

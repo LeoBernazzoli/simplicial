@@ -1,0 +1,368 @@
+// The station ABI (paperboat/system.h, #256), called as a host calls it: a station's systems (f, g, names, the
+// matrices of a linear one) and its runs a step at a time, with the engine's own run's bits.
+#include <catch2/catch_approx.hpp>
+#include <catch2/catch_test_macros.hpp>
+
+#include <cmath>
+#include <cstring>
+#include <span>
+#include <string>
+#include <string_view>
+#include <vector>
+
+#include "paperboat/core/executor.hpp"
+#include "paperboat/core/run.hpp"
+#include "paperboat/core/sample.hpp"
+#include "paperboat/core/system.hpp"
+#include "paperboat/system.h"
+#include "rig.hpp"
+
+namespace core = paperboat::core;
+namespace tk = paperboat::toolkit;
+using core::json;
+
+namespace {
+
+// A tank: x' = (u − x)/tau, outputs x, y = x + d·u (feedthrough) and u.
+struct Tank final : tk::Model {
+  explicit Tank(const tk::Values& p) : Model({tk::get_or(p, "x0")}), tau(tk::get_or(p, "tau", 1)), d(tk::get_or(p, "d")) {}
+  tk::solve::State derivatives(double, const tk::solve::State& x, const tk::Values& in) const override {
+    return {(tk::get_or(in, "u") - x[0]) / tau};
+  }
+  tk::Values outputs(double, const tk::solve::State& x, const tk::Values& in) const override {
+    const double u = tk::get_or(in, "u");
+    return {{"x", x[0]}, {"y", x[0] + d * u}, {"u", u}};
+  }
+  bool feedthrough() const override { return d != 0; }
+  std::vector<tk::StateDef> states() const override { return {{.id = "level", .unit = "m"}}; }
+  std::optional<tk::LinearModel> linear() const override {
+    return tk::LinearModel{.inputs = {"u"}, .outputs = {"x", "y", "u"}, .states = 1, .A = {-1 / tau}, .B = {1 / tau}, .C = {1, 1, 0},
+                           .D = {0, d, 1}};
+  }
+  tk::Values read() const override { return {{"x", x()[0]}}; }
+  std::vector<tk::Entity> entities(const std::string&, double) const override { return {}; }
+  double tau, d;
+};
+
+const tk::Registry& registry() {
+  static const tk::Registry r = [] {
+    tk::Registry out = rig::registry();
+    out.add(tk::define_object<Tank>(
+        "rig", {.type = "tank",
+                .label = "Tank",
+                .props = {{.id = "x0", .default_value = 0, .unit = "m"}, {.id = "tau", .default_value = 1, .unit = "s"},
+                          {.id = "d", .default_value = 0}, {.id = "label", .type = "text", .default_text = "a tank"}},
+                .block = tk::BlockDef{.type = "tank", .label = "Tank", .kind = tk::Kind::Source, .inputs = {{.id = "u", .unit = "m"}},
+                                      .outputs = {{.id = "x", .unit = "m"}, {.id = "y", .unit = "m"}, {.id = "u", .unit = "m"}}}}));
+    return out;
+  }();
+  return r;
+}
+
+constexpr std::string_view kDescriptor = "domain = \"rig\"\nimport = [\"base\", \"math\", \"signal\", \"continuous\", \"step\", \"board\"]\n";
+
+// The station pb_open gives: the descriptor handed in, on the tests' registry. A fresh ABI per test.
+struct Open {
+  Open() {
+    core::close_system();
+    core::set_system_opener([this](std::string_view descriptor) -> const core::Station& {
+      catalog = tk::load_descriptor(descriptor, registry());
+      station = {.engine = "rig", .catalog = &catalog, .run = {.dt = 0.01, .duration = 1, .emit_every = 3, .real_time = false}};
+      return station;
+    });
+    REQUIRE(pb_open(kDescriptor.data(), kDescriptor.size()) == PB_OK);
+  }
+  ~Open() {
+    core::close_system();
+    pb_set_host_input(nullptr, nullptr);
+  }
+  tk::Catalog catalog;
+  core::Station station;
+};
+
+int32_t system_of(std::string_view type, std::string_view props = "") {
+  return pb_system_new(type.data(), type.size(), props.data(), props.size());
+}
+
+std::string text(const char* s) { return s ? s : "(null)"; }
+
+int32_t flow(const json& graph, const json& station, const json& settings = nullptr) {
+  const std::string g = graph.dump(), s = station.is_null() ? "" : station.dump(), set = settings.is_null() ? "" : settings.dump();
+  return pb_run_flow(g.data(), g.size(), s.data(), s.size(), nullptr, 0, set.data(), set.size());
+}
+
+json node(const std::string& id, const std::string& type, json params = json::object()) {
+  return {{"id", id}, {"type", type}, {"params", std::move(params)}};
+}
+json wire(const std::string& a, const std::string& ap, const std::string& b, const std::string& bp) {
+  return {{"from", {a, ap}}, {"to", {b, bp}}};
+}
+
+std::vector<json> lines(const char* text) {
+  std::vector<json> out;
+  std::string_view rest = text;
+  while (!rest.empty()) {
+    const auto end = rest.find('\n');
+    out.push_back(json::parse(rest.substr(0, end)));
+    rest.remove_prefix(end == std::string_view::npos ? rest.size() : end + 1);
+  }
+  return out;
+}
+
+}  // namespace
+
+TEST_CASE("the ABI's version, and a station opened once from the descriptor the host hands in") {
+  core::close_system();
+  CHECK(pb_abi() == PB_SYSTEM_ABI);
+  CHECK(system_of("tank") == PB_E_STATE);
+  CHECK(text(pb_error()).find("pb_open") != std::string::npos);
+  Open open;
+  CHECK(pb_open(kDescriptor.data(), kDescriptor.size()) == PB_E_STATE);
+  void* p = pb_alloc(16);
+  CHECK(p != nullptr);
+  pb_free(p);
+}
+
+TEST_CASE("a system: its states, inputs, outputs and parameters by name and unit, its start, f and g") {
+  Open open;
+  const int32_t s = system_of("tank", R"({"x0": 0.5, "tau": 2, "d": 0.25})");
+  REQUIRE(s > 0);
+  CHECK(pb_error() == std::string());
+  CHECK(pb_system_count(s, PB_STATES) == 1);
+  CHECK(text(pb_system_name(s, PB_STATES, 0)) == "level");
+  CHECK(text(pb_system_unit(s, PB_STATES, 0)) == "m");
+  CHECK(pb_system_count(s, PB_INPUTS) == 1);
+  CHECK(text(pb_system_name(s, PB_INPUTS, 0)) == "u");
+  REQUIRE(pb_system_count(s, PB_OUTPUTS) == 3);
+  CHECK(text(pb_system_name(s, PB_OUTPUTS, 1)) == "y");
+  // the number props, in order: the text one is not a parameter
+  REQUIRE(pb_system_count(s, PB_PARAMETERS) == 3);
+  CHECK(text(pb_system_name(s, PB_PARAMETERS, 1)) == "tau");
+  CHECK(text(pb_system_unit(s, PB_PARAMETERS, 1)) == "s");
+  CHECK(text(pb_system_unit(s, PB_PARAMETERS, 2)).empty());
+  double p[3];
+  REQUIRE(pb_system_parameters(s, p) == PB_OK);
+  CHECK((p[0] == 0.5 && p[1] == 2 && p[2] == 0.25));
+  double x0 = 0;
+  REQUIRE(pb_system_start(s, &x0) == PB_OK);
+  CHECK(x0 == 0.5);
+
+  // f and g are the Model's own, bit for bit
+  const Tank tank({{"x0", 0.5}, {"tau", 2.0}, {"d", 0.25}});
+  const double x = 0.3, u = 0.9;
+  double dx = 0, y[3] = {};
+  REQUIRE(pb_system_f(s, 0.1, &x, &u, &dx) == PB_OK);
+  CHECK(dx == tank.derivatives(0.1, {x}, {{"u", u}})[0]);
+  REQUIRE(pb_system_g(s, 0.1, &x, &u, y) == PB_OK);
+  CHECK(y[0] == x);
+  CHECK(y[1] == x + 0.25 * u);
+  CHECK(y[2] == u);
+  REQUIRE(pb_system_free(s) == PB_OK);
+  CHECK(pb_system_free(s) == PB_E_NOT_FOUND);
+}
+
+TEST_CASE("a system without feedthrough gets no inputs for g, as a run gives none") {
+  Open open;
+  const int32_t s = system_of("tank");  // d = 0
+  const double x = 0.3, u = 0.9;
+  double y[3] = {};
+  REQUIRE(pb_system_g(s, 0, &x, &u, y) == PB_OK);
+  CHECK(y[2] == 0.0);
+}
+
+TEST_CASE("a linear system gives its matrices exactly; another kind is an ODE") {
+  Open open;
+  const int32_t s = system_of("tank", R"({"tau": 4, "d": 0.5})");
+  CHECK(pb_system_kind(s) == PB_KIND_LINEAR);
+  double A = 0, B = 0, C[3] = {}, D[3] = {};
+  REQUIRE(pb_system_matrices(s, &A, &B, C, D) == PB_OK);
+  CHECK((A == -0.25 && B == 0.25));
+  CHECK((C[0] == 1 && C[1] == 1 && C[2] == 0));
+  CHECK((D[0] == 0 && D[1] == 0.5 && D[2] == 1));
+  const int32_t spring = system_of("spring");
+  CHECK(pb_system_kind(spring) == PB_KIND_ODE);
+  CHECK(pb_system_matrices(spring, &A, &B, C, D) == PB_E_ARGUMENT);
+  CHECK(text(pb_system_name(spring, PB_STATES, 1)) == "x2");  // the default names
+}
+
+TEST_CASE("a system refused: an unknown type, an object that isn't a Model, bad props, an index out of range") {
+  Open open;
+  CHECK(system_of("no_such") == PB_E_NOT_FOUND);
+  CHECK(system_of("slider") == PB_E_ARGUMENT);
+  CHECK(text(pb_error()).find("isn't a Model") != std::string::npos);
+  CHECK(system_of("tank", "{not json") == PB_E_ARGUMENT);
+  CHECK(system_of("tank", "[1, 2]") == PB_E_ARGUMENT);
+  const int32_t s = system_of("tank");
+  CHECK(pb_system_name(s, PB_OUTPUTS, 3) == nullptr);
+  CHECK(text(pb_error()).find("out of range") != std::string::npos);
+  CHECK(pb_system_count(s, 7) == PB_E_ARGUMENT);
+  CHECK(pb_system_f(s, 0, nullptr, nullptr, nullptr) == PB_E_ARGUMENT);
+}
+
+TEST_CASE("a flow run gives core::run's records and messages, a step at a time") {
+  Open open;
+  const json station = {{"objects", {{{"id", "spring-1"}, {"type", "spring"}, {"props", {{"k", 4}, {"x0", 1}}}}}}};
+  const json graph = {{"nodes", {node("spring-1", "spring"), node("mux", "mux", {{"names", "x v"}, {"units", "m m/s"}}),
+                                 node("scope", "scope"), node("disp", "display")}},
+                      {"edges", {wire("spring-1", "x", "mux", "x"), wire("spring-1", "v", "mux", "v"), wire("mux", "y", "scope", "a"),
+                                 wire("spring-1", "x", "scope", "b"), wire("mux", "y", "disp", "in")}}};
+  const json settings = {{"solver", "rk45"}};
+
+  // the engine's own run, with the same settings and run id
+  std::vector<json> want_records, want_messages;
+  const core::Records sink = [&](std::span<const core::Sample> samples) {
+    for (const auto& s : samples) want_records.push_back(core::signal_message(s));
+  };
+  core::SteppedRun reference("run-x", graph, station, open.station, [&](const json& m) { want_messages.push_back(m); }, settings, nullptr,
+                             sink);
+  while (reference.step()) {
+  }
+
+  const int32_t r = flow(graph, station, settings);
+  REQUIRE(r > 0);
+  std::vector<json> got_records, got_messages;
+  int32_t status = PB_OK;
+  double t = -1, last_t = -1;
+  int steps = 0;
+  while (status == PB_OK) {
+    status = pb_run_step(r, nullptr, &t);
+    CHECK(t > last_t);
+    last_t = t;
+    ++steps;
+    const int32_t n = pb_run_records(r);
+    const pb_record* rec = pb_run_record_data(r);
+    const double* values = pb_run_values(r);
+    const std::string text_buf = pb_run_text(r);
+    for (int32_t i = 0; i < n; ++i) {
+      const pb_record& one = rec[i];
+      // rebuilt as the host would write it
+      json m = {{"type", "signal"}, {"node", pb_run_name(r, one.node)}, {"t", one.t}};
+      if (one.kind == PB_RECORD_NUMBER) m["v"] = values[one.first];
+      else if (one.kind == PB_RECORD_VECTOR) m["v"] = std::vector<double>(values + one.first, values + one.first + one.count);
+      else m["v"] = text_buf.substr(one.first, one.count);
+      if (one.components != PB_NONE) m["components"] = json::parse(pb_run_name(r, one.components));
+      if (const std::string port = pb_run_name(r, one.port); !port.empty()) m["port"] = port;
+      got_records.push_back(m);
+    }
+    for (auto& m : lines(pb_run_messages(r))) got_messages.push_back(std::move(m));
+  }
+  CHECK(status == PB_DONE);
+  CHECK(steps > 10);
+  CHECK(last_t == Catch::Approx(1.0));
+  CHECK(pb_run_step(r, nullptr, &t) == PB_E_STATE);
+  // the run's id is its handle's: the messages compare without it
+  for (auto* list : {&want_messages, &got_messages})
+    for (auto& m : *list) m.erase("run");
+  REQUIRE(got_records.size() == want_records.size());
+  for (std::size_t i = 0; i < got_records.size(); ++i) {
+    INFO("record " << i);
+    CHECK(got_records[i] == want_records[i]);
+  }
+  REQUIRE(got_messages.size() == want_messages.size());
+  for (std::size_t i = 0; i < got_messages.size(); ++i) {
+    INFO("message " << i);
+    CHECK(got_messages[i] == want_messages[i]);
+  }
+  CHECK(pb_run_free(r) == PB_OK);
+}
+
+TEST_CASE("a system run fed a table gives its outputs each step: g at the step's time, state and input") {
+  Open open;
+  const int32_t s = system_of("tank", R"({"d": 0.5})");
+  const int32_t r = pb_run_system(s, R"({"solver": "rk4"})", 17);
+  REQUIRE(r > 0);
+  const double times[] = {0, 0.5, 1}, values[] = {0, 1, 0.25};
+  REQUIRE(pb_run_table(r, 0, times, values, 3, PB_TABLE_LINEAR) == PB_OK);
+  int32_t status = PB_OK;
+  int steps = 0;
+  while (status == PB_OK) {
+    double y[3] = {}, t = 0;
+    status = pb_run_step(r, y, &t);
+    REQUIRE(status >= 0);
+    ++steps;
+    // u is the table at t, linear between its rows; y is g there, bit for bit
+    const double u = t <= 0.5 ? t / 0.5 : 1 + (t - 0.5) * (0.25 - 1) / 0.5;
+    CHECK(y[2] == Catch::Approx(u).margin(1e-12));
+    double g[3] = {};
+    REQUIRE(pb_system_g(s, t, &y[0], &y[2], g) == PB_OK);
+    CHECK(y[1] == g[1]);
+  }
+  CHECK(status == PB_DONE);
+  CHECK(steps == 101);
+  CHECK(pb_run_table(r, 0, times, values, 3, PB_TABLE_HOLD) == PB_E_STATE);  // started
+}
+
+TEST_CASE("a system run fed a held table is the engine's own run of a flow with a Number, bit for bit") {
+  Open open;
+  const int32_t s = system_of("tank", R"({"d": 0.5, "x0": 0.2})");
+  const int32_t r = pb_run_system(s, nullptr, 0);
+  const double t0 = 0, v0 = 0.7;
+  REQUIRE(pb_run_table(r, 0, &t0, &v0, 1, PB_TABLE_HOLD) == PB_OK);
+  std::vector<double> xs;
+  for (int32_t status = PB_OK; status == PB_OK;) {
+    double y[3] = {}, t = 0;
+    status = pb_run_step(r, y, &t);
+    REQUIRE(status >= 0);
+    xs.push_back(y[0]);
+  }
+  const json station = {{"objects", {{{"id", "tank-1"}, {"type", "tank"}, {"props", {{"d", 0.5}, {"x0", 0.2}}}}}}};
+  const json graph = {{"nodes", {node("one", "constant", {{"value", 0.7}}), node("tank-1", "tank"), node("scope", "scope")}},
+                      {"edges", {wire("one", "y", "tank-1", "u"), wire("tank-1", "x", "scope", "a")}}};
+  std::vector<double> want;
+  const core::Records sink = [&](std::span<const core::Sample> samples) {
+    for (const auto& sample : samples) want.push_back(std::get<double>(sample.v));
+  };
+  REQUIRE(core::run("r", graph, station, open.station, [](const json&) {}, nullptr, {}, nullptr, nullptr, nullptr, nullptr, nullptr, sink) ==
+          "done");
+  REQUIRE(xs.size() == want.size());
+  for (std::size_t i = 0; i < xs.size(); ++i) {
+    INFO("step " << i);
+    CHECK(xs[i] == want[i]);
+  }
+}
+
+TEST_CASE("a system run's input from the host's callback, at the run's times") {
+  Open open;
+  static double slope = 2.0;
+  pb_set_host_input([](void* user, int32_t, int32_t input, double t) { return *static_cast<double*>(user) * t + input; }, &slope);
+  const int32_t s = system_of("tank", R"({"d": 1})");  // feedthrough: its outputs show u
+  const int32_t r = pb_run_system(s, nullptr, 0);
+  REQUIRE(pb_run_callback(r, 0) == PB_OK);
+  double y[3] = {}, t = 0;
+  for (int i = 0; i < 5; ++i) REQUIRE(pb_run_step(r, y, &t) == PB_OK);
+  CHECK(y[2] == 2.0 * t);
+  REQUIRE(pb_system_free(s) == PB_OK);  // a run keeps what it needs of its system
+  REQUIRE(pb_run_step(r, y, &t) == PB_OK);
+  CHECK(y[2] == 2.0 * t);
+  pb_set_host_input(nullptr, nullptr);
+}
+
+TEST_CASE("a run refused: inputs to a flow, a table that doesn't increase, a Step flow, a bad graph") {
+  Open open;
+  const int32_t s = system_of("tank");
+  const int32_t r = pb_run_system(s, nullptr, 0);
+  const double times[] = {0, 0}, values[] = {1, 2};
+  CHECK(pb_run_table(r, 0, times, values, 2, PB_TABLE_LINEAR) == PB_E_ARGUMENT);
+  CHECK(pb_run_table(r, 1, times, values, 1, PB_TABLE_LINEAR) == PB_E_ARGUMENT);
+  CHECK(pb_run_table(r, 0, times, values, 1, 9) == PB_E_ARGUMENT);
+  CHECK(pb_run_callback(99, 0) == PB_E_NOT_FOUND);
+
+  const json sine = {{"nodes", {node("sine", "sine"), node("scope", "scope")}}, {"edges", {wire("sine", "y", "scope", "a")}}};
+  const int32_t f = flow(sine, nullptr);
+  CHECK(pb_run_callback(f, 0) == PB_E_ARGUMENT);
+
+  const json steps = {{"nodes", {node("start", "start"), node("say", "say")}}, {"edges", {wire("start", "next", "say", "in")}}};
+  CHECK(flow(steps, nullptr) == PB_E_UNSUPPORTED);
+  CHECK(text(pb_error()).find("Step flow") != std::string::npos);
+
+  const int32_t bad = flow({{"nodes", {node("what", "no_such_block")}}, {"edges", json::array()}}, nullptr);
+  REQUIRE(bad > 0);
+  double t = 0;
+  CHECK(pb_run_step(bad, nullptr, &t) == PB_E_FAILED);
+  CHECK(text(pb_error()).find("no_such_block") != std::string::npos);
+  CHECK(lines(pb_run_messages(bad)).back()["type"] == "run.finished");
+  CHECK(pb_run_step(bad, nullptr, &t) == PB_E_STATE);
+
+  const std::string not_json = "{";
+  CHECK(pb_run_flow(not_json.data(), not_json.size(), nullptr, 0, nullptr, 0, nullptr, 0) == PB_E_ARGUMENT);
+}

@@ -13,6 +13,7 @@ add_library(paperboat_run ${PAPERBOAT_LIB_TYPE}
   src/executors.cpp
   src/analysis.cpp
   src/sample.cpp
+  src/system.cpp
 )
 add_library(paperboat::run ALIAS paperboat_run)
 target_include_directories(paperboat_run PUBLIC $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include> $<INSTALL_INTERFACE:${CMAKE_INSTALL_INCLUDEDIR}>)

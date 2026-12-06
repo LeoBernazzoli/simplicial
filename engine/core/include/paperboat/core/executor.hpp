@@ -11,6 +11,7 @@
 // a story's end and a block's breakpoint (a Pulse's edge), so a step of its own would step over them.
 
 #include <chrono>
+#include <functional>
 #include <map>
 #include <memory>
 #include <optional>
@@ -337,6 +338,9 @@ class ClockSteps {
   bool step();
   // The run clock at the start of the next step (after the last: where the last one started).
   double t() const { return t_; }
+  // Called after each step's pass, before the station objects advance: what the pass gave is in the graph's
+  // outputs then (the solver's minor steps overwrite them as it advances).
+  std::function<void()> on_pass = {};
 
  private:
   Run& run_;
@@ -359,7 +363,8 @@ std::unique_ptr<Executor> default_executor(const Graph& graph, const RunSettings
 // A clock run taken a major step at a time (the station ABI, #256): core::run's run, with the same messages and
 // records in the same order, but its caller asks for each step and paces it. It runs as fast as it can
 // (RunSettings::real_time off, speed 0): the host keeps real time. A Step flow, a run-once and a station's own
-// executor run only through core::run: such a run fails at once, and unsupported() says why.
+// executor run only through core::run: such a run fails at once, and unsupported() says why. It has no stop token:
+// a host stops it by no longer calling step() and destroying it.
 class SteppedRun {
  public:
   SteppedRun(std::string id, const json& graph, const json& station, const Station& spec, Emit emit, const json& settings = nullptr,
@@ -377,6 +382,8 @@ class SteppedRun {
   bool unsupported() const { return unsupported_; }
   // The run, for its graph and station (null when its settings were refused).
   Run* run() { return run_.get(); }
+  // Called after each step's pass (ClockSteps::on_pass), with the run: set before the first step.
+  void on_pass(std::function<void(Run&)> f);
 
  private:
   RunSettings settings_;
