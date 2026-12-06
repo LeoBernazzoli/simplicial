@@ -28,6 +28,8 @@ jobs:
       CC: gcc-14
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+      # the tag is the engine's version (engine/CMakeLists.txt) and package.json's, before anything is built (#300)
+      - run: python3 scripts/check_version.py --tag "$GITHUB_REF_NAME"
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1  # v7.1.0
         with: { node-version: 22 }  # no npm cache: a release builds from the lockfile alone
       - run: npm ci && npm run build
@@ -38,7 +40,6 @@ jobs:
       - name: Pack
         run: |
           v=${GITHUB_REF_NAME#v}
-          [ "${v%%-*}" = "$(node -p 'require("./package.json").version')" ] || { echo "tag $GITHUB_REF_NAME isn't package.json's version"; exit 1; }
           top=simplicial-$v
           scripts/pack.sh $top  # the layout ctest's release_opens_on_scratchpad opens a flow in (#92)
           cp -r web/dist $top/web/

@@ -131,6 +131,9 @@ jobs:
       # the NaN rule (#255): the run core never reads a NaN's sign or payload
       - name: NaN lint (run core)
         run: python3 scripts/nan_lint.py --self-test && python3 scripts/nan_lint.py
+      # one version (#300): the engine's (engine/CMakeLists.txt) is package.json's; v0.1.8's engine said 0.1.7
+      - name: Engine version is package.json's
+        run: python3 scripts/check_version.py --self-test && python3 scripts/check_version.py
       # every workflow parses: release.yml didn't after #125, and GitHub ran none of its jobs, a tag's included
       - name: Workflows parse, actions pinned
         run: |

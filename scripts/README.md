@@ -17,6 +17,7 @@ unless `JOBS` says otherwise (CI sets `JOBS=4`). A build goes through ccache whe
 | `check_bare_host.sh` | `check` on a bare Fedora host: no websockets or jsonschema, the protocol's conformance, a new C++ station | in `fedora:43` (CI); it fails on a machine with either module |
 | `changed.sh <name>=<paths>...` | whether a group of paths changed since the base (`BASE`), as `<name>=true\|false` | CI's `Changed paths`: what a pull request must run |
 | `check_workflows.py` | every workflow parses as YAML and has jobs, and every `uses:` is pinned to a commit SHA | CI (Protocol types current); before you push a workflow change |
+| `check_version.py [--tag v<version>] [--self-test]` | one version (#300): the engine's (`engine/CMakeLists.txt`, `project(... VERSION)` and `PAPERBOAT_PRERELEASE`) is `package.json`'s, and a release tag is both | CI (Protocol types current); `release.yml` with the tag; after a version bump |
 | `nan_lint.py [--self-test]` | the NaN rule (#255): the run core (what builds for WebAssembly) never reads a NaN's sign or payload (`signbit`, `copysign`, bit casts, `memcpy`, `std::hash<double>`, printf of a double, `"-nan"`); `// nan-ok: <why>` allows one use | CI (Protocol types current) |
 | `pack.sh <folder> [<build>]` | the release tarball's folder | release.yml |
 | `check_bundle.py` | no optional toolkit in a release artifact | `--help` |
