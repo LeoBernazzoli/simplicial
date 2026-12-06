@@ -66,7 +66,9 @@ the run ended; the speed and loop you picked stay for the next replay.
 The Board's instruments, the Station page and the 3D view follow the playhead. A flow needs no Scope
 to be replayed: when the Station moved, its moves are the timeline, so ▶ replays the Station alone
 (← and → then step a frame of the Station at a time). A run that failed or was stopped replays up to
-where it stopped; a run that neither plotted nor moved the Station has nothing to replay. To watch a run as it
+where it stopped; a run that neither plotted nor moved the Station has nothing to replay. A long run
+keeps the Station's moves within a budget (20 000 frames or about 64 MB): past it, every other frame
+goes, evenly over the whole run, and the first and last stay; **⋯** then says how much the replay keeps. To watch a run as it
 goes instead, pace it: the dock's speed (**at**) is **max** (as fast as it can), or times real time:
 0.1×, 0.5×, **1× (real time)**, 2×, 10×. At max, a run is paced in real time anyway, and the
 Console says why, when it is meant to be worked or heard as it goes: a flow with a Key, a Key Hold,

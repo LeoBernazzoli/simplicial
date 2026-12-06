@@ -31,7 +31,7 @@ import { Board } from "./board/Board.tsx";
 import { loadSaved, save } from "./board/boardLayout.ts";
 import { useBoardWiring } from "./board/boardWiring.ts";
 import { sceneOf, useEngine } from "./engine.ts";
-import { runSpan } from "./replay.ts";
+import { runSpan, thinNote } from "./replay.ts";
 import { useNews } from "./news.ts";
 import { StationPicker, useStations } from "./StationPicker.tsx";
 import { bindable, liveOf, renameRef, sourceLabel } from "./variableEdits.ts";
@@ -938,6 +938,7 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
   const notch = (
     <RunNotch run={state.run ?? null} running={running} whyNot={whyNot} onRun={run} onCancel={cancel} clock={state.runDefaults.mode === "clock"}
       defaults={state.runDefaults} value={runSettings} onChange={setRun} replay={state.replay} playback={state.playback} span={span} controls={replay}
+      note={span ? thinNote(state.sceneHistory.thinned, state.sceneHistory.span(), state.sceneHistory.frames.length) : undefined}
       failed={state.failed.length ? `${state.failed[0]} failed` : undefined} onSettings={WITHOUT ? undefined : () => setRunDialog(true)}
       handle={player} />
   );

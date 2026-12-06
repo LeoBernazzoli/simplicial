@@ -73,6 +73,8 @@ export type RunNotchProps = Next & {
   /** A finished clock run's span on the timeline, null without one. */
   span: [number, number] | null;
   controls: ReplayControls;
+  /** Under ⋯ on the timeline: how much of the run the Station's replay keeps, once it thinned (`thinNote`, #289). */
+  note?: string;
   /** What failed, in words ("pid1 failed"). */
   failed?: string;
   onSettings?: () => void;
@@ -133,6 +135,7 @@ export function RunNotch(p: RunNotchProps) {
                 {p.clock && <RunLength defaults={p.defaults} value={p.value} onChange={p.onChange} speed={timeline} />}
                 {timeline && <Key size="sm" kind="quiet" className="run-loop" icon="debug-restart" aria-pressed={p.playback.loop} onClick={() => p.controls.loop(!p.playback.loop)}>Loop the replay</Key>}
                 {p.onSettings && <Key size="sm" kind="quiet" onClick={() => { setMore(false); p.onSettings!(); }}>Run settings…</Key>}
+                {timeline && p.note && <p className="run-note">{p.note}</p>}
               </Popover>
             )}
           </span>

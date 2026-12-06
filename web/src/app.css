@@ -95,6 +95,8 @@ body { background: var(--surface-ground); color: var(--text); font: var(--size-s
 .run-more { display: inline-flex; flex: none; }  /* not positioned: ⋯ is placed in the notch's room */
 /* ⋯ floats over the page above its key (RunNotch: the kit's Popover): the notch's content may scroll and would clip it */
 .run-more-pop { display: grid; gap: 8px; justify-items: start; white-space: nowrap; }
+/* the Station's replay thinned (#289): one muted line, last, under a hairline, wrapped */
+.run-more-pop .run-note { margin: 0; max-width: 240px; justify-self: stretch; padding-top: 6px; border-top: 1px solid var(--line); white-space: normal; color: var(--text-muted); font-size: var(--size-meta); line-height: 1.4; }
 .run-speed { display: contents; }
 .run-more-pop .run-options input { width: 64px; text-align: right; }
 .run-more-pop .run-options .select-wrap { width: 78px; }

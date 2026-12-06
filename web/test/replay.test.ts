@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { RecordError, ReplayStore, formatProbe, parseRecord } from "../src/replay.ts";
+import { RecordError, ReplayStore, formatProbe, parseRecord, thinNote } from "../src/replay.ts";
+import type { EntityPatch } from "../src/protocol.ts";
 
 test("station history puts the scene back at any time (#284)", () => {
   const h = new ReplayStore();
@@ -54,4 +55,59 @@ test("a record round-trips its channels and rejects what it cannot replay", () =
   assert.throws(() => parseRecord(JSON.stringify({ paperboat: 1, channels: [] })), /unknown record version/);
   assert.throws(() => parseRecord(JSON.stringify({ channels: [] })), /no signals/);
   assert.throws(() => parseRecord(JSON.stringify({ channels: [{ node: "sc", id: "a", t: [0], v: [] }] })), /matching t and v/);
+});
+
+/** A store with every frame, to compare a thinned one with. */
+const full = (n: number, dt = 0.1) => {
+  const h = new ReplayStore({ maxFrames: Infinity });
+  h.reset({ a: { id: "a", shape: "box", pos: [0, 0, 0] }, b: { id: "b", shape: "box", pos: [0, 0, 0] } });
+  for (let i = 1; i <= n; i++) h.add(i * dt, i % 3 ? [{ id: "a", pos: [i, 0, 0] }] : [{ id: "b", pos: [0, i, 0] }]);
+  return h;
+};
+
+test("thinning at the budget keeps the first and last frames, and the scene at every frame it keeps (#289)", () => {
+  const h = new ReplayStore({ maxFrames: 8 });
+  h.reset({ a: { id: "a", shape: "box", pos: [0, 0, 0] }, b: { id: "b", shape: "box", pos: [0, 0, 0] } });
+  for (let i = 1; i <= 100; i++) h.add(i * 0.1, i % 3 ? [{ id: "a", pos: [i, 0, 0] }] : [{ id: "b", pos: [0, i, 0] }]);
+  const all = full(100);
+  assert.ok(h.frames.length <= 8, `${h.frames.length} frames kept`);
+  assert.ok(h.thinned > 1, "it says it thinned");
+  assert.ok(Math.abs(h.frames[0].t - 0.1) < 1e-9, "the first frame stays");
+  assert.ok(Math.abs(h.frames[h.frames.length - 1].t - 10) < 1e-9, "the last frame stays");
+  assert.deepEqual(h.span(), all.span());
+  for (const f of h.frames) assert.deepEqual(h.entitiesAt(f.t), all.entitiesAt(f.t), `the scene at ${f.t}`);
+  assert.deepEqual(h.entitiesAt(10).a.pos, [100, 0, 0]);
+  assert.deepEqual(h.entitiesAt(10).b.pos, [0, 99, 0]);
+  // kept frames stay evenly spaced: no gap more than twice another (past the first)
+  const gaps = h.frames.slice(2).map((f, i) => f.t - h.frames[i + 1].t);
+  assert.ok(Math.max(...gaps) <= 2 * Math.min(...gaps) + 1e-9, `gaps ${gaps.map((g) => g.toFixed(2))}`);
+  h.reset();
+  assert.equal(h.thinned, 1, "a new run starts with every frame");
+});
+
+test("the byte budget thins too, whichever comes first (#289)", () => {
+  const mesh = Array.from({ length: 1000 }, (_, i) => i);
+  const h = new ReplayStore({ maxBytes: 200_000 });
+  h.reset();
+  for (let i = 1; i <= 100; i++) h.add(i, [{ id: "m", shape: "mesh", pos: [0, 0, 0], vertices: mesh } as never]);
+  assert.ok(h.thinned > 1);
+  assert.ok(h.bytes <= 200_000, `${h.bytes} bytes`);
+  assert.equal(h.frames[h.frames.length - 1].t, 100);
+});
+
+test("keyframes: the scene at any time is the same as replaying every frame from the start (#289)", () => {
+  const h = new ReplayStore({ maxFrames: Infinity, keyEvery: 4 });
+  h.reset({ a: { id: "a", shape: "box", pos: [0, 0, 0] }, b: { id: "b", shape: "box", pos: [0, 0, 0] } });
+  const plain = full(0);
+  for (let i = 1; i <= 50; i++) {
+    const p: EntityPatch[] = i % 3 ? [{ id: "a", pos: [i, 0, 0] }] : [{ id: "b", pos: [0, i, 0] }];
+    h.add(i * 0.1, p);
+    plain.add(i * 0.1, p);
+  }
+  for (let t = -0.05; t < 5.2; t += 0.07) assert.deepEqual(h.entitiesAt(t), plain.entitiesAt(t), `at ${t}`);
+});
+
+test("the note under ⋯ when the Station's history thinned (#289)", () => {
+  assert.equal(thinNote(1, [0, 20], 600), undefined);
+  assert.equal(thinNote(8, [0, 3600], 13500), "The Station's replay keeps 1 frame in 8 of this run (3600 s): a frame each 0.27 s.");
 });
