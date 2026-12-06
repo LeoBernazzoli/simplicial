@@ -302,6 +302,10 @@ bool Run::start(const json& graph_given, const json& station_given, const json& 
     fail(names_node(graph_given, station_given, err.where) ? err.where : "", std::string("invalid variables: ") + err.what());
     finish("failed");
     return false;
+  } catch (const std::exception& err) {  // a graph or a Station of another shape (a node's id a number, #297): never out of the run
+    fail("", std::string("invalid flow: ") + err.what());
+    finish("failed");
+    return false;
   }
   try {
     objects_ = make_station(station_json, *spec_.catalog);

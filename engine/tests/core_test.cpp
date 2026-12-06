@@ -426,6 +426,34 @@ TEST_CASE("a malformed flow file is refused with a message, never an abort (#253
   std::filesystem::remove(file);
 }
 
+TEST_CASE("a flow whose node id isn't a string fails with a message, never an abort (#297)") {
+  static const auto catalog = tk::load_descriptor(R"(domain = "v"
+import = ["base", "board"]
+[graph]
+nodes = [{ id = "c", type = "constant", params = { value = 1 } }, { id = "show", type = "display" }]
+edges = [{ from = ["c", "y"], to = ["show", "in"] }]
+)");
+  // a flow file: refused as the other malformed shapes are, "flow file: …" (the station exits 2)
+  for (const char* nodes : {R"([{"id": 7, "type": "constant", "params": {"value": 1}}])", R"([{"id": "c", "type": 3}])", R"([5])", R"({"c": {}})"}) {
+    INFO(nodes);
+    json psf = {{"paperboat", 1}, {"station", {{"name", "v"}}}, {"flow", json::parse(catalog.graph)}};
+    psf["flow"]["nodes"] = json::parse(nodes);
+    CHECK_THROWS_WITH(core::flow_start(catalog, psf), ContainsSubstring("flow file: "));
+  }
+  json edges = {{"paperboat", 1}, {"flow", json::parse(catalog.graph)}};
+  edges["flow"]["edges"] = 3;
+  CHECK_THROWS_WITH(core::flow_start(catalog, edges), ContainsSubstring("flow file: "));
+  // a graph from the page (graph.run): the run fails, with a message; nothing escapes the run's thread
+  json graph = json::parse(catalog.graph);
+  graph["nodes"][0]["id"] = 7;
+  const core::Station station{.engine = "v", .catalog = &catalog, .run = {.mode = core::RunSettings::Mode::Once, .real_time = false}};
+  Collected out;
+  std::string status;
+  CHECK_NOTHROW(status = core::run("r", graph, nullptr, station, out.emit(), nullptr, {}));
+  CHECK(status == "failed");
+  CHECK(std::ranges::any_of(out.messages, [](const json& m) { return m.value("type", "") == "log" && m.value("level", "") == "error"; }));
+}
+
 TEST_CASE("a flow file reads as the page reads it: a null pos is no place, a format 0 list keeps the station's variables it leaves out (#253)") {
   static const auto catalog = tk::load_descriptor(R"(domain = "v"
 import = ["base", "board"]

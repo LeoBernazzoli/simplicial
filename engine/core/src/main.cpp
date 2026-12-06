@@ -249,7 +249,17 @@ FlowStart read_flow(const toolkit::Catalog& catalog, const json& psf) {
   expect(version.is_number_integer() && version.get<long long>() >= 0, "\"paperboat\" is not a format number");
   const auto format = version.get<long long>();
   if (format > 1) throw std::invalid_argument("flow file format " + std::to_string(format) + " is newer than this station reads (1)");
-  if (psf.contains("flow") && psf["flow"].is_object()) start.graph = psf["flow"];
+  if (psf.contains("flow") && psf["flow"].is_object()) {
+    // the graph's shape too (#297): a node's id and type are text, read as such on the way to the run
+    const json& flow = psf["flow"];
+    const json nodes = part(flow, "nodes", json::array()), edges = part(flow, "edges", json::array());
+    expect(nodes.is_array(), "\"flow.nodes\" is not a list");
+    for (const auto& n : nodes)
+      expect(n.is_object() && n.contains("id") && n["id"].is_string() && n.contains("type") && n["type"].is_string(),
+             "\"flow.nodes\" has a node that is not an object with a text id and type");
+    expect(edges.is_array(), "\"flow.edges\" is not a list");
+    start.graph = flow;
+  }
   if (psf.contains("run") && psf["run"].is_object()) start.run = psf["run"];
   const json own = part(psf, "variables", json::array());
   expect_variables(own, "\"variables\"");
