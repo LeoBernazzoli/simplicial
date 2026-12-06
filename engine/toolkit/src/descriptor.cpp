@@ -856,7 +856,21 @@ std::string descriptor_domain(std::string_view toml_text) {
   }
 }
 
+namespace {
+std::optional<std::string>& handed_in() {
+  static std::optional<std::string> text;
+  return text;
+}
+}  // namespace
+
+void set_descriptor_text(std::optional<std::string> text) { handed_in() = std::move(text); }
+
 Catalog load_descriptor_file(const std::filesystem::path& path, const Registry& registry, const DescriptorOptions& options) {
+  if (const auto& text = handed_in()) {  // a station module's (#256): no file, no page
+    Catalog catalog = load_descriptor(*text, registry, options);
+    catalog.dir = path.parent_path();
+    return catalog;
+  }
   std::ifstream in(path);
   if (!in) throw DescriptorError("cannot open " + path.string());
   std::stringstream text;  // nan-ok: a file's text read whole, no number written

@@ -210,6 +210,59 @@ Conventions:
 for field. A system fed a held table gives the bits of a flow with a Number, and ``y`` is ``pb_system_g`` at
 each step. It also covers the callback, every refusal, natively and under Wasmtime.
 
+The station module
+~~~~~~~~~~~~~~~~~~
+
+A station's module, ``station.wasm``, is its own C++ compiled with the run core into one WebAssembly file that
+Simplicial's station host and JulixBase.jl both run (`simplicial#256
+<https://github.com/paperboatlab/simplicial/issues/256>`_). It is built from the station's folder as it is:
+
+.. code-block:: sh
+
+   scripts/build_station_module.sh <station dir> [<out dir>]   # prints <out dir>/station.wasm
+
+- **What goes in.** The station's ``main.cpp`` and every ``.cpp`` under ``domain/``, unchanged, with the run core,
+  the built-in toolkits, any toolkits given as static WebAssembly libraries (``STATION_TOOLKITS``), and the
+  module's entry (``core/src/station_module.cpp``). The station's own ``CMakeLists.txt`` builds its native
+  program and isn't read. ``engine/cmake/station_module/`` is the project that builds it, and
+  ``paperboat_add_station_module`` (``engine/cmake/StationModule.cmake``) makes a module target in any
+  WebAssembly build of the engine.
+- **The entry.** The module is a WASI reactor. A host instantiates it, calls ``_initialize``, then the station
+  ABI. At ``pb_open`` the entry runs the station's ``main()`` once. Inside a module, ``paperboat::main`` keeps the
+  ``Station`` for the ABI instead of serving. ``load_descriptor_file`` reads the descriptor text the host handed
+  in, so the module reads no file.
+- **What it exports:** ``memory``, ``_initialize`` and the station ABI, nothing else.
+- **What it imports:** ``paperboat_host.input`` (the host's u(t) for a callback input) and WASI. A host gives WASI
+  with no files, no environment, no preopened directories and no arguments, and keeps stderr for the station's
+  own messages. The C library still imports WASI's file, clock and random functions, but with nothing given
+  they find nothing.
+- **Random blocks without a seed.** A Random block whose ``seed`` is 0 draws its seed from WASI's
+  ``random_get``. The host draws one seed for the run when it starts, gives every ``random_get`` of that run
+  from a generator seeded with it, and writes the seed in the run's record; a run replays bit for bit from its
+  seed. Parity fixtures (W5's, the tests') always give their random blocks explicit seeds.
+- **The host's engine.** Exceptions on (the new encoding), relaxed SIMD off, threads off, and Wasmtime's NaN
+  canonicalisation off (its default).
+- **Size.** Debug sections are stripped: the test station's module is about 5 MB.
+- **The same bytes wherever it is built.** The build maps every absolute path a module could hold (``__FILE__``
+  in SUNDIALS' error macros and in asserts) to fixed names: the engine's sources to ``/paperboat/engine``, the
+  build tree and its ``_deps`` to ``/paperboat/build``, the station's folder to ``/paperboat/station`` and
+  wasi-sdk to ``/wasi-sdk`` (``-ffile-prefix-map``). So a module's sha256, which a ``.pst`` records, depends only
+  on its sources and toolchain.
+
+``scripts/test_station_module.sh`` builds the test station (``engine/tests/module-station``: a linear tank with
+feedthrough, also built natively as an ordinary station) as ``station.wasm``. It then drives it from
+``engine/tests/module-host``, a native host on Wasmtime's C API (pinned by sha256, ``WITH_C_API=1
+scripts/wasm_toolchain.sh``). The host checks, bit for bit:
+
+- a system's names, kind, matrices and start;
+- f and g against one correctly rounded operation each;
+- the flow run's levels against the same system fed a held table;
+- ``y`` against ``pb_system_g`` at every step;
+- a callback's input as the host gave it.
+
+It then builds the module again from a copy of the engine and the station in another folder, and checks the two
+modules are the same bytes, with no path of the machine in them. CI's ``wasm`` job runs it.
+
 The run core's tests
 ~~~~~~~~~~~~~~~~~~~~
 

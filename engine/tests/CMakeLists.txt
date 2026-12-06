@@ -62,6 +62,7 @@ foreach(header IN ITEMS run graph executor station cache sample system)
   list(APPEND core_boundary_files "${CMAKE_CURRENT_SOURCE_DIR}/../core/include/paperboat/core/${header}.hpp")
 endforeach()
 list(APPEND core_boundary_files "${CMAKE_CURRENT_SOURCE_DIR}/../core/include/paperboat/system.h")  # the station ABI
+list(APPEND core_boundary_files "${CMAKE_CURRENT_SOURCE_DIR}/../core/src/station_module.cpp")  # a module's entry (WASI only)
 foreach(target IN ITEMS paperboat_run paperboat_toolkit paperboat_solvers)
   get_target_property(target_sources ${target} SOURCES)
   get_target_property(target_dir ${target} SOURCE_DIR)
@@ -139,6 +140,12 @@ target_link_libraries(paperboat_solver_station PRIVATE paperboat::toolkit paperb
 target_include_directories(paperboat_solver_station PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
 target_compile_definitions(paperboat_solver_station
   PRIVATE PAPERBOAT_DESCRIPTOR="${CMAKE_CURRENT_SOURCE_DIR}/solver-station/descriptor.toml" PAPERBOAT_TEST_DATA="${CMAKE_CURRENT_SOURCE_DIR}/data")
+# The station module's test station (#256), here as the native program its source also is: its starter runs headless.
+add_executable(paperboat_module_station module-station/main.cpp module-station/domain/tank.cpp)
+target_link_libraries(paperboat_module_station PRIVATE paperboat::core paperboat_warnings)
+target_include_directories(paperboat_module_station PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/module-station)
+target_compile_definitions(paperboat_module_station PRIVATE PAPERBOAT_DESCRIPTOR="${CMAKE_CURRENT_SOURCE_DIR}/module-station/descriptor.toml")
+add_test(NAME module_station_runs_natively COMMAND paperboat_module_station --run)
 # A station whose object prints to stdout while it runs, as an FMU's runtime does (#254).
 add_executable(paperboat_chatty_station chatty-station/main.cpp)
 target_link_libraries(paperboat_chatty_station PRIVATE paperboat::toolkit paperboat::core paperboat_warnings)

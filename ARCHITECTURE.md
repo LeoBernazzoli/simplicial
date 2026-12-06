@@ -31,6 +31,11 @@ page ── paperboat/0 ── simplicial-engine host <station> ── paperboat
   `wasm` preset, `PAPERBOAT_CORE_ONLY`), and the **host** (`paperboat::toolkit_host`, `paperboat::core`), native only.
   `paperboat::core` links the run core, so a station links it as before. The ctest `run_core_reaches_no_host`
   (`tests/core_boundary_test.cmake`) fails when a run core file includes a host header.
+- A station's **module**, `station.wasm` (#256): its own C++ (main.cpp and domain/, unchanged) with the run core,
+  the built-in toolkits and the module's entry (`core/src/station_module.cpp`: the station's `main()` run once at
+  `pb_open`, its `paperboat::main` handing the `Station` to the station ABI), a WASI reactor exporting
+  `paperboat/system.h`. `paperboat_add_station_module` (`engine/cmake/StationModule.cmake`) makes one;
+  `engine/cmake/station_module/` builds one from a station's folder (`scripts/build_station_module.sh`), the same bytes wherever it is built (paths mapped with `-ffile-prefix-map`).
 - `engine/toolkit/`: `paperboat::toolkit`, the SDK (`Block`, `Step`, `StationObject`, `Model`: f as
   `derivatives`, g as `outputs` with or without feedthrough, #256; value types), the descriptor loader, variables and expressions, and the built-in toolkits (run core);
   `paperboat::solvers`, the solvers (RK*, SUNDIALS cvode and
@@ -97,7 +102,9 @@ page ── paperboat/0 ── simplicial-engine host <station> ── paperboat
   the desktop entry) and an empty engine/toolkit/ (the root's markers).
 - `engine/scratchpad/`: the scratchpad station (the built-in toolkits, no domain).
 - `engine/tests/`: the Catch2 suite: `paperboat_core_tests` (the files that need only the run core, also built for WebAssembly and run under Wasmtime: `scripts/test_wasm.sh`, #255) and `paperboat_tests` (the rest, native; both run by `ctest`), its fixtures and the SDK test
-  station; `solver-station/` the e2e's (a spring Model on a Scope, `web/e2e/solver.test.ts`); `remote-stations/{python,julia}` the out-of-process ones (`remote_test.cpp`, skipped without paperboatd).
+  station; `solver-station/` the e2e's (a spring Model on a Scope, `web/e2e/solver.test.ts`); `module-station/` the
+  station module's (a linear tank with feedthrough), driven as station.wasm by `module-host/`, a native host on
+  Wasmtime's C API (`scripts/test_station_module.sh`, #256); `remote-stations/{python,julia}` the out-of-process ones (`remote_test.cpp`, skipped without paperboatd).
 - `protocol/`: `schema/paperboat-0.schema.json` (the source of truth for every message) and
   `record-0.schema.json`; `gen_ts.py` writes `web/src/protocol.ts` from it (`--check` fails when stale);
   `smoke_test.py` and `golden.py`, the conformance checks for any station, standard library only (`check` runs them

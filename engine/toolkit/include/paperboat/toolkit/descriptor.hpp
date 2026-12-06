@@ -98,6 +98,10 @@ struct DescriptorError : std::runtime_error {
 
 Catalog load_descriptor(std::string_view toml_text, const Registry& registry = builtins(), const DescriptorOptions& options = {});
 Catalog load_descriptor_file(const std::filesystem::path& path, const Registry& registry = builtins(), const DescriptorOptions& options = {});
+// A station module has no files (#256): its host hands the descriptor's text in (paperboat/system.h's pb_open),
+// and while it is set load_descriptor_file reads it instead of `path`, whose folder stays the catalog's `dir` and
+// whose station.page isn't looked for. std::nullopt: files again.
+void set_descriptor_text(std::optional<std::string> text);
 
 // Blocks defined in TOML on parents in `registry` (C++ templates or earlier definitions),
 // added to it as "<package>/<type>": `[[blocks]]` entries with `use` (the parent), `type`,

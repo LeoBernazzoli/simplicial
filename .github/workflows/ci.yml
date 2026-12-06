@@ -92,12 +92,15 @@ jobs:
         with:
           path: ~/.cache/simplicial-wasm
           key: wasm-toolchain-${{ hashFiles('scripts/wasm_toolchain.sh') }}
-      - name: Toolchain (wasi-sdk 34, Wasmtime 48.0.11, pinned)
-        run: scripts/wasm_toolchain.sh "$HOME/.cache/simplicial-wasm" >> "$GITHUB_ENV"
+      - name: Toolchain (wasi-sdk 34, Wasmtime 48.0.11 and its C API, pinned)
+        run: WITH_C_API=1 scripts/wasm_toolchain.sh "$HOME/.cache/simplicial-wasm" >> "$GITHUB_ENV"
       # the run core and its tests as WebAssembly (the wasm-tests preset builds the same libraries as wasm), run
       # under the pinned Wasmtime (paperboat_core_tests)
       - run: PRESET=wasm-tests scripts/build_wasm.sh
       - run: scripts/test_wasm.sh
+      # a station's module (station.wasm, #256), built from the test station as it is and driven through the station
+      # ABI by a native host on Wasmtime's C API
+      - run: scripts/test_station_module.sh
 
   # paperboat check on a bare host: Fedora's python3 and nothing pip installs (#57). On a pull request only when the
   # engine, CMake or packaging changed (a skipped job reports success); if `changes` fails it runs anyway.

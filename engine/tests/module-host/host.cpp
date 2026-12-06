@@ -1,0 +1,318 @@
+// The station module's test host (#256): loads a station.wasm in Wasmtime through its C API, as Simplicial's
+// station host (paperboat#301) and JulixBase.jl will, and drives the station ABI (paperboat/system.h): a system's
+// names, f and g, a flow run, a system run fed a table and one fed this host's callback. The module computes
+// every number; this host only compares bits.
+//
+// usage: module_host <station.wasm> <descriptor.toml>   (the test station: engine/tests/module-station)
+#include <wasi.h>
+#include <wasm.h>
+#include <wasmtime.h>
+
+#include <cmath>
+#include <cstdint>
+#include <cstdio>
+#include <cstring>
+#include <fstream>
+#include <initializer_list>
+#include <iterator>
+#include <optional>
+#include <sstream>
+#include <stdexcept>
+#include <string>
+#include <vector>
+
+#include "paperboat/system.h"
+
+namespace {
+
+int failures = 0;
+
+#define EXPECT(cond)                                                     \
+  do {                                                                   \
+    if (!(cond)) {                                                       \
+      ++failures;                                                        \
+      std::fprintf(stderr, "%s:%d: failed: %s\n", __FILE__, __LINE__, #cond); \
+    }                                                                    \
+  } while (0)
+
+std::string read_file(const char* path) {
+  std::ifstream in(path, std::ios::binary);
+  if (!in) throw std::runtime_error(std::string("can't read ") + path);
+  return {std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>()};
+}
+
+std::string message_of(wasmtime_error_t* error, wasm_trap_t* trap) {
+  wasm_byte_vec_t text;
+  if (error) {
+    wasmtime_error_message(error, &text);
+    wasmtime_error_delete(error);
+  } else {
+    wasm_trap_message(trap, &text);
+    wasm_trap_delete(trap);
+  }
+  std::string out(text.data, text.size);
+  wasm_byte_vec_delete(&text);
+  return out;
+}
+
+void check(wasmtime_error_t* error, const char* what) {
+  if (error) throw std::runtime_error(std::string(what) + ": " + message_of(error, nullptr));
+}
+
+bool same_bits(double a, double b) { return std::memcmp(&a, &b, sizeof a) == 0; }
+
+// The host's u(t) (paperboat_host.input): 2·t + the input's index, and how often the module asked.
+int callbacks = 0;
+wasm_trap_t* host_input(void*, wasmtime_caller_t*, const wasmtime_val_t* args, size_t, wasmtime_val_t* results, size_t) {
+  ++callbacks;
+  results[0].kind = WASMTIME_F64;
+  results[0].of.f64 = 2 * args[2].of.f64 + args[1].of.i32;
+  return nullptr;
+}
+
+// A station module, instantiated: its exports by name, its memory.
+class Module {
+ public:
+  explicit Module(const std::string& bytes) {
+    wasm_config_t* config = wasm_config_new();
+    // The station host's settings (the hub note's): exceptions in the new encoding, no relaxed SIMD, no threads,
+    // and Wasmtime's NaN canonicalisation off (its default): the module never reads a NaN's bits.
+    wasmtime_config_wasm_exceptions_set(config, true);
+    wasmtime_config_wasm_relaxed_simd_set(config, false);
+    wasmtime_config_wasm_threads_set(config, false);
+    engine_ = wasm_engine_new_with_config(config);
+    store_ = wasmtime_store_new(engine_, nullptr, nullptr);
+    context_ = wasmtime_store_context(store_);
+    check(wasmtime_module_new(engine_, reinterpret_cast<const uint8_t*>(bytes.data()), bytes.size(), &module_), "compile");
+    // WASI with nothing in it but stderr: no files, no environment, no arguments
+    wasi_config_t* wasi = wasi_config_new();
+    wasi_config_inherit_stderr(wasi);
+    check(wasmtime_context_set_wasi(context_, wasi), "wasi");
+    linker_ = wasmtime_linker_new(engine_);
+    check(wasmtime_linker_define_wasi(linker_), "define wasi");
+    wasm_functype_t* input = wasm_functype_new_3_1(wasm_valtype_new_i32(), wasm_valtype_new_i32(), wasm_valtype_new_f64(),
+                                                   wasm_valtype_new_f64());
+    check(wasmtime_linker_define_func(linker_, "paperboat_host", 14, "input", 5, input, host_input, nullptr, nullptr), "define input");
+    wasm_functype_delete(input);
+    wasm_trap_t* trap = nullptr;
+    check(wasmtime_linker_instantiate(linker_, context_, module_, &instance_, &trap), "instantiate");
+    if (trap) throw std::runtime_error("instantiate: " + message_of(nullptr, trap));
+    wasmtime_extern_t memory;
+    if (!wasmtime_instance_export_get(context_, &instance_, "memory", 6, &memory) || memory.kind != WASMTIME_EXTERN_MEMORY)
+      throw std::runtime_error("no memory export");
+    memory_ = memory.of.memory;
+    call("_initialize", {});  // a reactor: its constructors, the station ABI's entry among them
+  }
+  ~Module() {
+    wasmtime_linker_delete(linker_);
+    wasmtime_module_delete(module_);
+    wasmtime_store_delete(store_);
+    wasm_engine_delete(engine_);
+  }
+  Module(const Module&) = delete;
+  Module& operator=(const Module&) = delete;
+
+  std::optional<wasmtime_val_t> call(const char* name, std::initializer_list<wasmtime_val_t> args) {
+    wasmtime_extern_t f;
+    if (!wasmtime_instance_export_get(context_, &instance_, name, std::strlen(name), &f) || f.kind != WASMTIME_EXTERN_FUNC)
+      throw std::runtime_error(std::string("no export ") + name);
+    wasm_functype_t* type = wasmtime_func_type(context_, &f.of.func);
+    const size_t n = wasm_functype_results(type)->size;
+    wasm_functype_delete(type);
+    wasmtime_val_t result{};
+    wasm_trap_t* trap = nullptr;
+    check(wasmtime_func_call(context_, &f.of.func, args.begin(), args.size(), &result, n, &trap), name);
+    if (trap) throw std::runtime_error(std::string(name) + " trapped: " + message_of(nullptr, trap));
+    if (n == 0) return std::nullopt;
+    return result;
+  }
+  int32_t i32(const char* name, std::initializer_list<wasmtime_val_t> args) { return call(name, args)->of.i32; }
+
+  uint8_t* data() { return wasmtime_memory_data(context_, &memory_); }
+  // Bytes into the module's memory (pb_alloc): their address there.
+  int32_t put(const void* bytes, size_t size) {
+    const int32_t at = i32("pb_alloc", {I(static_cast<int32_t>(size))});
+    if (at == 0) throw std::runtime_error("pb_alloc failed");
+    std::memcpy(data() + at, bytes, size);
+    return at;
+  }
+  int32_t put(const std::string& text) { return put(text.data(), text.size()); }
+  int32_t put(const std::vector<double>& v) { return put(v.data(), v.size() * sizeof(double)); }
+  int32_t room(size_t doubles) { return put(std::vector<double>(doubles, 0.0)); }
+  void free(int32_t at) { call("pb_free", {I(at)}); }
+  std::string text(int32_t at) { return at == 0 ? std::string("(null)") : std::string(reinterpret_cast<const char*>(data() + at)); }
+  double f64(int32_t at, size_t i = 0) {
+    double v;
+    std::memcpy(&v, data() + at + i * sizeof(double), sizeof v);
+    return v;
+  }
+  pb_record record(int32_t at, size_t i) {
+    pb_record r;
+    std::memcpy(&r, data() + at + i * sizeof(pb_record), sizeof r);
+    return r;
+  }
+  std::string error() { return text(i32("pb_error", {})); }
+
+  static wasmtime_val_t I(int32_t v) {
+    wasmtime_val_t x;
+    x.kind = WASMTIME_I32;
+    x.of.i32 = v;
+    return x;
+  }
+  static wasmtime_val_t F(double v) {
+    wasmtime_val_t x;
+    x.kind = WASMTIME_F64;
+    x.of.f64 = v;
+    return x;
+  }
+
+ private:
+  wasm_engine_t* engine_ = nullptr;
+  wasmtime_store_t* store_ = nullptr;
+  wasmtime_context_t* context_ = nullptr;
+  wasmtime_module_t* module_ = nullptr;
+  wasmtime_linker_t* linker_ = nullptr;
+  wasmtime_instance_t instance_{};
+  wasmtime_memory_t memory_{};
+};
+
+using M = Module;
+
+int32_t system_new(Module& m, const std::string& type, const std::string& props) {
+  const int32_t t = m.put(type), p = m.put(props);
+  const int32_t s = m.i32("pb_system_new", {M::I(t), M::I(static_cast<int32_t>(type.size())), M::I(p), M::I(static_cast<int32_t>(props.size()))});
+  m.free(t);
+  m.free(p);
+  return s;
+}
+
+// A system run fed a held table at `value` (or the host's callback), its outputs at each step: (t, y).
+std::vector<std::pair<double, std::vector<double>>> system_run(Module& m, int32_t system, std::optional<double> value) {
+  const int32_t r = m.i32("pb_run_system", {M::I(system), M::I(0), M::I(0)});
+  EXPECT(r > 0);
+  if (value) {
+    const int32_t times = m.put(std::vector<double>{0.0}), values = m.put(std::vector<double>{*value});
+    EXPECT(m.i32("pb_run_table", {M::I(r), M::I(0), M::I(times), M::I(values), M::I(1), M::I(PB_TABLE_HOLD)}) == PB_OK);
+  } else {
+    EXPECT(m.i32("pb_run_callback", {M::I(r), M::I(0)}) == PB_OK);
+  }
+  const int32_t y = m.room(3), t = m.room(1);
+  std::vector<std::pair<double, std::vector<double>>> out;
+  for (int32_t status = PB_OK; status == PB_OK;) {
+    status = m.i32("pb_run_step", {M::I(r), M::I(y), M::I(t)});
+    if (status < 0) {
+      std::fprintf(stderr, "pb_run_step: %d: %s\n", status, m.error().c_str());
+      ++failures;
+      break;
+    }
+    out.push_back({m.f64(t), {m.f64(y, 0), m.f64(y, 1), m.f64(y, 2)}});
+  }
+  EXPECT(m.i32("pb_run_free", {M::I(r)}) == PB_OK);
+  return out;
+}
+
+}  // namespace
+
+int main(int argc, char** argv) {
+  if (argc != 3) {
+    std::fprintf(stderr, "usage: %s <station.wasm> <descriptor.toml>\n", argv[0]);
+    return 2;
+  }
+  try {
+    Module m(read_file(argv[1]));
+    EXPECT(m.i32("pb_abi", {}) == PB_SYSTEM_ABI);
+    EXPECT(system_new(m, "tank", "") == PB_E_STATE);  // not open yet
+    const std::string descriptor = read_file(argv[2]);
+    const int32_t d = m.put(descriptor);
+    const int32_t opened = m.i32("pb_open", {M::I(d), M::I(static_cast<int32_t>(descriptor.size()))});
+    if (opened != PB_OK) throw std::runtime_error("pb_open: " + m.error());
+    EXPECT(m.i32("pb_open", {M::I(d), M::I(static_cast<int32_t>(descriptor.size()))}) == PB_E_STATE);
+
+    // a system: names, kind, matrices, start, f and g
+    const int32_t s = system_new(m, "tank", R"({"x0": 0.2, "tau": 1, "d": 0.5})");
+    if (s <= 0) throw std::runtime_error("pb_system_new: " + m.error());
+    EXPECT(m.i32("pb_system_count", {M::I(s), M::I(PB_STATES)}) == 1);
+    EXPECT(m.text(m.i32("pb_system_name", {M::I(s), M::I(PB_STATES), M::I(0)})) == "level");
+    EXPECT(m.text(m.i32("pb_system_unit", {M::I(s), M::I(PB_STATES), M::I(0)})) == "m");
+    EXPECT(m.i32("pb_system_count", {M::I(s), M::I(PB_OUTPUTS)}) == 3);
+    EXPECT(m.text(m.i32("pb_system_name", {M::I(s), M::I(PB_OUTPUTS), M::I(1)})) == "y");
+    EXPECT(m.text(m.i32("pb_system_name", {M::I(s), M::I(PB_PARAMETERS), M::I(1)})) == "tau");
+    EXPECT(m.i32("pb_system_kind", {M::I(s)}) == PB_KIND_LINEAR);
+    const int32_t A = m.room(1), B = m.room(1), C = m.room(3), D = m.room(3), x0 = m.room(1);
+    EXPECT(m.i32("pb_system_matrices", {M::I(s), M::I(A), M::I(B), M::I(C), M::I(D)}) == PB_OK);
+    EXPECT(m.f64(A) == -1.0 && m.f64(B) == 1.0 && m.f64(D, 1) == 0.5);
+    EXPECT(m.i32("pb_system_start", {M::I(s), M::I(x0)}) == PB_OK);
+    EXPECT(m.f64(x0) == 0.2);
+    // f and g: one subtraction and division, one multiply and add, each correctly rounded: the same bits here
+    volatile double x = 0.3, u = 0.9;  // not folded by this compiler
+    const int32_t px = m.put(std::vector<double>{x}), pu = m.put(std::vector<double>{u}), dx = m.room(1), y = m.room(3);
+    EXPECT(m.i32("pb_system_f", {M::I(s), M::F(0.1), M::I(px), M::I(pu), M::I(dx)}) == PB_OK);
+    EXPECT(same_bits(m.f64(dx), (u - x) / 1.0));
+    EXPECT(m.i32("pb_system_g", {M::I(s), M::F(0.1), M::I(px), M::I(pu), M::I(y)}) == PB_OK);
+    const double product = 0.5 * u;
+    EXPECT(same_bits(m.f64(y, 1), x + product));
+    EXPECT(system_new(m, "no_such", "") == PB_E_NOT_FOUND);
+    EXPECT(!m.error().empty());
+
+    // the engine's own run: the station's starter (a Number of 0.7 into the tank, its level on a Scope), as a flow
+    const std::string graph = R"({"nodes": [{"id": "one", "type": "constant", "params": {"value": 0.7}}, {"id": "tank-1", "type": "tank"},
+      {"id": "scope", "type": "scope"}], "edges": [{"from": ["one", "y"], "to": ["tank-1", "u"]}, {"from": ["tank-1", "x"], "to": ["scope", "a"]}]})";
+    const std::string station = R"({"objects": [{"id": "tank-1", "type": "tank", "props": {"x0": 0.2, "tau": 1, "d": 0.5}}]})";
+    const int32_t g = m.put(graph), st = m.put(station);
+    const int32_t r = m.i32("pb_run_flow", {M::I(g), M::I(static_cast<int32_t>(graph.size())), M::I(st), M::I(static_cast<int32_t>(station.size())),
+                                            M::I(0), M::I(0), M::I(0), M::I(0)});
+    if (r <= 0) throw std::runtime_error("pb_run_flow: " + m.error());
+    std::vector<double> levels, times;
+    const int32_t t = m.room(1);
+    for (int32_t status = PB_OK; status == PB_OK;) {
+      status = m.i32("pb_run_step", {M::I(r), M::I(0), M::I(t)});
+      if (status < 0) throw std::runtime_error("pb_run_step: " + m.error());
+      const int32_t n = m.i32("pb_run_records", {M::I(r)});
+      const int32_t records = m.i32("pb_run_record_data", {M::I(r)}), values = m.i32("pb_run_values", {M::I(r)});
+      for (int32_t i = 0; i < n; ++i) {
+        const pb_record rec = m.record(records, static_cast<size_t>(i));
+        EXPECT(m.text(m.i32("pb_run_name", {M::I(r), M::I(static_cast<int32_t>(rec.node))})) == "scope");
+        EXPECT(rec.kind == PB_RECORD_NUMBER);
+        levels.push_back(m.f64(values, rec.first));
+        times.push_back(rec.t);
+      }
+    }
+    const std::string messages = m.text(m.i32("pb_run_messages", {M::I(r)}));
+    EXPECT(messages.find("\"run.finished\"") != std::string::npos);
+    EXPECT(messages.find("\"done\"") != std::string::npos);
+    EXPECT(levels.size() == 101);
+
+    // the same system fed a held table of 0.7: its level is the flow's, bit for bit, and y is g at each step
+    const auto steps = system_run(m, s, 0.7);
+    EXPECT(steps.size() == levels.size());
+    for (size_t i = 0; i < steps.size() && i < levels.size(); ++i) {
+      // a record's time is the run clock rounded to the nanosecond, as the protocol's samples are; a step's is the clock
+      if (!same_bits(steps[i].second[0], levels[i]) || !same_bits(std::round(steps[i].first * 1e9) / 1e9, times[i])) {
+        std::fprintf(stderr, "step %zu: the system run's level %.17g at %.17g, the flow's %.17g at %.17g\n", i, steps[i].second[0],
+                     steps[i].first, levels[i], times[i]);
+        ++failures;
+        break;
+      }
+      const int32_t sx = m.put(std::vector<double>{steps[i].second[0]}), su = m.put(std::vector<double>{steps[i].second[2]});
+      EXPECT(m.i32("pb_system_g", {M::I(s), M::F(steps[i].first), M::I(sx), M::I(su), M::I(y)}) == PB_OK);
+      EXPECT(same_bits(m.f64(y, 1), steps[i].second[1]));
+      m.free(sx);
+      m.free(su);
+    }
+
+    // fed the host's callback: u is this host's 2·t, as it gave it
+    const auto fed = system_run(m, s, std::nullopt);
+    EXPECT(callbacks > 0);
+    EXPECT(fed.size() == 101);
+    for (const auto& [at, out] : fed) EXPECT(same_bits(out[2], 2 * at));
+  } catch (const std::exception& e) {
+    std::fprintf(stderr, "module_host: %s\n", e.what());
+    return 1;
+  }
+  if (failures) {
+    std::fprintf(stderr, "module_host: %d check(s) failed\n", failures);
+    return 1;
+  }
+  std::printf("module_host: the station ABI works as a host sees it\n");
+  return 0;
+}

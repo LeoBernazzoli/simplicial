@@ -21,6 +21,11 @@ set_target_properties(paperboat_run PROPERTIES EXPORT_NAME run)
 target_link_libraries(paperboat_run
   PUBLIC paperboat::toolkit nlohmann_json::nlohmann_json
   PRIVATE paperboat_warnings)
+if(CMAKE_SYSTEM_NAME STREQUAL "WASI")
+  # A station module's entry (#256): its station's main() run once for the station ABI (StationModule.cmake).
+  add_library(paperboat_station_entry OBJECT src/station_module.cpp)
+  target_link_libraries(paperboat_station_entry PRIVATE paperboat_run paperboat_warnings)
+endif()
 if(PAPERBOAT_CORE_ONLY)
   return()
 endif()
