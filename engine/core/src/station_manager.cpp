@@ -685,8 +685,11 @@ std::vector<RunningStation> StationManager::list_running_stations() {
     }
   }
 
-  // Fallback probe for the station ports: the examples (51301..51310), then the next free numbers
-  for (int p = 51301; p <= 51335; ++p) {
+  // Fallback probe for the station ports: the examples (51301..51310), then the next free numbers. Only in the
+  // user's own session: with a runtime dir of its own (a sandbox's, a test's) what listens there is someone else's (#301).
+  const char* own_dir = std::getenv("PAPERBOAT_RUNTIME_DIR");
+  const bool probe = !own_dir || !*own_dir;
+  for (int p = 51301; probe && p <= 51335; ++p) {
     if (std::ranges::find(found_ports, p) != found_ports.end()) continue;
     if (is_port_listening(p)) {
       int pid = find_pid_by_port(p);

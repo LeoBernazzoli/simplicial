@@ -161,6 +161,44 @@ TEST_CASE("StationManager port inspection and registry") {
   xdg ? setenv("XDG_RUNTIME_DIR", xdg->c_str(), 1) : unsetenv("XDG_RUNTIME_DIR");
 }
 
+TEST_CASE("StationManager probes the station ports only without a runtime dir of its own: a sandbox sees its own stations (#301)") {
+  const auto kept = [](const char* name) { const char* v = std::getenv(name); return v ? std::optional<std::string>(v) : std::nullopt; };
+  const auto own = kept("PAPERBOAT_RUNTIME_DIR"), xdg = kept("XDG_RUNTIME_DIR");
+  const fs::path tmp = fs::temp_directory_path() / ("pb-test-probe-" + std::to_string(getpid()));
+  const fs::path kept_legacy = core::StationManager::legacy_dir;
+  fs::remove_all(tmp);
+  fs::create_directories(tmp / "legacy");
+  fs::permissions(tmp / "legacy", fs::perms::owner_all);
+  core::StationManager::legacy_dir = tmp / "legacy";
+  // something listening on a station port with no record: a station of the machine's, outside the sandbox
+  const int sock = socket(AF_INET, SOCK_STREAM, 0);
+  REQUIRE(sock >= 0);
+  int port = 0;
+  for (int p = 51301; p <= 51335 && !port; ++p) {
+    sockaddr_in addr{};
+    addr.sin_family = AF_INET;
+    addr.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
+    addr.sin_port = htons(static_cast<uint16_t>(p));
+    if (bind(sock, reinterpret_cast<sockaddr*>(&addr), sizeof(addr)) == 0) port = p;
+  }
+  if (port) {
+    REQUIRE(listen(sock, 128) == 0);
+    const auto listed = [&] { return std::ranges::count_if(core::StationManager::list_running_stations(), [&](const core::RunningStation& r) { return r.port == port; }); };
+    setenv("PAPERBOAT_RUNTIME_DIR", (tmp / "own").c_str(), 1);  // a sandbox's (scripts/sandbox.sh), a test's
+    CHECK(listed() == 0);
+    unsetenv("PAPERBOAT_RUNTIME_DIR");  // the user's own session: the fallback finds a station from before the registry
+    setenv("XDG_RUNTIME_DIR", tmp.c_str(), 1);
+    CHECK(listed() == 1);
+  } else {
+    WARN("every port 51301-51335 is taken: the probe isn't checked");
+  }
+  close(sock);
+  core::StationManager::legacy_dir = kept_legacy;
+  fs::remove_all(tmp);
+  own ? setenv("PAPERBOAT_RUNTIME_DIR", own->c_str(), 1) : unsetenv("PAPERBOAT_RUNTIME_DIR");
+  xdg ? setenv("XDG_RUNTIME_DIR", xdg->c_str(), 1) : unsetenv("XDG_RUNTIME_DIR");
+}
+
 TEST_CASE("StationManager mirrors its records into the legacy dir for an older Julix, and trusts only its own there") {
   const auto kept = [](const char* name) { const char* v = std::getenv(name); return v ? std::optional<std::string>(v) : std::nullopt; };
   const auto own = kept("PAPERBOAT_RUNTIME_DIR"), xdg = kept("XDG_RUNTIME_DIR");
