@@ -52,7 +52,7 @@ import { freeId, isBlock, type FlowNode, type Wire } from "./flow/flowModel.ts";
 import { isFrame, levelPath, type GroupNode } from "./flow/groups.ts";
 import { isPortType } from "./flow/portBlocks.ts";
 import { fileItems, MENUS, MODES, NO_STATION, PAGES, PANES, registry, type Mode, type Page, type Pane } from "./menus.ts";
-import { applyOverrides, besidePath, buildProject, diff, mergeOverrides, relPath, stationOf, upgrade, type Misfit } from "./project.ts";
+import { besidePath, buildProject, diff, mergeOverrides, opened as onStarter, relPath, stationOf, type Misfit } from "./project.ts";
 import { useProject } from "./projectSession.ts";
 import { SettingsWindow } from "./SettingsWindow.tsx";
 import { RunNotch } from "./RunNotch.tsx";
@@ -290,10 +290,9 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
     if (WITHOUT) {
       openFlow({ flow: doc.flow, station: doc.paperboat === 0 ? doc.station_objects ?? null : null, variables: doc.variables ?? [] });
     } else {
-      const f = doc.paperboat === 0 ? upgrade(doc, state.starter) : doc;
-      const r = applyOverrides(state.starter, f.overrides, state.objects.length ? state.objects : null, label);
-      openFlow({ flow: f.flow, station: r.station, variables: [...r.variables, ...(f.variables ?? [])] });
-      misfits = r.misfits;
+      const o = onStarter(doc, state.starter, state.objects.length ? state.objects : null, label);
+      openFlow({ flow: o.flow, station: o.station, variables: o.variables });
+      misfits = o.misfits;
     }
     setKept(misfits);
     setRunSettings(doc.run ?? {});
@@ -316,6 +315,30 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
   const shown = ({ act, ...n }: Note): Omit<Toast, "id"> => ({
     ...n, ...(act === "save" ? { actions: [{ label: "Save", run: () => saveNow.current() }] } : act === "review" ? { actions: [{ label: "Review", primary: true, run: () => setReview(true) }] } : {}),
   });
+  // The flow file the station was started with (`paperboat open f.psf`, psf.load; #261), opened on its starter as File ›
+  // Open opens one: its overrides applied, what doesn't fit kept. The page doesn't know where it is: Save asks where.
+  // Once per page (a reload too: kept in this tab's session storage): the station sends it again after every hello (a
+  // reconnect, a restart with --psf kept), and that must not put it back over what the user did since. Another file
+  // asks first when there are changes (guard), as File › Open does.
+  const servedKey = useRef<string | null>(null);
+  useEffect(() => {
+    const served = state.served;
+    if (!served) return;
+    const key = `${served.name ?? ""}\n${JSON.stringify(served.psf)}`;
+    const SERVED = "simplicial.served";
+    let seen: string | null = null;
+    try { seen = sessionStorage.getItem(SERVED); } catch { /* no storage: once per load of the page */ }
+    if (key === servedKey.current || key === seen) return;
+    servedKey.current = key;
+    try { sessionStorage.setItem(SERVED, key); } catch { /* as above */ }
+    const name = served.name ?? "the flow";
+    guard(() => {
+      const misfits = load(served.psf, null);
+      project.opened(false);
+      const v = versionNote(name, stationOf(served.psf), { name: state.engine }, misfits);
+      notes.show(v ? shown(v) : { title: `Opened ${name}`, detail: served.psf.paperboat === 0 ? "an older flow file: Save writes it in the new format" : undefined, state: "done" });
+    });
+  }, [state.served]); // eslint-disable-line react-hooks/exhaustive-deps -- once per file the station sends
   // The window's station, found once it says hello (by name; in the hub or folder it was started from, if any): its version for the file.
   useEffect(() => {
     if (!state.engine) return;

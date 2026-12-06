@@ -62,6 +62,12 @@ longer fits (a variable or object the station hasn't, a property its type hasn't
 a type it hasn't) is left out and kept in the file, until it is removed in the warning's **Review**
 or a version has it again.
 
+A station started on a flow file (``paperboat open name.psf``, which gives it ``--psf``) sends its own
+starter and then the whole file (``psf.load``), and the page opens it on the starter the same way,
+once: the station sends it again after every reconnect or restart, and the page doesn't put it back
+over what was done since (a reload of the page neither). Another file asks first when there are
+changes, as **Open** does. The page doesn't know where the file is, so Save asks where to write it.
+
 Running one headless
 --------------------
 

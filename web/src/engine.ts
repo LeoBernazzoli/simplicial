@@ -2,7 +2,7 @@ import type { Entity as StageEntity } from "@paperboatlab/ui/stage";
 import { useCallback, useEffect, useReducer, useRef } from "react";
 import { TraceStore } from "./traces.ts";
 import { ReplayStore, type Playback, type ReplayRecord, type ReplayState } from "./replay.ts";
-import type { AnalysisDef, BlockDef, ClientMsg, Connectors, BoardLayout, Entity, FlowType, Graph, MonitorState, ObjectDef, RunSettings, RunStatus, ServerMsg, Station, StationView, ToolkitStatus, Variables, VectorComponent, View } from "./protocol.ts";
+import type { AnalysisDef, BlockDef, ClientMsg, Connectors, BoardLayout, Entity, FlowType, Graph, MonitorState, ObjectDef, RunSettings, RunStatus, ServerMsg, Station, StationFlow, StationFlow0, StationView, ToolkitStatus, Variables, VectorComponent, View } from "./protocol.ts";
 
 /** The run the station is on, or last ran. */
 export type RunState = {
@@ -47,6 +47,8 @@ export type EngineState = {
   view: View;
   /** Last graph the station asked the UI to load, or the flow file opened. */
   loaded: Graph | null;
+  /** The flow file the station was started with (--psf, psf.load), for the page to open on its starter (App's load, #261). */
+  served?: { name?: string; psf: StationFlow | StationFlow0 };
   /** Counts the flow files opened (File › Open): the canvas takes an opened file's flow over the user's edits. */
   opened: number;
   /** The Station as it is now: the station's (station.load), then the page's edits (station.set). */
@@ -273,10 +275,8 @@ export function reduce(s: EngineState, m: Action): EngineState {
       return { ...s, remoteVariables: Array.isArray(m.variables) ? m.variables : [], remoteSource: typeof m.source === "string" ? m.source : "" };
     case "variables.page":
       return { ...s, pageVariables: m.variables, pageSource: m.source };
-    case "psf.load":  // the flow file the station was started with (--psf, format 0): it holds its objects and variables too
-      return m.psf.paperboat === 0
-        ? { ...s, loaded: m.psf.flow, station: m.psf.station_objects ?? s.station, variables: m.psf.variables ?? s.variables }
-        : { ...s, loaded: m.psf.flow };
+    case "psf.load":  // the flow file the station was started with (--psf): App opens it on the starter, as File › Open does
+      return { ...s, served: { ...(m.name ? { name: m.name } : {}), psf: m.psf } };
     case "file.open":
       return { ...s, loaded: m.opened.flow, station: m.opened.station ?? s.station, variables: m.opened.variables, opened: s.opened + 1 };
     case "variables.values":

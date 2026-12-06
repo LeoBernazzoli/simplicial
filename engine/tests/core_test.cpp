@@ -177,6 +177,31 @@ TEST_CASE("a wire into a linked block is not a cycle; a missing station object f
   CHECK(looped.loops.at("a").torn == std::vector<core::PortRef>{{"b", "y"}});
 }
 
+TEST_CASE("a session started on a flow file sends the station's starter, and the file for the page to apply (#261)") {
+  const auto& catalog = rig::catalog();
+  const json starter = json::parse(catalog.station);
+  json one = {{"paperboat", 1}, {"station", {{"name", "rig"}, {"version", "0.1.0"}}}, {"flow", json::parse(catalog.graph)}};
+  one["overrides"]["objects"]["slider-1"]["props"]["mass"] = 4;
+  one["variables"] = json::array({json{{"name", "gain"}, {"type", "number"}, {"value", 3}}});
+  const json zero = {{"paperboat", 0}, {"station", "rig"}, {"flow", json::parse(catalog.graph)}, {"station_objects", starter}};
+  for (const json& psf : {one, zero}) {
+    core::Station station{.engine = "rig", .catalog = &catalog, .run = {.real_time = false}};
+    station.initial_psf = psf;
+    station.initial_psf_name = "flow";
+    std::vector<json> sent;
+    core::Session session(station, [&](const std::string& text) { receive(sent, text); });
+    const auto of = [&](const char* type) {
+      const auto it = std::ranges::find_if(sent, [&](const json& m) { return m["type"] == type; });
+      REQUIRE(it != sent.end());
+      return *it;
+    };
+    CHECK(of("station.load")["station"] == starter);  // never the file's header, nor its engine's name
+    CHECK(std::ranges::none_of(sent, [](const json& m) { return m["type"] == "variables.load"; }));  // the rig has none
+    CHECK(of("psf.load")["psf"] == psf);
+    CHECK(of("psf.load")["name"] == "flow");
+  }
+}
+
 TEST_CASE("a session sends the handshake, checks station edits and runs") {
   static const core::Station station{.engine = "test",
                                      .catalog = &rig::catalog(),

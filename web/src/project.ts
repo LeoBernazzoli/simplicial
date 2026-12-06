@@ -126,6 +126,14 @@ export function applyOverrides(starter: Starter, ov: Overrides | undefined, defs
   return { station: { ...starter.station, objects }, variables, misfits };
 }
 
+/** A flow file put on its station's starter, as File › Open and a station started on it (psf.load, #261) put it: the
+ *  canvas, the station's objects and every variable (the file's own after the station's), and what doesn't fit. */
+export function opened(doc: StationFlow | StationFlow0, starter: Starter, defs: ObjectDef[] | null, label: string): Now & { flow: Graph; misfits: Misfit[] } {
+  const f = doc.paperboat === 0 ? upgrade(doc, starter) : doc;
+  const r = applyOverrides(starter, f.overrides, defs, label);
+  return { flow: f.flow, station: r.station, variables: [...r.variables, ...(f.variables ?? [])], misfits: r.misfits };
+}
+
 /** A format 0 file (full copies) as format 1: its diff from the starter. */
 export function upgrade(f: StationFlow0, starter: Starter): StationFlow {
   const { overrides, own } = diff(starter, { station: f.station_objects ?? starter.station, variables: f.variables ?? starter.variables });

@@ -28,12 +28,10 @@ struct Session::State {
         send(std::move(s)),
         remote(std::move(r)),
         live(std::move(l)),
-        station(!b.initial_psf.is_null() && b.initial_psf.contains("station")
-                    ? b.initial_psf["station"]
-                    : (b.catalog->station.empty() ? json() : json::parse(b.catalog->station))),
-        variables(!b.initial_psf.is_null() && b.initial_psf.contains("variables")
-                      ? b.initial_psf["variables"]
-                      : (b.catalog->variables.empty() ? json::array() : json::parse(b.catalog->variables))) {}
+        // Always the station's starter, what a flow file's overrides are against: a file it was started
+        // with (--psf) goes to the page whole in psf.load, which applies it as File › Open does (#261).
+        station(b.catalog->station.empty() ? json() : json::parse(b.catalog->station)),
+        variables(b.catalog->variables.empty() ? json::array() : json::parse(b.catalog->variables)) {}
 
   const Station& spec;
   Send send;
