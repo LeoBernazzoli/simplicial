@@ -3,10 +3,12 @@
 #include <cstdlib>
 #include <filesystem>
 #include <fstream>
+#include <optional>
 #include <sstream>
 #include <string>
 
 #include <catch2/catch_test_macros.hpp>
+#include <catch2/catch_approx.hpp>
 #include <catch2/matchers/catch_matchers_string.hpp>
 
 #include "paperboat/core/server.hpp"
@@ -91,6 +93,57 @@ TEST_CASE("a run record keeps the request, every signal and the Station's motion
   CHECK(saved.at("scene").at("base").size() == 1);
   CHECK(saved.at("scene").at("frames").at(0).at("t") == 0.5);
   CHECK(saved.at("scene").at("frames").at(0).at("entities").at(0).at("pos").at(0) == 1);
+}
+
+TEST_CASE("a record's scene frames carry their own t, with no signal or before one (#289)") {
+  const fs::path dir = fresh_dir("paperboat_record_scene_t");
+  core::RunRecord record({.dir = dir, .tool_version = {}, .command = {}, .station_version = {}}, "rig", json::object());
+  const auto patch = [&](std::optional<double> t, double x) {
+    json m = {{"type", "scene.patch"}, {"entities", json::array({{{"id", "bob"}, {"pos", json::array({x, 0, 0})}}})}};
+    if (t) m["t"] = *t;
+    record.add(m);
+  };
+  record.add({{"type", "run.started"}, {"run", "r"}});
+  record.add({{"type", "scene"}, {"entities", json::array({{{"id", "bob"}, {"shape", "sphere"}, {"pos", json::array({0, 0, 0})}}})}});
+  patch(0.25, 1);  // a flow with no Scope: no signal ever says the time
+  patch(0.75, 2);
+  record.add({{"type", "signal"}, {"node", "show"}, {"t", 2.0}, {"v", 1.0}});
+  patch(1.0, 3);  // its own t, not the last signal's
+  patch(std::nullopt, 4);  // no t: the run clock as the messages say it, as before
+  record.add({{"type", "run.finished"}, {"run", "r"}, {"status", "failed"}});
+
+  const json frames = read_json(dir / "record.json").at("scene").at("frames");
+  REQUIRE(frames.size() == 4);
+  CHECK(frames.at(0).at("t") == 0.25);
+  CHECK(frames.at(1).at("t") == 0.75);
+  CHECK(frames.at(2).at("t") == 1.0);
+  CHECK(frames.at(3).at("t") == 2.0);
+}
+
+TEST_CASE("a record's scene keeps the replay's budget: the first and last frames stay (#289)") {
+  const fs::path dir = fresh_dir("paperboat_record_scene_budget");
+  core::RunRecord record({.dir = dir, .tool_version = {}, .command = {}, .station_version = {}}, "rig", json::object());
+  record.budget(8, std::size_t{1} << 30);
+  record.add({{"type", "run.started"}, {"run", "r"}});
+  record.add({{"type", "scene"}, {"entities", json::array({{{"id", "a"}, {"shape", "box"}, {"pos", json::array({0, 0, 0})}},
+                                                           {{"id", "b"}, {"shape", "box"}, {"pos", json::array({0, 0, 0})}}})}});
+  for (int i = 1; i <= 100; ++i)
+    record.add({{"type", "scene.patch"}, {"t", i * 0.1},
+                {"entities", json::array({{{"id", i % 3 ? "a" : "b"}, {"pos", i % 3 ? json::array({i, 0, 0}) : json::array({0, i, 0})}}})}});
+  record.add({{"type", "run.finished"}, {"run", "r"}, {"status", "done"}});
+
+  const json saved = read_json(dir / "record.json");
+  const json& frames = saved.at("scene").at("frames");
+  CHECK(frames.size() <= 8);
+  CHECK(saved.at("scene").at("thinned").get<int>() > 1);
+  CHECK(frames.front().at("t").get<double>() == Catch::Approx(0.1));
+  CHECK(frames.back().at("t").get<double>() == Catch::Approx(10.0));
+  // the last frame holds every entity's last move since the frame before it
+  json last = json::object();
+  for (const auto& f : frames)
+    for (const auto& e : f.at("entities")) last[e.at("id").get<std::string>()] = e.at("pos");
+  CHECK(last.at("a") == json::array({100, 0, 0}));
+  CHECK(last.at("b") == json::array({0, 99, 0}));
 }
 
 TEST_CASE("a record that cannot be written says so by name (#277)") {

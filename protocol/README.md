@@ -7,7 +7,10 @@ shapes are defined by the JSON Schema in [schema/paperboat-0.schema.json](schema
 (`$defs/toUI`, `$defs/toStation`); this page explains them.
 
 A run's results are not a protocol message: `paperboat run --record <dir>` writes a
-[run record](schema/record-0.schema.json) with the messages the run sent (#277).
+[run record](schema/record-0.schema.json) with the messages the run sent (#277). Its `scene` is the
+Station's motion: each frame at its `scene.patch`'s own `t`, so a flow with no Scope replays from it too, kept
+within the replay's budget (20 000 frames or about 64 MB, as the page estimates it: the engine's JSON takes up to about twice that; past it, neighbouring frames merge evenly into the
+later one, the first and last kept, and `scene.thinned` says it keeps 1 frame in that many, #289).
 
 Default address: `ws://localhost:51301`.
 

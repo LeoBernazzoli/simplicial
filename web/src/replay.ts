@@ -259,7 +259,7 @@ export type RecordSignal = { node: string; port?: string; t: number; v: number |
 /** A channel as a record keeps it: lossless, including a vector's component names. */
 export type RecordChannel = { node: string; id: string; label: string; unit?: string; t: number[]; v: number[] };
 
-/** One saved replay (see the `record.json` proposal in #277; replay only needs signals and scene). */
+/** One saved replay (see the `record.json` proposal in #277; replay needs signals, the Station's moves, or both). */
 export type ReplayRecord = {
   paperboat: number;
   engine?: string;
@@ -269,7 +269,7 @@ export type ReplayRecord = {
   /** Signals from another writer (a run record): each may carry its own `type`. */
   signals?: RecordSignal[];
   /** The station at the run start, and its changes over the run. */
-  scene?: { base?: Record<string, Entity>; frames?: EntityFrame[] };
+  scene?: { base?: Record<string, Entity>; frames?: EntityFrame[]; /** It kept 1 frame in this many (#289). */ thinned?: number };
 };
 
 /** A named error for a record that cannot be replayed (as #277 asks: a missing or invalid record fails by name). */
@@ -358,7 +358,6 @@ export function parseRecord(text: string): ReplayRecord {
     });
   }
 
-  if (!record.channels?.length && !record.signals?.length) throw new RecordError("the record has no signals to replay");
 
   if (r.scene && typeof r.scene === "object") {
     const scene = r.scene as Record<string, unknown>;
@@ -370,7 +369,11 @@ export function parseRecord(text: string): ReplayRecord {
         if (!f || !isNumber(f.t) || !Array.isArray(f.entities)) throw new RecordError(`scene frame ${i + 1} has no t and entities`);
         frames.push({ t: f.t, entities: f.entities as EntityPatch[] });
       }
-    record.scene = { ...(Object.keys(base).length ? { base } : {}), ...(frames.length ? { frames } : {}) };
+    const thinned = Number.isInteger(scene.thinned) && (scene.thinned as number) > 1 ? (scene.thinned as number) : undefined;
+    record.scene = { ...(Object.keys(base).length ? { base } : {}), ...(frames.length ? { frames } : {}), ...(thinned ? { thinned } : {}) };
   }
+  // A flow with no Scope records only its Station's moves (#289): either is something to replay.
+  if (!record.channels?.length && !record.signals?.length && !record.scene?.frames?.length)
+    throw new RecordError("the record has no signals and no Station moves: nothing to replay");
   return record;
 }

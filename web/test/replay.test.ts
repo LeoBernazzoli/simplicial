@@ -111,3 +111,15 @@ test("the note under ⋯ when the Station's history thinned (#289)", () => {
   assert.equal(thinNote(1, [0, 20], 600), undefined);
   assert.equal(thinNote(8, [0, 3600], 13500), "The Station's replay keeps 1 frame in 8 of this run (3600 s): a frame each 0.27 s.");
 });
+
+test("a record with no signals loads when the Station moved: record.json of a flow with no Scope (#289)", () => {
+  const r = parseRecord(JSON.stringify({
+    paperboat: 0, run: { id: "r", status: "done" }, signals: [],
+    scene: { base: { bob: { id: "bob", shape: "sphere", pos: [0, 0, 0] } }, frames: [{ t: 0.5, entities: [{ id: "bob", pos: [1, 0, 0] }] }], thinned: 4 },
+  }));
+  assert.equal(r.signals?.length ?? 0, 0);
+  assert.deepEqual(r.scene?.frames?.map((f) => f.t), [0.5]);
+  assert.equal(r.scene?.thinned, 4);
+  // still nothing to replay: no signals and no Station moves
+  assert.throws(() => parseRecord(JSON.stringify({ signals: [], scene: { base: {}, frames: [] } })), /nothing to replay/);
+});

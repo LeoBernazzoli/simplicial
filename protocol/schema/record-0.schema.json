@@ -115,7 +115,7 @@
             "properties": {
               "t": {
                 "type": "number",
-                "description": "The run clock when the patch arrived."
+                "description": "The run clock of the state the frame brings: the patch's own t (the last time a message said, for a patch without one)."
               },
               "entities": {
                 "type": "array",
@@ -126,6 +126,11 @@
             },
             "additionalProperties": false
           }
+        },
+        "thinned": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "The frames keep 1 in this many of the run's (#289): past the replay's budget (20 000 frames or about 64 MB) neighbouring frames merge evenly into the later one, the first and last kept. Absent: every frame."
         }
       },
       "additionalProperties": false

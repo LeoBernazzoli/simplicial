@@ -80,7 +80,8 @@ that no longer fits is left out of the run, said as a ``warn`` log line and list
 ``left_out``; the file is not changed. ``--var name=value`` is set over the flow's variables. A file
 whose parts don't have their shape (``overrides`` not an object, an added object without an ``id``…)
 or of a newer format is refused: the station says why on stderr and exits with 2. A run's record
-(``--record``) keeps the objects and variables the run had, overrides applied.
+(``--record``) keeps the objects and variables the run had, overrides applied, and the Station's
+motion on the run clock (even with no Scope), within the replay's memory budget.
 
 Subsystem files
 ---------------

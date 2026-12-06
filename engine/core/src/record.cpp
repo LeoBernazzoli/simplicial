@@ -5,6 +5,7 @@
 #include <cstdlib>
 #include <ctime>
 #include <fstream>
+#include <map>
 #include <string>
 #include <system_error>
 
@@ -23,6 +24,39 @@ std::string env(const char* name) {
 json request_part(const json& request, const char* key, const json& fallback) {
   const auto it = request.find(key);
   return it == request.end() ? fallback : *it;
+}
+
+// About how many bytes a value takes in memory, as the page's replay counts them (sizeOf in web/src/replay.ts).
+std::size_t size_of(const json& v) {
+  if (v.is_string()) return 16 + 2 * v.get_ref<const std::string&>().size();
+  if (v.is_array()) {
+    std::size_t n = 16;
+    for (const auto& x : v) n += size_of(x);
+    return n;
+  }
+  if (v.is_object()) {
+    std::size_t n = 32;
+    for (const auto& [k, x] : v.items()) n += 16 + size_of(x);
+    return n;
+  }
+  return 8;
+}
+
+// `later`'s entities on top of `entities`, field by field by id: the frame both together make.
+json merged(const json& entities, const json& later) {
+  json out = entities;
+  std::map<std::string, std::size_t> at;
+  for (std::size_t i = 0; i < out.size(); ++i) at.emplace(out[i].value("id", std::string{}), i);
+  for (const auto& p : later) {
+    const std::string id = p.value("id", std::string{});
+    if (const auto it = at.find(id); it != at.end()) {
+      out[it->second].update(p);
+    } else {
+      at.emplace(id, out.size());
+      out.push_back(p);
+    }
+  }
+  return out;
 }
 
 }  // namespace
@@ -82,12 +116,60 @@ void RunRecord::add(const json& message) {
       have_scene_ = true;
     }
   } else if (type == "scene.patch") {
-    if (message.contains("entities")) scene_frames_.push_back({{"t", scene_time_}, {"entities", message.at("entities")}});
+    // its own run clock (#289): a flow with no Scope sends no signal to say it
+    if (message.contains("entities")) add_frame(message.contains("t") && message.at("t").is_number() ? message.at("t").get<double>() : scene_time_, message.at("entities"));
   } else if (type == "run.finished") {
     status_ = message.value("status", "");
     finished_at_ = now_iso8601();
     finished_ = true;
     write();
+  }
+}
+
+void RunRecord::budget(std::size_t frames, std::size_t bytes) {
+  max_frames_ = std::max<std::size_t>(3, frames);
+  max_bytes_ = bytes;
+}
+
+void RunRecord::add_frame(double t, const json& entities) {
+  if (!entities.is_array() || entities.empty()) return;
+  const std::size_t n = scene_frames_.size();
+  if (n > 0 && (scene_frames_.back().at("t").get<double>() == t || (n > 1 && open_ < thinned_))) {
+    // the same time, or thinned and the last frame still open: it takes this patch too, at the later time
+    json& last = scene_frames_.back();
+    last["t"] = std::max(last.at("t").get<double>(), t);
+    last["entities"] = merged(last.at("entities"), entities);
+    ++open_;
+  } else {
+    scene_frames_.push_back({{"t", t}, {"entities", entities}});
+    frame_sizes_.push_back(0);
+    open_ = 1;
+  }
+  const std::size_t size = 24 + size_of(scene_frames_.back().at("entities"));
+  scene_bytes_ += size - frame_sizes_.back();
+  frame_sizes_.back() = size;
+  while (scene_frames_.size() > max_frames_ || (scene_bytes_ > max_bytes_ && scene_frames_.size() > 2)) thin();
+}
+
+// Merge each pair of neighbouring frames into the later one, past the first; the last stays as it is.
+void RunRecord::thin() {
+  std::vector<json> out;
+  out.reserve(scene_frames_.size() / 2 + 2);
+  out.push_back(std::move(scene_frames_.front()));
+  for (std::size_t i = 1; i < scene_frames_.size(); i += 2) {
+    if (i + 1 < scene_frames_.size())
+      out.push_back({{"t", scene_frames_[i + 1].at("t")}, {"entities", merged(scene_frames_[i].at("entities"), scene_frames_[i + 1].at("entities"))}});
+    else
+      out.push_back(std::move(scene_frames_[i]));
+  }
+  scene_frames_ = std::move(out);
+  thinned_ *= 2;
+  open_ = thinned_;
+  frame_sizes_.clear();
+  scene_bytes_ = 0;
+  for (const auto& f : scene_frames_) {
+    frame_sizes_.push_back(24 + size_of(f.at("entities")));
+    scene_bytes_ += frame_sizes_.back();
   }
 }
 
@@ -116,7 +198,10 @@ json RunRecord::document() const {
   if (request_.contains("station")) doc["station_objects"] = request_.at("station");
   if (request_.contains("left_out")) doc["left_out"] = request_.at("left_out");  // a flow file's overrides that didn't fit (#253)
   if (toolkits_.is_array() && !toolkits_.empty()) doc["toolkits"] = toolkits_;
-  if (have_scene_) doc["scene"] = {{"base", scene_base_}, {"frames", scene_frames_}};
+  if (have_scene_) {
+    doc["scene"] = {{"base", scene_base_}, {"frames", scene_frames_}};
+    if (thinned_ > 1) doc["scene"]["thinned"] = thinned_;
+  }
   return doc;
 }
 

@@ -8,6 +8,7 @@
 // the run finishes. A reader can replay it, diff two runs, or open it in a Studio.
 
 #include <filesystem>
+#include <cstddef>
 #include <optional>
 #include <stdexcept>
 #include <string>
@@ -33,6 +34,11 @@ struct RecordMeta {
 /** PAPERBOAT_RECORD and the version/command hints the CLI passes; null when no record was asked for. */
 std::optional<RecordMeta> record_meta_from_env();
 
+/** The Station's history a record keeps at most, as the page's replay does (web/src/replay.ts, #289): this many scene
+ *  frames or about this many bytes, whichever comes first. */
+inline constexpr std::size_t kMaxSceneFrames = 20000;
+inline constexpr std::size_t kMaxSceneBytes = std::size_t{64} * 1024 * 1024;
+
 /**
  * One run's record. `begin` takes the graph.run request (flow, station, variables, settings);
  * `add` takes every message the run sends. `run.finished` writes the file, atomically: a reader
@@ -46,6 +52,8 @@ class RunRecord {
   void begin(const json& request);
   /** A run message; `run.finished` writes the record. */
   void add(const json& message);
+  /** The scene's budget (#289): kMaxSceneFrames and kMaxSceneBytes unless a test asks for less. */
+  void budget(std::size_t frames, std::size_t bytes);
 
   bool finished() const { return finished_; }
   const std::filesystem::path& path() const { return path_; }
@@ -62,8 +70,18 @@ class RunRecord {
 
   std::vector<json> signals_;
   json scene_base_ = nullptr;
-  json scene_frames_ = json::array();
+  // The Station's motion within its budget (#289): past it, neighbouring frames merge evenly into the later one (the
+  // first and last stay) and from then on one frame in `thinned_` is kept, as the page's ReplayStore and TraceBuffer do.
+  std::vector<json> scene_frames_;
+  std::vector<std::size_t> frame_sizes_;
+  std::size_t scene_bytes_ = 0;
+  std::size_t thinned_ = 1;
+  std::size_t open_ = 0;  // patches merged into the last frame since it was opened
+  std::size_t max_frames_ = kMaxSceneFrames;
+  std::size_t max_bytes_ = kMaxSceneBytes;
   double scene_time_ = 0;
+  void add_frame(double t, const json& entities);
+  void thin();
   bool have_scene_ = false;
 
   std::string run_id_;

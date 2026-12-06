@@ -412,15 +412,16 @@ export function reduce(s: EngineState, m: Action): EngineState {
     }
     case "replay.load": {
       // A saved run takes the place of this session's history, and opens at its end.
-      if (m.record.channels?.length || m.record.signals?.length) {
-        if (m.record.channels?.length) s.traces.load(m.record.channels);
-        else {
-          s.traces.clear();
-          for (const one of m.record.signals ?? []) s.traces.add(one);
-        }
+      // A record with no signals (a flow with no Scope, #289) leaves no samples of the last run behind.
+      if (m.record.channels?.length) s.traces.load(m.record.channels);
+      else {
+        s.traces.clear();
+        for (const one of m.record.signals ?? []) s.traces.add(one);
       }
       s.sceneHistory.reset(m.record.scene?.base ?? {});
       for (const frame of m.record.scene?.frames ?? []) s.sceneHistory.add(frame.t, frame.entities);
+      // a record that thinned says so (#289): the notch's ⋯ tells it as it would have for the run
+      s.sceneHistory.thinned = Math.max(s.sceneHistory.thinned, m.record.scene?.thinned ?? 1);
       const span = runSpan(s.traces, s.sceneHistory);
       if (!span) return s;
       const [from, to] = span;
