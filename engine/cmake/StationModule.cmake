@@ -4,7 +4,8 @@
 # core, the built-in toolkits, any TOOLKITS (static WebAssembly libraries) and the module's entry, as a WASI
 # reactor named station.wasm that exports the station ABI (paperboat/system.h) and imports only WASI and
 # paperboat_host.input. Beside it, station.wasm.json says what it is for a .pst's PACKAGE.json: the ABI it exports,
-# what built it (wasi-sdk's version and the engine's) and the hash of the station's sources (main.cpp, domain/),
+# what built it (wasi-sdk's version and the engine's), the hash of the station's sources (main.cpp, domain/) and the
+# module's own sha256 (#303),
 # written each time <target>_about is built (station_module_about.cmake). A WebAssembly build only (the engine's
 # WASI build defines this function).
 
@@ -54,7 +55,7 @@ function(paperboat_add_station_module target)
   set_target_properties(${target} PROPERTIES OUTPUT_NAME station SUFFIX .wasm)
   # Always run (a source that changed without relinking the module still changes the hash).
   add_custom_target(${target}_about ALL
-    COMMAND "${CMAKE_COMMAND}" "-DSTATION_DIR=${_station_dir}" "-DOUT=$<TARGET_FILE_DIR:${target}>/station.wasm.json"
+    COMMAND "${CMAKE_COMMAND}" "-DSTATION_DIR=${_station_dir}" "-DMODULE=$<TARGET_FILE:${target}>" "-DOUT=$<TARGET_FILE_DIR:${target}>/station.wasm.json"
             "-DABI=${PAPERBOAT_STATION_MODULE_ABI}" "-DBUILD_IMAGE=${PAPERBOAT_STATION_MODULE_BUILD}"
             -P "${PAPERBOAT_STATION_MODULE_ABOUT_SCRIPT}"
     DEPENDS ${target} VERBATIM)

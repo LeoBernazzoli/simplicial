@@ -148,7 +148,7 @@ def bundle_deps(station_dir: Path, tmp: Path) -> dict[str, Path] | str:
 
 # A station's module (#256): station.wasm, where scripts/build_station_module.sh puts it or at the station's top, with
 # what its build wrote beside it (station.wasm.json: the ABI it exports, the toolchain and engine it was built with,
-# and the hash of the sources it was built from).
+# the hash of the sources it was built from, and its own sha256).
 MODULE = "station.wasm"
 MODULE_PLACES = (MODULE, f"build-wasm/{MODULE}")
 
@@ -186,6 +186,12 @@ def find_module(station_dir: Path) -> tuple[Path, dict] | str | None:
             return f"{about.name} doesn't say which sources {rel} was built from: {rebuild}"
         if sources != module_sources(station_dir):
             return f"{rel} was built from other sources than the station's main.cpp and domain/ now: {rebuild}"
+        # the module's own bytes, as its build wrote them (#303): one patched or swapped since isn't the one built
+        built_sha = built.get("sha256")
+        if not isinstance(built_sha, str):
+            return f"{about.name} doesn't give {rel}'s sha256: {rebuild}"
+        if sha256_file(wasm) != built_sha:
+            return f"{rel} has changed since it was built (its sha256 isn't the one {about.name} gives): {rebuild}"
         return wasm, {"path": MODULE, "abi": abi, "build_image": image, "sources": sources}
     return None
 

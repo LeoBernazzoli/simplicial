@@ -312,8 +312,8 @@ In a .pst
 A ``.pst`` carries the module next to the station's C++ project, which stays its source.
 ``scripts/package_station.py pack`` (``paperboat pack``) takes ``station.wasm`` from the station's top folder, or
 from ``build-wasm/`` where ``scripts/build_station_module.sh`` puts it. It needs the ``station.wasm.json`` the
-build wrote beside the module: the ABI it exports (``PB_SYSTEM_ABI``), what built it, and the hash of the sources
-it was built from. A module without one isn't packed. ``build-wasm/`` and ``station.wasm.json`` aren't packed
+build wrote beside the module: the ABI it exports (``PB_SYSTEM_ABI``), what built it, the hash of the sources
+it was built from, and the module's own ``sha256``. A module without one isn't packed. ``build-wasm/`` and ``station.wasm.json`` aren't packed
 themselves. ``PACKAGE.json`` gets:
 
 .. code-block:: json
@@ -326,6 +326,9 @@ themselves. ``PACKAGE.json`` gets:
   (``engine/cmake/station_module_about.cmake``), and ``pack`` computes it again from the station's folder: a
   module built before a source changed, or a file was added or removed, isn't packed, and ``pack`` says to
   rebuild it with ``scripts/build_station_module.sh``. ``test_station_module.sh`` checks the two hashes agree.
+- **Never a module changed after its build.** ``station.wasm.json``'s ``sha256`` is the module's as its build wrote
+  it; ``pack`` refuses a module whose bytes are no longer those (patched or swapped since), or a
+  ``station.wasm.json`` that doesn't give it (a build from before 0.2.0), and says to rebuild it.
   ``pack`` owns this check; W3 keeps it when it moves the build into the build image.
 - ``format`` stays 0, so older readers ignore the key. A station without a module packs as before, with no key.
 - ``build_image`` names the pinned wasi-sdk and the engine's version until paperboat's build image exists (W3).
