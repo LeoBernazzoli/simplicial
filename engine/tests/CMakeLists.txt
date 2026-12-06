@@ -192,3 +192,10 @@ add_dependencies(paperboat_tests toolkit_signal_probe)
 
 include(Catch)
 catch_discover_tests(paperboat_tests)
+
+# The installed SDK's version rule: a 0.1 station configures against a newer 0.x SDK (sdk_version_test.cmake).
+file(STRINGS "${CMAKE_CURRENT_SOURCE_DIR}/../CMakeLists.txt" _pb_version_rule REGEX "PaperboatConfigVersion.cmake COMPATIBILITY")
+string(REGEX REPLACE ".*COMPATIBILITY ([A-Za-z]+).*" "\\1" _pb_version_rule "${_pb_version_rule}")
+add_test(NAME sdk_version_accepts_older_0x
+  COMMAND ${CMAKE_COMMAND} "-DCOMPATIBILITY=${_pb_version_rule}" "-DOUT=${CMAKE_CURRENT_BINARY_DIR}/sdk-version-test"
+          -P ${CMAKE_CURRENT_SOURCE_DIR}/sdk_version_test.cmake)

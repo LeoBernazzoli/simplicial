@@ -9,6 +9,11 @@ C++ stations
 
 .. note:: Not written yet: ``Block``, ``StationObject``, the descriptor, building against the engine.
 
+**Which engine a C++ station builds against.** Its ``CMakeLists.txt`` asks for an installed SDK with
+``find_package(Paperboat 0.1 CONFIG REQUIRED)`` (``paperboat new --cpp`` and Articula's exports write that line).
+Any newer 0.x SDK satisfies it, since the engine's C++ API only adds within 0.x: a station written for 0.1 builds
+against 0.2 unchanged. 1.0 will refuse it, and an SDK older than the one a station asks for refuses it too.
+
 Python and Julia stations
 -------------------------
 
