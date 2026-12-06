@@ -189,7 +189,7 @@ page ── paperboat/0 ── simplicial-engine host <station> ── paperboat
     `CompactBlock`, `BlockCard`, `ParamRow`, `CanvasTools`): `FlowEditor.tsx` (the canvas, minimap, breadcrumb, drop
     hint), `Block.tsx` (plate, card, In and Out pills), `Groups.tsx`, `WireEdge.tsx`, `SelectionDialog.tsx`,
     `BlockLibrary.tsx` (Add block: the catalog's blocks as cards by toolkit in the kit's `Dialog`, on the kit's
-    toolkit list and block cards, `@paperboatlab/ui/toolkits`, as the Launcher's Toolkits page; its shelves, with the
+    toolkit list and block cards, `@paperboatlab/ui/toolkits`, as the Launcher's Packages page; its shelves, with the
     User toolkit's place for simplicial#82, are `librarySearch.ts`; a click, Enter or a drop on the canvas adds one;
     `/` stays quick add, the kit's `Search` at the cursor);
     `flowContexts.ts` is what they share. A run locks the edits (`Lock`). The tests load the kit's TypeScript through
