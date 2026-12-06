@@ -12,6 +12,7 @@ if [ -z "${WASI_SDK_PREFIX:-}" ]; then
 fi
 preset=${PRESET:-wasm}
 dir=${BUILD_DIR:-engine/build/$preset}
+case $dir in /*) ;; *) dir=$PWD/$dir ;; esac  # relative to the checkout, or absolute (#305)
 export CMAKE_GENERATOR=${CMAKE_GENERATOR:-Ninja} CMAKE_BUILD_PARALLEL_LEVEL=${JOBS:-2}
-nice -n 15 cmake -S engine --preset "$preset" -B "$PWD/$dir" "$@"
+nice -n 15 cmake -S engine --preset "$preset" -B "$dir" "$@"
 nice -n 15 cmake --build "$dir" ${TARGET:+--target "$TARGET"}

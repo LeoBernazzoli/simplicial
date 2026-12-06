@@ -83,6 +83,8 @@ add_test(NAME run_core_reaches_no_host
 
 # The release tarball's folder (scripts/pack.sh) opens a flow on its scratchpad (#92).
 if(UNIX)
+  # scripts/build_wasm.sh with an absolute BUILD_DIR, and a relative one (#305): a stand-in cmake, nothing built
+  add_test(NAME build_wasm_takes_any_build_dir COMMAND bash ${CMAKE_CURRENT_SOURCE_DIR}/build_wasm_dir_test.sh)
   add_test(NAME release_opens_on_scratchpad COMMAND sh ${CMAKE_CURRENT_SOURCE_DIR}/release_test.sh ${CMAKE_BINARY_DIR})
 endif()
 
