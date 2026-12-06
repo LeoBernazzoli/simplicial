@@ -40,7 +40,8 @@ page ── paperboat/0 ── simplicial-engine host <station> ── paperboat
   here (the `simplicial-toolkit-base` repository is retired).
   Optional toolkits install into `engine/toolkit/<name>/` and are picked up at configure time.
 - `engine/core/`: `paperboat::run` (run core: `station.cpp`, the graph compiler `graph.cpp`: sort, loops, the run loop
-  and executors, the cache, `analysis.cpp`) and `paperboat::core` (host: the record, the `paperboat/0` session and server (`session.cpp`, `serve.cpp`),
+  and executors, the cache, `analysis.cpp`, `sample.cpp`: a sample's `signal` message, the host's JSON for the run's
+  flat records) and `paperboat::core` (host: the record, the `paperboat/0` session and server (`session.cpp`, `serve.cpp`),
   `ProcessRunner` and the `StationManager`). `main.cpp`: a station's command line; `--run` writes the protocol's JSON
   lines to a copy of stdout and points stdout at stderr while the station runs, so nothing else reaches them (#254). `remote.cpp`: Julia and Python stations (#7): `RemoteRuntime` holds the
   lease (paperboatd, started on demand) and the runtime's socket, loads the station file (`station.toml` `run`) and
@@ -209,7 +210,9 @@ page ── paperboat/0 ── simplicial-engine host <station> ── paperboat
    (`paperboat::run`, `paperboat::toolkit`, `paperboat::solvers`) never depends on the host (`paperboat::toolkit_host`,
    `paperboat::core`), a process, a plugin or the OS, so it builds for WebAssembly (#255); only
    `engine/core/src/serve.cpp` touches WebSockets; `Run` and `Executor` emit through the `Emit`
-   callback; core and toolkit never name an example station or an external simulation tool.
+   callback, and the monitors' samples leave as flat records (`core::Sample`, `sample.hpp`) through a `Records` sink;
+   `as_signal_messages` writes them as `signal` messages for every native caller (#255); core and toolkit never name
+   an example station or an external simulation tool.
    The run core never reads a NaN's sign or payload (the NaN rule, #255): it compares doubles with
    `toolkit::same_number` and prints them with `toolkit::number_text` (`paperboat/toolkit/number.hpp`), and
    `scripts/nan_lint.py` checks it in CI.

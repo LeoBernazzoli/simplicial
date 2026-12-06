@@ -32,8 +32,8 @@ from pathlib import Path
 # paperboat_toolkit_host's and paperboat_run's sources (engine/toolkit/CMakeLists.txt, engine/core/CMakeLists.txt)
 # and with the boundary test's header list (engine/tests/CMakeLists.txt, run_core_reaches_no_host).
 HOST_FILES = {"installer", "platform", "self", "update", "plugin"}
-CORE_RUN_SOURCES = {"station", "graph", "cache", "run", "executors", "analysis"}
-CORE_RUN_HEADERS = {"run", "graph", "executor", "station", "cache"}
+CORE_RUN_SOURCES = {"station", "graph", "cache", "run", "executors", "analysis", "sample"}
+CORE_RUN_HEADERS = {"run", "graph", "executor", "station", "cache", "sample"}
 
 RULES: list[tuple[str, re.Pattern[str]]] = [
     ("signbit reads a NaN's sign", re.compile(r"\bsignbit\s*\(")),

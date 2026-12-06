@@ -13,6 +13,7 @@
 #include <functional>
 #include <memory>
 #include <optional>
+#include <span>
 #include <stop_token>
 #include <string>
 
@@ -51,6 +52,7 @@ RunSettings with_overrides(RunSettings base, const json& settings);
 json settings_json(const RunSettings& settings);
 
 class Executor;  // executor.hpp: how a graph runs
+struct Sample;   // sample.hpp: a monitor's sample, as a flat record
 class RunCache;  // cache.hpp: outputs a run-once keeps for the next
 
 // What a station is made of. A simple station fills one and calls serve() (server.hpp).
@@ -97,10 +99,11 @@ json scene_message(const StationObjects& station, const toolkit::DomainState* st
 // `speed`: where the run looks for a new speed while it runs (#219); it paces on at that speed
 // from where it is, and says so with a run.speed. `cache`: a run that evaluates once reuses
 // the outputs of blocks nothing changed for since an earlier run with the same cache
-// (cache.hpp), and keeps its own; null: none.
+// (cache.hpp), and keeps its own; null: none. `records`: where the monitors' samples go, as flat records
+// (sample.hpp, #255); null: through `emit` as `signal` messages (as_signal_messages).
 std::string run(const std::string& id, const json& graph, const json& station, const Station& cfg,
                 const Emit& emit, const KeysNow& keys, const std::stop_token& stop, const json& settings = nullptr,
                 const json& variables = nullptr, const VariablesNow& tune = nullptr, const SpeedNow& speed = nullptr,
-                RunCache* cache = nullptr);
+                RunCache* cache = nullptr, const std::function<void(std::span<const Sample>)>& records = nullptr);
 
 }  // namespace paperboat::core

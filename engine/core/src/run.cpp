@@ -229,11 +229,12 @@ Calling::~Calling() {
 }
 
 Run::Run(std::string id, const Station& spec, RunSettings settings, Emit emit, KeysNow keys, std::stop_token stop,
-         VariablesNow tune, SpeedNow speed, RunCache* cache)
+         VariablesNow tune, SpeedNow speed, RunCache* cache, Records records)
     : id_(std::move(id)),
       spec_(spec),
       settings_(settings),
       emit_(std::move(emit)),
+      records_(records ? std::move(records) : as_signal_messages(emit_)),
       keys_now_(std::move(keys)),
       tune_now_(std::move(tune)),
       speed_now_(std::move(speed)),
@@ -312,9 +313,9 @@ std::string Run::go(const json& graph_given, const json& station_given, const js
       // except Scopes, which are instruments and sample every pass.
       story.step->until_now = [this, node = &g_.nodes.at(gid)] { return toolkit::get_or(inputs_of(*node), "until"); };
       story.step->pass = [this, order = nodes_of(story.order)] {
-        const json rest = emit_scope_samples(pass_over(order));
-        std::map<std::string, std::vector<json>> latest;  // this pass's samples, by monitor
-        for (const auto& sample : rest) latest[sample["node"]].push_back(sample);
+        Samples rest = emit_scope_samples(pass_over(order));
+        std::map<std::string, Samples> latest;  // this pass's samples, by monitor
+        for (auto& sample : rest) latest[sample.node].push_back(std::move(sample));
         for (auto& [node, list] : latest) story_samples_[node] = std::move(list);
       };
       if (!story.release.empty()) {
@@ -1019,15 +1020,11 @@ const toolkit::Values& Run::inputs_of(const Node& node) {
   return in;
 }
 
-json Run::pass() {
-  json samples = pass_over(order_);
+Samples Run::pass() {
+  Samples samples = pass_over(order_);
   commit_variables();  // between passes, so every block saw the same variables this one
-  if (!logged_.empty() && settings_.output_step > 0 && !on_output_grid(ctx_.t)) {  // only the output step's multiples
-    json rest = json::array();
-    for (auto& s : samples)
-      if (!is_scope_sample(s)) rest.push_back(std::move(s));
-    samples = std::move(rest);
-  }
+  if (!logged_.empty() && settings_.output_step > 0 && !on_output_grid(ctx_.t))  // only the output step's multiples
+    std::erase_if(samples, [&](const Sample& s) { return is_scope_sample(s); });
   return emit_scope_samples(std::move(samples));
 }
 
@@ -1068,33 +1065,32 @@ void Run::log_between(double t0, double h, const toolkit::solve::State& x0, cons
       put_states(x);
     }
     ctx_.t = tau;
-    for (auto& sample : pass_over(logged_))
-      if (is_scope_sample(sample)) emit_(sample);
+    Samples samples = pass_over(logged_);
+    std::erase_if(samples, [&](const Sample& s) { return !is_scope_sample(s); });
+    emit_samples(samples);
   }
   logging_ = false;
   if (!x1.empty()) put_states(x1);
 }
 
-bool Run::is_scope_sample(const json& sample) const {
-  if (!sample.is_object() || sample.value("type", "") != "signal") return false;
-  const auto it = g_.nodes.find(sample.value("node", ""));
+bool Run::is_scope_sample(const Sample& sample) const {
+  const auto it = g_.nodes.find(sample.node);
   // A graph plots over time too: both sample every pass, so they show every step a solver took.
   return it != g_.nodes.end() && (it->second.def.instrument == "scope" || it->second.def.instrument == "graph");
 }
 
-json Run::emit_scope_samples(json samples) {
-  json rest = json::array();
-  for (auto& sample : samples) {
-    if (is_scope_sample(sample)) emit_(sample);
-    else rest.push_back(std::move(sample));
-  }
-  return rest;
+Samples Run::emit_scope_samples(Samples samples) {
+  // the Scopes' in order, then the rest kept in theirs for frame()
+  const auto rest = std::stable_partition(samples.begin(), samples.end(), [&](const Sample& s) { return is_scope_sample(s); });
+  emit_samples(std::span<const Sample>(samples.begin(), rest));
+  samples.erase(samples.begin(), rest);
+  return samples;
 }
 
-json Run::pass_over(const std::vector<std::string>& order) { return pass_over(nodes_of(order)); }
+Samples Run::pass_over(const std::vector<std::string>& order) { return pass_over(nodes_of(order)); }
 
-json Run::pass_over(const std::vector<Node*>& order) {
-  json samples = json::array();
+Samples Run::pass_over(const std::vector<Node*>& order) {
+  Samples samples;
   // What an instrument shows, `in` of `shown`, as `signal` samples. `port` is the output it
   // came from, for a vector's component names.
   // `input` names the monitor's input it came in by, for one with several (`sample_per_input`); "" is `in`.
@@ -1102,47 +1098,36 @@ json Run::pass_over(const std::vector<Node*>& order) {
     const double t = sample_time(ctx_.t);
     const auto first = samples.size();
     if (const auto* text = toolkit::get_if<std::string>(shown, "in")) {
-      samples.push_back({{"type", "signal"}, {"node", node.id}, {"t", t}, {"v", *text}});
+      samples.push_back({.node = node.id, .t = t, .v = *text});
     } else if (const auto* vector = toolkit::get_vector(shown, "in")) {
       if (node.def.whole_vector || settings_.mode == RunSettings::Mode::Clock) {
         // A readout or scope shows the whole vector, and a graph in a clock run draws one trace per component
         // over time: the vector is one sample. A Graph in a run-once plots it by index (x is
         // the index), useful for point series.
-        json item = {{"type", "signal"}, {"node", node.id}, {"t", t}, {"v", *vector}};
-        if (port != nullptr && !port->components.empty()) {
-          json components = json::array();
-          for (const auto& component : port->components) {
-            json c = {{"id", component.id}};
-            if (!component.unit.empty()) c["unit"] = component.unit;
-            components.push_back(std::move(c));
-          }
-          item["components"] = std::move(components);
-        }
-        samples.push_back(std::move(item));
+        samples.push_back({.node = node.id, .t = t, .v = *vector, .components = port});
       } else {
         for (std::size_t i = 0; i < vector->size(); ++i)
-          samples.push_back({{"type", "signal"}, {"node", node.id}, {"t", i}, {"v", (*vector)[i]}});
+          samples.push_back({.node = node.id, .t = static_cast<double>(i), .index = true, .v = (*vector)[i]});
       }
     } else if (const auto* points = toolkit::get_if<toolkit::Table>(shown, "in")) {
       if (port != nullptr && port->matrix) {
-        samples.push_back({{"type", "signal"}, {"node", node.id}, {"t", t}, {"v", matrix_text(*points)}});
+        samples.push_back({.node = node.id, .t = t, .v = matrix_text(*points)});
       } else if (!node.def.whole_vector && settings_.mode == RunSettings::Mode::Once) {
         // A Graph in a run-once plots a list of points as a curve: the second coordinate over
         // the first (a point of one coordinate over its index).
         for (std::size_t i = 0; i < points->size(); ++i) {
           const auto& p = (*points)[i];
           const bool xy = p.size() >= 2;
-          samples.push_back({{"type", "signal"}, {"node", node.id}, {"t", xy ? p[0] : static_cast<double>(i)},
-                             {"v", xy ? p[1] : p.empty() ? 0.0 : p[0]}});
+          samples.push_back({.node = node.id, .t = xy ? p[0] : static_cast<double>(i), .v = xy ? p[1] : p.empty() ? 0.0 : p[0]});
         }
       } else {
-        samples.push_back({{"type", "signal"}, {"node", node.id}, {"t", t}, {"v", points_text(*points)}});
+        samples.push_back({.node = node.id, .t = t, .v = points_text(*points)});
       }
     } else {
-      samples.push_back({{"type", "signal"}, {"node", node.id}, {"t", t}, {"v", toolkit::get_or(shown, "in")}});
+      samples.push_back({.node = node.id, .t = t, .v = toolkit::get_or(shown, "in")});
     }
     if (!input.empty())
-      for (auto i = first; i < samples.size(); ++i) samples[i]["port"] = input;
+      for (auto i = first; i < samples.size(); ++i) samples[i].port = input;
   };
   // The output port wired into `node`'s input `input`, for a vector's component names.
   const auto source_port = [&](const std::string& id, const std::string& input) -> const toolkit::PortDef* {
@@ -1393,7 +1378,7 @@ std::optional<std::string> Run::cache_signature(const Node& node) const {
   return signature.dump();
 }
 
-json Run::evaluate(const std::string& id) {
+Samples Run::evaluate(const std::string& id) {
   evaluated_ = true;
   auto& node = g_.nodes.at(id);
   std::optional<std::string> signature;
@@ -1421,7 +1406,7 @@ json Run::evaluate(const std::string& id) {
   }
   node_state(id, "running");
   if (signature) recording_ = Recording{.node = id, .variables = {}, .logs = {}, .set_variable = false};
-  json samples;
+  Samples samples;
   try {
     samples = pass_over({id});
   } catch (...) {
@@ -1645,10 +1630,9 @@ toolkit::solve::State Run::crossings(double t, const toolkit::solve::State& x) {
   return g;
 }
 
-void Run::frame(const json& samples, std::optional<double> progress) {
-  for (const auto& s : samples) emit_(s);
-  for (const auto& [node, list] : story_samples_)
-    for (const auto& sample : list) emit_(sample);
+void Run::frame(const Samples& samples, std::optional<double> progress) {
+  emit_samples(samples);
+  for (const auto& [node, list] : story_samples_) emit_samples(list);
   story_samples_.clear();
   flush_frames(false);
   json patch = scene_of(objects_);
@@ -1841,7 +1825,8 @@ json settings_json(const RunSettings& s) {
 
 std::string run(const std::string& id, const json& graph, const json& station, const Station& spec,
                 const Emit& emit, const KeysNow& keys, const std::stop_token& stop, const json& settings,
-                const json& variables, const VariablesNow& tune, const SpeedNow& speed, RunCache* cache) {
+                const json& variables, const VariablesNow& tune, const SpeedNow& speed, RunCache* cache,
+                const Records& records) {
   RunSettings s;
   try {
     s = with_overrides(spec.run, settings);
@@ -1856,7 +1841,7 @@ std::string run(const std::string& id, const json& graph, const json& station, c
     ~Restore() { toolkit::solve::set_defaults(before); }
   } restore;
   toolkit::solve::set_defaults({s.solver, s.solver_options});
-  return Run(id, spec, s, emit, keys, stop, tune, speed, cache).go(graph, station, variables);
+  return Run(id, spec, s, emit, keys, stop, tune, speed, cache, records).go(graph, station, variables);
 }
 
 }  // namespace paperboat::core

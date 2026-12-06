@@ -40,7 +40,7 @@ class Clock final : public Executor {
       const double h = run.next_step(t, s.duration > 0 ? s.duration - t : 0);
       fixed = fixed && h == s.dt;
       run.at_time(t);
-      const json samples = run.pass();  // blocks see dt as the step since the last pass
+      const Samples samples = run.pass();  // blocks see dt as the step since the last pass
       run.context().dt = h;              // the step the station objects now take
       const auto ended = run.advance();
       const double taken = run.context().dt;  // an event (a zero crossing) may end it sooner (#114)
@@ -73,12 +73,12 @@ class Once final : public Executor {
     // reused from an earlier run): a long pipeline shows where it is and what is still to come,
     // and a cancel stops it between two blocks.
     for (const auto& id : run.graph().order) run.node_state(id, "queued");
-    json samples = json::array();
+    Samples samples;
     for (const auto& id : run.graph().order) {
       if (run.cancelled()) return "cancelled";
       for (auto& sample : run.evaluate(id)) samples.push_back(std::move(sample));
     }
-    for (const auto& s : samples) run.emit(s);
+    run.emit_samples(samples);
     run.emit(run.scene(true));
     std::string what = "evaluated " + toolkit::integer_text(run.graph().order.size()) + " blocks";
     if (run.reused() > 0) what += " (" + toolkit::integer_text(run.reused()) + " reused from an earlier run)";
@@ -119,7 +119,7 @@ class Steps final : public Executor {
     for (int k = 0;; ++k) {
       if (run.cancelled()) return "cancelled";
       run.at_time(t);
-      const json samples = run.pass();
+      const Samples samples = run.pass();
 
       // Whether a path other than paths[skip] is in block `at`.
       auto others_in = [&](const std::string& at, std::size_t skip) {

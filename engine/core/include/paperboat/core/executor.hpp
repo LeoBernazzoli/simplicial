@@ -25,6 +25,7 @@
 
 #include "paperboat/core/cache.hpp"
 #include "paperboat/core/run.hpp"
+#include "paperboat/core/sample.hpp"
 
 namespace paperboat::core {
 
@@ -64,8 +65,9 @@ class Run {
  public:
   // `cache`: where a run that evaluates once finds the outputs of earlier runs and keeps its
   // own (see evaluate); null: every block is called.
+  // `records`: where the monitors' samples go (sample.hpp); null: through `emit` as `signal` messages.
   Run(std::string id, const Station& station, RunSettings settings, Emit emit, KeysNow keys, std::stop_token stop,
-      VariablesNow tune = nullptr, SpeedNow speed = nullptr, RunCache* cache = nullptr);
+      VariablesNow tune = nullptr, SpeedNow speed = nullptr, RunCache* cache = nullptr, Records records = nullptr);
 
   // Makes the station and graph (references to `variables` resolved first, #36), runs them
   // with the station's executor (or the default) and reports the end. Returns "done",
@@ -92,19 +94,19 @@ class Run {
   // active story's end (#126) or a block's breakpoint.
   double story_step(double t);
   // Every signal block outside stories, once, in order. Returns the monitors' samples
-  // (signal messages, sent by frame()).
-  json pass();
-  json pass_over(const std::vector<std::string>& order);
-  json pass_over(const std::vector<Node*>& order);
+  // (flat records, sent by frame()).
+  Samples pass();
+  Samples pass_over(const std::vector<std::string>& order);
+  Samples pass_over(const std::vector<Node*>& order);
   // A Scope (or a Graph) is an instrument: its samples go out on every pass, not once per frame. This
   // sends those and returns the other monitors' samples for frame().
-  json emit_scope_samples(json samples);
-  bool is_scope_sample(const json& sample) const;
+  Samples emit_scope_samples(Samples samples);
+  bool is_scope_sample(const Sample& sample) const;
   // One block of a run that evaluates once: its outputs from the run's cache when nothing it
   // depends on changed since a run computed them (node.state "cached", the logs, metrics and
   // frame it sent shown again), else called like pass_over({id}) (node.state "running", then
   // "done") and, if it may be reused, kept in the cache for the next run. Returns its samples.
-  json evaluate(const std::string& id);
+  Samples evaluate(const std::string& id);
   // How many blocks evaluate() took from the cache so far.
   int reused() const { return reused_; }
   // What step blocks report (a progress, a lap), for the next pass; or what one step block
@@ -116,7 +118,7 @@ class Run {
   std::optional<std::string> advance();
   // Sends samples, the scene's changes and the run's progress; waits to keep real time, at the
   // speed the UI asked for last (#219).
-  void frame(const json& samples, std::optional<double> progress);
+  void frame(const Samples& samples, std::optional<double> progress);
   // The whole scene, with what blocks show (after a run-once).
   json scene(bool with_blocks) const;
 
@@ -128,6 +130,10 @@ class Run {
   // True once the user cancelled; logs it. The executor then returns "cancelled".
   bool cancelled();
   void emit(const json& message) { emit_(message); }
+  // Sends samples to the run's Records (sample.hpp), in order with what it emits.
+  void emit_samples(std::span<const Sample> samples) {
+    if (!samples.empty()) records_(samples);
+  }
   void log(std::string_view level, std::string_view text);
   // node.state: queued (waits its turn in this run), running, done, cached (reused), failed.
   void node_state(std::string_view node, std::string_view state);
@@ -192,6 +198,7 @@ class Run {
   const Station& spec_;
   RunSettings settings_;
   Emit emit_;
+  Records records_;
   KeysNow keys_now_;
   VariablesNow tune_now_;
   SpeedNow speed_now_;
@@ -302,7 +309,7 @@ class Run {
   std::vector<Node*> order_;  // g_.order's nodes
   void plan();
   std::vector<Node*> nodes_of(const std::vector<std::string>& ids);
-  std::map<std::string, std::vector<json>> story_samples_;  // monitor → its latest story pass's samples, until the next frame
+  std::map<std::string, Samples> story_samples_;  // monitor → its latest story pass's samples, until the next frame
 };
 
 // Runs a graph. One a station supplies steps the run through Run::next_step or Run::story_step (see the top).
