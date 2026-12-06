@@ -15,7 +15,7 @@
 // Paperboat window (`shell()`), else a typed path and a download. Recent and the theme are the store every app shares.
 import {
   About, AppMark, ConsoleWindow, Dialog, ExampleBanner, Icon, Key, MenuBar, Notifications, PageRail, Panel, PanelsKey, Search, Segmented, Splash, Tabs,
-  Toasts, WindowKeys, exampleCommands, exampleFromUrl, isEnabled, readStored, typeLine, typing, ownKeys, useScale, useShortcuts, useTheme, useToasts, valueText, writeStored,
+  Toasts, WindowKeys, exampleCommands, exampleFromUrl, formatNumber, isEnabled, readStored, typeLine, typing, ownKeys, useScale, useShortcuts, useTheme, useToasts, valueText, writeStored,
   type Credit, type Example, type NotchHandle, type PaneRect, type SearchItem, type Theme, type Toast,
 } from "@paperboatlab/ui";
 import { useUndo } from "@paperboatlab/ui/canvas";
@@ -128,7 +128,7 @@ const LOCKED = "A run is in progress: cancel it to edit the flow";
 const READ_ONLY = "An example is read-only: copy it to change it";
 /** Names in words: "a", "a and b", "a, b and c". */
 const words = (names: string[]) => names.length < 2 ? names.join("") : `${names.slice(0, -1).join(", ")} and ${names.at(-1)}`;
-const fmt = (v: unknown) => (typeof v === "number" ? String(Number(v.toPrecision(4))).replace("-", "−") : String(v));
+const fmt = (v: unknown) => (typeof v === "number" ? formatNumber(v) : String(v));
 
 export function App({ settings: loaded }: { settings: LoadedSettings }) {
   const { state, send, log, open: openFlow, replay } = useEngine(URL_);

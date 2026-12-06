@@ -2,7 +2,7 @@
 // from the station's BlockDef. A block with a plate (`view.compact` or an icon) draws as the plate; double-click
 // floats its card over it, and the card's unfold key puts the card on the canvas instead (`unfolded`, saved),
 // making room for it. Other blocks are always their card. In and Out blocks are the pills of a group's ports.
-import { Key } from "@paperboatlab/ui";
+import { formatNumber, Key } from "@paperboatlab/ui";
 import {
   BlockCard, CompactBlock, Glyph, ParamRow, PortHandle, captionValue, iconValid, isRef, rotateIcon, signOf, usePortLayout,
 } from "@paperboatlab/ui/canvas";
@@ -18,7 +18,7 @@ import { isPortType, OUTER, PORT_IN, portBlocksOf } from "./portBlocks.ts";
 /** A card's head: what it sits above its port body, so a plate's ports line up with the card's. */
 const HEAD = 28;
 const nodeEl = (id: string) => document.querySelector<HTMLElement>(`.react-flow__node[data-id="${CSS.escape(id)}"]`);
-const fmt = (v: unknown) => (typeof v === "number" ? String(Number(v.toPrecision(4))).replace("-", "−") : v === undefined ? undefined : String(v));
+const fmt = (v: unknown) => (typeof v === "number" ? formatNumber(v) : v === undefined ? undefined : String(v));
 
 export function Block(props: NodeProps<BlockNode>) {
   return isPortType(props.data.def.type) ? <PortPill {...props} /> : <BlockFace {...props} />;
