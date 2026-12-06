@@ -1,5 +1,7 @@
 #pragma once
 
+#include <cstdint>
+
 // A flow graph from the protocol's JSON, checked against a catalog and prepared to run:
 // signal blocks sorted, step blocks wired into paths.
 
@@ -45,15 +47,26 @@ struct Node {
   bool in_loop = false;              // one of an algebraic loop's blocks (Graph::loops)
   // Its wiring, resolved once when a run starts (Run::plan, #126), so a step looks nothing up by name:
   // its outputs, each wired input's source, the algebraic loop solved before it, and its inputs' buffer.
+  // A wire keeps where it read last (#258): its source's value and its own place in `in`, good while the run's
+  // outputs keep their shape (Run::outputs_shape_, bumped when a node's output ports change).
   struct Wired {
     const toolkit::PortDef* port;
     const toolkit::Values* from;
     std::string from_port;
+    bool checked = false;  // its port takes a vector, a matrix or points: each value is checked
+    mutable std::uint64_t shape = 0;  // the outputs' shape `value` was found in; 0: not looked up
+    mutable const toolkit::Value* value = nullptr;  // null: its source gives no such output
+    mutable toolkit::Value* slot = nullptr;  // its place in `in`; null: not there
   };
   toolkit::Values* out = nullptr;
   std::vector<Wired> wired = {};
   const Loop* loop = nullptr;
   mutable toolkit::Values in = {};
+  // Its sample time in a run, resolved once (Run::sample_times, #126): at the clock's hits only, or at a rate of
+  // its own (rate_period > 0) with the time of its last hit.
+  bool on_clock = false;
+  double rate_period = 0, rate_offset = 0;
+  std::optional<double> last_hit = {};
 };
 
 // A fresh instance of a signal block `node` (as it was made: lanes, if it runs as lanes).

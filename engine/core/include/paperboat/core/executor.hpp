@@ -133,6 +133,11 @@ class Run {
   [[nodiscard]] Calling calling(std::string_view node) { return {ctx_, node, failed_}; }
   // Its inputs now (a buffer of its own, valid until it is asked again). Unconnected ones are absent.
   const toolkit::Values& inputs_of(const Node& node);
+  // The outputs' shape (#258): bumped whenever a node's output ports change, so wires look their source up again.
+  std::uint64_t outputs_shape_ = 1;
+  // `next` as `out`, value by value in place when it has the same ports (no map node made or freed, the wires'
+  // places stay good), else whole, with the shape bumped.
+  void set_outputs(toolkit::Values& out, toolkit::Values&& next);
 
   // True once the user cancelled; logs it. The executor then returns "cancelled".
   bool cancelled();
@@ -288,9 +293,7 @@ class Run {
                    const toolkit::solve::State& x1);
   // Blocks with a sample time of their own (#126): they run only at its hits, their outputs held between, and
   // their dt is the time since their last hit. rates_: every such rate, fastest first.
-  std::map<std::string, Rate, std::less<>> own_rate_;
-  std::set<std::string, std::less<>> on_clock_;  // discrete blocks at the clock's rate: they run at its hits only
-  std::map<std::string, double, std::less<>> last_hit_;
+  // (Node::rate_period, Node::on_clock: discrete blocks at the clock's rate run at its hits only.)
   std::vector<Rate> rates_;
   static bool hit(const Rate& r, double t);
   double base_step(double t, double left);

@@ -276,3 +276,10 @@ page ── paperboat/0 ── simplicial-engine host <station> ── paperboat
     the page edits nothing there, the server refuses a write, a build goes to the user's cache, a Julia or Python
     station's lease is read-only (paperboatd refuses its code a write there), and neither Recent nor the hubs list one
     (tested: `examples_test.cpp`, `remote_test.cpp` against a real paperboatd, the e2e's example windows).
+14. **A step looks nothing up by name (#258, E1).** `Run::plan` resolves the wiring once. Each wire keeps where it
+    read its source's value and its own place in the input buffer. Those stay good while the outputs keep their shape
+    (`Run::outputs_shape_`), which is bumped whenever a node's output ports change, so outputs are written through
+    `Run::set_outputs`; it assigns in place when the ports are the same. Anything else that adds or removes a port
+    (a story's release, the algebraic loop's torn outputs) bumps the shape itself. A node's rate (`Node::on_clock`,
+    `rate_period`, `last_hit`) is set once by `sample_times`. `engine/bench` measures this, and its WebAssembly
+    digests must not change.

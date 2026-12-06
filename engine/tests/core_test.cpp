@@ -981,6 +981,59 @@ import = ["step", "base", "signal", "math", "board"]
   CHECK_THROWS_WITH(core::prepare_graph(bad, catalog, none), ContainsSubstring("which push doesn't have"));
 }
 
+TEST_CASE("a released output reads 0 each time its story is over, the story run in a loop (#258)") {
+  // Wires keep where they read (#258). A release removes a port, so they must look again: else `force` reads the
+  // freed value, and `push` writes into it the next time round.
+  const auto& catalog = catalog_of(R"(
+domain = "until"
+import = ["step", "base", "signal", "math", "board"]
+)");
+  const core::Station station{.engine = "test", .catalog = &catalog, .run = {.dt = 0.1, .duration = 3, .emit_every = 1, .real_time = false}};
+  // Start → Repeat ×3 → [drive: ramp → push, 0.3 s, releases push.y] → [after: 0.3 s] → back to Repeat.
+  const json g = {
+      {"nodes",
+       {{{"id", "start"}, {"type", "start"}},
+        {{"id", "rep"}, {"type", "repeat"}, {"params", {{"times", 3}}}},
+        {{"id", "ramp"}, {"type", "ramp"}, {"params", {{"start", 0}, {"slope", 1}}}},
+        {{"id", "push"}, {"type", "gain"}, {"params", {{"k", 1}}}},
+        {{"id", "wait"}, {"type", "constant"}},
+        {{"id", "force"}, {"type", "display"}}}},
+      {"edges",
+       {{{"from", {"start", "next"}}, {"to", {"rep", "in"}}},
+        {{"from", {"rep", "loop"}}, {"to", {"drive", "in"}}},
+        {{"from", {"drive", "next"}}, {"to", {"after", "in"}}},
+        {{"from", {"after", "next"}}, {"to", {"rep", "in"}}},
+        {{"from", {"ramp", "y"}}, {"to", {"push", "u"}}},
+        {{"from", {"push", "y"}}, {"to", {"force", "in"}}}}},
+      {"groups",
+       {{{"id", "drive"}, {"kind", "story"}, {"nodes", {"ramp", "push"}},
+         {"params", {{"seconds", 0.3}}}, {"release", json::array({json::array({"push", "y"})})}},
+        {{"id", "after"}, {"kind", "story"}, {"nodes", {"wait"}}, {"params", {{"seconds", 0.3}}}}}}};
+  Collected out;
+  REQUIRE(core::run("r", g, nullptr, station, out.emit(), nullptr, {}) == "done");
+  // `after`'s first frame shows drive's last pass (drive leaves after a pass there); its later ones read 0.
+  int runs = 0, driven = 0, released = 0;
+  bool after = false, first = false;
+  for (const auto& m : out.messages) {
+    if (m["type"] == "node.state" && m["node"] == "after") {
+      after = first = m["state"] == "running";
+      runs += after ? 1 : 0;
+    }
+    if (m["type"] != "signal" || m["node"] != "force") continue;
+    if (after && !first) {
+      INFO("t = " << m["t"].dump());
+      CHECK(m["v"] == 0.0);  // released: unwired while drive is over
+      ++released;
+    } else if (!after && m["v"] != 0.0) {
+      ++driven;
+    }
+    first = false;
+  }
+  CHECK(runs == 3);
+  CHECK(driven > 0);
+  CHECK(released >= 6);  // two frames in each of the three rounds
+}
+
 TEST_CASE("a magic block takes the ports of its form in a run") {
   const auto& catalog = catalog_of(R"(
 domain = "magic"

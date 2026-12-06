@@ -363,6 +363,18 @@ and a developer's differ). So natively a change is checked against the digests o
 ``--write`` on the base and ``--check`` after. ``engine/bench/README.md``
 says where each fixture came from.
 
+The engine fast path
+~~~~~~~~~~~~~~~~~~~~
+
+`simplicial#258 <https://github.com/paperboatlab/simplicial/issues/258>`_ makes a step cheaper in small PRs, each
+keeping the benchmark's WebAssembly digests. What it has done so far:
+
+- **A step looks nothing up by name.** The run resolves the wiring once when it starts. Each wire keeps where it
+  last read its source's value and where that value goes in the block's inputs. A block's outputs are written into
+  its outputs in place when it gives the same ports as before. Only when they change (a port added or dropped) does
+  every wire look its source up again. A node's sample time (on the clock, or a rate of its own with its last hit)
+  is the node's own field, not an entry in a table by its id.
+
 The run core's tests
 ~~~~~~~~~~~~~~~~~~~~
 
