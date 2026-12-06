@@ -267,7 +267,9 @@ class Run {
   void sample_times();
   // dX/dt at (t, X) for every continuous state, the continuous blocks evaluated there.
   toolkit::solve::State derivatives(double t, const toolkit::solve::State& x);
-  void put_states(const toolkit::solve::State& x);
+  // The same into dx (x's size): the solver's f (#258).
+  void derivatives_into(double t, std::span<const double> x, std::span<double> dx);
+  void put_states(std::span<const double> x);
   std::vector<Continuous> continuous_;
   std::vector<Node*> minor_;  // what the derivatives evaluate, in order: what a continuous state reads
   // the held discrete outputs the minor steps read, and their value at the last hit

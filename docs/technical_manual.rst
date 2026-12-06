@@ -392,6 +392,10 @@ keeping the benchmark's WebAssembly digests. What it has done so far:
 
   The rest follow. A block that carries any kind of value (Unit delay) keeps ``Values``. ``Values`` blocks of
   numbers are deprecated and removed at 1.0.
+- **Solvers on arrays.** A solver's ``step_into`` keeps its stages in arrays it sizes once, and the run writes its
+  derivatives straight into them (``Run::derivatives_into``), so rk4, rk45, rk2, euler and discrete make no vector
+  per step. ``step`` with a vector-returning f is the same method with f's vectors copied in and out. cvode and
+  ida adapt ``step_into`` to ``step``.
 - **Models of numbers.** A ``NumericModel`` (:doc:`stations`) gives its derivatives, outputs and event functions
   into arrays from x and u as arrays. In a run, u is its linked block's input array and its outputs are written in
   place, as a numeric block's. The station ABI hands it the host's x, u, dx, y and g as they are. ``Values``

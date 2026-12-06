@@ -25,6 +25,7 @@
 #include <array>
 #include <functional>
 #include <memory>
+#include <span>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -38,6 +39,8 @@ namespace paperboat::toolkit::solve {
 using State = std::vector<double>;
 // dx/dt at (t, x); for "discrete", the next state.
 using Deriv = std::function<State(double t, const State& x)>;
+// The same into an array (#258): f writes dx/dt at (t, x) into dx, x's size. No vector made per call.
+using DerivInto = std::function<void(double t, std::span<const double> x, std::span<double> dx)>;
 
 struct Options {
   // Error control (rk45, cvode, ida)
@@ -67,6 +70,9 @@ class Solver {
   // Advance `x` from `t` to `t + dt`. Throws std::runtime_error when f returns a state of
   // another size, or rk45, cvode or ida can't meet its tolerances in max_steps sub-steps.
   virtual void step(State& x, double t, double dt, const Deriv& f) = 0;
+  // The same with f writing into arrays the solver keeps (#258): rk4, rk45, rk2, euler and discrete make no
+  // vector per step; the others adapt it to step(). The same bits as step().
+  virtual void step_into(State& x, double t, double dt, const DerivInto& f);
 
   // Forget what it carries between clock steps (rk45's step size, cvode's and ida's history):
   // call it after the equations change (a parameter tuned, a switch). cvode and ida also start

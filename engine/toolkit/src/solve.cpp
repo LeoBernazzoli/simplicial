@@ -5,6 +5,7 @@
 #include <algorithm>
 #include <cmath>
 #include <limits>
+#include <span>
 #include <stdexcept>
 
 #include "paperboat/toolkit/number.hpp"
@@ -25,30 +26,58 @@ State call(const Deriv& f, double t, const State& x) {
   return dx;
 }
 
-// x + a·k
-State axpy(const State& x, double a, const State& k) {
-  State out(x.size());
+// A solver on arrays (#258): its stages in arrays it keeps, sized once, f writing into them. step() is step_into()
+// with f's vectors copied in and out.
+class Arrays : public Solver {
+ public:
+  void step(State& x, double t, double dt, const Deriv& f) final {
+    State in;
+    step_into(x, t, dt, [&](double at, std::span<const double> s, std::span<double> dx) {
+      in.assign(s.begin(), s.end());
+      const State out = call(f, at, in);
+      std::ranges::copy(out, dx.begin());
+    });
+  }
+
+ protected:
+  // `count` arrays of n doubles.
+  void size(std::size_t count, std::size_t n) {
+    if (k_.size() != count) k_.resize(count);
+    for (auto& k : k_)
+      if (k.size() != n) k.assign(n, 0.0);
+  }
+  State& k(std::size_t i) { return k_[i]; }
+
+ private:
+  std::vector<State> k_;
+};
+
+// out = x + a·k
+void axpy(std::span<const double> x, double a, std::span<const double> k, std::span<double> out) {
   for (std::size_t i = 0; i < x.size(); ++i) out[i] = x[i] + a * k[i];
-  return out;
 }
 
-class Discrete final : public Solver {
+class Discrete final : public Arrays {
  public:
-  void step(State& x, double t, double, const Deriv& f) override { x = call(f, t, x); }
+  void step_into(State& x, double t, double, const DerivInto& f) override {
+    size(1, x.size());
+    f(t, x, k(0));
+    x = k(0);
+  }
   std::string_view name() const override { return "discrete"; }
 };
 
 // A fixed-step method, taken `sub_steps` times per clock step.
-class Fixed : public Solver {
+class Fixed : public Arrays {
  public:
   explicit Fixed(int sub_steps) : n_(sub_steps) {}
-  void step(State& x, double t, double dt, const Deriv& f) final {
+  void step_into(State& x, double t, double dt, const DerivInto& f) final {
     const double h = dt / n_;
     for (int i = 0; i < n_; ++i) once(x, t + i * h, h, f);
   }
 
  protected:
-  virtual void once(State& x, double t, double dt, const Deriv& f) = 0;
+  virtual void once(State& x, double t, double dt, const DerivInto& f) = 0;
 
  private:
   int n_;
@@ -60,7 +89,11 @@ class Euler final : public Fixed {
   std::string_view name() const override { return "euler"; }
 
  private:
-  void once(State& x, double t, double dt, const Deriv& f) override { x = axpy(x, dt, call(f, t, x)); }
+  void once(State& x, double t, double dt, const DerivInto& f) override {
+    size(1, x.size());
+    f(t, x, k(0));
+    axpy(x, dt, k(0), x);
+  }
 };
 
 // Heun's method: the trapezoid of the slopes at both ends.
@@ -70,9 +103,12 @@ class Rk2 final : public Fixed {
   std::string_view name() const override { return "rk2"; }
 
  private:
-  void once(State& x, double t, double dt, const Deriv& f) override {
-    const State k1 = call(f, t, x);
-    const State k2 = call(f, t + dt, axpy(x, dt, k1));
+  void once(State& x, double t, double dt, const DerivInto& f) override {
+    size(3, x.size());
+    State &k1 = k(0), &k2 = k(1), &s = k(2);
+    f(t, x, k1);
+    axpy(x, dt, k1, s);
+    f(t + dt, s, k2);
     for (std::size_t i = 0; i < x.size(); ++i) x[i] += dt / 2 * (k1[i] + k2[i]);
   }
 };
@@ -83,11 +119,16 @@ class Rk4 final : public Fixed {
   std::string_view name() const override { return "rk4"; }
 
  private:
-  void once(State& x, double t, double dt, const Deriv& f) override {
-    const State k1 = call(f, t, x);
-    const State k2 = call(f, t + dt / 2, axpy(x, dt / 2, k1));
-    const State k3 = call(f, t + dt / 2, axpy(x, dt / 2, k2));
-    const State k4 = call(f, t + dt, axpy(x, dt, k3));
+  void once(State& x, double t, double dt, const DerivInto& f) override {
+    size(5, x.size());
+    State &k1 = k(0), &k2 = k(1), &k3 = k(2), &k4 = k(3), &s = k(4);
+    f(t, x, k1);
+    axpy(x, dt / 2, k1, s);
+    f(t + dt / 2, s, k2);
+    axpy(x, dt / 2, k2, s);
+    f(t + dt / 2, s, k3);
+    axpy(x, dt, k3, s);
+    f(t + dt, s, k4);
     for (std::size_t i = 0; i < x.size(); ++i) x[i] += dt / 6 * (k1[i] + 2 * k2[i] + 2 * k3[i] + k4[i]);
   }
 };
@@ -95,11 +136,11 @@ class Rk4 final : public Fixed {
 // Dormand–Prince 5(4), the method of MATLAB's ode45: a 5th-order step with a 4th-order
 // one alongside to estimate the error, sub-stepping from t to t + dt. It keeps the step
 // size it settled on for the next clock step.
-class Rk45 final : public Solver {
+class Rk45 final : public Arrays {
  public:
   explicit Rk45(Options options) : o_(options) {}
 
-  void step(State& x, double t, double dt, const Deriv& f) override {
+  void step_into(State& x, double t, double dt, const DerivInto& f) override {
     static constexpr double c2 = 1. / 5, c3 = 3. / 10, c4 = 4. / 5, c5 = 8. / 9;
     static constexpr double a21 = 1. / 5;
     static constexpr double a31 = 3. / 40, a32 = 9. / 40;
@@ -116,7 +157,9 @@ class Rk45 final : public Solver {
     const double cap = o_.max_step > 0 ? o_.max_step : std::numeric_limits<double>::infinity();
     double h = std::min(h_ > 0 ? h_ : dt, cap);
     const std::size_t n = x.size();
-    State k1 = call(f, t, x), y(n), err(n);
+    size(9, n);
+    State &k1 = k(0), &k2 = k(1), &k3 = k(2), &k4 = k(3), &k5 = k(4), &k6 = k(5), &k7 = k(6), &y = k(7), &s = k(8);
+    f(t, x, k1);
     for (int steps = 0;; ++steps) {
       if (steps >= o_.max_steps)
         throw std::runtime_error("rk45 needed more than " + integer_text(o_.max_steps) +
@@ -125,22 +168,21 @@ class Rk45 final : public Solver {
       const bool last = t + h >= end - eps;
       const bool cut = last && t + h > end + eps;  // shortened to land on `end`
       if (last) h = end - t;
-      State s(n);
-      auto stage = [&](std::initializer_list<std::pair<double, const State*>> terms) {
+      auto stage = [&](std::initializer_list<std::pair<double, const State*>> terms) -> const State& {
         for (std::size_t i = 0; i < n; ++i) {
           double sum = 0;
-          for (const auto& [a, k] : terms) sum += a * (*k)[i];
+          for (const auto& [a, kk] : terms) sum += a * (*kk)[i];
           s[i] = x[i] + h * sum;
         }
         return s;
       };
-      const State k2 = call(f, t + c2 * h, stage({{a21, &k1}}));
-      const State k3 = call(f, t + c3 * h, stage({{a31, &k1}, {a32, &k2}}));
-      const State k4 = call(f, t + c4 * h, stage({{a41, &k1}, {a42, &k2}, {a43, &k3}}));
-      const State k5 = call(f, t + c5 * h, stage({{a51, &k1}, {a52, &k2}, {a53, &k3}, {a54, &k4}}));
-      const State k6 = call(f, t + h, stage({{a61, &k1}, {a62, &k2}, {a63, &k3}, {a64, &k4}, {a65, &k5}}));
+      f(t + c2 * h, stage({{a21, &k1}}), k2);
+      f(t + c3 * h, stage({{a31, &k1}, {a32, &k2}}), k3);
+      f(t + c4 * h, stage({{a41, &k1}, {a42, &k2}, {a43, &k3}}), k4);
+      f(t + c5 * h, stage({{a51, &k1}, {a52, &k2}, {a53, &k3}, {a54, &k4}}), k5);
+      f(t + h, stage({{a61, &k1}, {a62, &k2}, {a63, &k3}, {a64, &k4}, {a65, &k5}}), k6);
       for (std::size_t i = 0; i < n; ++i) y[i] = x[i] + h * (b1 * k1[i] + b3 * k3[i] + b4 * k4[i] + b5 * k5[i] + b6 * k6[i]);
-      const State k7 = call(f, t + h, y);  // the next step's k1 when this one is taken
+      f(t + h, y, k7);  // the next step's k1 when this one is taken
       double norm = 0;
       for (std::size_t i = 0; i < n; ++i) {
         const double e = h * (e1 * k1[i] + e3 * k3[i] + e4 * k4[i] + e5 * k5[i] + e6 * k6[i] + e7 * k7[i]);
@@ -182,6 +224,14 @@ class Rk45 final : public Solver {
 };
 
 }  // namespace
+
+void Solver::step_into(State& x, double t, double dt, const DerivInto& f) {
+  step(x, t, dt, [&](double at, const State& s) {
+    State dx(s.size(), 0.0);
+    f(at, s, dx);
+    return dx;
+  });
+}
 
 const std::vector<std::string>& names() {
   static const std::vector<std::string> list = {"rk4", "rk45", "rk2", "euler", "discrete",

@@ -7,6 +7,7 @@
 #include <algorithm>
 #include <cmath>
 #include <numbers>
+#include <span>
 #include <stdexcept>
 #include <string>
 #include <vector>
@@ -511,4 +512,24 @@ TEST_CASE("a fixed-step solver steps exactly by the step it is given") {
   CHECK(rk45->next_step() == 0);  // none before its first step
   rk45->step(x, 0, 0.01, f);
   CHECK(rk45->next_step() > 0.01);  // an easy step: it would take a longer one next
+}
+
+TEST_CASE("every solver's step_into gives step's bits, its f writing into arrays (#258)") {
+  namespace s = paperboat::toolkit::solve;
+  // a damped oscillator with a forcing term: x'' = sin(3t) − 0.4 x' − 2 x
+  const s::Deriv f = [](double t, const s::State& x) { return s::State{x[1], std::sin(3 * t) - 0.4 * x[1] - 2 * x[0]}; };
+  const s::DerivInto into = [](double t, std::span<const double> x, std::span<double> dx) {
+    dx[0] = x[1];
+    dx[1] = std::sin(3 * t) - 0.4 * x[1] - 2 * x[0];
+  };
+  for (const auto& name : s::names()) {
+    INFO(name);
+    auto a = s::make(name), b = s::make(name);
+    s::State xa = {1, 0}, xb = xa;
+    for (int i = 0; i < 50; ++i) {
+      a->step(xa, 0.05 * i, 0.05, f);
+      b->step_into(xb, 0.05 * i, 0.05, into);
+      REQUIRE(xa == xb);
+    }
+  }
 }

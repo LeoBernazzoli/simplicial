@@ -775,7 +775,7 @@ void Run::sample_times() {
                   at_rates + (fixed.empty() ? std::string() : "; constant: " + fixed));
 }
 
-void Run::put_states(const toolkit::solve::State& x) {
+void Run::put_states(std::span<const double> x) {
   std::size_t at = 0;
   for (auto& c : continuous_) {
     c.scratch.assign(x.begin() + static_cast<std::ptrdiff_t>(at), x.begin() + static_cast<std::ptrdiff_t>(at + c.size));
@@ -786,6 +786,12 @@ void Run::put_states(const toolkit::solve::State& x) {
 }
 
 toolkit::solve::State Run::derivatives(double t, const toolkit::solve::State& x) {
+  toolkit::solve::State dx(x.size(), 0.0);
+  derivatives_into(t, x, dx);
+  return dx;
+}
+
+void Run::derivatives_into(double t, std::span<const double> x, std::span<double> dx) {
   const Minor inside(ctx_);
   ctx_.t = t;
   put_states(x);
@@ -794,37 +800,35 @@ toolkit::solve::State Run::derivatives(double t, const toolkit::solve::State& x)
     const auto call = calling(node->id);
     give_outputs(*node);
   }
-  toolkit::solve::State dx;
-  dx.reserve(x.size());
+  std::size_t at = 0;
   for (const auto& c : continuous_) {
+    const auto part = dx.subspan(at, c.size);
+    at += c.size;
     if (c.story && !c.story->active()) {  // a story no path is at: its states hold
-      dx.insert(dx.end(), c.size, 0.0);
+      std::ranges::fill(part, 0.0);
       continue;
     }
     const auto& id = c.model ? (c.linked ? c.linked->id : std::string()) : c.block->id;
     const auto call = calling(id);
     if (c.numeric) {  // u and dx as arrays (#258)
-      const auto at = dx.size();
-      dx.resize(at + c.size, 0.0);
-      c.numeric->derivatives_into(t, c.model->x(), model_inputs(c), std::span<double>(dx).subspan(at, c.size));
+      std::ranges::fill(part, 0.0);
+      c.numeric->derivatives_into(t, c.model->x(), model_inputs(c), part);
       continue;
     }
     if (!c.model)
       if (auto* numeric = numeric_of(*c.block)) {  // into dx, no vector made (#258)
         numbers_in(*c.block);
-        const auto at = dx.size();
-        dx.resize(at + c.size, 0.0);
-        numeric->derivatives_into(ctx_, c.block->x, std::span<double>(dx).subspan(at, c.size));
+        std::ranges::fill(part, 0.0);
+        numeric->derivatives_into(ctx_, c.block->x, part);
         continue;
       }
-    const auto part = c.model ? c.model->derivatives(t, c.model->x(), c.linked ? inputs_of(*c.linked) : toolkit::Values{})
-                              : c.block->block->derivatives(ctx_, inputs_of(*c.block));
-    if (part.size() != c.size)
-      throw std::runtime_error((id.empty() ? std::string("a Model") : id) + " gave " + toolkit::integer_text(part.size()) +
+    const auto values = c.model ? c.model->derivatives(t, c.model->x(), c.linked ? inputs_of(*c.linked) : toolkit::Values{})
+                                : c.block->block->derivatives(ctx_, inputs_of(*c.block));
+    if (values.size() != c.size)
+      throw std::runtime_error((id.empty() ? std::string("a Model") : id) + " gave " + toolkit::integer_text(values.size()) +
                                " derivatives for " + toolkit::integer_text(c.size) + " states");
-    dx.insert(dx.end(), part.begin(), part.end());
+    std::ranges::copy(values, part.begin());
   }
-  return dx;
 }
 
 // The next hit of rate `r` after `t`.
@@ -1594,7 +1598,8 @@ std::optional<std::string> Run::advance() {
     return ended;
   }
   toolkit::solve::State x0, f0, x1;  // the step's ends, when it is logged inside (log_between) or has an event
-  const auto f = [this](double at, const toolkit::solve::State& s) { return derivatives(at, s); };
+  // the solver's f: the run's derivatives into its arrays (#258)
+  const toolkit::solve::DerivInto f = [this](double at, std::span<const double> s, std::span<double> dx) { derivatives_into(at, s, dx); };
   if (!continuous_.empty()) {
     toolkit::solve::State x;
     for (const auto& c : continuous_) {
@@ -1628,7 +1633,7 @@ std::optional<std::string> Run::advance() {
       f0 = derivatives(t, x0);
       put_states(x0);
     }
-    solver_->step(x, t, ctx_.dt, f);
+    solver_->step_into(x, t, ctx_.dt, f);
     put_states(x);
     ctx_.t = t;
     x1 = std::move(x);
@@ -1670,7 +1675,7 @@ std::optional<std::string> Run::advance() {
         if (x0.empty()) return toolkit::solve::State{};
         solver_->restart();
         auto x = x0;
-        solver_->step(x, t0, s, f);
+        solver_->step_into(x, t0, s, f);
         return x;
       };
       double lo = 0, hi = h;
