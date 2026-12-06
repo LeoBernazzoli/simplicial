@@ -687,4 +687,80 @@ Vector as_vector(const Values& values, std::string_view id) {
   return {};
 }
 
+std::uint64_t NumericBlock::numbers_of(const Values& in, std::vector<double>& x) const {
+  x.assign(inputs_.size(), 0.0);
+  std::uint64_t wired = 0;
+  for (std::size_t i = 0; i < inputs_.size(); ++i) {
+    const auto it = in.find(inputs_[i]);
+    if (it == in.end()) continue;
+    if (i < 64) wired |= std::uint64_t{1} << i;
+    if (const double* v = std::get_if<double>(&it->second)) x[i] = *v;
+  }
+  return wired;
+}
+
+Values NumericBlock::values_of(const std::vector<double>& y) const {
+  Values out;
+  for (std::size_t j = 0; j < outputs_.size(); ++j) out.emplace(outputs_[j], y[j]);
+  return out;
+}
+
+namespace {
+void need_ports(const std::vector<std::string>& inputs, const std::vector<std::string>& outputs) {
+  if (inputs.empty() && outputs.empty())
+    throw std::logic_error("a NumericBlock called by Values before its ports were set (NumericBlock::set_ports)");
+}
+}  // namespace
+
+Values NumericBlock::step(const Context& ctx, const Values& in) {
+  need_ports(inputs_, outputs_);
+  std::vector<double> x, y(outputs_.size(), 0.0);
+  const auto wired = numbers_of(in, x);
+  step_into(ctx, {.in = x, .out = y, .wired_mask = wired});
+  return values_of(y);
+}
+
+Values NumericBlock::outputs() const {
+  need_ports(inputs_, outputs_);
+  std::vector<double> y(outputs_.size(), 0.0);
+  outputs_into(y);
+  return values_of(y);
+}
+
+std::optional<Values> NumericBlock::outputs_for(const Context& ctx, const Values& in) const {
+  need_ports(inputs_, outputs_);
+  std::vector<double> x, y(outputs_.size(), 0.0);
+  const auto wired = numbers_of(in, x);
+  if (!outputs_for_into(ctx, {.in = x, .out = y, .wired_mask = wired})) return std::nullopt;
+  return values_of(y);
+}
+
+std::vector<double> NumericBlock::derivatives(const Context& ctx, const Values& in) const {
+  need_ports(inputs_, outputs_);
+  std::vector<double> x, dx(states(), 0.0);
+  numbers_of(in, x);
+  derivatives_into(ctx, x, dx);
+  return dx;
+}
+
+std::vector<double> NumericBlock::zero_crossings(const Context& ctx, const Values& in) const {
+  need_ports(inputs_, outputs_);
+  std::vector<double> x, g(zero_crossing_count(), 0.0);
+  numbers_of(in, x);
+  zero_crossings_into(ctx, x, g);
+  return g;
+}
+
+void set_instance_ports(Block& block, const BlockDef& def, const Values& params, const Config& text) {
+  auto* numeric = dynamic_cast<NumericBlock*>(&block);
+  if (!numeric) return;
+  BlockDef ports = in_form(def, text.contains("form") ? text.at("form") : "");
+  ports = with_dynamic_ports(ports, params, text);
+  ports = with_inputs(ports, def.inputs_from.empty() || !text.contains(def.inputs_from) ? "" : text.at(def.inputs_from));
+  std::vector<std::string> inputs, outputs;
+  for (const auto& p : ports.inputs) inputs.push_back(p.id);
+  for (const auto& p : ports.outputs) outputs.push_back(p.id);
+  numeric->set_ports(std::move(inputs), std::move(outputs));
+}
+
 }  // namespace paperboat::toolkit

@@ -6,14 +6,15 @@
 
 namespace domain {
 
-// A block owns its params and any state it keeps between steps; step() runs once per pass
-// of the clock and turns its inputs into its outputs.
-struct Scale final : paperboat::Block {
+// A block owns its params and any state it keeps between steps; step_into() runs once per pass
+// of the clock and turns its inputs into its outputs: numbers in port order (u in in[0], y in
+// out[0]), an unwired input 0 (ports.wired(i) says which are wired).
+struct Scale final : paperboat::NumericBlock {
   explicit Scale(const paperboat::Values& params) : gain(paperboat::get_or(params, "gain")) {}
 
-  paperboat::Values step(const paperboat::Context& /*ctx*/, const paperboat::Values& in) override {
+  void step_into(const paperboat::Context& /*ctx*/, paperboat::Ports ports) override {
     // ctx.log("text", "warn") writes to the Console, tagged with this block.
-    return {{"y", gain * paperboat::get_or(in, "u")}};
+    ports.out[0] = gain * ports.in[0];
   }
 
   double gain;

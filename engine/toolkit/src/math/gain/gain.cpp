@@ -16,8 +16,8 @@ void add_gain(Registry& registry) {
       "math", "gain", "Gain", {"u"}, {"y"}, {{"k", 1.0}},
       [](const Values& p, const Config&) {
         const double k = get_or(p, "k");
-        return std::make_unique<Stateless>(
-            [=](const Context&, const Values& in) { return Values{{"y", k * get_or(in, "u")}}; });
+        return std::make_unique<NumericStateless>(
+            [=](const Context&, std::span<const double> in, std::span<double> out) { out[0] = k * in[0]; });
       },
       "Multiplies its input by k.", {.compact = true, .glyph = "gain", .value = "{k}", .icon = gain_icon()}));
 }

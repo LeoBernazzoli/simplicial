@@ -10,6 +10,8 @@
 #include <memory>
 #include <optional>
 #include <set>
+#include <span>
+#include <cstdint>
 #include <stop_token>
 #include <string>
 #include <string_view>
@@ -519,6 +521,64 @@ class Block {
   // that a crossing would miss. Infinity (the default): none.
   virtual double next_breakpoint(double /*t*/) const { return std::numeric_limits<double>::infinity(); }
 };
+
+// A block whose ports are all numbers, on arrays of doubles (#258, E1): the interface for such blocks; a block with
+// vector, table, text or handle ports stays on Values. Its inputs and outputs are in its instance's port order (a
+// Sum's inputs as its signs make them); an unconnected input reads 0 and is not wired. The run calls the *_into forms
+// directly, with no map made per call; the Values forms are adapters to them (an analysis, a block run as lanes, a
+// Step flow), by the port ids its factory gave (set_ports).
+struct Ports {
+  std::span<const double> in;
+  std::span<double> out;
+  std::uint64_t wired_mask = ~std::uint64_t{0};  // bit i: input i is wired (inputs past 64: taken as wired)
+  bool wired(std::size_t i) const { return i >= 64 || ((wired_mask >> i) & 1u) != 0; }
+};
+
+class NumericBlock : public Block {
+ public:
+  // With feedthrough: its outputs from `in`, into `out`. Without (BlockDef::feedthrough false, or feedthrough()
+  // false): it takes this step's inputs, after the pass; `out` is not read.
+  virtual void step_into(const Context& ctx, Ports ports) = 0;
+  // Without feedthrough: its outputs now, from its state alone (Block::outputs).
+  virtual void outputs_into(std::span<double> /*out*/) const {}
+  // What step_into would give for `in` now, without changing its state (Block::outputs_for); false: it can't.
+  virtual bool outputs_for_into(const Context& /*ctx*/, Ports /*ports*/) const { return false; }
+  // Its continuous states' derivatives at its state for `in` (Block::derivatives), states() of them.
+  virtual void derivatives_into(const Context& /*ctx*/, std::span<const double> /*in*/, std::span<double> /*dx*/) const {}
+  // Its zero crossings (Block::zero_crossings): zero_crossing_count() of them, the same on every call.
+  virtual std::size_t zero_crossing_count() const { return 0; }
+  virtual void zero_crossings_into(const Context& /*ctx*/, std::span<const double> /*in*/, std::span<double> /*g*/) const {}
+
+  // Its ports' ids, for the Values forms: set by whoever makes it (the engine, from the instance's BlockDef).
+  void set_ports(std::vector<std::string> inputs, std::vector<std::string> outputs) {
+    inputs_ = std::move(inputs);
+    outputs_ = std::move(outputs);
+    ++ports_version_;
+  }
+  const std::vector<std::string>& input_ids() const { return inputs_; }
+  // Counts set_ports calls: a block that maps its ports once (by name) maps them again when this changes.
+  std::uint64_t ports_version() const { return ports_version_; }
+  const std::vector<std::string>& output_ids() const { return outputs_; }
+
+  // The Values forms, adapted (final: a numeric block has one implementation, the *_into one).
+  Values step(const Context& ctx, const Values& in) final;
+  Values outputs() const final;
+  std::optional<Values> outputs_for(const Context& ctx, const Values& in) const final;
+  std::vector<double> derivatives(const Context& ctx, const Values& in) const final;
+  std::vector<double> zero_crossings(const Context& ctx, const Values& in) const final;
+
+ private:
+  std::vector<std::string> inputs_, outputs_;
+  std::uint64_t ports_version_ = 0;
+  // `in` as numbers in port order (absent or not a number: 0, as get_or reads it), and which are wired
+  std::uint64_t numbers_of(const Values& in, std::vector<double>& x) const;
+  Values values_of(const std::vector<double>& y) const;
+};
+
+// A NumericBlock's ports as an instance of `def` made with `params` and `text` has them (#258): its form's, a Sum's
+// as its signs make them, f(t)'s as its expression names them. Any other block: nothing. Every factory calls it
+// (Registry::add wraps a template's make; CatalogEntry::make; the engine with the node's own BlockDef).
+void set_instance_ports(Block& block, const BlockDef& def, const Values& params, const Config& text);
 
 // One instance of a block on a Step flow's path (a block with step ports). A path is at
 // one block at a time: when it arrives, the engine calls enter(), then tick() once per

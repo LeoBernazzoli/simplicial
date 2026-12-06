@@ -54,6 +54,7 @@ struct Node {
     const toolkit::Values* from;
     std::string from_port;
     bool checked = false;  // its port takes a vector, a matrix or points: each value is checked
+    std::size_t index = 0;  // its port's place in the node's inputs
     mutable std::uint64_t shape = 0;  // the outputs' shape `value` was found in; 0: not looked up
     mutable const toolkit::Value* value = nullptr;  // null: its source gives no such output
     mutable toolkit::Value* slot = nullptr;  // its place in `in`; null: not there
@@ -67,10 +68,22 @@ struct Node {
   bool on_clock = false;
   double rate_period = 0, rate_offset = 0;
   std::optional<double> last_hit = {};
+  // numeric_of's cache: the block it looked at, and that block as a NumericBlock (null: not one)
+  const toolkit::Block* numeric_for = nullptr;
+  toolkit::NumericBlock* numeric = nullptr;
+  // A numeric block's numbers (Run::numbers_in, Run::put_numbers): its inputs and outputs in port order, and where
+  // each output lives in `out`, good while the outputs keep their shape `out_shape`.
+  mutable std::vector<double> x = {}, y = {};
+  std::vector<toolkit::Value*> out_slots = {};
+  std::uint64_t out_shape = 0;
 };
 
-// A fresh instance of a signal block `node` (as it was made: lanes, if it runs as lanes).
+// A fresh instance of a signal block `node` (as it was made: lanes, if it runs as lanes), a NumericBlock's ports set
+// from the node's BlockDef (#258).
 std::unique_ptr<toolkit::Block> make_block(const Node& node);
+// `node`'s block as a NumericBlock (#258), its ports set from the node's BlockDef; null for any other block. Cached
+// on the node for the block it was asked for, so a block made again is looked at again.
+toolkit::NumericBlock* numeric_of(Node& node);
 
 // A story group's step: when a path arrives it runs the story's blocks (`pass`, set by the run) at
 // every step of the run for `seconds` (0: once), then leaves by "next" exactly `seconds` after it arrived

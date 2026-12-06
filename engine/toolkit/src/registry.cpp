@@ -9,6 +9,12 @@ void register_manifest_packages(Registry& registry);
 
 void Registry::add(Template t) {
   if (find(t.name)) throw std::invalid_argument("duplicate template: " + t.name);
+  if (t.make)  // a NumericBlock made from the template knows its ports (#258), whoever makes it
+    t.make = [make = std::move(t.make), def = t.def](const Values& params, const Config& text) {
+      auto block = make(params, text);
+      if (block) set_instance_ports(*block, def, params, text);
+      return block;
+    };
   templates_.push_back(std::move(t));
 }
 

@@ -1,3 +1,6 @@
+# The tests run Values blocks on purpose (deprecated, removed at 1.0, #258): no deprecation warning for them.
+add_compile_definitions(PAPERBOAT_ALLOW_VALUES_BLOCKS)
+
 # The run core's tests (#255): the test files that need only paperboat::run (the run, its blocks, the solvers),
 # with no host, process, socket or thread. Natively they are a ctest each; a WebAssembly build (PAPERBOAT_CORE_ONLY
 # with PAPERBOAT_BUILD_TESTS, CMakePresets.json's "wasm-tests") runs the same binary under Wasmtime
@@ -23,6 +26,7 @@ add_executable(paperboat_core_tests
   sample_test.cpp
   system_test.cpp
   outputs_shape_test.cpp
+  numeric_block_test.cpp
 )
 target_link_libraries(paperboat_core_tests PRIVATE paperboat::run Catch2::Catch2WithMain paperboat_warnings)
 target_compile_definitions(paperboat_core_tests PRIVATE PAPERBOAT_TEST_DATA="${CMAKE_CURRENT_SOURCE_DIR}/data")

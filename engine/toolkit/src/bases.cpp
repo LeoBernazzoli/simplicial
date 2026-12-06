@@ -4,9 +4,9 @@
 
 namespace paperboat::toolkit {
 
-Values Generator::step(const Context& ctx, const Values& in) {
-  const double t = in.contains("t") ? get_or(in, "t") : ctx.t;
-  return {{output_, value(t)}};
+void Generator::step_into(const Context& ctx, Ports ports) {
+  const double t = !ports.in.empty() && ports.wired(0) ? ports.in[0] : ctx.t;  // its one input, t
+  if (!ports.out.empty()) ports.out[0] = value(t);
 }
 
 BlockDef generator_def(std::string type, std::string label, std::vector<ParamDef> params, std::string output) {

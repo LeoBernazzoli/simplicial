@@ -17,7 +17,7 @@ namespace {
 
 // f(t) from an expression over t, the block's number params (Sine, Step…), and its
 // wired inputs (f(t)).
-class Expression final : public Block {
+class Expression final : public NumericBlock {
  public:
   Expression(const BlockDef& def, const Values& params, const Config& config)
       : f_(text_of(config), names(def, text_of(config))),
@@ -26,19 +26,21 @@ class Expression final : public Block {
         break_at_(over_params(config, "break_at")),
         break_every_(over_params(config, "break_every")) {}
 
-  Values step(const Context& ctx, const Values& in) override {
-    clocked_ = !in.contains("t");
-    double t = clocked_ ? ctx.t : get_or(in, "t");
+  void step_into(const Context& ctx, Ports ports) override {
+    if (bound_ != ports_version()) bind();
+    const auto t_at = t_input_;
+    clocked_ = t_at < 0 || !ports.wired(static_cast<std::size_t>(t_at));
+    double t = clocked_ ? ctx.t : ports.in[static_cast<std::size_t>(t_at)];
     // at its breaks (a Step's jump, a Square's edge, #126): the value past one a step starts on, and before the
     // one it ends on
     if (clocked_ && break_at_) t = breaks_.at(t, ctx.minor, [this](double x) { return next_breakpoint(x); });
-    const auto& vars = f_.variables();
-    for (std::size_t i = 0; i < vars.size(); ++i) {
-      if (vars[i] == "t") values_[i] = t;
-      else if (params_.contains(vars[i])) values_[i] = get_or(params_, vars[i]);
-      else values_[i] = get_or(in, vars[i]);
+    for (std::size_t i = 0; i < sources_.size(); ++i) {
+      const auto& source = sources_[i];
+      if (source.kind == Source::Time) values_[i] = t;
+      else if (source.kind == Source::Param) values_[i] = source.value;
+      else values_[i] = source.input >= 0 ? ports.in[static_cast<std::size_t>(source.input)] : 0.0;  // unwired: 0
     }
-    return {{"y", f_(values_)}};
+    ports.out[0] = f_(values_);
   }
   // On the run's clock, its next break: break_at, then every break_every after (none: only the one), where the
   // run ends a step (#126), as at a Pulse's edge.
@@ -74,6 +76,30 @@ class Expression final : public Block {
   }
 
  private:
+  // Where each of f's variables comes from, found once its ports are known (#258): t, a param's value, or an input.
+  struct Source {
+    enum Kind { Time, Param, Input } kind = Input;
+    double value = 0;  // a param's
+    int input = -1;    // an input's place; -1: none of that name
+  };
+  void bind() {
+    const auto& ids = input_ids();
+    const auto place = [&](const std::string& name) {
+      const auto it = std::ranges::find(ids, name);
+      return it == ids.end() ? -1 : static_cast<int>(it - ids.begin());
+    };
+    t_input_ = place("t");
+    sources_.clear();
+    for (const auto& name : f_.variables()) {
+      if (name == "t") sources_.push_back({.kind = Source::Time});
+      else if (params_.contains(name)) sources_.push_back({.kind = Source::Param, .value = get_or(params_, name)});
+      else sources_.push_back({.kind = Source::Input, .input = place(name)});
+    }
+    bound_ = ports_version();
+  }
+  std::vector<Source> sources_;
+  std::uint64_t bound_ = ~std::uint64_t{0};  // the ports_version() bind() read
+  int t_input_ = -1;
   double of_params(const toolkit::Expression& e) const {
     std::vector<double> v;
     for (const auto& name : e.variables()) v.push_back(get_or(params_, name));

@@ -138,6 +138,12 @@ class Run {
   // `next` as `out`, value by value in place when it has the same ports (no map node made or freed, the wires'
   // places stay good), else whole, with the shape bumped.
   void set_outputs(toolkit::Values& out, toolkit::Values&& next);
+  // A numeric block's inputs (#258): into node.x in port order (absent: 0), with which are wired.
+  std::uint64_t numbers_in(const Node& node);
+  // node.y into its outputs, in place.
+  void put_numbers(Node& node);
+  // Calls a numeric node's step_into: its outputs from its inputs (feedthrough), or its inputs taken.
+  void step_numbers(Node& node, toolkit::NumericBlock& block);
 
   // True once the user cancelled; logs it. The executor then returns "cancelled".
   bool cancelled();

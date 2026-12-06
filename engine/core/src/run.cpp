@@ -802,6 +802,14 @@ toolkit::solve::State Run::derivatives(double t, const toolkit::solve::State& x)
     }
     const auto& id = c.model ? (c.linked ? c.linked->id : std::string()) : c.block->id;
     const auto call = calling(id);
+    if (!c.model)
+      if (auto* numeric = numeric_of(*c.block)) {  // into dx, no vector made (#258)
+        numbers_in(*c.block);
+        const auto at = dx.size();
+        dx.resize(at + c.size, 0.0);
+        numeric->derivatives_into(ctx_, c.block->x, std::span<double>(dx).subspan(at, c.size));
+        continue;
+      }
     const auto part = c.model ? c.model->derivatives(t, c.model->x(), c.linked ? inputs_of(*c.linked) : toolkit::Values{})
                               : c.block->block->derivatives(ctx_, inputs_of(*c.block));
     if (part.size() != c.size)
@@ -1014,7 +1022,8 @@ void Run::plan() {
     for (const auto& port : n.def.inputs)
       if (const auto wire = g_.wires.find({id, port.id}); wire != g_.wires.end())
         n.wired.push_back({.port = &port, .from = &outputs_[wire->second.first], .from_port = wire->second.second,
-                           .checked = port.matrix || port.type == "points" || toolkit::is_vector_type(port.type)});
+                           .checked = port.matrix || port.type == "points" || toolkit::is_vector_type(port.type),
+                           .index = static_cast<std::size_t>(&port - n.def.inputs.data())});
     if (const auto loop = g_.loops.find(id); loop != g_.loops.end()) n.loop = &loop->second;
   }
   order_ = nodes_of(g_.order);
@@ -1048,6 +1057,50 @@ const toolkit::Values& Run::inputs_of(const Node& node) {
     else *w.slot = *w.value;
   }
   return in;
+}
+
+std::uint64_t Run::numbers_in(const Node& node) {
+  node.x.assign(node.def.inputs.size(), 0.0);
+  std::uint64_t wired = 0;
+  for (const auto& w : node.wired) {
+    if (w.shape != outputs_shape_) {
+      const auto v = w.from->find(w.from_port);
+      w.value = v == w.from->end() ? nullptr : &v->second;
+      w.shape = outputs_shape_;
+    }
+    if (!w.value) continue;  // absent: 0, not wired
+    if (w.checked)
+      if (const auto mismatch = toolkit::vector_value_mismatch(*w.port, *w.value))
+        throw GraphError(node.id, "input " + node.id + "." + w.port->id + " " + *mismatch);
+    if (w.index < 64) wired |= std::uint64_t{1} << w.index;
+    if (const double* v = std::get_if<double>(w.value)) node.x[w.index] = *v;  // anything else reads 0, as get_or
+  }
+  if (node.def.inputs.size() > 64) wired = ~std::uint64_t{0};
+  return wired;
+}
+
+void Run::put_numbers(Node& node) {
+  const auto& ports = node.def.outputs;
+  if (node.out_shape != outputs_shape_ || node.out_slots.size() != ports.size()) {
+    // its outputs as its ports, each a number: the map made once, then written in place
+    const bool fits = node.out->size() == ports.size() &&
+                      std::ranges::all_of(ports, [&](const auto& p) { return node.out->contains(p.id); });
+    if (!fits) {
+      toolkit::Values fresh;
+      for (const auto& p : ports) fresh.emplace(p.id, 0.0);
+      set_outputs(*node.out, std::move(fresh));
+    }
+    node.out_slots.clear();
+    for (const auto& p : ports) node.out_slots.push_back(&node.out->find(p.id)->second);
+    node.out_shape = outputs_shape_;
+  }
+  for (std::size_t j = 0; j < ports.size(); ++j) *node.out_slots[j] = node.y[j];
+}
+
+void Run::step_numbers(Node& node, toolkit::NumericBlock& block) {
+  const auto wired = numbers_in(node);
+  node.y.assign(node.def.outputs.size(), 0.0);
+  block.step_into(ctx_, {.in = node.x, .out = node.y, .wired_mask = wired});
 }
 
 void Run::set_outputs(toolkit::Values& out, toolkit::Values&& next) {
@@ -1242,7 +1295,8 @@ Samples Run::pass_over(const std::vector<Node*>& order) {
     if (!node.block || node.def.feedthrough || node.commented || off_hit(node)) continue;
     const auto call = calling(node.id);
     const OwnDt dt(ctx_, own_dt(node));
-    node.block->step(ctx_, inputs_of(node));
+    if (auto* numeric = numeric_of(node)) step_numbers(node, *numeric);
+    else node.block->step(ctx_, inputs_of(node));
   }
   if (!logging_)
     for (Node* at : order)
@@ -1270,6 +1324,15 @@ void Run::give_outputs(Node& node) {
     set_outputs(*node.out, node.model->outputs(ctx_.t, node.model->x(), node.model->feedthrough() ? inputs_of(node) : toolkit::Values{}));
   } else if (node.object) {
     set_outputs(*node.out, node.object->read());
+  } else if (auto* numeric = numeric_of(node)) {  // numbers in, numbers out: no map made (#258)
+    if (!node.def.feedthrough) {
+      node.y.assign(node.def.outputs.size(), 0.0);
+      numeric->outputs_into(node.y);  // its inputs come after the pass
+    } else {
+      step_numbers(node, *numeric);
+    }
+    put_numbers(node);
+    return;
   } else if (!node.def.feedthrough) {
     set_outputs(*node.out, node.block->outputs());  // its inputs come after the pass
   } else {
@@ -1657,11 +1720,22 @@ toolkit::solve::State Run::crossings(double t, const toolkit::solve::State& x) {
       crossing_owner_.emplace_back(kNoModel, 0);
     }
   for (Node* n : continuous_nodes_)
-    if (n->block && !asleep(n))
+    if (n->block && !asleep(n)) {
+      if (auto* numeric = numeric_of(*n)) {  // into g, no vector made (#258)
+        const auto count = numeric->zero_crossing_count();
+        if (count == 0) continue;
+        numbers_in(*n);
+        const auto at = g.size();
+        g.resize(at + count, 0.0);
+        numeric->zero_crossings_into(ctx_, n->x, std::span<double>(g).subspan(at, count));
+        crossing_owner_.insert(crossing_owner_.end(), count, std::pair<std::size_t, std::size_t>{kNoModel, 0});
+        continue;
+      }
       for (const double v : n->block->zero_crossings(ctx_, inputs_of(*n))) {
         g.push_back(v);
         crossing_owner_.emplace_back(kNoModel, 0);
       }
+    }
   for (std::size_t c = 0; c < continuous_.size(); ++c) {
     const auto& item = continuous_[c];
     if (!item.model) continue;

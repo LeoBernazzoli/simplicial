@@ -17,16 +17,14 @@
 
 namespace paperboat::toolkit {
 
-class Generator : public Block {
+class Generator : public NumericBlock {
  public:
-  explicit Generator(std::string output = "y") : output_(std::move(output)) {}
+  // `output`: its output's id, as generator_def names it (the engine gives the block its ports).
+  explicit Generator(std::string /*output*/ = "y") {}
   // The signal at `t`.
   virtual double value(double t) const = 0;
-  Values step(const Context& ctx, const Values& in) final;
+  void step_into(const Context& ctx, Ports ports) final;  // t: its input `t` if wired, else the run's
   bool stateless() const override { return true; }  // f(t)
-
- private:
-  std::string output_;
 };
 
 // A generator's definition: input `t` (optional), output `output`, these params.

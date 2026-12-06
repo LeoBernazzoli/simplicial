@@ -5,6 +5,7 @@
 #include <algorithm>
 #include <cmath>
 #include <functional>
+#include <span>
 #include <limits>
 #include <memory>
 #include <string>
@@ -29,6 +30,27 @@ class Stateless : public Block {
 
  private:
   Fn fn_;
+  Crossings crossings_;
+};
+
+// A block of numbers with no state (#258): `fn` gives its outputs from its inputs, both in port order; `crossings`,
+// if given, its `count` zero crossings. The numeric form of Stateless.
+class NumericStateless : public NumericBlock {
+ public:
+  using Fn = std::function<void(const Context&, std::span<const double> in, std::span<double> out)>;
+  using Crossings = std::function<void(const Context&, std::span<const double> in, std::span<double> g)>;
+  explicit NumericStateless(Fn fn, std::size_t count = 0, Crossings crossings = {})
+      : fn_(std::move(fn)), count_(count), crossings_(std::move(crossings)) {}
+  void step_into(const Context& ctx, Ports ports) override { fn_(ctx, ports.in, ports.out); }
+  bool stateless() const override { return true; }
+  std::size_t zero_crossing_count() const override { return count_; }
+  void zero_crossings_into(const Context& ctx, std::span<const double> in, std::span<double> g) const override {
+    if (crossings_) crossings_(ctx, in, g);
+  }
+
+ private:
+  Fn fn_;
+  std::size_t count_;
   Crossings crossings_;
 };
 

@@ -96,9 +96,26 @@ std::unique_ptr<Base> construct(const Values& params, const Config& config) {
   else return std::make_unique<T>();
 }
 
+// A block on Values (#258): deprecated, removed at 1.0. A block whose ports are all numbers derives from NumericBlock
+// (block.hpp); one with vector, table, text or handle ports says it needs Values with
+// `static constexpr bool values_ports = true;`, and keeps Block's Values forms.
+template <class B>
+concept values_ports_declared = requires {
+  requires B::values_ports;
+};
+template <class B>
+[[deprecated(
+    "a Values block: derive it from paperboat::NumericBlock (the span forms step_into, outputs_into, …), or, if it has "
+    "vector, table, text or handle ports, declare `static constexpr bool values_ports = true;`. Values blocks of numbers "
+    "are removed at 1.0 (simplicial#258)")]] constexpr void values_block_is_deprecated() {}
+
 template <class B>
 Template define_block(const std::string& package, BlockDef def, Config config = {}) {
   static_assert(std::is_base_of_v<Block, B> || std::is_base_of_v<Step, B>, "B must derive from Block or Step");
+#ifndef PAPERBOAT_ALLOW_VALUES_BLOCKS  // the engine's own tests, which run Values blocks on purpose until 1.0
+  if constexpr (std::is_base_of_v<Block, B> && !std::is_base_of_v<NumericBlock, B> && !values_ports_declared<B>)
+    values_block_is_deprecated<B>();
+#endif
   Template t;
   t.name = package + "/" + def.type;
   t.def = std::move(def);

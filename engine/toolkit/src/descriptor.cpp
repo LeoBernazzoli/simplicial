@@ -607,7 +607,10 @@ std::unique_ptr<Block> CatalogEntry::make(const Values& params, const Config& te
   if (!from) throw std::logic_error("\"" + def.type + "\" is a linked block: its station object acts for it");
   if (!from->make) throw std::logic_error("\"" + def.type + "\" is a step block: use make()");
   const Config t = resolve_text(def, config, text);
-  return from->make(with_enums(def, resolve(def, params), t), t);
+  const Values resolved = with_enums(def, resolve(def, params), t);
+  auto block = from->make(resolved, t);
+  if (block) set_instance_ports(*block, def, resolved, t);  // as this entry's instance has them (#258)
+  return block;
 }
 
 std::unique_ptr<Step> CatalogEntry::make_step(const Values& params, const Config& text) const {

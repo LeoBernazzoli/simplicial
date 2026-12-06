@@ -9,6 +9,21 @@
 namespace paperboat::core {
 
 namespace {
+std::vector<std::string> ids_of(const std::vector<toolkit::PortDef>& ports) {
+  std::vector<std::string> out;
+  out.reserve(ports.size());
+  for (const auto& p : ports) out.push_back(p.id);
+  return out;
+}
+
+// A numeric block's ports as the node's BlockDef has them (a Sum's as its signs make them); others as they are.
+std::unique_ptr<toolkit::Block> with_ports(std::unique_ptr<toolkit::Block> block, const toolkit::BlockDef& def) {
+  if (auto* numeric = dynamic_cast<toolkit::NumericBlock*>(block.get())) numeric->set_ports(ids_of(def.inputs), ids_of(def.outputs));
+  return block;
+}
+}  // namespace
+
+namespace {
 
 const toolkit::PortDef& port_def(const Node& node, const std::string& port, bool output) {
   const auto& ports = output ? node.def.outputs : node.def.inputs;
@@ -274,7 +289,7 @@ Graph prepare_graph(const json& graph, const toolkit::Catalog& catalog, StationO
       if (!node.entry->from || !node.entry->from->make) {
         if (!commented_out) throw GraphError(node.id, "no implementation for block type: " + type);
       } else {
-        node.block = made([&] { return node.entry->make(params, text); });
+        node.block = made([&] { return with_ports(node.entry->make(params, text), node.def); });
       }
     }
     node.params = std::move(params);
@@ -374,13 +389,24 @@ Graph prepare_graph(const json& graph, const toolkit::Catalog& catalog, StationO
   return out;
 }
 
+
 std::unique_ptr<toolkit::Block> make_block(const Node& node) {
-  if (!node.lanes) return node.entry->make(node.params, node.text);
+  if (!node.lanes) return with_ports(node.entry->make(node.params, node.text), node.def);
   std::vector<std::string> numbers;
   for (const auto& port : node.def.outputs)
     if (port.type == "signal" || port.type == "vector" || port.type == "numbers") numbers.push_back(port.id);
-  return toolkit::make_lanes([entry = node.entry, text = node.text](const toolkit::Values& params) { return entry->make(params, text); },
-                             node.params, *node.lanes, std::move(numbers));
+  return toolkit::make_lanes(
+      [entry = node.entry, text = node.text, def = node.def](const toolkit::Values& params) { return with_ports(entry->make(params, text), def); },
+      node.params, *node.lanes, std::move(numbers));
+}
+
+toolkit::NumericBlock* numeric_of(Node& node) {
+  if (node.numeric_for != node.block.get() || !node.block) {
+    node.numeric_for = node.block.get();
+    node.numeric = dynamic_cast<toolkit::NumericBlock*>(node.block.get());
+    if (node.numeric) node.numeric->set_ports(ids_of(node.def.inputs), ids_of(node.def.outputs));
+  }
+  return node.numeric;
 }
 
 }  // namespace paperboat::core

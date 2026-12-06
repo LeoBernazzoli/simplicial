@@ -7,12 +7,60 @@ everything it shows (blocks, station objects, the starter graph, the scene) from
 C++ stations
 ------------
 
-.. note:: Not written yet: ``Block``, ``StationObject``, the descriptor, building against the engine.
+.. note:: Not written yet: ``StationObject``, the descriptor, building against the engine.
 
 **Which engine a C++ station builds against.** Its ``CMakeLists.txt`` asks for an installed SDK with
 ``find_package(Paperboat 0.1 CONFIG REQUIRED)`` (``paperboat new --cpp`` and Articula's exports write that line).
 Any newer 0.x SDK satisfies it, since the engine's C++ API only adds within 0.x: a station written for 0.1 builds
 against 0.2 unchanged. 1.0 will refuse it, and an SDK older than the one a station asks for refuses it too.
+
+A block of numbers
+~~~~~~~~~~~~~~~~~~
+
+A block whose ports are all numbers derives from ``paperboat::NumericBlock``. Its inputs and outputs are arrays of
+doubles in its ports' order. An unwired input reads 0, and ``ports.wired(i)`` says whether input ``i`` is wired.
+The engine calls these forms directly, with no map made per call
+(`simplicial#258 <https://github.com/paperboatlab/simplicial/issues/258>`_):
+
+.. code-block:: cpp
+
+   struct Scale final : paperboat::NumericBlock {
+     explicit Scale(const paperboat::Values& params) : gain(paperboat::get_or(params, "gain")) {}
+     void step_into(const paperboat::Context&, paperboat::Ports ports) override { ports.out[0] = gain * ports.in[0]; }
+     double gain;
+   };
+
+Each form of ``Block`` has a numeric one:
+
+=====================================  ========================================================
+``Block`` (Values)                     ``NumericBlock``
+=====================================  ========================================================
+``step(ctx, in) -> outputs``           ``step_into(ctx, ports)``: ``ports.in`` to ``ports.out``
+``outputs()`` (no feedthrough)         ``outputs_into(out)``
+``outputs_for(ctx, in)``               ``outputs_for_into(ctx, ports)``, false if it can't
+``derivatives(ctx, in)``               ``derivatives_into(ctx, in, dx)``
+``zero_crossings(ctx, in)``            ``zero_crossing_count()`` and ``zero_crossings_into(ctx, in, g)``
+=====================================  ========================================================
+
+The rest (``states``, ``state``, ``set_state``, ``feedthrough``, ``stateless``, ``set_param``,
+``next_breakpoint``, ``linearize``, ``entities``) is the same for both.
+``NumericBlock``'s Values forms are adapters to the numeric ones. An analysis, a block run element by element on a
+vector, or a Step flow call them, by the port ids the engine gives the block.
+
+**Values blocks are deprecated** (the owner's decision, 2026-12-06): a block of numbers on ``Values`` is removed
+at 1.0. Until then the engine runs it as before, and ``define_block`` prints a compile-time deprecation warning
+naming it. A block with vector, table, text or handle ports keeps ``Values``. It declares
+``static constexpr bool values_ports = true;`` and the warning goes away.
+
+To move a block to numbers:
+
+1. Derive from ``paperboat::NumericBlock`` instead of ``paperboat::Block``.
+2. Replace ``step`` with ``step_into``. ``get_or(in, "u")`` becomes ``ports.in[i]``, where ``i`` is ``u``'s place
+   in the block's inputs. ``in.contains("u")`` becomes ``ports.wired(i)``. Write each output into ``ports.out[j]``,
+   in the block's outputs' order.
+3. Do the same for whichever of ``outputs``, ``outputs_for``, ``derivatives`` and ``zero_crossings`` it has, with
+   the table above.
+4. Change nothing else. The results are the same bits.
 
 Python and Julia stations
 -------------------------

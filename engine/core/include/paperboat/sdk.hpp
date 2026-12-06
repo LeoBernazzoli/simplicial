@@ -9,9 +9,9 @@
 //
 //   #include <paperboat/sdk.hpp>
 //
-//   struct Count : paperboat::Block {                        // a block: outputs from inputs
+//   struct Count : paperboat::NumericBlock {                 // a block of numbers: outputs from inputs, in port order
 //     explicit Count(const paperboat::Values& params);
-//     paperboat::Values step(const paperboat::Context& ctx, const paperboat::Values& in) override;
+//     void step_into(const paperboat::Context& ctx, paperboat::Ports ports) override;  // ports.in → ports.out
 //   };
 //
 //   int main(int argc, char** argv) {
@@ -47,6 +47,8 @@ using toolkit::PortDef;
 
 // What runs: blocks, steps, station objects, the domain's shared state.
 using toolkit::Block;
+using toolkit::NumericBlock;
+using toolkit::Ports;
 using toolkit::Context;
 using toolkit::DomainState;
 using toolkit::Entity;
