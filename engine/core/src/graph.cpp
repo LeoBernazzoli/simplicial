@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <filesystem>
 #include <set>
+#include <paperboat/toolkit/model.hpp>
 #include <paperboat/toolkit/number.hpp>
 
 namespace paperboat::core {
@@ -253,6 +254,7 @@ Graph prepare_graph(const json& graph, const toolkit::Catalog& catalog, StationO
           throw GraphError(node.id, "block " + node.id + " is linked to a station object that isn't there; add it on the Station page");
       } else {
         node.object = it->instance.get();
+        node.model = dynamic_cast<const toolkit::Model*>(node.object);
       }
     } else if (def.kind == toolkit::Kind::Monitor && def.outputs.empty()) {
       // The core samples monitors; one from a template may turn its input into what it
@@ -351,7 +353,8 @@ Graph prepare_graph(const json& graph, const toolkit::Catalog& catalog, StationO
     // linked block's), so a wire from one never makes a cycle. A block without feedthrough
     // (an integrator, a delay) gives its outputs before it reads its inputs: a wire into
     // one doesn't make it wait, so a loop through it is allowed.
-    const bool waits = !dst.object && !dst.step && dst.def.feedthrough;
+    // A Model with feedthrough (#256) is the exception: its outputs read this pass's inputs, so it waits for them.
+    const bool waits = dst.object ? dst.model && dst.model->feedthrough() : !dst.step && dst.def.feedthrough;
     const bool src_out = src.commented && src.comment_mode == "out";
     const bool dst_out = dst.commented && dst.comment_mode == "out";
     if (!src_out && !dst_out && !src.step && waits && story(from.first) == story(to.first)) deps[to.first].push_back(from.first);

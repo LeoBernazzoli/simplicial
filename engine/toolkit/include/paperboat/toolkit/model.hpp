@@ -17,13 +17,22 @@
 //   };
 
 #include <memory>
+#include <optional>
+#include <string>
 #include <string_view>
 #include <utility>
+#include <vector>
 
 #include "paperboat/toolkit/solve.hpp"
 #include "paperboat/toolkit/station.hpp"
 
 namespace paperboat::toolkit {
+
+// One state of a Model, as a system's caller names it (paperboat/system.h): an id and its unit, if any.
+struct StateDef {
+  std::string id = {};
+  std::string unit = {};
+};
 
 class Model : public StationObject {
  public:
@@ -34,6 +43,20 @@ class Model : public StationObject {
 
   // dx/dt at time t in state x, under the linked block's inputs (unwired ones absent).
   virtual solve::State derivatives(double t, const solve::State& x, const Values& in) const = 0;
+
+  // Its outputs, g(t, x, in) (#256): what its linked block gives, at time t in state x under the linked block's
+  // inputs. A run reads them at every pass and at the solver's minor steps, at the pass's time and state. With
+  // no feedthrough (below), `in` is empty: the outputs come from the time and state alone. The default is read().
+  virtual Values outputs(double /*t*/, const solve::State& /*x*/, const Values& /*in*/) const { return read(); }
+  // Whether its outputs read its inputs (g depends on u). A run then gives the linked block's outputs after the
+  // blocks that feed it, with this pass's inputs, and a wire from its outputs back to its inputs is an algebraic
+  // loop. The default is none: its outputs are read before the pass, as a station object's always were.
+  virtual bool feedthrough() const { return false; }
+  // Its states' names and units, in the order of x(). The default: x1, x2… without units.
+  virtual std::vector<StateDef> states() const;
+  // x' = A x + B u, y = C x + D u exactly, for a linear Model (a linear station): its matrices over the linked
+  // block's inputs and outputs (LinearModel's order). The default: not linear.
+  virtual std::optional<LinearModel> linear() const { return std::nullopt; }
 
   // Advances the state over the clock step with the solver; the inputs hold through it.
   void step(const Context& ctx, const Values& in) override;

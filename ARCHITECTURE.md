@@ -31,8 +31,8 @@ page ── paperboat/0 ── simplicial-engine host <station> ── paperboat
   `wasm` preset, `PAPERBOAT_CORE_ONLY`), and the **host** (`paperboat::toolkit_host`, `paperboat::core`), native only.
   `paperboat::core` links the run core, so a station links it as before. The ctest `run_core_reaches_no_host`
   (`tests/core_boundary_test.cmake`) fails when a run core file includes a host header.
-- `engine/toolkit/`: `paperboat::toolkit`, the SDK (`Block`, `Step`, `StationObject`, `Model`,
-  value types), the descriptor loader, variables and expressions, and the built-in toolkits (run core);
+- `engine/toolkit/`: `paperboat::toolkit`, the SDK (`Block`, `Step`, `StationObject`, `Model`: f as
+  `derivatives`, g as `outputs` with or without feedthrough, #256; value types), the descriptor loader, variables and expressions, and the built-in toolkits (run core);
   `paperboat::solvers`, the solvers (RK*, SUNDIALS cvode and
   ida behind `PAPERBOAT_WITH_SUNDIALS`; run core); `paperboat::toolkit_host`, the plugin loader, the toolkit and app
   installers, the platform layer and updates (`installer`, `platform`, `self`, `update`, `plugin`; host). The

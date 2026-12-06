@@ -52,9 +52,11 @@ def cycle_graph(blocks: list[dict]) -> dict:
     def signal_ports(ports: list[dict]) -> list[str]:
         return [p["id"] for p in ports if p.get("type", "signal") != "step"]
 
-    # Linked blocks belong to station objects, so they can't be copied freely; step blocks
-    # (even with signal ports) read their inputs after the pass, so they never loop: skip both.
-    # A block without feedthrough (an integrator, a delay) may close a loop: skip it too.
+    # Linked blocks belong to station objects, so they can't be copied freely, and whether one
+    # has feedthrough is its object's to say (a Model's feedthrough()), not the catalog's: skip
+    # them. Step blocks (even with signal ports) read their inputs after the pass, so they never
+    # loop: skip them too. A block without feedthrough (an integrator, a delay) may close a loop
+    # without being algebraic: skip it as well.
     def plain(b: dict) -> bool:
         return (not b.get("linked") and b.get("feedthrough", True)
                 and all(p.get("type", "signal") != "step" for p in b["inputs"] + b["outputs"]))

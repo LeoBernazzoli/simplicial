@@ -384,8 +384,11 @@ value ("–" before a run), `{block:.2f}` with that many decimals, `{{` and `}}`
 
 - The UI keeps one linked block per object that spawns one, adds it when the object is
   added and removes it (and its wires) when the object goes.
-- Linked blocks have no params and no feedthrough: outputs come from the object's state;
-  inputs push the object after the flow's pass.
+- Linked blocks have no params. Their outputs come from the object's state, and their inputs
+  push the object after the flow's pass. A linked block has no feedthrough unless its object is
+  a Model whose `feedthrough()` says its outputs read its inputs (`outputs(t, x, in)`, #256):
+  then the block waits for the blocks that feed it, and a loop through it is an algebraic loop.
+  The object decides that when a run starts; a linked block's catalog entry doesn't.
 - A run fails if a linked block's object isn't in the station.
 - **Links** join station objects (a spring's `a` and `b`): each slot the object's type
   declares holds one other object's id. The station checks them (the slot exists, the

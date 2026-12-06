@@ -2,6 +2,8 @@
 
 #include <utility>
 
+#include "paperboat/toolkit/number.hpp"
+
 namespace paperboat::toolkit {
 
 namespace {
@@ -26,6 +28,13 @@ void Model::set_solver(std::string_view solver) {
 void Model::set_solver(std::string_view solver, solve::Options options) {
   solver_ = solve::make(solver, options);
   follows_run_ = is_auto(solver);
+}
+
+std::vector<StateDef> Model::states() const {
+  std::vector<StateDef> out;
+  out.reserve(x_.size());
+  for (std::size_t i = 0; i < x_.size(); ++i) out.push_back({.id = "x" + integer_text(i + 1)});
+  return out;
 }
 
 void Model::restart() { solver_->restart(); }

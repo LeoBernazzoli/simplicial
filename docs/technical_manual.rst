@@ -122,6 +122,30 @@ step at a time:
 - Only a run on the clock is taken a step at a time. A Step flow, a run-once or a station's own executor fails
   at once and says why; those still run through ``core::run``.
 
+A Model as a dynamical system
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+A station object that is a ``paperboat::Model`` (``paperboat/toolkit/model.hpp``) is a dynamical system:
+dx/dt = f(t, x, u) is ``derivatives(t, x, in)``, and y = g(t, x, u) is ``outputs(t, x, in)``
+(`simplicial#256 <https://github.com/paperboatlab/simplicial/issues/256>`_). The station ABI (W2) calls the two
+directly, and a run calls them through the Model's linked block:
+
+- **outputs(t, x, in)** gives the linked block's outputs. A run calls it at every pass, at the pass's time and
+  state, and at the solver's minor steps when a continuous state reads them. It defaults to ``read()``, so a
+  Model that only has ``read()`` runs as before.
+- **feedthrough()** says that the outputs read the inputs (y depends on u). The linked block then gives its
+  outputs after the blocks that feed it, with this pass's inputs, and a wire from its outputs back to its
+  inputs is an algebraic loop, solved as any other. It defaults to false: the linked block gives its outputs
+  before the pass, from the time and state alone, and ``outputs`` gets no inputs.
+- **states()** names the states in the order of ``x()``, each with a unit. It defaults to ``x1``, ``x2`` … without
+  units.
+- **linear()** gives A, B, C and D exactly, as the toolkit's ``LinearModel``, for a Model that is linear (an
+  Articula linear station). It defaults to none.
+
+Articula's generator emits ``outputs`` and ``feedthrough`` for a Modelica model, with ``states`` from its
+states and ``linear`` for a linear station
+(`articula#178 <https://github.com/paperboatlab/articula/issues/178>`_).
+
 The run core's tests
 ~~~~~~~~~~~~~~~~~~~~
 

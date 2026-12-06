@@ -1242,6 +1242,8 @@ void Run::give_outputs(Node& node) {
       }
     }
     *node.out = std::move(out);
+  } else if (node.model) {  // g(t, x, in) at the pass's time and state (#256); its inputs only with feedthrough
+    *node.out = node.model->outputs(ctx_.t, node.model->x(), node.model->feedthrough() ? inputs_of(node) : toolkit::Values{});
   } else if (node.object) {
     *node.out = node.object->read();
   } else if (!node.def.feedthrough) {
