@@ -70,6 +70,21 @@ std::string run_starter(const Station& station, std::ostream& out,
 // read as its variable's type. Throws std::invalid_argument.
 json with_vars(const toolkit::Catalog& catalog, const std::vector<std::pair<std::string, std::string>>& vars);
 
+// What a flow file (`--psf`) runs headless (#253), read as the page reads it: its flow, the
+// station's objects and variables, and its run settings (null: none). Format 1 applies its
+// `overrides` to the catalog's starter (variables, then removed, changed and added objects)
+// and adds the flow's own variables; format 0 takes its full copies. An override that no
+// longer fits (a variable, object, prop or link the station hasn't) is left out and said in
+// `misfits`. Throws std::invalid_argument for a newer format.
+struct FlowStart {
+  json graph;
+  json station;
+  json variables;
+  json run = nullptr;
+  std::vector<std::string> misfits = {};
+};
+FlowStart flow_start(const toolkit::Catalog& catalog, const json& psf);
+
 // What a station's main() returns: parse the options, then serve or run the starter.
 int main(const Station& station, int argc, char** argv, int default_port);
 

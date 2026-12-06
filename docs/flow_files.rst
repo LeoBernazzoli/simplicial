@@ -62,6 +62,20 @@ longer fits (a variable or object the station hasn't, a property its type hasn't
 a type it hasn't) is left out and kept in the file, until it is removed in the warning's **Review**
 or a version has it again.
 
+Running one headless
+--------------------
+
+``<station> --run --psf name.psf`` (and ``paperboat open name.psf --run``) runs a flow file without
+the page, reading it as the page does: its ``flow`` and ``run``, and, in format 1, the station's
+starter with the ``overrides`` applied (the variables, then the objects removed, changed and added)
+and the flow's own ``variables`` after the station's. A format 0 file's ``station_objects`` are taken
+whole, and its ``variables`` replace the station's of the same name (the others are kept). An override
+that no longer fits is left out of the run, said as a ``warn`` log line and listed in the record's
+``left_out``; the file is not changed. ``--var name=value`` is set over the flow's variables. A file
+whose parts don't have their shape (``overrides`` not an object, an added object without an ``id``…)
+or of a newer format is refused: the station says why on stderr and exits with 2. A run's record
+(``--record``) keeps the objects and variables the run had, overrides applied.
+
 Subsystem files
 ---------------
 

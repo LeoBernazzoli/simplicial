@@ -225,7 +225,8 @@ page ── paperboat/0 ── simplicial-engine host <station> ── paperboat
 12. **A `.pst` is the station; a `.psf` is its child.** Simplicial never writes a `.pst` (a new version is packed);
     a `.psf` holds only what differs from its station's starter and points to it (name, version, sha256, a path
     relative to itself). An override that no longer fits is kept in the file, never dropped unasked. One station
-    per window.
+    per window. A headless `--run --psf` reads it as the page does (`core::flow_start`, `main.cpp`; the page's is
+    `applyOverrides` in `web/src/project.ts`): change one, change both.
 13. **An example is read-only.** Nothing Simplicial does writes into a paperboat-examples folder (`examples.hpp`):
     the page edits nothing there, the server refuses a write, a build goes to the user's cache, a Julia or Python
     station's lease is read-only (paperboatd refuses its code a write there), and neither Recent nor the hubs list one

@@ -145,3 +145,38 @@ TEST_CASE("a headless --run keeps its record too (#277)") {
   CHECK(saved.at("tool_versions").at("paperboat") == "test-headless");
   CHECK(saved.at("signals").is_array());
 }
+
+TEST_CASE("a headless --psf runs one flow alike in format 0 and format 1, overrides applied (#253)") {
+  const auto& catalog = rig::catalog();
+  const json graph = json::parse(catalog.graph);
+  json objects = json::parse(catalog.station);
+  objects["objects"][0]["props"]["mass"] = 4;  // the slider, four times heavier
+  const json format0 = {{"paperboat", 0}, {"station", "rig"}, {"flow", graph}, {"station_objects", objects}, {"run", {{"duration", 1}}}};
+  const json format1 = {{"paperboat", 1},
+                        {"station", {{"name", "rig"}}},
+                        {"overrides", {{"objects", {{"slider-1", {{"props", {{"mass", 4}}}}}}}}},
+                        {"flow", graph},
+                        {"run", {{"duration", 1}}}};
+  const auto record_of = [&](const json& psf, const char* name) {
+    const fs::path dir = fresh_dir(name);
+    set_env("PAPERBOAT_RECORD", dir.string());
+    core::Station station{.engine = "rig", .catalog = &catalog, .run = {.mode = core::RunSettings::Mode::Clock, .real_time = false}};
+    station.initial_psf = psf;
+    std::ostringstream out;
+    CHECK(core::run_starter(station, out, std::vector<std::pair<std::string, std::string>>{}) == "done");
+    unset_env("PAPERBOAT_RECORD");
+    json saved = read_json(dir / "record.json");
+    saved.erase("run");  // its times
+    return saved;
+  };
+  const json plain = record_of(json::object(), "paperboat_psf_plain");
+  const json zero = record_of(format0, "paperboat_psf_format0");
+  const json one = record_of(format1, "paperboat_psf_format1");
+  CHECK(one.at("station_objects").at("objects").at(0).at("props").at("mass") == 4);
+  CHECK(one == zero);
+  CHECK(one.at("signals") != plain.at("signals"));  // the heavier slider moves otherwise
+  CHECK_FALSE(one.contains("left_out"));
+  json misfit = format1;
+  misfit["overrides"]["objects"]["slider-1"]["props"]["colour"] = 1;
+  CHECK(record_of(misfit, "paperboat_psf_misfit").at("left_out") == json::array({"objects.slider-1.colour: slider-1 has no property colour"}));
+}

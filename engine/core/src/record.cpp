@@ -114,6 +114,7 @@ json RunRecord::document() const {
   };
   if (!meta_.command.empty()) doc["command"] = meta_.command;
   if (request_.contains("station")) doc["station_objects"] = request_.at("station");
+  if (request_.contains("left_out")) doc["left_out"] = request_.at("left_out");  // a flow file's overrides that didn't fit (#253)
   if (toolkits_.is_array() && !toolkits_.empty()) doc["toolkits"] = toolkits_;
   if (have_scene_) doc["scene"] = {{"base", scene_base_}, {"frames", scene_frames_}};
   return doc;
