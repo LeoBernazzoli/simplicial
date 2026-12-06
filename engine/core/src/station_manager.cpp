@@ -1917,8 +1917,8 @@ CheckResult StationManager::check_station(const fs::path& path, bool fast, const
     return fail(step_manifest, "descriptor file missing: " + manifest.descriptor);
   }
 
-  // Dependencies: a Julia or Python station's packages live in its runtime's package volume
-  // (`paperboat package add <runtime> <package> --project <dir>`), not beside it.
+  // Dependencies: a Julia or Python station's packages are the user's, in every folder, in its runtime's user volume
+  // (`paperboat package add <runtime> <package>`), not beside it.
   // Check build / entry point files
   if (manifest.language == "cpp") {
     if (!fs::is_regular_file(dir / "CMakeLists.txt")) {

@@ -189,7 +189,7 @@ int cmd_new(const std::vector<std::string_view>& args) {
     std::cout << "  paperboat build     compile it (CMake; the first build compiles the engine too)\n";
   } else {
     std::cout << "  (nothing to compile: station." << (is_julia ? "jl" : "py") << " runs in a " << opts.language
-              << " runtime from paperboatd;\n   packages: paperboat package add " << opts.language << " <package> --project .)\n";
+              << " runtime from paperboatd;\n   packages: paperboat package add " << opts.language << " <package>, yours in every folder)\n";
   }
   std::cout << "  paperboat check     verify it: manifest, catalog, protocol smoke test, golden run\n"
                "  paperboat run       build if needed, serve it on " << url << " and open it in Simplicial\n"

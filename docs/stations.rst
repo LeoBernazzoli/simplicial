@@ -148,9 +148,9 @@ block's id, and its traceback goes to the station's output; the station keeps go
 Packages and lifetime
 ~~~~~~~~~~~~~~~~~~~~~
 
-A station's packages live in its runtime's package volume, kept per project and never in the image
-or on the host: ``paperboat package add python numpy --project <station>`` (``julia`` likewise);
-``paperboat deps install`` says so. A Python station file imports the station's other modules (its
+A station's packages are yours, in every folder: Paperboat installs them once in the runtime's user
+volume, never in the image or on the host: ``paperboat package add python numpy`` (``julia``
+likewise); ``paperboat deps install`` says so. A Python station file imports the station's other modules (its
 folder is on ``sys.path``); a Julia one ``include``\s them.
 
 The runtime starts with the station and ends with it: stopping the station (or Ctrl+C) ends the

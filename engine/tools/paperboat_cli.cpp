@@ -174,9 +174,9 @@ Updating:
                              An installed Simplicial updates with paperboat app update simplicial.
 
 Dependencies:
-  deps install [path]        Where a station's packages go: a Python or Julia station's live in its
-                             runtime's package volume (paperboat package add <runtime> <package>
-                             --project <path>). C++ dependencies stay with CMake/toolkits.
+  deps install [path]        Where a station's packages go: a Python or Julia station's are yours,
+                             in every folder (paperboat package add <runtime> <package>).
+                             C++ dependencies stay with CMake/toolkits.
 
 Paperboat CLI & Launcher:
   launcher                   Open the Paperboat Launcher desktop app (if installed)
@@ -217,10 +217,10 @@ int cmd_deps(const std::vector<std::string_view>& args) {
   const core::StationKind kind = core::StationManager::detect_station_kind(dir);
   std::cout << "deps: " << dir.filename().string() << "\n";
   if (kind == core::StationKind::Python || kind == core::StationKind::Julia) {
-    // The packages live in the runtime's package volume for this project, not beside the station.
+    // The packages are the user's, in every folder (Paperboat's user scope only), not beside the station.
     const std::string runtime = kind == core::StationKind::Python ? "python" : "julia";
-    std::cout << "  a " << runtime << " station's packages live with its runtime: add each with\n"
-              << "    paperboat package add " << runtime << " <package> --project " << dir.string() << "\n";
+    std::cout << "  a " << runtime << " station's packages are yours, in every folder: add each with\n"
+              << "    paperboat package add " << runtime << " <package>\n";
     return 0;
   }
   if (kind == core::StationKind::Cpp) {
