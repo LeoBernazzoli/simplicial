@@ -1,5 +1,6 @@
 // The block library's lookups (BlockLibrary.tsx), pure: the palette groups in their order, a block's kind in
 // words, a search over names first, then descriptions, ports and params, and the toolkits on their shelves.
+import { rank } from "@paperboatlab/ui";
 import type { ReactNode } from "react";
 import type { BlockDef, ToolkitStatus } from "../protocol.ts";
 import { hasStepPorts } from "./flowModel.ts";
@@ -18,19 +19,10 @@ export function groupsOf(blocks: BlockDef[]): string[] {
 /** What the card's tag says: a step block is "step", else the station's kind. */
 export const kindWord = (b: BlockDef) => (hasStepPorts(b) ? "step" : b.kind);
 
-/** Best matches first: the name starting with the query, a word of it, the name containing it, then the rest. */
+/** Best matches first (the kit's rank): the name starting with the query, a word of it, the name containing it, then
+ *  the rest (description, group, kind, ports and params). */
 export function findBlocks(blocks: BlockDef[], query: string): BlockDef[] {
-  const q = query.trim().toLowerCase();
-  if (!q) return blocks;
-  const score = (b: BlockDef) => {
-    const name = `${b.label} ${b.type}`.toLowerCase();
-    if (name.startsWith(q)) return 0;
-    if (name.split(/[\s_-]+/).some((w) => w.startsWith(q))) return 1;
-    if (name.includes(q)) return 2;
-    const rest = [b.description, b.group, kindWord(b), ...b.inputs.map((p) => p.id), ...b.outputs.map((p) => p.id), ...b.params.map((p) => p.id)];
-    return rest.join(" ").toLowerCase().includes(q) ? 3 : -1;
-  };
-  return blocks.map((b) => [score(b), b] as const).filter(([s]) => s >= 0).sort((a, b) => a[0] - b[0]).map(([, b]) => b);
+  return rank(blocks, query, (b) => [`${b.label} ${b.type}`, [b.description, b.group, kindWord(b), ...b.inputs.map((p) => p.id), ...b.outputs.map((p) => p.id), ...b.params.map((p) => p.id)].filter((x): x is string => !!x)]);
 }
 
 /** The library's shelves, in order: the headings of its toolkit list. The User toolkit is kept a place for the blocks a
