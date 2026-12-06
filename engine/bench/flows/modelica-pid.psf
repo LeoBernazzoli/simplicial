@@ -1,0 +1,20 @@
+{
+  "paperboat": 1,
+  "station": { "name": "motor-msdpid", "version": "0.1.0", "sha256": "55718b89d0b713473229a055a9a61de93351a5e2b6f348d423c9b726e99d9467", "path": "../stations/MotorMSDPID.pst" },
+  
+  "flow": {
+    "flow": "signal",
+    "nodes": [
+      { "id": "motor-msdpid-1", "type": "motor-msdpid", "pos": [260, 0], "params": {} },
+      { "id": "x-ref", "type": "step", "pos": [0, 0], "params": { "at": 0.5, "value": 0.05 } },
+      { "id": "graph-x", "type": "graph", "pos": [520, 0], "params": {} },
+      { "id": "graph-u", "type": "graph", "pos": [520, 140], "params": {} }
+    ],
+    "edges": [
+      { "from": ["x-ref", "y"], "to": ["motor-msdpid-1", "xref"] },
+      { "from": ["motor-msdpid-1", "x"], "to": ["graph-x", "in"] },
+      { "from": ["motor-msdpid-1", "u"], "to": ["graph-u", "in"] }
+    ]
+  },
+  "run": { "duration": 3.0, "dt": 0.001, "solver": "rk4" }
+}

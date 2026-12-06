@@ -1,0 +1,3 @@
+# The bench's in-repo fixtures (block-chain, discrete): built-in blocks only, no station objects.
+domain = "bench-blocks"
+import = ["signal", "math", "continuous", "discrete", "board"]

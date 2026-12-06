@@ -1,0 +1,255 @@
+{
+  "paperboat": 1,
+  "flow": {
+    "flow": "signal",
+    "nodes": [
+      {
+        "id": "pulse-1",
+        "type": "pulse",
+        "pos": [
+          0,
+          0
+        ],
+        "params": {
+          "period": 0.2,
+          "width": 30
+        }
+      },
+      {
+        "id": "zoh-1",
+        "type": "zoh",
+        "pos": [
+          0,
+          0
+        ],
+        "params": {
+          "sample_time": 0.01
+        }
+      },
+      {
+        "id": "dint-1",
+        "type": "discrete_integrator",
+        "pos": [
+          0,
+          0
+        ],
+        "params": {
+          "sample_time": 0.005
+        }
+      },
+      {
+        "id": "delay-1",
+        "type": "unit_delay",
+        "pos": [
+          0,
+          0
+        ],
+        "params": {
+          "sample_time": 0.002,
+          "sample_offset": 0.001
+        }
+      },
+      {
+        "id": "relay-1",
+        "type": "relay",
+        "pos": [
+          0,
+          0
+        ],
+        "params": {
+          "on_at": 0.05,
+          "off_at": 0.02
+        }
+      },
+      {
+        "id": "rate-1",
+        "type": "rate_transition",
+        "pos": [
+          0,
+          0
+        ],
+        "params": {
+          "sample_time": 0.05
+        }
+      },
+      {
+        "id": "sine",
+        "type": "sine",
+        "pos": [
+          0,
+          0
+        ],
+        "params": {
+          "frequency": 2
+        }
+      },
+      {
+        "id": "sum-1",
+        "type": "sum",
+        "pos": [
+          0,
+          0
+        ],
+        "params": {}
+      },
+      {
+        "id": "tf-z",
+        "type": "transfer_fn",
+        "pos": [
+          0,
+          0
+        ],
+        "params": {
+          "num": "0.1",
+          "den": "1 -0.9",
+          "domain": "z",
+          "sample_time": 0.01
+        }
+      },
+      {
+        "id": "integrator-1",
+        "type": "integrator",
+        "pos": [
+          0,
+          0
+        ],
+        "params": {}
+      },
+      {
+        "id": "graph-z",
+        "type": "graph",
+        "pos": [
+          0,
+          0
+        ],
+        "params": {}
+      },
+      {
+        "id": "graph-i",
+        "type": "graph",
+        "pos": [
+          0,
+          0
+        ],
+        "params": {}
+      }
+    ],
+    "edges": [
+      {
+        "from": [
+          "pulse-1",
+          "y"
+        ],
+        "to": [
+          "zoh-1",
+          "u"
+        ]
+      },
+      {
+        "from": [
+          "zoh-1",
+          "y"
+        ],
+        "to": [
+          "dint-1",
+          "u"
+        ]
+      },
+      {
+        "from": [
+          "dint-1",
+          "y"
+        ],
+        "to": [
+          "delay-1",
+          "u"
+        ]
+      },
+      {
+        "from": [
+          "delay-1",
+          "y"
+        ],
+        "to": [
+          "relay-1",
+          "u"
+        ]
+      },
+      {
+        "from": [
+          "relay-1",
+          "y"
+        ],
+        "to": [
+          "rate-1",
+          "u"
+        ]
+      },
+      {
+        "from": [
+          "rate-1",
+          "y"
+        ],
+        "to": [
+          "sum-1",
+          "a"
+        ]
+      },
+      {
+        "from": [
+          "sine",
+          "y"
+        ],
+        "to": [
+          "sum-1",
+          "b"
+        ]
+      },
+      {
+        "from": [
+          "sum-1",
+          "y"
+        ],
+        "to": [
+          "tf-z",
+          "u"
+        ]
+      },
+      {
+        "from": [
+          "tf-z",
+          "y"
+        ],
+        "to": [
+          "integrator-1",
+          "u"
+        ]
+      },
+      {
+        "from": [
+          "tf-z",
+          "y"
+        ],
+        "to": [
+          "graph-z",
+          "in"
+        ]
+      },
+      {
+        "from": [
+          "integrator-1",
+          "y"
+        ],
+        "to": [
+          "graph-i",
+          "in"
+        ]
+      }
+    ]
+  },
+  "run": {
+    "duration": 3.0,
+    "dt": 0.001,
+    "solver": "rk4"
+  }
+}

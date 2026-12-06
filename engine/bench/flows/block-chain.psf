@@ -1,0 +1,508 @@
+{
+  "paperboat": 1,
+  "flow": {
+    "flow": "signal",
+    "nodes": [
+      {
+        "id": "sine",
+        "type": "sine",
+        "pos": [
+          0,
+          0
+        ],
+        "params": {
+          "frequency": 0.5
+        }
+      },
+      {
+        "id": "sum-e",
+        "type": "sum",
+        "pos": [
+          0,
+          0
+        ],
+        "params": {
+          "signs": "+-"
+        }
+      },
+      {
+        "id": "pid-c",
+        "type": "pid",
+        "pos": [
+          0,
+          0
+        ],
+        "params": {
+          "kp": 2,
+          "ki": 1,
+          "kd": 0.1,
+          "n": 50,
+          "u_min": -5,
+          "u_max": 5
+        }
+      },
+      {
+        "id": "sat-u",
+        "type": "saturation",
+        "pos": [
+          0,
+          0
+        ],
+        "params": {
+          "min": -4,
+          "max": 4
+        }
+      },
+      {
+        "id": "tf-act",
+        "type": "transfer_fn",
+        "pos": [
+          0,
+          0
+        ],
+        "params": {
+          "num": "1",
+          "den": "0.05 1"
+        }
+      },
+      {
+        "id": "tf-plant",
+        "type": "transfer_fn",
+        "pos": [
+          0,
+          0
+        ],
+        "params": {
+          "num": "1",
+          "den": "1 2 1"
+        }
+      },
+      {
+        "id": "abs-1",
+        "type": "absolute",
+        "pos": [
+          0,
+          0
+        ],
+        "params": {}
+      },
+      {
+        "id": "gain-2",
+        "type": "gain",
+        "pos": [
+          0,
+          0
+        ],
+        "params": {
+          "k": 3
+        }
+      },
+      {
+        "id": "integrator-1",
+        "type": "integrator",
+        "pos": [
+          0,
+          0
+        ],
+        "params": {}
+      },
+      {
+        "id": "multiply-1",
+        "type": "arithmetic",
+        "pos": [
+          0,
+          0
+        ],
+        "params": {
+          "op": "*"
+        }
+      },
+      {
+        "id": "deadband-1",
+        "type": "deadband",
+        "pos": [
+          0,
+          0
+        ],
+        "params": {
+          "width": 0.01
+        }
+      },
+      {
+        "id": "hypot-1",
+        "type": "hypot",
+        "pos": [
+          0,
+          0
+        ],
+        "params": {}
+      },
+      {
+        "id": "derivative-1",
+        "type": "derivative",
+        "pos": [
+          0,
+          0
+        ],
+        "params": {
+          "tau": 0.01
+        }
+      },
+      {
+        "id": "saturation-2",
+        "type": "saturation",
+        "pos": [
+          0,
+          0
+        ],
+        "params": {
+          "min": -2,
+          "max": 2
+        }
+      },
+      {
+        "id": "arith-1",
+        "type": "arithmetic",
+        "pos": [
+          0,
+          0
+        ],
+        "params": {
+          "op": "*"
+        }
+      },
+      {
+        "id": "integrator-2",
+        "type": "integrator",
+        "pos": [
+          0,
+          0
+        ],
+        "params": {
+          "limit": true,
+          "lower": -1,
+          "upper": 1
+        }
+      },
+      {
+        "id": "wrap-1",
+        "type": "wrap_angle",
+        "pos": [
+          0,
+          0
+        ],
+        "params": {}
+      },
+      {
+        "id": "map-1",
+        "type": "map_range",
+        "pos": [
+          0,
+          0
+        ],
+        "params": {
+          "in_min": -3.2,
+          "in_max": 3.2,
+          "out_min": 0,
+          "out_max": 1
+        }
+      },
+      {
+        "id": "tf-osc",
+        "type": "transfer_fn",
+        "pos": [
+          0,
+          0
+        ],
+        "params": {
+          "num": "4",
+          "den": "1 0.4 4"
+        }
+      },
+      {
+        "id": "graph-y",
+        "type": "graph",
+        "pos": [
+          0,
+          0
+        ],
+        "params": {}
+      },
+      {
+        "id": "graph-z",
+        "type": "graph",
+        "pos": [
+          0,
+          0
+        ],
+        "params": {}
+      },
+      {
+        "id": "graph-osc",
+        "type": "graph",
+        "pos": [
+          0,
+          0
+        ],
+        "params": {}
+      }
+    ],
+    "edges": [
+      {
+        "from": [
+          "sine",
+          "y"
+        ],
+        "to": [
+          "sum-e",
+          "a"
+        ]
+      },
+      {
+        "from": [
+          "tf-plant",
+          "y"
+        ],
+        "to": [
+          "sum-e",
+          "b"
+        ]
+      },
+      {
+        "from": [
+          "sum-e",
+          "y"
+        ],
+        "to": [
+          "pid-c",
+          "e"
+        ]
+      },
+      {
+        "from": [
+          "pid-c",
+          "u"
+        ],
+        "to": [
+          "sat-u",
+          "u"
+        ]
+      },
+      {
+        "from": [
+          "sat-u",
+          "y"
+        ],
+        "to": [
+          "tf-act",
+          "u"
+        ]
+      },
+      {
+        "from": [
+          "tf-act",
+          "y"
+        ],
+        "to": [
+          "tf-plant",
+          "u"
+        ]
+      },
+      {
+        "from": [
+          "tf-plant",
+          "y"
+        ],
+        "to": [
+          "abs-1",
+          "u"
+        ]
+      },
+      {
+        "from": [
+          "abs-1",
+          "y"
+        ],
+        "to": [
+          "gain-2",
+          "u"
+        ]
+      },
+      {
+        "from": [
+          "gain-2",
+          "y"
+        ],
+        "to": [
+          "integrator-1",
+          "u"
+        ]
+      },
+      {
+        "from": [
+          "integrator-1",
+          "y"
+        ],
+        "to": [
+          "multiply-1",
+          "a"
+        ]
+      },
+      {
+        "from": [
+          "sine",
+          "y"
+        ],
+        "to": [
+          "multiply-1",
+          "b"
+        ]
+      },
+      {
+        "from": [
+          "multiply-1",
+          "y"
+        ],
+        "to": [
+          "deadband-1",
+          "u"
+        ]
+      },
+      {
+        "from": [
+          "deadband-1",
+          "y"
+        ],
+        "to": [
+          "hypot-1",
+          "a"
+        ]
+      },
+      {
+        "from": [
+          "sat-u",
+          "y"
+        ],
+        "to": [
+          "hypot-1",
+          "b"
+        ]
+      },
+      {
+        "from": [
+          "hypot-1",
+          "y"
+        ],
+        "to": [
+          "derivative-1",
+          "u"
+        ]
+      },
+      {
+        "from": [
+          "derivative-1",
+          "y"
+        ],
+        "to": [
+          "saturation-2",
+          "u"
+        ]
+      },
+      {
+        "from": [
+          "saturation-2",
+          "y"
+        ],
+        "to": [
+          "arith-1",
+          "a"
+        ]
+      },
+      {
+        "from": [
+          "sine",
+          "y"
+        ],
+        "to": [
+          "arith-1",
+          "b"
+        ]
+      },
+      {
+        "from": [
+          "arith-1",
+          "y"
+        ],
+        "to": [
+          "integrator-2",
+          "u"
+        ]
+      },
+      {
+        "from": [
+          "integrator-2",
+          "y"
+        ],
+        "to": [
+          "wrap-1",
+          "u"
+        ]
+      },
+      {
+        "from": [
+          "wrap-1",
+          "y"
+        ],
+        "to": [
+          "map-1",
+          "u"
+        ]
+      },
+      {
+        "from": [
+          "sat-u",
+          "y"
+        ],
+        "to": [
+          "tf-osc",
+          "u"
+        ]
+      },
+      {
+        "from": [
+          "tf-plant",
+          "y"
+        ],
+        "to": [
+          "graph-y",
+          "in"
+        ]
+      },
+      {
+        "from": [
+          "map-1",
+          "y"
+        ],
+        "to": [
+          "graph-z",
+          "in"
+        ]
+      },
+      {
+        "from": [
+          "tf-osc",
+          "y"
+        ],
+        "to": [
+          "graph-osc",
+          "in"
+        ]
+      }
+    ]
+  },
+  "run": {
+    "duration": 3.0,
+    "dt": 0.001,
+    "solver": "rk4"
+  }
+}

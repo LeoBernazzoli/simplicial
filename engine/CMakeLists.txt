@@ -369,3 +369,8 @@ if(PAPERBOAT_BUILD_TESTS)  # core-only: the run core's tests alone (tests/CMakeL
   FetchContent_MakeAvailable(Catch2)
   add_subdirectory(tests)
 endif()
+# paperboat_bench (#258): the engine's benchmark fixtures; its digests are a test (bench_identity).
+option(PAPERBOAT_BUILD_BENCH "Build paperboat_bench, the engine's benchmark (engine/bench)" ${PROJECT_IS_TOP_LEVEL})
+if(PAPERBOAT_BUILD_BENCH)
+  add_subdirectory(bench)
+endif()

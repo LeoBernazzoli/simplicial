@@ -109,6 +109,7 @@ page ── paperboat/0 ── simplicial-engine host <station> ── paperboat
   packages: `toolkit`, through `toolkit install <name> --path <dir>`; paperboat#254), icon.png (the kit's, for
   the desktop entry) and an empty engine/toolkit/ (the root's markers).
 - `engine/scratchpad/`: the scratchpad station (the built-in toolkits, no domain).
+- `engine/bench/`: `paperboat_bench`, the engine's benchmark (#258, E1): QA's two Articula-generated stations and their flows, and two built-in-block flows, run through the run core with a record sink, natively and under Wasmtime (`scripts/bench.sh`, the timing table); ctest `bench_identity` checks their records bit for bit against `identity.txt` in the `wasm-tests` build (WebAssembly's bits, the same on every platform). Its README says where each fixture came from.
 - `engine/tests/`: the Catch2 suite: `paperboat_core_tests` (the files that need only the run core, also built for WebAssembly and run under Wasmtime: `scripts/test_wasm.sh`, #255) and `paperboat_tests` (the rest, native; both run by `ctest`), its fixtures and the SDK test
   station; `solver-station/` the e2e's (a spring Model on a Scope, `web/e2e/solver.test.ts`); `module-station/` the
   station module's (a linear tank with feedthrough), driven as station.wasm by `module-host/`, a native host on
