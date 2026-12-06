@@ -2,52 +2,18 @@
 // its blocks need. Pure: reading and checking one, building one, and the self-contained rule a Save keeps: a param
 // inside refers only to the file's own parameters, or is a value; never to a flow's, a station's or Julix's variable,
 // and no block in it is linked to a station object. The shape is `SubsystemFile` in protocol.ts, from the schema.
-import { graphProblem } from "@paperboatlab/ui/flowfile";
+import { parsePss as kitParsePss, PSS_FORMAT } from "@paperboatlab/ui/flowfile";
 import { badName, inlineRef, isRef, namesIn } from "@paperboatlab/ui/canvas";
 import type { BlockDef, Graph, ParamDef, ParamValue, SubsystemFile, ToolkitNeed, ToolkitStatus, Variable, Variables } from "../protocol.ts";
 
-/** The format this app writes and reads. A newer file is refused. */
-export const PSS_FORMAT = 1;
+/** The format this app writes and reads (the kit's). A newer file is refused. */
+export { PSS_FORMAT };
 
 const isObj = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
-const isText = (v: unknown): v is string => typeof v === "string";
 
-/** A .pss's text as a subsystem file, or an error that says why not (for "Can't open x: …"). */
-export function parsePss(text: string): SubsystemFile {
-  let data: unknown;
-  try {
-    data = JSON.parse(text);
-  } catch {
-    throw new Error("it isn't a subsystem file (not JSON)");
-  }
-  if (!isObj(data) || data.paperboat === undefined) throw new Error('it isn\'t a subsystem file (no "paperboat" version)');
-  const v = data.paperboat;
-  if (!(typeof v === "number" && Number.isInteger(v) && v >= 1)) throw new Error('its "paperboat" version must be a whole number from 1');
-  if (v > PSS_FORMAT) throw new Error(`it was saved by a newer Simplicial (subsystem format ${v}; this one reads ${PSS_FORMAT})`);
-  const problem = fileProblem(data);
-  if (problem) throw new Error(`it is damaged: ${problem}`);
-  return data as SubsystemFile;
-}
-
-function fileProblem(p: Record<string, unknown>): string | null {
-  if (p.kind !== "subsystem" && p.kind !== "story") return 'kind must be "subsystem" or "story"';
-  if (!isText(p.name) || !p.name) return "it needs a name";
-  for (const k of ["version", "note", "label"]) if (p[k] !== undefined && !isText(p[k])) return `${k} must be text`;
-  if (p.toolkits !== undefined) {
-    if (!Array.isArray(p.toolkits)) return "toolkits must be a list";
-    for (const [i, t] of p.toolkits.entries()) if (!isObj(t) || !isText(t.name) || (t.version !== undefined && !isText(t.version))) return `toolkits[${i}] needs a name`;
-  }
-  if (p.params !== undefined) {
-    if (!Array.isArray(p.params)) return "params must be a list";
-    for (const [i, v] of p.params.entries()) {
-      if (!isObj(v) || !isText(v.name) || !isText(v.type)) return `params[${i}] needs a name and a type`;
-      // a default never refers to a variable: that is the flow's to set, on an instance
-      if (v.value !== undefined && !["number", "boolean", "string"].includes(typeof v.value)) return `params[${i}]: its value must be a number, true or false, or text`;
-      if (v.expr !== undefined && !isText(v.expr)) return `params[${i}]: its expr must be a formula`;
-    }
-  }
-  return graphProblem(p.flow);
-}
+/** A .pss's text as a subsystem file, or an error that says why not (for "Can't open x: …"): the kit's check, which
+ *  Malachite draws one with too. */
+export const parsePss = (text: string) => kitParsePss<SubsystemFile>(text);
 
 type Parts = Omit<SubsystemFile, "paperboat">;
 
