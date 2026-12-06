@@ -16,8 +16,9 @@ import { failureShown, fidelity, peekOf } from "./runNotch.ts";
 import { changed } from "./runSettings.ts";
 
 const AVOID: NotchAvoid[] = [".hub-fly", ".pg-flow .canvas-tools", { selector: ".pg-flow .react-flow__panel.bottom.right", yieldTo: true }];
-/** What a narrow room drops, in turn (the kit's Notch `drops`, app.css): the fidelity (Run settings is under ⋯ too); then
- *  the time's length and the keys' words, a shorter line; then the time and the speed (under ⋯). */
+/** What a narrow room drops, in turn (the kit's Notch `drops`, app.css), once the run's line has given what it can (it
+ *  shrinks from 140 to 64 px, #299): the fidelity (Run settings is under ⋯ too); then the time's length and the keys'
+ *  words; then the time and the speed (under ⋯). */
 const DROPS = ["fidelity", "short", "tight"];
 
 type Next = { defaults: RunSettings; value: RunSettings; onChange: (v: RunSettings) => void };
@@ -94,6 +95,17 @@ export function RunNotch(p: RunNotchProps) {
   const failure = failureShown(p.run, p.running, p.replay);
   const [more, setMore] = useState(false);
   const moreRef = useRef<HTMLSpanElement>(null);
+  // What the notch avoids (the Flow's canvas tools) moves when the pages slide (Navigator's page, a mode's layout); the
+  // kit measures again on the bay's resize, or when told (`pb:avoid`): told when a slide ends, its room is the page's
+  // as it now is, not as it was mid-slide (#299)
+  const stateRef = useRef<HTMLSpanElement>(null);
+  useEffect(() => {
+    const bay = stateRef.current?.closest<HTMLElement>(".bay");
+    if (!bay) return;
+    const slid = (e: TransitionEvent) => { if ((e.target as Element).matches?.(".pcol")) bay.dispatchEvent(new Event("pb:avoid")); };
+    bay.addEventListener("transitionend", slid);
+    return () => bay.removeEventListener("transitionend", slid);
+  }, []);
   // ⋯ is the kit's Popover, over its key and ending at its right edge: the notch's content may scroll and would clip
   // it. It also takes the player's speed when the notch is too narrow to show it (app.css)
   const [speedInMore, setSpeedInMore] = useState(false);
@@ -109,7 +121,7 @@ export function RunNotch(p: RunNotchProps) {
     : p.clock && <RunSpeed defaults={p.defaults} value={p.value} onChange={p.onChange} />;
   return (
     <>
-      <span className={`vh run-state run-status${p.run ? ` status-${p.run.status}` : ""}`} data-status={p.run?.status ?? ""} aria-live="polite" aria-atomic="true">{status}</span>
+      <span ref={stateRef} className={`vh run-state run-status${p.run ? ` status-${p.run.status}` : ""}`} data-status={p.run?.status ?? ""} aria-live="polite" aria-atomic="true">{status}</span>
       <Notch label="Run controls" shortcut={null} keys="Ctrl ." handle={p.handle} openOn={p.run?.id} avoid={AVOID}
         peek={peek} drops={DROPS}>
         {/* Esc closes the notch while it is open (the kit handles it); only a closed notch leaves Esc to stop a run */}

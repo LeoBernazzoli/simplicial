@@ -164,7 +164,8 @@ test("a run goes as fast as it can, then replays and scrubs; paced at 2× it tak
   const at5 = await station();
   await shot("replay-station-5s");
   const seek = async (fraction: number) => {
-    const p = await run<[number, number]>(`(() => { const b = document.querySelector('.notch-full [role=slider]').getBoundingClientRect(); return [b.x + b.width * ${fraction}, b.y + b.height / 2]; })()`);
+    const p = await page.still(`document.querySelector('.notch-full [role=slider]')`, fraction);
+    assert.ok(p, "the replay line");
     for (const type of ["mousePressed", "mouseReleased"]) await cmd("Input.dispatchMouseEvent", { type, x: p[0], y: p[1], button: "left", clickCount: 1 });
   };
   await seek(0.75);
@@ -666,3 +667,37 @@ test("a morph lands in the focus panel with the run notch hidden till it is done
   await until("landed", `!document.querySelector("body > .morph")`, 30000);
   assert.equal(await run<string>(`getComputedStyle(document.querySelector(".notch")).visibility`), "visible");
 }, { bin: STATION, flow: sineOn([], [{ from: ["sine", "y"], to: ["scope", "a"] }]) }));
+
+test("a narrow run notch keeps whatever still fits: the line gives first, a part drops only when it must (#299)", { skip, timeout: 240_000 }, () => onStation("notch-keeps", async (page, shot) => {
+  const { cmd, run, until, key } = page;
+  await timedRun(page);
+  await until("the replay keys", `document.querySelector('.notch-full [role=slider]')`);
+  await key("2", "Digit2", 50, 1);  // Alt 2: the Flow, where the canvas tools narrow the room
+  await until("the Flow", `!document.querySelector(".pg-flow").inert`);
+  await sleep(1000);  // its slide
+  const shown = (sel: string) => `(() => { const e = document.querySelector(".notch-content ${sel}"); return !!e && e.getClientRects().length > 0; })()`;
+  // the release QA's widths (simplicial#299): what 0.1.8 showed there
+  const speed = ".run-speed .select-wrap";
+  for (const [w, want] of [[1030, [".run-word", ".run-time i", speed]], [1000, [".run-word", ".run-time i", speed]], [880, [".run-time", speed]]] as const) {
+    await cmd("Emulation.setDeviceMetricsOverride", { width: w, height: 700, deviceScaleFactor: 1, mobile: false });
+    await sleep(700);  // the page lays itself out again
+    await openNotch(page);
+    await sleep(600);  // it rises, then widens
+    await shot(`notch-keeps-${w}`);
+    const at = `${w}×700, ` + await run<string>(`(() => { const c = document.querySelector(".notch-content"); return "dropped \\"" + (c.dataset.drop ?? "") + "\\", " + c.scrollWidth + " px in " + c.parentElement.clientWidth; })()`);
+    for (const sel of want) assert.ok(await run<boolean>(shown(sel)), `${at}: ${sel} fits, and shows`);
+    // what shows, shows whole: nothing scrolls out of the room
+    assert.ok(await run<boolean>(`(() => { const c = document.querySelector(".notch-content"); return c.scrollWidth <= c.clientWidth + 1; })()`), `${at}: the content fits`);
+    // and as few parts went as let it fit: with the last one back, it doesn't
+    assert.ok(await run<boolean>(`(() => {
+      const c = document.querySelector(".notch-content"), d = (c.dataset.drop ?? "").split(" ").filter(Boolean);
+      if (!d.length) return true;
+      const was = c.dataset.drop;
+      c.dataset.drop = d.slice(0, -1).join(" ");
+      const over = c.scrollWidth > c.clientWidth + 1;
+      c.dataset.drop = was;
+      return over;
+    })()`), `${at}: no part dropped that fits`);
+  }
+  await cmd("Emulation.setDeviceMetricsOverride", { width: 1440, height: 900, deviceScaleFactor: 1, mobile: false });
+}));

@@ -74,16 +74,15 @@ body { background: var(--surface-ground); color: var(--text); font: var(--size-s
 .win[data-mode="lookout"].nost .pcol { grid-template-columns: minmax(0, 1fr) var(--flw); grid-template-areas: "bd fl"; }
 /* the run notch (RunNotch.tsx, on the kit's Notch): the player in the bay's bottom edge, over no strip of its own */
 .run-player { display: contents; }
-/* a narrow room (a 960 px window; the kit's Notch `drops`, RunNotch.tsx DROPS: as few go as let it fit) drops the
-   fidelity first: Run settings is under ⋯ too */
+/* a narrow room (a 960 px window; the kit's Notch `drops`, RunNotch.tsx DROPS: as few go as let it fit) first takes
+   from the run's line, down to 64 px (it shrinks: .replay-line), so that a few px short never drop a whole part
+   (#299); then drops the fidelity: Run settings is under ⋯ too */
 :where(.notch-content[data-drop~="fidelity"]) .run-player > .run-fidelity, :where(.notch-content[data-drop~="fidelity"]) .run-player > .sep.before-fidelity { display: none; }
-/* narrower still (960 px at 125 %): the time without its length, Run and Stop by their glyphs, a shorter line, a narrower speed */
+/* narrower still (960 px at 125 %): the time without its length, Run and Stop by their glyphs, a narrower speed */
 :where(.notch-content[data-drop~="short"]) .run-player .run-time i, :where(.notch-content[data-drop~="short"]) .run-player .run-word { display: none; }
-:where(.notch-content[data-drop~="short"]) .run-player .replay-line { flex-basis: 90px; }
 :where(.notch-content[data-drop~="short"]) .run-player .select-wrap { min-width: 58px; }
 /* narrowest (960 px at 125 %): no time (the key at rest has it), the speed under ⋯ */
 :where(.notch-content[data-drop~="tight"]) .run-player .run-time, :where(.notch-content[data-drop~="tight"]) .run-player > .sep:first-of-type { display: none; }
-:where(.notch-content[data-drop~="tight"]) .run-player .replay-line { flex-basis: 64px; }
 :where(.notch-content[data-drop~="tight"]) .run-player .run-speed { display: none; }
 /* a failure keeps its words (16 characters, or all of a shorter one) while the fidelity, the keys' words and the speed drop
    first; a length, not a percentage, so the content's own width counts it (a percentage of the content is cyclic, counted as 0) */
@@ -103,8 +102,9 @@ body { background: var(--surface-ground); color: var(--text); font: var(--size-s
 /* ∞: runs until cancelled; a kit key, pressed while chosen */
 .run-more-pop .run-forever { min-width: 24px; padding: 0 6px; justify-content: center; font: var(--size-md) var(--font-mono); }
 /* the run's one line (ReplayBar.tsx): its progress while it runs, the replay's timeline after */
-/* a fixed length: the notch sizes itself to its content (a growing line would make it wrap) */
-.replay-line { position: relative; flex: 0 0 140px; height: 18px; cursor: pointer; touch-action: none; border-radius: 2px; }
+/* 140 px, never growing (the notch sizes itself to its content); in a narrow room it gives up to 76 px before the
+   notch drops a part (#299): the content is held to its room, and a shrinking line keeps it from overflowing */
+.replay-line { position: relative; flex: 0 1 auto; width: 140px; min-width: 64px; height: 18px; cursor: pointer; touch-action: none; border-radius: 2px; }
 .replay-line::before, .replay-line i.done { content: ""; position: absolute; left: 0; top: 50%; height: 3px; margin-top: -1.5px; border-radius: 2px; }
 .replay-line::before { right: 0; background: var(--line); }
 .replay-line i.done { background: var(--accent); }

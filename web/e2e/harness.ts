@@ -98,9 +98,22 @@ export async function connect(debug: number) {
   const key = async (key: string, code: string, vk: number, modifiers = 0) => {
     for (const type of ["keyDown", "keyUp"]) await cmd("Input.dispatchKeyEvent", { type, key, code, windowsVirtualKeyCode: vk, modifiers });
   };
+  /** Where `expr`'s element is, `fx` and `fy` of the way across it, once it holds still (a notch glides to its new room
+   *  after a page slides, say: a person clicks where a thing is, not where it was); null when there's nothing. */
+  const still = async (expr: string, fx = 0.5, fy = 0.5) => {
+    const where = () => run<[number, number] | null>(`(() => { const b = (${expr})?.getBoundingClientRect(); return b ? [b.x + b.width * ${fx}, b.y + b.height * ${fy}] : null; })()`);
+    let at = await where();
+    for (let i = 0; i < 30 && at; i++) {
+      await sleep(100);
+      const now = await where();
+      if (now && now[0] === at[0] && now[1] === at[1]) break;
+      at = now;
+    }
+    return at;
+  };
   /** Press the element `expr` finds with the mouse, as a person does (at its middle, real pointer events): `count` 2 double-clicks. */
   const mouse = async (expr: string, count = 1) => {
-    const at = await run<[number, number] | null>(`(() => { const b = (${expr})?.getBoundingClientRect(); return b ? [b.x + b.width / 2, b.y + b.height / 2] : null; })()`);
+    const at = await still(expr);
     assert.ok(at, `nothing at ${expr}`);
     await cmd("Input.dispatchMouseEvent", { type: "mouseMoved", x: at[0], y: at[1] });
     for (let i = 1; i <= count; i++) {
@@ -110,7 +123,7 @@ export async function connect(debug: number) {
   await cmd("Runtime.enable");
   await cmd("Page.enable");
   await cmd("Emulation.setDeviceMetricsOverride", { width: 1440, height: 900, deviceScaleFactor: 1, mobile: false });
-  return { cmd, run, until, click, mouse, key, errors, close: () => ws.close() };
+  return { cmd, run, until, click, mouse, still, key, errors, close: () => ws.close() };
 }
 
 /** Picks `item` in the kit Select labelled `label` (the first in `within`), as a person does: its well, then the menu's item. */
