@@ -60,3 +60,22 @@ no multiply-add, and without threads or relaxed SIMD. Native builds keep their f
 don't change. Simplicial's numbers change once, when it runs stations as WebAssembly modules (W4 of
 `paperboat#298 <https://github.com/paperboatlab/paperboat/issues/298>`_), and that release's notes will say
 so. Optional toolkits stay native plugins until the station module links its toolkits in.
+
+The run core's tests
+~~~~~~~~~~~~~~~~~~~~
+
+``paperboat_core_tests`` holds the test files that need only the run core: solvers, blocks, steps, the
+station, events, variables, connections, maths, vectors and lists. Natively, ctest runs them like every
+other test. CI also builds them for WebAssembly and runs them under the pinned Wasmtime:
+
+.. code-block:: sh
+
+   PRESET=wasm-tests scripts/build_wasm.sh && scripts/test_wasm.sh
+
+The ``wasm-tests`` preset makes Wasmtime the cross-compiling emulator, with exceptions on and the test data
+folder mapped in at its own path. That run is deliberately outside ``scripts/test.sh``'s sandbox: the module
+can reach nothing but the test data, while natively ``paperboat_core_tests`` runs in the sandbox with the rest.
+``paperboat_tests`` keeps everything that needs the host (the session
+and server, records, processes, installers, plugins, hubs), and those tests stay native. This build only
+checks that the module passes the tests; it doesn't compare its bits with native ones. That proof belongs to
+`simplicial#257 <https://github.com/paperboatlab/simplicial/issues/257>`_.

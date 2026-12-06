@@ -10,7 +10,7 @@
 #include <catch2/matchers/catch_matchers_floating_point.hpp>
 #include <catch2/matchers/catch_matchers_string.hpp>
 
-#include "paperboat/core/server.hpp"
+#include "paperboat/core/run.hpp"
 #include "paperboat/core/graph.hpp"
 #include "rig.hpp"
 

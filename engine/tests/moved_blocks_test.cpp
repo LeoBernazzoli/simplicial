@@ -312,11 +312,11 @@ TEST_CASE("A biproper transfer function gives outputs_for(u) without stepping") 
   auto h = make("continuous/transfer_fn", {{"num", "1 2"}, {"den", "1 1"}});  // D = 1
   for (int k = 0; k < 20; ++k) {
     const auto peek = h->outputs_for(Context{.t = k * 0.01, .dt = 0.01}, {{"u", 3.0}});
-    REQUIRE(peek);
+    REQUIRE(peek.has_value());
     CHECK(get_or(*peek, "y") == get_or(h->step(Context{.t = k * 0.01, .dt = 0.01}, {{"u", 3.0}}), "y"));
   }
   const Context ctx{.t = 0, .dt = 0.01};
-  CHECK_FALSE(make("continuous/transfer_fn", {{"num", "1"}, {"den", "1 0"}, {"domain", "z"}, {"sample_time", 0.1}})->outputs_for(ctx, {}));
+  CHECK_FALSE(make("continuous/transfer_fn", {{"num", "1"}, {"den", "1 0"}, {"domain", "z"}, {"sample_time", 0.1}})->outputs_for(ctx, {}).has_value());
 }
 
 namespace {

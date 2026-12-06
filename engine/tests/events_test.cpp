@@ -9,7 +9,7 @@
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/matchers/catch_matchers_string.hpp>
 
-#include "paperboat/core/server.hpp"
+#include "paperboat/core/run.hpp"
 #include "paperboat/core/cache.hpp"
 #include "paperboat/core/executor.hpp"
 #include "rig.hpp"

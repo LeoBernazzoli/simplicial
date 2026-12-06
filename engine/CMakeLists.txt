@@ -331,8 +331,11 @@ if(PROJECT_IS_TOP_LEVEL)
   include(CPack)
 endif()
 
-if(PAPERBOAT_BUILD_TESTS AND NOT PAPERBOAT_CORE_ONLY)
+if(PAPERBOAT_BUILD_TESTS)  # core-only: the run core's tests alone (tests/CMakeLists.txt)
   enable_testing()
+  if(CMAKE_SYSTEM_NAME STREQUAL "WASI")  # WASI has no signals: Catch2 reports a crash without its handler
+    set(CATCH_CONFIG_NO_POSIX_SIGNALS ON CACHE BOOL "" FORCE)
+  endif()
   FetchContent_Declare(Catch2
     URL https://github.com/catchorg/Catch2/archive/refs/tags/v3.16.1.tar.gz
     URL_HASH SHA256=d16bd1b8b2364918bd472cb216394acb93bde6784890df0d91bccfb3f28d777d

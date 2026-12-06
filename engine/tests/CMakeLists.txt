@@ -1,3 +1,38 @@
+# The run core's tests (#255): the test files that need only paperboat::run (the run, its blocks, the solvers),
+# with no host, process, socket or thread. Natively they are a ctest each; a WebAssembly build (PAPERBOAT_CORE_ONLY
+# with PAPERBOAT_BUILD_TESTS, CMakePresets.json's "wasm-tests") runs the same binary under Wasmtime
+# (CMAKE_CROSSCOMPILING_EMULATOR), the test data mapped in at its own path.
+if(NOT WIN32)  # Windows builds its own few below
+add_executable(paperboat_core_tests
+  solve_test.cpp
+  interactive_test.cpp
+  step_test.cpp
+  station_test.cpp
+  moved_blocks_test.cpp
+  events_test.cpp
+  variables_test.cpp
+  connection_test.cpp
+  toolkit_phase1_test.cpp
+  math_signal_test.cpp
+  matrix_test.cpp
+  vector_test.cpp
+  list_test.cpp
+)
+target_link_libraries(paperboat_core_tests PRIVATE paperboat::run Catch2::Catch2WithMain paperboat_warnings)
+target_compile_definitions(paperboat_core_tests PRIVATE PAPERBOAT_TEST_DATA="${CMAKE_CURRENT_SOURCE_DIR}/data")
+if(CMAKE_SYSTEM_NAME STREQUAL "WASI")  # Catch2's main(argc, argv) is __main_argc_argv there, in an archive nothing pulls
+  target_link_options(paperboat_core_tests PRIVATE -Wl,--undefined=__main_argc_argv)
+endif()
+if(PAPERBOAT_CORE_ONLY)
+  # One ctest for the whole binary: discovering the cases would run the emulator at build time. The compact
+  # reporter names a failed case on one line, readable in CI's log at a glance.
+  add_test(NAME paperboat_core_tests COMMAND paperboat_core_tests --reporter compact)
+  return()
+endif()
+include(Catch)
+catch_discover_tests(paperboat_core_tests)
+endif()
+
 # An install tree carries no optional toolkit (pb#297): the release guard, runnable with ctest.
 find_program(PAPERBOAT_TEST_PYTHON NAMES python3 python)
 if(PAPERBOAT_TEST_PYTHON)
@@ -53,24 +88,11 @@ add_executable(paperboat_tests
   sandbox_guard.cpp
   descriptor_test.cpp
   toolkit_install_test.cpp
-  solve_test.cpp
-  interactive_test.cpp
-  step_test.cpp
-  station_test.cpp
   core_test.cpp
-  moved_blocks_test.cpp
   analysis_test.cpp
   record_test.cpp
   cache_test.cpp
-  events_test.cpp
   speed_test.cpp
-  variables_test.cpp
-  connection_test.cpp
-  toolkit_phase1_test.cpp
-  math_signal_test.cpp
-  matrix_test.cpp
-  vector_test.cpp
-  list_test.cpp
   flow_type_test.cpp
   cli_test.cpp
   update_test.cpp

@@ -88,7 +88,7 @@ page ── paperboat/0 ── simplicial-engine host <station> ── paperboat
   packages: `toolkit`, through `toolkit install <name> --path <dir>`; paperboat#254), icon.png (the kit's, for
   the desktop entry) and an empty engine/toolkit/ (the root's markers).
 - `engine/scratchpad/`: the scratchpad station (the built-in toolkits, no domain).
-- `engine/tests/`: the Catch2 suite (`paperboat_tests`, run by `ctest`), its fixtures and the SDK test
+- `engine/tests/`: the Catch2 suite: `paperboat_core_tests` (the files that need only the run core, also built for WebAssembly and run under Wasmtime: `scripts/test_wasm.sh`, #255) and `paperboat_tests` (the rest, native; both run by `ctest`), its fixtures and the SDK test
   station; `solver-station/` the e2e's (a spring Model on a Scope, `web/e2e/solver.test.ts`); `remote-stations/{python,julia}` the out-of-process ones (`remote_test.cpp`, skipped without paperboatd).
 - `protocol/`: `schema/paperboat-0.schema.json` (the source of truth for every message) and
   `record-0.schema.json`; `gen_ts.py` writes `web/src/protocol.ts` from it (`--check` fails when stale);
