@@ -1,5 +1,5 @@
 // A station whose object writes to stdout by itself while it runs, as an FMU's runtime does
-// (#254): `--run` must still print only the protocol's JSON lines (station_test.cpp).
+// (#254), and before paperboat::main (#302): `--run` must still print only the protocol's JSON lines (core_test.cpp).
 #include <cstdio>
 #include <cstdlib>
 #include <iostream>
@@ -42,9 +42,17 @@ struct Chatty final : tk::StationObject {
   double t = 0;
 };
 
+// A library's static constructor that prints as the process starts, before main() (#302)
+const bool printed_early = [] {
+  std::printf("a static constructor's line\n");
+  return true;
+}();
+
 }  // namespace
 
 int main(int argc, char** argv) {
+  std::printf("NOISY before paperboat::main\n");  // the station's own main(), before the SDK's (#302)
+  std::cout << "and its C++ line" << std::endl;
   static const tk::Registry registry = [] {
     tk::Registry r = tk::builtins();
     r.add(tk::define_object<Chatty>("chatty", {.type = "chatty", .label = "Chatty", .role = "body", .props = {}, .links = {},

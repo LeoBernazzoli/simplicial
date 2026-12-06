@@ -502,6 +502,10 @@ TEST_CASE("a headless run prints only the protocol's JSON lines, whatever the st
   CHECK_THAT(r.stderr_text, ContainsSubstring("LOG_SOLVER | info | CVODE"));
   CHECK_THAT(r.stderr_text, ContainsSubstring("a C++ library's line"));
   CHECK_THAT(r.stderr_text, ContainsSubstring("a raw write to descriptor 1"));
+  // and what it printed before paperboat::main: in its main() and in a static constructor (#302)
+  CHECK_THAT(r.stderr_text, ContainsSubstring("NOISY before paperboat::main"));
+  CHECK_THAT(r.stderr_text, ContainsSubstring("and its C++ line"));
+  CHECK_THAT(r.stderr_text, ContainsSubstring("a static constructor's line"));
 }
 
 // --- Not a simulation: a Step flow, a run that evaluates once, and a domain's own blocks

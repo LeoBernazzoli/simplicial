@@ -9,6 +9,7 @@
 #include <optional>
 #include <stdexcept>
 #include <string>
+#include <string_view>
 #include <vector>
 
 #if defined(_WIN32)
@@ -76,6 +77,13 @@ class ProtocolOut final : std::streambuf {
   std::FILE* file_ = nullptr;
   std::ostream out_{this};
 };
+
+// `--run`'s protocol stream, once (#302): taken as the process starts, before the station's main() and its
+// static constructors print anything, when the command line asks for --run; else when paperboat::main runs it.
+ProtocolOut& protocol_out() {
+  static ProtocolOut out;
+  return out;
+}
 
 std::mutex g_restart_mutex;
 std::vector<std::string> g_restart_args;
@@ -184,6 +192,36 @@ Options parse_options(int argc, char** argv, int default_port) {
   }
   return options;
 }
+
+namespace {
+
+// A station's own command line asking for --run: only the options parse_options reads (another program that links the
+// SDK, the CLI's `run <dir> --run` say, has its own commands and is left alone), and never --catalog (it prints to stdout).
+bool asks_run(int argc, char** argv) {
+  if (argc <= 1 || !argv) return false;
+  try {
+    const Options options = parse_options(argc, argv, 0);
+    return options.run && !options.catalog;
+  } catch (const std::exception&) {
+    return false;
+  }
+}
+
+// Before every other static constructor in the station's program, as the C runtime hands them argv: ELF runs a
+// constructor with a priority (101, the first one programs may take) ahead of every one without; Mach-O and the
+// Windows CRT run them in link order. What a shared library prints as it loads still comes first (docs/stations.rst).
+#if defined(_WIN32)
+const bool g_taken_early = [] {
+  if (asks_run(__argc, __argv)) protocol_out();
+  return true;
+}();
+#else
+__attribute__((constructor(101))) void take_stdout_early(int argc, char** argv, char**) {
+  if (asks_run(argc, argv)) protocol_out();
+}
+#endif
+
+}  // namespace
 
 namespace {
 
@@ -464,8 +502,7 @@ int main(const Station& station, int argc, char** argv, int default_port) {
   }
   if (options.run) {
     try {
-      ProtocolOut protocol;
-      return run_starter(b, protocol.stream(), options.vars, options.duration) == "done" ? 0 : 1;
+      return run_starter(b, protocol_out().stream(), options.vars, options.duration) == "done" ? 0 : 1;
     } catch (const std::invalid_argument& err) {
       std::cerr << err.what() << '\n';
       return 2;
