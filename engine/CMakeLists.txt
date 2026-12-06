@@ -34,16 +34,19 @@ if(CMAKE_SYSTEM_NAME STREQUAL "WASI")
   # No absolute path of this machine in a module (__FILE__ in SUNDIALS' error macros, asserts): the engine's
   # sources, the build tree (FetchContent's _deps) and the SDK under fixed names, so a module's bytes, and its
   # sha256 in a .pst, don't depend on where it was built (clang maps the longest prefix that matches).
-  list(APPEND _pb_wasm_compile "-ffile-prefix-map=${CMAKE_CURRENT_SOURCE_DIR}=/paperboat/engine"
+  set(_pb_wasm_paths "-ffile-prefix-map=${CMAKE_CURRENT_SOURCE_DIR}=/paperboat/engine"
        "-ffile-prefix-map=${CMAKE_BINARY_DIR}=/paperboat/build")
   if(WASI_SDK_PREFIX)
-    list(APPEND _pb_wasm_compile "-ffile-prefix-map=${WASI_SDK_PREFIX}=/wasi-sdk")
+    list(APPEND _pb_wasm_paths "-ffile-prefix-map=${WASI_SDK_PREFIX}=/wasi-sdk")
   endif()
-  add_compile_options(${_pb_wasm_compile})
+  add_compile_options(${_pb_wasm_compile} ${_pb_wasm_paths})
   add_link_options(-fwasm-exceptions -lunwind)
-  # The same for code outside this directory that links the run core: a station module's own (#256).
+  # The same for code outside this directory that links the run core: a station module's own (#256). Installed
+  # (the WebAssembly SDK, paperboat#300) without this machine's paths: PaperboatConfig.cmake maps the SDK's own.
   add_library(paperboat_wasm_options INTERFACE)
-  target_compile_options(paperboat_wasm_options INTERFACE ${_pb_wasm_compile})
+  add_library(paperboat::wasm_options ALIAS paperboat_wasm_options)
+  set_target_properties(paperboat_wasm_options PROPERTIES EXPORT_NAME wasm_options)
+  target_compile_options(paperboat_wasm_options INTERFACE ${_pb_wasm_compile} "$<BUILD_INTERFACE:${_pb_wasm_paths}>")
   target_link_options(paperboat_wasm_options INTERFACE -fwasm-exceptions -lunwind)
   include(cmake/StationModule.cmake)
 endif()
@@ -244,7 +247,15 @@ if(PAPERBOAT_INSTALL)
   if(NOT PAPERBOAT_CORE_ONLY)
     list(APPEND _pb_installed paperboat_core paperboat_toolkit_host)
   endif()
+  if(CMAKE_SYSTEM_NAME STREQUAL "WASI")
+    # The WebAssembly SDK (paperboat#300): what a station module links besides the run core, and the function
+    # that builds one, so paperboat's build image builds a station without the engine's sources.
+    list(APPEND _pb_installed paperboat_wasm_options paperboat_station_entry)
+    install(FILES cmake/StationModule.cmake cmake/station_module_about.cmake DESTINATION ${PAPERBOAT_CMAKE_DIR} COMPONENT dev)
+    install(FILES cmake/station_module/CMakeLists.txt DESTINATION ${PAPERBOAT_CMAKE_DIR}/station_module COMPONENT dev)
+  endif()
   install(TARGETS ${_pb_installed} EXPORT PaperboatTargets
+          OBJECTS DESTINATION ${CMAKE_INSTALL_LIBDIR}/paperboat COMPONENT dev
           ARCHIVE DESTINATION ${CMAKE_INSTALL_LIBDIR} COMPONENT dev
           LIBRARY DESTINATION ${CMAKE_INSTALL_LIBDIR} COMPONENT runtime NAMELINK_COMPONENT dev
           RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR} COMPONENT runtime)

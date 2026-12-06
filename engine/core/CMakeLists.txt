@@ -24,6 +24,8 @@ target_link_libraries(paperboat_run
 if(CMAKE_SYSTEM_NAME STREQUAL "WASI")
   # A station module's entry (#256): its station's main() run once for the station ABI (StationModule.cmake).
   add_library(paperboat_station_entry OBJECT src/station_module.cpp)
+  add_library(paperboat::station_entry ALIAS paperboat_station_entry)
+  set_target_properties(paperboat_station_entry PROPERTIES EXPORT_NAME station_entry)
   target_link_libraries(paperboat_station_entry PRIVATE paperboat_run paperboat_warnings)
 endif()
 if(PAPERBOAT_CORE_ONLY)

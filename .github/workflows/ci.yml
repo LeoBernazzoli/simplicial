@@ -83,7 +83,7 @@ jobs:
     needs: changes
     if: ${{ !cancelled() && needs.changes.outputs.engine != 'false' }}
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 75
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
       - name: Install build tools
@@ -101,6 +101,8 @@ jobs:
       # a station's module (station.wasm, #256), built from the test station as it is and driven through the station
       # ABI by a native host on Wasmtime's C API
       - run: scripts/test_station_module.sh
+      # the same station against the installed WebAssembly SDK, as paperboat's build image builds it (paperboat#300)
+      - run: scripts/test_wasm_sdk.sh
 
   # paperboat check on a bare host: Fedora's python3 and nothing pip installs (#57). On a pull request only when the
   # engine, CMake or packaging changed (a skipped job reports success); if `changes` fails it runs anyway.

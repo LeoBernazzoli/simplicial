@@ -261,6 +261,15 @@ Simplicial's station host and JulixBase.jl both run (`simplicial#256
   program and isn't read. ``engine/cmake/station_module/`` is the project that builds it, and
   ``paperboat_add_station_module`` (``engine/cmake/StationModule.cmake``) makes a module target in any
   WebAssembly build of the engine.
+- **The WebAssembly SDK.** ``scripts/build_wasm_sdk.sh <prefix>`` installs the run core for WebAssembly under
+  ``<prefix>``: its static libraries (SUNDIALS included), headers, the module's entry and
+  ``lib/cmake/Paperboat``, whose ``find_package(Paperboat)`` defines ``paperboat_add_station_module``, with a copy
+  of the ``station_module`` project (``lib/cmake/Paperboat/station_module``) that builds against that SDK. With
+  ``PAPERBOAT_SDK=<prefix>``, ``build_station_module.sh`` uses it instead of the engine's sources, with no
+  network. Paperboat's build image carries it (`paperboat#300 <https://github.com/paperboatlab/paperboat/issues/300>`_).
+  The SDK's place is mapped to ``/paperboat/sdk``, so a module is the same bytes wherever the SDK is installed, and
+  the same as one built from the engine's sources. ``PAPERBOAT_BUILD_IMAGE`` (the image's name and version) is what
+  ``station.wasm.json`` records as ``build_image``. ``scripts/test_wasm_sdk.sh`` checks it all.
 - **The entry.** The module is a WASI reactor. A host instantiates it, calls ``_initialize``, then the station
   ABI. At ``pb_open`` the entry runs the station's ``main()`` once. Inside a module, ``paperboat::main`` keeps the
   ``Station`` for the ABI instead of serving. ``load_descriptor_file`` reads the descriptor text the host handed

@@ -40,6 +40,9 @@ page ── paperboat/0 ── simplicial-engine host <station> ── paperboat
   `station.wasm.json` beside it (its ABI, what built it, its sources' hash). A `.pst` carries it:
   `scripts/package_station.py` packs it, refusing one built from older sources, and names it in `PACKAGE.json`'s
   `module` (sha256, abi, build_image, sources; `format` stays 0), and `unpack --verify` checks it.
+  The WebAssembly build also installs as an SDK (`scripts/build_wasm_sdk.sh`: the run core's static libraries,
+  headers, `paperboat::station_entry`, `paperboat::wasm_options` and `paperboat_add_station_module`), which
+  `station_module` builds against with `PAPERBOAT_SDK`: what paperboat's build image carries (paperboat#300).
 - `engine/toolkit/`: `paperboat::toolkit`, the SDK (`Block`, `Step`, `StationObject`, `Model`: f as
   `derivatives`, g as `outputs` with or without feedthrough, #256; a hybrid one's discrete state `d()` outside x, articula#183; value types), the descriptor loader, variables and expressions, and the built-in toolkits (run core);
   `paperboat::solvers`, the solvers (RK*, SUNDIALS cvode and
