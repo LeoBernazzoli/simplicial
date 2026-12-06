@@ -112,6 +112,20 @@ if(MSVC)
 else()
   target_compile_options(paperboat_warnings INTERFACE -Wall -Wextra -Wpedantic -Wshadow -Wconversion)
 endif()
+# Our own code builds with no warning (#306): CI's Linux build makes each one an error. Only this build's, never a
+# station's that links the SDK. GCC's flow analysis warnings that misfire on the standard library's own code
+# (-Wfree-nonheap-object in std::variant's copy, GCC 16) or on a third-party header inlined into ours (pocketfft's
+# -Wmaybe-uninitialized) stay warnings.
+option(PAPERBOAT_WERROR "Treat warnings in the engine's own code as errors" OFF)
+if(PAPERBOAT_WERROR)
+  if(MSVC)
+    target_compile_options(paperboat_warnings INTERFACE $<BUILD_INTERFACE:/WX>)
+  else()
+    target_compile_options(paperboat_warnings INTERFACE $<BUILD_INTERFACE:-Werror>
+      $<BUILD_INTERFACE:$<$<CXX_COMPILER_ID:GNU>:-Wno-error=free-nonheap-object>>
+      $<BUILD_INTERFACE:$<$<CXX_COMPILER_ID:GNU>:-Wno-error=maybe-uninitialized>>)
+  endif()
+endif()
 
 # WebSocket for engine/core's server.
 if(NOT PAPERBOAT_CORE_ONLY)

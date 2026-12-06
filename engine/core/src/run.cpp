@@ -671,12 +671,12 @@ void Run::sample_times() {
       continuous_.push_back({.block = &n, .story = in_story == g_.story_of.end() ? nullptr : g_.stories.at(in_story->second).step,
                              .size = n.block->states()});
       n.block->integrated();  // its step() now gives outputs only
-    } else if (const auto r = steps || n.commented ? std::nullopt : own_rate(n)) {  // discrete, at its own hits
-      n.rate_period = r->period;
-      n.rate_offset = r->offset;
-      if (std::ranges::find(rates_, *r) == rates_.end()) rates_.push_back(*r);
-      add(rated[*r], n.def.label);
-      at_rate(id, *r);
+    } else if (const auto own = steps || n.commented ? std::nullopt : own_rate(n)) {  // discrete, at its own hits
+      n.rate_period = own->period;
+      n.rate_offset = own->offset;
+      if (std::ranges::find(rates_, *own) == rates_.end()) rates_.push_back(*own);
+      add(rated[*own], n.def.label);
+      at_rate(id, *own);
       continue;
     } else if (!pure(n) || (n.block->states() > 0 && !n.commented)) {  // state of its own, a clock, keys or randomness (cacheable false): a discrete block
       n.on_clock = true;  // it runs at the clock's hits only
@@ -1211,38 +1211,35 @@ Samples Run::pass_over(const std::vector<Node*>& order) {
   // `input` names the monitor's input it came in by, for one with several (`sample_per_input`); "" is `in`.
   const auto sample = [&](const Node& node, const toolkit::Values& shown, const toolkit::PortDef* port, const std::string& input = {}) {
     const double t = sample_time(ctx_.t);
-    const auto first = samples.size();
     if (const auto* text = toolkit::get_if<std::string>(shown, "in")) {
-      samples.push_back({.node = node.id, .t = t, .v = *text});
+      samples.push_back({.node = node.id, .port = input, .t = t, .v = *text});
     } else if (const auto* vector = toolkit::get_vector(shown, "in")) {
       if (node.def.whole_vector || settings_.mode == RunSettings::Mode::Clock) {
         // A readout or scope shows the whole vector, and a graph in a clock run draws one trace per component
         // over time: the vector is one sample. A Graph in a run-once plots it by index (x is
         // the index), useful for point series.
-        samples.push_back({.node = node.id, .t = t, .v = *vector, .components = port});
+        samples.push_back({.node = node.id, .port = input, .t = t, .v = *vector, .components = port});
       } else {
         for (std::size_t i = 0; i < vector->size(); ++i)
-          samples.push_back({.node = node.id, .t = static_cast<double>(i), .index = true, .v = (*vector)[i]});
+          samples.push_back({.node = node.id, .port = input, .t = static_cast<double>(i), .index = true, .v = (*vector)[i]});
       }
     } else if (const auto* points = toolkit::get_if<toolkit::Table>(shown, "in")) {
       if (port != nullptr && port->matrix) {
-        samples.push_back({.node = node.id, .t = t, .v = matrix_text(*points)});
+        samples.push_back({.node = node.id, .port = input, .t = t, .v = matrix_text(*points)});
       } else if (!node.def.whole_vector && settings_.mode == RunSettings::Mode::Once) {
         // A Graph in a run-once plots a list of points as a curve: the second coordinate over
         // the first (a point of one coordinate over its index).
         for (std::size_t i = 0; i < points->size(); ++i) {
           const auto& p = (*points)[i];
           const bool xy = p.size() >= 2;
-          samples.push_back({.node = node.id, .t = xy ? p[0] : static_cast<double>(i), .v = xy ? p[1] : p.empty() ? 0.0 : p[0]});
+          samples.push_back({.node = node.id, .port = input, .t = xy ? p[0] : static_cast<double>(i), .v = xy ? p[1] : p.empty() ? 0.0 : p[0]});
         }
       } else {
-        samples.push_back({.node = node.id, .t = t, .v = points_text(*points)});
+        samples.push_back({.node = node.id, .port = input, .t = t, .v = points_text(*points)});
       }
     } else {
-      samples.push_back({.node = node.id, .t = t, .v = toolkit::get_or(shown, "in")});
+      samples.push_back({.node = node.id, .port = input, .t = t, .v = toolkit::get_or(shown, "in")});
     }
-    if (!input.empty())
-      for (auto i = first; i < samples.size(); ++i) samples[i].port = input;
   };
   // The output port wired into `node`'s input `input`, for a vector's component names.
   const auto source_port = [&](const std::string& id, const std::string& input) -> const toolkit::PortDef* {
@@ -1540,7 +1537,7 @@ Samples Run::evaluate(const std::string& id) {
     return pass_over({id});
   }
   node_state(id, "running");
-  if (signature) recording_ = Recording{.node = id, .variables = {}, .logs = {}, .set_variable = false};
+  if (signature) recording_ = Recording{.node = id, .variables = {}, .logs = {}, .events = {}, .set_variable = false};
   Samples samples;
   try {
     samples = pass_over({id});
@@ -1610,10 +1607,10 @@ std::optional<std::string> Run::advance() {
     // (rk45's step, a BDF's history) was for the old one, so it starts afresh (Simulink's reset).
     const auto same = [](const std::optional<toolkit::Value>& a, const std::optional<toolkit::Value>& b) {
       if (!a || !b || a->index() != b->index()) return !a && !b;
-      if (const auto* x = std::get_if<double>(&*a)) return *x == std::get<double>(*b);
-      if (const auto* x = std::get_if<toolkit::Vector>(&*a)) return *x == std::get<toolkit::Vector>(*b);
-      if (const auto* x = std::get_if<toolkit::Table>(&*a)) return *x == std::get<toolkit::Table>(*b);
-      if (const auto* x = std::get_if<std::string>(&*a)) return *x == std::get<std::string>(*b);
+      if (const auto* u = std::get_if<double>(&*a)) return *u == std::get<double>(*b);
+      if (const auto* u = std::get_if<toolkit::Vector>(&*a)) return *u == std::get<toolkit::Vector>(*b);
+      if (const auto* u = std::get_if<toolkit::Table>(&*a)) return *u == std::get<toolkit::Table>(*b);
+      if (const auto* u = std::get_if<std::string>(&*a)) return *u == std::get<std::string>(*b);
       return false;  // a handle: taken as changed
     };
     bool changed = false;

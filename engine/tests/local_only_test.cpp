@@ -172,9 +172,9 @@ TEST_CASE("the page server answers its routes only to this computer's name, and 
                                            "/__paperboat/package/install"};
   for (const auto& route : routes) {
     INFO(route);
-    for (const std::string ok : {here, "localhost:" + std::to_string(port), "[::1]:" + std::to_string(port)})
+    for (const std::string& ok : {here, "localhost:" + std::to_string(port), "[::1]:" + std::to_string(port)})
       CHECK_FALSE(status_of(port, route, ok).starts_with("HTTP/1.1 403"));
-    for (const std::string rebound : {"evil.example:" + std::to_string(port), std::string("localhost.evil.example"), std::string()})
+    for (const std::string& rebound : {"evil.example:" + std::to_string(port), std::string("localhost.evil.example"), std::string()})
       CHECK(status_of(port, route, rebound).starts_with("HTTP/1.1 403"));
   }
 

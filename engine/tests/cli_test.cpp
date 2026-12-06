@@ -259,11 +259,11 @@ TEST_CASE("StationManager mirrors its records into the legacy dir for an older J
     core::StationManager::unregister_running_station(mock.port);
   }
   // and the local ones, a path too, are kept
-  for (const std::string local : {"ws://127.0.0.1:" + std::to_string(mock.port) + "/__paperboat/share", "ws://[::1]:" + std::to_string(mock.port)}) {
+  for (const std::string& local : {"ws://127.0.0.1:" + std::to_string(mock.port) + "/__paperboat/share", "ws://[::1]:" + std::to_string(mock.port)}) {
     mock.ws_url = local;
     core::StationManager::register_running_station(mock);
-    const auto listed = core::StationManager::list_running_stations();
-    CHECK(std::ranges::any_of(listed, [&](const core::RunningStation& r) { return r.port == mock.port && r.ws_url == local; }));
+    const auto found = core::StationManager::list_running_stations();
+    CHECK(std::ranges::any_of(found, [&](const core::RunningStation& r) { return r.port == mock.port && r.ws_url == local; }));
     core::StationManager::unregister_running_station(mock.port);
   }
   mock.ws_url.clear();

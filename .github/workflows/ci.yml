@@ -47,7 +47,7 @@ jobs:
           path: ~/.cache/ccache
           key: ccache-engine-${{ github.sha }}
           restore-keys: ccache-engine-
-      - run: scripts/build.sh -DPAPERBOAT_BUILD_TESTS=ON
+      - run: scripts/build.sh -DPAPERBOAT_BUILD_TESTS=ON -DPAPERBOAT_WERROR=ON  # no warning in our own code (#306)
       # the toolkit registry is the platform's toolkits.toml (#132): a paperboat checkout beside this one, as in development
       - name: Toolkit registry
         run: git clone -q --depth 1 https://github.com/paperboatlab/paperboat.git "$GITHUB_WORKSPACE/../paperboat"

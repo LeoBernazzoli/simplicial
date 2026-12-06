@@ -270,12 +270,12 @@ ix::HttpResponsePtr station_route(const std::string& path, const ix::HttpRequest
       };
       // nothing it throws may leave the thread: that ends the page server (a toolkits.toml it can't read, say)
       try {
-        for (const auto& name : installing.missing) {
+        for (const auto& toolkit_name : installing.missing) {
           const auto all = toolkit::list_toolkits(toolkit::find_repo_root());
-          if (std::ranges::any_of(all, [&](const toolkit::ToolkitEntry& t) { return t.name == name && t.installed; })) continue;
-          installing.stage = "installing " + name;
+          if (std::ranges::any_of(all, [&](const toolkit::ToolkitEntry& t) { return t.name == toolkit_name && t.installed; })) continue;
+          installing.stage = "installing " + toolkit_name;
           StationManager::write_start_record(installing);
-          if (const auto r = toolkit::install_toolkit(name, {}, {}, {}, line); !r.ok) return fail(name + ": " + r.message);
+          if (const auto r = toolkit::install_toolkit(toolkit_name, {}, {}, {}, line); !r.ok) return fail(toolkit_name + ": " + r.message);
         }
         const int pid = ProcessRunner::run_detached({platform::exe_path().string(), "start", installing.dir.string(), "--port", std::to_string(port)},
                                                     {}, {}, start_log(port));
