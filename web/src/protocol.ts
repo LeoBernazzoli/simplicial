@@ -890,6 +890,8 @@ export type ServerMsg =
     status: RunStatus;
     /** How the run's solver took part. none: nothing followed it (no station object is a Model, no block's solver is auto, nothing in the flow is continuous: a Sine, an Integrator), so the solver settings changed nothing; only the clock step did. clock: it integrated, but its steps stopped at every clock step (a fixed-step solver, or discrete blocks), so a max step above the clock step changed nothing. solver: the run's steps were the adaptive solver's own. Absent: a run that failed before it started. */
     integrated?: "none" | "clock" | "solver";
+    /** Why a failed run failed, when its host knows better than any block (paperboat#301): Paperboat's station host says so when a station's module ran out of its memory or stopped. The run notch shows it. Absent: the run's logs say why. */
+    error?: string;
   }
   | {
     type: "run.sample_times";

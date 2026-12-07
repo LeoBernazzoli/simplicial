@@ -71,3 +71,22 @@ test("run.sample_times: the run's resolved sample times, by node, for View › S
   assert.deepEqual(play([{ type: "run.sample_times", run: "old", nodes: {} }], s).sampleTimes, nodes, "another run's are ignored");
   assert.deepEqual(play([{ type: "run.started", run: "r2" }], s).sampleTimes, {}, "a new run starts without the last one's");
 });
+
+test("a run's error: its host's (run.finished.error), and the last error it logged that names no block", () => {
+  const s = play([
+    { type: "run.started", run: "r1" },
+    { type: "log", level: "error", text: "pid1: diverged", node: "pid1" },
+    { type: "log", level: "warn", text: "slow" },
+    { type: "log", level: "error", text: "run setting dt must be more than 0" },
+    { type: "run.finished", run: "r1", status: "failed" },
+  ]);
+  assert.equal(s.run?.status, "failed");
+  assert.equal(s.run?.logged, "run setting dt must be more than 0");
+  assert.equal(s.run?.error, undefined);
+  // an error after the run says nothing of it; the next run starts without it
+  assert.equal(play([{ type: "log", level: "error", text: "bad message" }], s).run?.logged, s.run?.logged);
+  assert.equal(play([{ type: "run.started", run: "r2" }], s).run?.logged, undefined);
+  const oom = "the station ran out of memory: a station may use 1 GiB";
+  const host = play([{ type: "run.started", run: "r3" }, { type: "run.finished", run: "r3", status: "failed", error: oom }]);
+  assert.equal(host.run?.error, oom);
+});

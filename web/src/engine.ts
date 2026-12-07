@@ -17,6 +17,12 @@ export type RunState = {
   pacedFrom?: { at: number; simTime?: number; progress: number };
   /** How its solver took part (run.finished.integrated): Run settings says what changes nothing. */
   integrated?: "none" | "clock" | "solver";
+  /** Why it failed, as its host said (run.finished.error: a station module that ran out of memory in Paperboat's
+   *  station host). The run notch says it before anything else. */
+  error?: string;
+  /** The last error it logged that names no block (a setting the station refused): the run notch says it when no
+   *  block failed the run. */
+  logged?: string;
 };
 
 /** Each block's resolved sample time in the last run (run.sample_times, #126), by node id. */
@@ -338,7 +344,7 @@ export function reduce(s: EngineState, m: Action): EngineState {
       return s.run?.id === m.run ? { ...s, run: { ...s.run, progress: m.fraction } } : s;
     case "run.finished":
       // What never got its turn (the run failed or was cancelled first) is no longer waiting.
-      return s.run?.id === m.run ? { ...s, run: { ...s.run, status: m.status, integrated: m.integrated }, active: [], queued: [] } : s;
+      return s.run?.id === m.run ? { ...s, run: { ...s.run, status: m.status, integrated: m.integrated, error: m.error }, active: [], queued: [] } : s;
     case "run.sample_times":
       return s.run?.id === m.run ? { ...s, sampleTimes: m.nodes } : s;
     case "run.speed":
@@ -381,8 +387,12 @@ export function reduce(s: EngineState, m: Action): EngineState {
       for (const one of m.list) out = reduce(out, one);
       return { ...out, traceVersion: s.traceVersion + 1 };
     }
-    case "log":
-      return { ...s, logs: pushLog(s.logs, { level: m.level, text: m.text, node: m.node }) };
+    case "log": {
+      const logs = pushLog(s.logs, { level: m.level, text: m.text, node: m.node });
+      // an error that names no block, while a run runs: why the run fails, if it does
+      const run = m.level === "error" && !m.node && s.run?.status === "running" ? { ...s.run, logged: m.text } : s.run;
+      return { ...s, logs, run };
+    }
     case "replay.start": {
       const replay = replayAt(s, runSpan(s.traces, s.sceneHistory)?.[1] ?? 0);
       return replay ? { ...s, replay } : s;

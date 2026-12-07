@@ -69,7 +69,9 @@ and End) to scrub, the replay's speed (0.1× to 10×, or **Custom…**: any from
 the run ended; the speed and loop you picked stay for the next replay.
 The Board's instruments, the Station page and the 3D view follow the playhead. A flow needs no Scope
 to be replayed: when the Station moved, its moves are the timeline, so ▶ replays the Station alone
-(← and → then step a frame of the Station at a time). A run that failed or was stopped replays up to
+(← and → then step a frame of the Station at a time). A run that failed says why in the run controls:
+a station that ran out of memory, the block that failed it, or the run's own error when no block did
+(a run setting the station refused). A run that failed or was stopped replays up to
 where it stopped; a run that neither plotted nor moved the Station has nothing to replay. A long run
 keeps the Station's moves within a budget (20 000 frames or about 64 MB): past it, every other frame
 goes, evenly over the whole run, and the first and last stay; **⋯** then says how much the replay keeps. To watch a run as it
