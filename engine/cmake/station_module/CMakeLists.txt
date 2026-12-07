@@ -1,5 +1,5 @@
-# Builds a station's module, station.wasm (#256), from its folder as it is (STATION_DIR): its main.cpp and every
-# .cpp under domain/, against the engine's run core (PAPERBOAT_ENGINE_DIR, this checkout's by default, or an installed
+# Builds a station's module, station.wasm (#256), from its folder as it is (STATION_DIR): its main.cpp, every .cpp
+# under domain/ and every .c there, compiled as C (#346: a Modelica external function's C sources), against the engine's run core (PAPERBOAT_ENGINE_DIR, this checkout's by default, or an installed
 # WebAssembly SDK, PAPERBOAT_SDK). Configure
 # with wasi-sdk's toolchain; scripts/build_station_module.sh does it all. The station's own CMakeLists.txt is for
 # its native program and isn't read.
@@ -33,6 +33,6 @@ else()
   add_subdirectory("${PAPERBOAT_ENGINE_DIR}" paperboat EXCLUDE_FROM_ALL)
 endif()
 
-file(GLOB_RECURSE domain_sources CONFIGURE_DEPENDS "${STATION_DIR}/domain/*.cpp")
+file(GLOB_RECURSE domain_sources CONFIGURE_DEPENDS "${STATION_DIR}/domain/*.cpp" "${STATION_DIR}/domain/*.c")
 paperboat_add_station_module(station_module STATION_DIR "${STATION_DIR}" SOURCES "${STATION_DIR}/main.cpp" ${domain_sources} INCLUDE_DIRS "${STATION_DIR}"
                              TOOLKITS ${STATION_TOOLKITS})

@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # usage: scripts/build_station_module.sh <station dir> [<out dir>] : build a station's module, station.wasm (#256),
-# from the station's folder as it is (main.cpp and domain/*.cpp) with the pinned toolchain (WASI_SDK_PREFIX, else
+# from the station's folder as it is (main.cpp, domain/*.cpp and domain/*.c) with the pinned toolchain (WASI_SDK_PREFIX, else
 # scripts/wasm_toolchain.sh's), into <out dir> (default <station dir>/build-wasm), with station.wasm.json beside it
 # (its ABI, build and sources' hash, for package_station.py). Prints the module's path.
 # Toolkits to link in: STATION_TOOLKITS (static WebAssembly libraries, ;-separated). Against an installed WebAssembly

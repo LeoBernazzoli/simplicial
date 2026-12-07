@@ -258,7 +258,9 @@ Simplicial's station host and JulixBase.jl both run (`simplicial#256
 
    scripts/build_station_module.sh <station dir> [<out dir>]   # prints <out dir>/station.wasm
 
-- **What goes in.** The station's ``main.cpp`` and every ``.cpp`` under ``domain/``, unchanged, with the run core,
+- **What goes in.** The station's ``main.cpp`` and every ``.cpp`` under ``domain/``, unchanged, and every ``.c``
+  there, compiled as C (a Modelica external function's C sources, which Articula copies under
+  ``domain/externals/``; `#346 <https://github.com/paperboatlab/simplicial/issues/346>`_), with the run core,
   the built-in toolkits, any toolkits given as static WebAssembly libraries (``STATION_TOOLKITS``), and the
   module's entry (``core/src/station_module.cpp``). The station's own ``CMakeLists.txt`` builds its native
   program and isn't read. ``engine/cmake/station_module/`` is the project that builds it, and
