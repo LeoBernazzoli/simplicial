@@ -20,11 +20,10 @@
 
 namespace paperboat::core {
 
-// The descriptor's default variables with `vars` (name, text) set over them, each value
-// read as its variable's type. Throws std::invalid_argument.
 // `vars` (name, text) set over the variable list `list`, each value read as its variable's type. Throws
 // std::invalid_argument.
 json set_variables(json list, const std::vector<std::pair<std::string, std::string>>& vars);
+// The descriptor's default variables with `vars` set over them, as set_variables.
 json with_vars(const toolkit::Catalog& catalog, const std::vector<std::pair<std::string, std::string>>& vars);
 
 // What a flow file (`--psf`) runs headless (#253), read as the page reads it: its flow, the
@@ -99,6 +98,9 @@ class Page {
   virtual FlowStart flow_start(const json& psf) = 0;
   // A run, as run() (run.hpp) with `settings` over the station's: every message through `emit`, every sample through
   // `records` (null: as `signal` messages through emit), live inputs from `live`. Returns its status.
+  // A session calls run() on a thread of its own, one run at a time (it stops and joins one before the next), and goes
+  // on calling show(), values(), analyse() and flow_start() on its socket's thread while the run goes: a Page answers
+  // those during a run (Paperboat's station host gives a run its own module instance).
   virtual std::string run(const std::string& id, const json& graph, const json& station, const json& variables,
                           const json& settings, const Emit& emit, const Records& records, const LiveRun& live,
                           const std::stop_token& stop) = 0;
