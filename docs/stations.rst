@@ -14,7 +14,7 @@ C++ stations
 Any newer 0.x SDK satisfies it, since the engine's C++ API only adds within 0.x: a station written for 0.1 builds
 against 0.2 unchanged. 1.0 will refuse it, and an SDK older than the one a station asks for refuses it too.
 
-**Packing a C++ station.** From the next Simplicial release after 0.2.0, ``paperboat pack`` builds a C++ station's
+**Packing a C++ station.** From Simplicial 0.3.0, ``paperboat pack`` builds a C++ station's
 module, ``station.wasm``, itself when it is missing or stale (a station whose ``station.toml`` says
 ``language = "cpp"`` and that has a ``main.cpp``). Stale is: built from other sources than ``main.cpp`` and
 ``domain/`` now, bytes changed since its build, a ``station.wasm.json`` that doesn't give them, or an ABI older than
@@ -23,14 +23,14 @@ the engine's. ``pack`` runs ``paperboat module build <station>`` (``$PAPERBOAT_B
 compiler. It then checks the new module as it checks any, and packs it into the ``.pst``. With no podman or docker
 it refuses and writes no ``.pst``: *pack builds a C++ station's module first, and it didn't build: a station's module
 is built in Paperboat's build image, which needs podman or docker, and neither is here: install podman (podman.io),
-then try again*. With no ``paperboat`` to run it says *install Paperboat, then pack again*. Paperboat 0.3.1's
-``module build`` refuses; it builds from the next Paperboat release. Simplicial 0.2.0's ``pack`` builds no module:
-it packs a station without one as it is, and refuses a stale one, saying to rebuild it with
-``scripts/build_station_module.sh``. A Python or Julia station packs as before.
+then try again*. With no ``paperboat`` to run it says *install Paperboat, then pack again*. It needs Paperboat
+0.4.0 or newer: 0.3.1's ``module build`` refuses, and its build image doesn't compile ``domain/*.c``.
+Simplicial 0.2.0's ``pack`` builds no module: it packs a station without one as it is, and refuses a stale one,
+saying to rebuild it with ``scripts/build_station_module.sh``. A Python or Julia station packs as before.
 
 **A station module built before 0.2.0.** A station's module records its own sha256 in ``station.wasm.json`` when it
 is built, and ``pack`` refuses a module whose bytes are no longer those. A module built before 0.2.0 has no sha256.
-From the next release after 0.2.0, ``pack`` builds such a module again itself, as above.
+From 0.3.0, ``pack`` builds such a module again itself, as above.
 :doc:`technical_manual` has what a module holds.
 
 A block of numbers
