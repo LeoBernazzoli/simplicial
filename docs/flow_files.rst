@@ -112,6 +112,15 @@ not a child of a station.
    Variables (``value`` is the default) with an optional ``label``; ``unit``, ``min``, ``max``,
    ``options`` and ``group`` shape the field in an instance's inspector.
 
+``toolkits``
+   The optional toolkits its blocks come from, each a ``name`` and a ``version`` range, which Save writes as
+   ``^x.y.z``. A range is Paperboat's (``paperboat package check`` reads it; the grammar is ``src/lib/version.cpp``
+   in paperboat): ``^1.2.3`` (that version or newer with the same major; a 0.x is not locked to its minor),
+   ``>=``, ``<=`` or ``<`` a version, ``1.2.3`` or ``=1.2.3`` exactly, ``*`` or none for any; parts separated by
+   spaces or commas must all fit (``>=1.0.0 <2.0.0``). Every version has its three numbers (a ``v`` before them and a
+   ``-`` or ``+`` suffix after are read): ``^0.1``, ``0.1``, ``>=0.1``, ``~0.1.0``, ``>1.0.0`` and ``1.x`` aren't
+   ranges, and one of them makes the check refuse the file's whole list.
+
 ``flow``
    The inside, with its In and Out blocks as its ports, and ``ports``, ``expose`` and ``release`` as a
    group has them.
@@ -141,7 +150,9 @@ words, and the one install known to fit (**Install control 0.3.1**, **Update con
 version than the file was made with is said and nothing is offered. Installing runs ``paperboat package install``
 and restarts the station to load the blocks; a refusal says the resolver's words, with **Details** in the Console.
 Its blocks stay lost blocks until then. The line stays until every need is met or you hide it (×), which lasts
-until the file opens again.
+until the file opens again. When the check itself is refused (a range it can't read refuses the whole list), the line
+still shows, each row saying it couldn't be checked in the CLI's words, with nothing offered and **Details** in the
+Console.
 
 The page's server
 -----------------

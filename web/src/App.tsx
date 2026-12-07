@@ -47,7 +47,7 @@ import { BlockLibrary } from "./flow/BlockLibrary.tsx";
 import { toFlow, toGraph } from "./flow/flowGraph.ts";
 import { MaskDialog } from "./flow/MaskDialog.tsx";
 import { buildPss, neededToolkits, outsideRefs, parsePss, pssFrom, resolveMasks } from "./flow/pss.ts";
-import { needRows, needsText, needsTitle, pssNeeds, refusedWords } from "./needs.ts";
+import { needRows, needsText, needsTitle, pssNeeds, refusedRows, refusedText, refusedWords } from "./needs.ts";
 import { collapseLinks, expandLink, linkGroup, relinked, resolveLinks, sha256, type LinkNote } from "./flow/pssLinks.ts";
 import { fromGraph } from "./flow/flowGraph.ts";
 import { canArrangeFlow } from "./flow/flowLayout.ts";
@@ -156,7 +156,7 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
   useEffect(() => writeStored("simplicial.page", page), [page]);
   useEffect(() => writeStored("simplicial.hidden", hidden), [hidden]);
   const [consoleOpen, setConsoleOpen] = useState(false);
-  const [fileNeeds, setFileNeeds] = useState<{ file: string; f: SubsystemFile; rows: NeedRow[] }[]>([]);  // NeedsNotice, a .pss each
+  const [fileNeeds, setFileNeeds] = useState<{ file: string; f: SubsystemFile; rows: NeedRow[]; refused?: boolean }[]>([]);  // NeedsNotice, a .pss each
   const [search, setSearch] = useState<null | { at?: { x: number; y: number } }>(null);
   const [library, setLibrary] = useState(false);  // the block library, from the Flow's Add block
   const [maskOf, setMaskOf] = useState<string | null>(null);  // the group whose parameters (mask) are shown
@@ -766,10 +766,15 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
     if (!asked.length) return;
     const checks = await checkNeeds(asked);
     if (!checks) return;
+    if (!Array.isArray(checks)) {  // the CLI refused the list: every row says so, in its words (#330)
+      const rows = refusedRows(asked, checks.refused);
+      setFileNeeds((all) => [...all.filter((n) => n.file !== what), { file: what, f, rows, refused: true }]);
+      return;
+    }
     const fresh = needRows(checks, f, state.toolkits, state.blocks);
     setFileNeeds((all) => {
       // a refusal stays said while the need is still unmet
-      const was = all.find((n) => n.file === what)?.rows ?? [];
+      const was = all.find((n) => n.file === what && !n.refused)?.rows ?? [];  // not a refused check's "couldn't be checked"
       const rows = fresh.map((r) => ({ ...r, ...(r.state !== "ok" && was.find((x) => x.name === r.name && x.work?.state === "failed")?.work ? { work: was.find((x) => x.name === r.name)!.work } : {}) }));
       return [...all.filter((n) => n.file !== what), ...(needShown(rows).length ? [{ file: what, f, rows }] : [])];
     });
@@ -1064,7 +1069,7 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
             {ws && <HubFiles open={fly} onClose={() => setFly(false)} name={ws.name} load={() => listHub(rootOf(ws)!)} active={file?.path} onOpen={openHubFile} />}
             {opened && <ExampleBanner name={opened.name} folder={opened.to && tilde(opened.to, userHome)} onCopy={() => void copyExampleTo()} />}
             {fileNeeds.map((n) => (
-              <NeedsNotice key={n.file} title={needsTitle(n.file, n.rows)} text={needsText(n.rows)} needs={n.rows}
+              <NeedsNotice key={n.file} title={needsTitle(n.file, n.rows)} text={n.refused ? refusedText(n.rows) : needsText(n.rows)} needs={n.rows}
                 onInstall={(r) => void installNeeds(n.file, [r])} onInstallAll={(rs) => void installNeeds(n.file, rs)}
                 onFind={() => void openPackages().catch((e) => failed("Can't open the Launcher", e))} onDetails={needDetails}
                 onHide={() => setFileNeeds((all) => all.filter((x) => x.file !== n.file))} />

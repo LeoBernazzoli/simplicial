@@ -2,7 +2,8 @@
 // shows the kit's NeedsNotice at the top of the bay, from `paperboat package check` (a stand-in CLI here): a row per
 // toolkit, with the file's lost blocks it brings, and the one key that fits. A refused install says the CLI's words
 // and its Details are in the Console; installing again works, ticks the row and restarts the station; Find in
-// Packages… opens the Launcher's Packages page; × hides the line until the file opens again.
+// Packages… opens the Launcher's Packages page; × hides the line until the file opens again. A check the CLI refuses (a
+// range it can't read refuses the whole list, #330) still shows the notice, each row in the CLI's words.
 import assert from "node:assert/strict";
 import { spawn, spawnSync, type ChildProcess } from "node:child_process";
 import fs from "node:fs";
@@ -13,7 +14,7 @@ import { browser, connect, ENGINE, missing, port, ROOT, sleep, STATION } from ".
 
 const PSS = {
   paperboat: 1, kind: "subsystem", name: "lift-control",
-  toolkits: [{ name: "control", version: "^0.3.1" }, { name: "vision", version: "^0.1" }],
+  toolkits: [{ name: "control", version: "^0.3.1" }, { name: "vision", version: "^0.1.0" }],
   flow: {
     nodes: [{ id: "in1", type: "inport", pos: [0, 0] }, { id: "k", type: "lqr", pos: [120, 0] }, { id: "cam", type: "camera", pos: [120, 80] },
       { id: "out1", type: "outport", pos: [240, 0] }],
@@ -35,7 +36,7 @@ test("a .pss's needs: the notice, a refused install and its Details, an install 
   // the stand-in CLI: check answers control missing (0.3.1 fits) and vision in no index; the first install is
   // refused, the second goes in; what it is asked is kept
   const cli = path.join(tmp, "paperboat"), said = path.join(tmp, "said"), tries = path.join(tmp, "tries");
-  const rows = [row("control", { range: "^0.3.1", install: { package: "control", version: "0.3.1", update: false } }), row("vision", { range: "^0.1", state: "unknown" })];
+  const rows = [row("control", { range: "^0.3.1", install: { package: "control", version: "0.3.1", update: false } }), row("vision", { range: "^0.1.0", state: "unknown" })];
   fs.writeFileSync(cli, `#!/bin/sh\nprintf '%s\\n' "$*" >> ${said}\ncase "$1 $2" in\n`
     + `  "package check") echo '${JSON.stringify(rows)}'; exit 0 ;;\n`
     + `  "package install") echo x >> ${tries}; [ "$(wc -l < ${tries})" -gt 1 ] && exit 0; echo "control can't be installed: ControlSystems 1.10 needs Polynomials 4" >&2; echo "you have 3.2 (from mpc)" >&2; exit 1 ;;\n`
@@ -73,7 +74,7 @@ test("a .pss's needs: the notice, a refused install and its Details, an install 
     assert.match(await rowText("control"), /toolkit · its block lqr/);
     assert.match(await rowText("control"), /isn't installed: package control 0\.3\.1 fits/);
     assert.match(await rowText("vision"), /isn't in any index you have/);
-    assert.match(asked(), /package check --needs \[\{"kind":"toolkit","name":"control","range":"\^0\.3\.1"\},\{"kind":"toolkit","name":"vision","range":"\^0\.1"\}\] --json/);
+    assert.match(asked(), /package check --needs \[\{"kind":"toolkit","name":"control","range":"\^0\.3\.1"\},\{"kind":"toolkit","name":"vision","range":"\^0\.1\.0"\}\] --json/);
 
     // refused: the CLI's words on the row, nothing changed, and all of it in the Console
     await click('.needs-row[data-need="control"] button', "Install control 0.3.1");
@@ -100,6 +101,50 @@ test("a .pss's needs: the notice, a refused install and its Details, an install 
     await until("installed", `document.querySelector('.needs-row[data-need="control"]')?.textContent.includes("installed 0.3.1 · restarting the station")`, 20000);
     await shot("installed");
     assert.match(asked(), /package install control@0\.3\.1\n.*package install control@0\.3\.1/s);
+  } finally {
+    await Promise.race([page?.cmd("Browser.close"), sleep(2000)]);
+    page?.close();
+    for (const k of kids) k.kill();
+    spawnSync("pkill", ["-f", "--", `--user-data-dir=${profile}`]);
+    await sleep(500);
+    fs.rmSync(tmp, { recursive: true, force: true });
+  }
+});
+
+test("a .pss's needs the CLI refuses to check (a range it can't read, #330): the notice, every row failed in its words, Details", { skip: missing, timeout: 120_000 }, async () => {
+  const tmp = fs.mkdtempSync(path.join(process.env.SIMPLICIAL_E2E_TMP ?? os.tmpdir(), "simplicial-e2e-needs-refused-"));
+  const folder = path.join(tmp, "flows"), profile = path.join(tmp, "profile");
+  fs.mkdirSync(folder);
+  fs.writeFileSync(path.join(folder, "lift.psf"), JSON.stringify(FLOW));
+  fs.writeFileSync(path.join(folder, "lift-control.pss"), JSON.stringify({ ...PSS, toolkits: [{ name: "control", version: "^0.3.1" }, { name: "meshop", version: "^0.1" }] }));
+  // the stand-in CLI refuses the list as paperboat's does (src/cli/main.cpp package_check: exit 2, one line)
+  const cli = path.join(tmp, "paperboat");
+  fs.writeFileSync(cli, `#!/bin/sh\ncase "$1 $2" in\n  "package check") echo "paperboat: meshop: '^0.1' isn't a range Paperboat reads" >&2; exit 2 ;;\nesac\nexit 1\n`, { mode: 0o755 });
+  const env = { ...process.env, PAPERBOAT_HOME: path.join(tmp, "home"), PAPERBOAT_ROOT: ROOT, PAPERBOAT_BIN: cli };
+  const [station, web, debug] = [port(), port(), port()];
+  const kids: ChildProcess[] = [
+    spawn(STATION, ["--port", String(station)], { cwd: folder, env, stdio: "ignore" }),
+    spawn(ENGINE, ["web", "start", "--port", String(web), "--host", "127.0.0.1", "--folder", folder], { cwd: folder, env, stdio: "ignore" }),
+  ];
+  const [bin, pre] = browser()!;
+  const flatpak = bin === "flatpak" ? [`--filesystem=${tmp}`] : [];
+  kids.push(spawn(bin, [...pre.slice(0, 1), ...flatpak, ...pre.slice(1), "--headless=new", "--disable-gpu", ...(process.env.CI ? ["--no-sandbox"] : []), `--remote-debugging-port=${debug}`,
+    `--user-data-dir=${profile}`, "--no-first-run", "about:blank"], { stdio: "ignore" }));
+  let page: Awaited<ReturnType<typeof connect>> | undefined;
+  try {
+    page = await connect(debug);
+    const { cmd, run, until, click } = page;
+    for (let i = 0; i < 80; i++) { try { await fetch(`http://127.0.0.1:${web}/`); break; } catch { await sleep(250); } }
+    await cmd("Page.navigate", { url: `http://127.0.0.1:${web}/?station=ws://localhost:${station}&open=:lift.psf` });
+    const notice = `document.querySelector(".needs-notice")`;
+    await until("the notice", notice, 40000);
+    assert.equal(await run<string>(`${notice}.getAttribute("aria-label")`), "lift-control.pss needs 2 packages.");
+    assert.match(await run<string>(`${notice}.textContent`), /Paperboat couldn't check them, so nothing is offered/);
+    const rowText = (n: string) => run<string>(`document.querySelector('.needs-row[data-need="${n}"].failed')?.textContent ?? ""`);
+    for (const n of ["control", "meshop"]) assert.match(await rowText(n), /couldn't be checked · meshop: '\^0\.1' isn't a range Paperboat reads/);
+    assert.equal(await run<number>(`[...document.querySelectorAll(".needs-notice button")].filter((b) => /^(Install|Update|Find)/.test(b.textContent.trim())).length`), 0);  // nothing offered
+    await click('.needs-row[data-need="meshop"] button', "Details");
+    await until("the Console with its words", `document.querySelector('[aria-label="Console"]')?.textContent.includes("isn't a range Paperboat reads")`);
   } finally {
     await Promise.race([page?.cmd("Browser.close"), sleep(2000)]);
     page?.close();

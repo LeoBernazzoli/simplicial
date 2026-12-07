@@ -42,3 +42,18 @@ export function refusedWords(name: string, why: string): string {
     .map((l) => l.replace(/^paperboat:\s*/, "").replace(new RegExp(`^${name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")} can't be installed:\\s*`), ""));
   return `can't be installed · ${lines.join("; ")} · nothing was changed`;
 }
+
+/** The check refused the whole list (simplicial#330: one range it can't read, `^0.1`, refuses them all): a row per need,
+ *  each failed with the CLI's words ("couldn't be checked · meshop: '^0.1' isn't a range Paperboat reads"), nothing
+ *  offered, and all it said under Details. Never no notice at all. */
+export function refusedRows(needs: Need[], why: string): NeedRow[] {
+  const said = why.split("\n").map((l) => l.trim().replace(/^paperboat:\s*/, "")).filter(Boolean)[0] ?? "paperboat package check failed";
+  return needs.map((n) => ({
+    kind: n.kind, name: n.name, range: n.range, state: "unknown", have: null, from: null, install: null,
+    work: { state: "failed", text: `couldn't be checked · ${said}`, why },
+  }));
+}
+
+/** What a refused check means meanwhile. */
+export const refusedText = (rows: NeedCheck[]) =>
+  `Paperboat couldn't check ${rows.length === 1 ? "it" : "them"}, so nothing is offered; ${rows.length === 1 ? "its" : "their"} blocks stay as lost blocks until ${rows.length === 1 ? "it is" : "they are"} installed.`;

@@ -128,11 +128,15 @@ export const openInMalachite = async (hub: string) => void (await ask(`/__paperb
 export const manageRuntimes = async () => void (await ask("/__paperboat/launcher", page()));
 /** Find in Packages… (a need no index has): the Launcher on its Packages page. */
 export const openPackages = async () => void (await ask("/__paperboat/launcher?page=packages", page()));
-/** What a file needs, as `paperboat package check` answers (paperboat#259): a row per need; null when it can't be asked
- *  (no Paperboat, or the page has no server of its own), and the page then says nothing. */
-export async function checkNeeds(needs: Need[]): Promise<NeedCheck[] | null> {
+/** What a file needs, as `paperboat package check` answers (paperboat#259): a row per need. `{ refused }` with the CLI's
+ *  words when it ran and refused the list (one range it can't read refuses them all, simplicial#330): the page then
+ *  says so on every row. Null when it can't be asked (the page has no server of its own), and the page says nothing. */
+export async function checkNeeds(needs: Need[]): Promise<NeedCheck[] | { refused: string } | null> {
   try {
-    const rows = (await (await ask("/__paperboat/package/check", page(needs))).json()) as NeedCheck[];
+    const r = await fetch("/__paperboat/package/check", { cache: "no-store", ...page(needs) });
+    if (r.status === 502) return { refused: (await r.text()).trim() || "paperboat package check failed" };
+    if (!r.ok) return null;
+    const rows = (await r.json()) as NeedCheck[];
     return Array.isArray(rows) ? rows : null;
   } catch {
     return null;
