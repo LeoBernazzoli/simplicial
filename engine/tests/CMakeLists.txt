@@ -106,6 +106,7 @@ add_executable(paperboat_tests
   toolkit_install_test.cpp
   core_test.cpp
   analysis_test.cpp
+  page_test.cpp
   record_test.cpp
   cache_test.cpp
   speed_test.cpp

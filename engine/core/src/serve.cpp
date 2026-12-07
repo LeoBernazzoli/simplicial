@@ -89,14 +89,13 @@ std::string decode(const std::string& uri) {
 
 // GET /paperboat/station.js: the bridge. GET /<page's folder>/…: a file of the web station,
 // only from inside that folder. Everything else is 404: the engine is not a file server.
-ix::HttpResponsePtr http(const Station& station, const ix::HttpRequestPtr& request) {
+ix::HttpResponsePtr http(const PageInfo& station, const ix::HttpRequestPtr& request) {
   const std::string path = decode(request->uri.substr(0, request->uri.find('?')));
   if (path == "/paperboat/station.js") return respond(200, "text/javascript; charset=utf-8", kStationJs);
-  const auto& catalog = *station.catalog;
-  if (catalog.station_page.empty() || path.size() < 2) return respond(404, "text/plain", "not found\n");
+  if (station.station_page.empty() || path.size() < 2) return respond(404, "text/plain", "not found\n");
   std::error_code ec;
-  const fs::path root = fs::weakly_canonical(catalog.dir / fs::path(catalog.station_page).parent_path(), ec);
-  const fs::path file = fs::weakly_canonical(catalog.dir / path.substr(1), ec);
+  const fs::path root = fs::weakly_canonical(station.dir / fs::path(station.station_page).parent_path(), ec);
+  const fs::path file = fs::weakly_canonical(station.dir / path.substr(1), ec);
   const auto inside = file.lexically_relative(root);
   if (ec || inside.empty() || *inside.begin() == ".." || !fs::is_regular_file(file))
     return respond(404, "text/plain", "not found\n");
@@ -889,8 +888,10 @@ int serve_files(const fs::path& dir, int port, const std::string& host, const fs
 }
 
 struct Server::State {
-  State(const Station& b, int p) : station(b), port(p), server(p, "127.0.0.1") {}
-  const Station& station;
+  State(Server::Pages p, int at) : pages(std::move(p)), info_page(pages()), station(info_page->info()), port(at), server(at, "127.0.0.1") {}
+  Server::Pages pages;              // a page for each connection's session
+  std::unique_ptr<Page> info_page;  // one more, for what the station is (its page's files, the running record)
+  const PageInfo& station;
   int port;
   ix::HttpServer server;  // also upgrades WebSocket connections, on the same port
   std::mutex mutex;
@@ -935,7 +936,9 @@ struct Server::State {
   }
 };
 
-Server::Server(const Station& station, int port) : state_(std::make_unique<State>(station, port)) {
+Server::Server(const Station& station, int port) : Server([&station] { return native_page(station); }, port) {}
+
+Server::Server(Pages pages, int port) : state_(std::make_unique<State>(std::move(pages), port)) {
   ix::initNetSystem();
   auto& s = *state_;
   s.server.setOnConnectionCallback(guarded_http(
@@ -962,7 +965,7 @@ Server::Server(const Station& station, int port) : state_(std::make_unique<State
         } else if (msg->type == ix::WebSocketMessageType::Open) {
           // sendText is thread-safe in IXWebSocket, so runs can send from their own thread.
           auto session = std::make_unique<Session>(
-              s.station, [&ws](const std::string& text) { ws.sendText(text); },
+              s.pages(), [&ws](const std::string& text) { ws.sendText(text); },
               [&s, id](const json& variables, const std::string& label) { s.publish_remote(id, variables, label); },
               [&s] {
                 std::lock_guard lock(s.mutex);
@@ -1008,18 +1011,20 @@ Server::Server(const Station& station, int port) : state_(std::make_unique<State
 
 Server::~Server() { stop(); }
 
+const std::string& Server::engine() const { return state_->station.engine; }
+
 std::string Server::start() {
   if (auto [ok, error] = state_->server.listen(); !ok) return error;
   state_->server.start();
 
-  const auto* cat = state_->station.catalog;
+  const PageInfo& info = state_->station;
   RunningStation rb;
   rb.port = state_->port;
   rb.pid = platform::current_pid();
-  rb.engine = state_->station.engine;
-  rb.domain = cat ? cat->domain : "";
+  rb.engine = info.engine;
+  rb.domain = info.domain;
   rb.cwd = std::filesystem::current_path();
-  rb.station_dir = cat ? cat->dir : std::filesystem::path{};
+  rb.station_dir = info.dir;
   rb.executable = "";
   rb.ws_url = "ws://localhost:" + std::to_string(state_->port);
   rb.started_at = 0;
@@ -1044,14 +1049,16 @@ void Server::stop() {
   state_->sessions.clear();
 }
 
-int serve(const Station& station, int port) {
+int serve(const Station& station, int port) { return serve([&station] { return native_page(station); }, port); }
+
+int serve(Server::Pages pages, int port) {
   toolkit::paperboat_in_background();  // long-lived: a slow paperboat never holds a page
-  Server server(station, port);
+  Server server(std::move(pages), port);
   if (auto error = server.start(); !error.empty()) {
     std::cerr << "cannot listen on port " << port << ": " << error << '\n';
     return 1;
   }
-  std::cout << "paperboat station (" << station.engine << ") on ws://localhost:" << port << std::endl;
+  std::cout << "paperboat station (" << server.engine() << ") on ws://localhost:" << port << std::endl;
   for (;;) std::this_thread::sleep_for(std::chrono::hours(1));
 }
 

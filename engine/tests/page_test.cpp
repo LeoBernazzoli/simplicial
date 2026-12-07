@@ -1,0 +1,162 @@
+// A session over a Page that isn't the station's own code (page.hpp, paperboat#301): what Paperboat's station host
+// serves for a station's module. The session keeps the protocol; the page answers everything it computes.
+#include <chrono>
+#include <condition_variable>
+#include <mutex>
+#include <sstream>
+#include <string>
+#include <thread>
+#include <vector>
+
+#include <catch2/catch_test_macros.hpp>
+#include <catch2/matchers/catch_matchers_string.hpp>
+
+#include "paperboat/core/page.hpp"
+#include "paperboat/core/server.hpp"
+#include "received.hpp"
+
+using Catch::Matchers::ContainsSubstring;
+namespace core = paperboat::core;
+using json = nlohmann::json;
+
+namespace {
+
+// A page that answers from canned JSON and says what it was asked.
+struct Asked {
+  std::mutex mutex;
+  std::condition_variable changed;
+  std::vector<std::string> calls;
+  json last_run_settings;
+  bool last_run_paced = true;
+  std::vector<std::string> keys_seen;
+  void add(std::string call) {
+    std::lock_guard lock(mutex);
+    calls.push_back(std::move(call));
+    changed.notify_all();
+  }
+};
+
+class CannedPage final : public core::Page {
+ public:
+  explicit CannedPage(Asked& asked) : asked_(asked) {
+    info_.engine = "canned";
+    info_.domain = "canned";
+    info_.run.real_time = false;
+    info_.station = {{"objects", json::array({{{"id", "tank"}, {"type", "tank"}}})}};
+    info_.variables = json::array({{{"name", "level"}, {"type", "number"}, {"value", 1}}});
+  }
+  const core::PageInfo& info() const override { return info_; }
+  core::PageHello hello() override {
+    asked_.add("hello");
+    return {.station_view = {{"view", "scene"}}, .flows = json::array({"signal"}),
+            .catalog = {{"type", "catalog"}, {"blocks", json::array()}}, .graph = {{"nodes", json::array()}, {"edges", json::array()}}};
+  }
+  std::vector<json> show(const json& station, const json& variables, bool report) override {
+    asked_.add("show");
+    if (variables.is_array() && !variables.empty() && variables[0].value("value", json()) == "bad")
+      throw core::PageError(core::PageError::Kind::variables, "level: not a number", "level");
+    std::vector<json> out;
+    if (report) out.push_back({{"type", "variables.values"}, {"values", {{"level", variables[0]["value"]}}}});
+    out.push_back({{"type", "scene"}, {"entities", json::array()}, {"objects", station["objects"].size()}});
+    return out;
+  }
+  json values(const json& variables) override {
+    asked_.add("values");
+    return {{"level", variables[0]["value"]}};
+  }
+  json analyse(const json& request, const json&, const json&) override {
+    asked_.add("analyse");
+    return {{"type", "analysis.result"}, {"id", request["id"]}, {"result", "canned"}};
+  }
+  core::FlowStart flow_start(const json& psf) override {
+    asked_.add("flow_start");
+    return {.graph = {{"nodes", json::array()}}, .station = info_.station, .variables = info_.variables,
+            .run = psf.is_object() ? psf.value("run", json()) : json(), .misfits = {"objects.x: no object x"}};
+  }
+  std::string run(const std::string& id, const json&, const json&, const json&, const json& settings, const core::Emit& emit,
+                  const core::Records&, const core::LiveRun& live, const std::stop_token&) override {
+    {
+      std::lock_guard lock(asked_.mutex);
+      asked_.last_run_settings = settings;
+      asked_.last_run_paced = live.paced;
+      if (live.keys)
+        for (const auto& k : live.keys()) asked_.keys_seen.push_back(k);
+    }
+    asked_.add("run");
+    emit({{"type", "run.started"}, {"run", id}});
+    emit({{"type", "run.finished"}, {"run", id}, {"status", "done"}});
+    return "done";
+  }
+
+ private:
+  Asked& asked_;
+  core::PageInfo info_;
+};
+
+}  // namespace
+
+TEST_CASE("a session over another page: the handshake, a station's show, analyses and runs come from the page (paperboat#301)") {
+  Asked asked;
+  std::vector<json> sent;
+  std::mutex mutex;
+  std::condition_variable got;
+  core::Session session(std::make_unique<CannedPage>(asked), [&](const std::string& text) {
+    std::lock_guard lock(mutex);
+    receive(sent, text);
+    got.notify_all();
+  });
+  const auto of_type = [&](const std::string& type) {
+    std::lock_guard lock(mutex);
+    std::vector<json> out;
+    for (const auto& m : sent)
+      if (m.value("type", "") == type) out.push_back(m);
+    return out;
+  };
+  // the handshake: hello with the page's engine and flows, its catalog, the starter's scene and the loads
+  REQUIRE(of_type("hello").size() == 1);
+  CHECK(of_type("hello")[0]["engine"] == "canned");
+  CHECK(of_type("hello")[0]["flows"] == json::array({"signal"}));
+  CHECK(of_type("catalog").size() == 1);
+  CHECK(of_type("scene").size() == 1);
+  CHECK(of_type("variables.values")[0]["values"]["level"] == 1);
+  CHECK(of_type("graph.load").size() == 1);
+
+  // variables.set: the page shows them; one it refuses comes back as the error the Variables card shows
+  session.on_message(json({{"type", "variables.set"}, {"variables", {{{"name", "level"}, {"type", "number"}, {"value", "bad"}}}}}).dump());
+  CHECK(of_type("variables.values").back()["error"] == "level: not a number");
+  CHECK(of_type("variables.values").back()["at"] == "level");
+  CHECK_THAT(of_type("log").back()["text"].get<std::string>(), ContainsSubstring("invalid variables: level: not a number"));
+
+  // analysis.request: the page's answer
+  session.on_message(json({{"type", "analysis.request"}, {"id", "r1"}, {"analysis", "x"}}).dump());
+  CHECK(of_type("analysis.result").back()["result"] == "canned");
+
+  // graph.run: on the page, live (paced), with the keys held down
+  session.on_message(json({{"type", "input"}, {"key", "KeyW"}, {"down", true}}).dump());
+  session.on_message(json({{"type", "graph.run"}, {"graph", {{"nodes", json::array()}}}, {"settings", {{"duration", 2}}}}).dump());
+  {
+    std::unique_lock lock(mutex);
+    REQUIRE(got.wait_for(lock, std::chrono::seconds(10), [&] {
+      for (const auto& m : sent)
+        if (m.value("type", "") == "run.finished") return true;
+      return false;
+    }));
+  }
+  std::lock_guard lock(asked.mutex);
+  CHECK(asked.last_run_settings == json({{"duration", 2}}));
+  CHECK(asked.last_run_paced);
+  CHECK(asked.keys_seen == std::vector<std::string>{"KeyW"});
+}
+
+TEST_CASE("a headless --run on another page: its flow file's start, never paced, --duration under the file's own (paperboat#301)") {
+  Asked asked;
+  CannedPage page(asked);
+  std::ostringstream out;
+  CHECK(core::run_starter(page, out, {{"level", "4"}}, 3.0) == "done");
+  CHECK(asked.last_run_settings == json({{"duration", 3.0}}));
+  CHECK_FALSE(asked.last_run_paced);
+  CHECK_THAT(out.str(), ContainsSubstring("flow file: left out objects.x: no object x"));
+  CHECK_THAT(out.str(), ContainsSubstring("\"run.finished\""));
+  // --var for a variable the page doesn't have is refused, as a station refuses it
+  CHECK_THROWS_WITH(core::run_starter(page, out, {{"nope", "1"}}), ContainsSubstring("no such variable"));
+}

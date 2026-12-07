@@ -23,17 +23,19 @@
 namespace paperboat::core {
 
 struct Session::State {
-  State(const Station& b, Send s, Session::Remote r, Session::Live l)
-      : spec(b),
+  State(std::unique_ptr<Page> p, Send s, Session::Remote r, Session::Live l)
+      : page(std::move(p)),
+        info(page->info()),
         send(std::move(s)),
         remote(std::move(r)),
         live(std::move(l)),
         // Always the station's starter, what a flow file's overrides are against: a file it was started
         // with (--psf) goes to the page whole in psf.load, which applies it as File › Open does (#261).
-        station(b.catalog->station.empty() ? json() : json::parse(b.catalog->station)),
-        variables(b.catalog->variables.empty() ? json::array() : json::parse(b.catalog->variables)) {}
+        station(info.station),
+        variables(info.variables) {}
 
-  const Station& spec;
+  std::unique_ptr<Page> page;  // what computes: the station's code here, or its module in a station host (page.hpp)
+  const PageInfo& info;
   Send send;
   Session::Remote remote;  // variables.set from a live client (Julix): the server shares them
   Session::Live live;      // what the live client last sent, as the server keeps it
@@ -50,7 +52,6 @@ struct Session::State {
   int runs = 0;
   std::atomic<int> live_run{0};  // the number of the run that is going, else 0
   std::atomic<bool> closed{false};  // the socket closed: sends are dropped
-  RunCache cache;  // what runs that evaluate once keep for the next run of this session
   std::mutex toolkit_mutex;
   std::string busy_toolkit;
   std::string busy_action;
@@ -171,7 +172,7 @@ struct Session::State {
     }
     return {};
   }
-  std::filesystem::path repo_root() const { return toolkit::find_repo_root(spec.catalog->dir); }
+  std::filesystem::path repo_root() const { return toolkit::find_repo_root(info.dir); }
   json current_toolkits(std::string_view busy_name = {}, std::string_view busy_state = {}, bool fetch_versions = false) {
     std::string bname(busy_name);
     std::string bstate(busy_state);
@@ -180,58 +181,52 @@ struct Session::State {
       bname = busy_toolkit;
       bstate = busy_action;
     }
-    const auto list = toolkit::list_toolkits(repo_root(), spec.catalog->dir, fetch_versions);
+    const auto list = toolkit::list_toolkits(repo_root(), info.dir, fetch_versions);
     return json::parse(toolkit::toolkits_json(list, bname, bstate));
   }
   void emit_toolkits(std::string_view busy_name = {}, std::string_view busy_state = {}, bool fetch_versions = false) {
     emit({{"type", "toolkits.status"}, {"toolkits", current_toolkits(busy_name, busy_state, fetch_versions)}});
   }
-  // The station as it shows: its objects made with their references resolved. Throws
-  // VariableError, GraphError or json::exception.
+  // The station as it shows: its objects made with their references resolved. Throws PageError.
   // `report`: also send what the variables come to (variables.values), for the UI.
   void show(const json& with_station, const json& with_variables, bool report = false) {
-    const toolkit::Variables vars(with_live(with_variables));
-    if (report) emit({{"type", "variables.values"}, {"values", vars.values()}});
-    const auto objects = make_station(toolkit::resolve_station(with_station, *spec.catalog, vars), *spec.catalog);
-    const auto state = spec.state ? spec.state() : nullptr;
-    emit(scene_message(objects, state.get(), spec.view));
+    for (const auto& m : page->show(with_station, with_live(with_variables), report)) emit(m);
   }
 };
 
 Session::Session(const Station& station, Send send, Remote remote, Live live)
-    : state_(std::make_unique<State>(station, std::move(send), std::move(remote), std::move(live))) {
+    : Session(native_page(station), std::move(send), std::move(remote), std::move(live)) {}
+
+Session::Session(std::unique_ptr<Page> page, Send send, Remote remote, Live live)
+    : state_(std::make_unique<State>(std::move(page), std::move(send), std::move(remote), std::move(live))) {
   auto& s = *state_;
-  const auto& catalog = *station.catalog;
-  json station_view = {{"view", catalog.station_view}};
-  if (!catalog.station_page.empty()) station_view["page"] = "/" + catalog.station_page;  // on this port, over HTTP
-  if (!catalog.station_visible) station_view["visible"] = false;
-  if (catalog.station_view == "scene") station_view["orientation"] = catalog.station_orientation;
+  const PageHello parts = s.page->hello();
   json hello = {{"type", "hello"},
                 {"protocol", "paperboat/0"},
-                {"engine", station.engine},
+                {"engine", s.info.engine},
                 {"version", PAPERBOAT_VERSION},
-                {"station", station_view},
-                {"run", settings_json(station.run)},
-                {"flows", catalog.flows}};  // the flow types a sheet may be (#9)
+                {"station", parts.station_view},
+                {"run", settings_json(s.info.run)},
+                {"flows", parts.flows}};  // the flow types a sheet may be (#9)
   const json toolkits = s.current_toolkits(/*busy_name=*/{}, /*busy_state=*/{}, /*fetch_versions=*/true);
   if (!toolkits.empty()) hello["toolkits"] = toolkits;
   s.emit(hello);
-  s.emit(json::parse(toolkit::catalog_message(catalog)));
+  s.emit(parts.catalog);
   try {
     s.show(s.station, s.variables, !s.variables.empty());  // checked at load: the starters resolve against the defaults
   } catch (const std::exception& err) {
-    if (catalog.missing_imports.empty()) {
+    if (s.info.missing_imports.empty()) {
       s.log("error", std::string("cannot show station: ") + err.what());
     }
   }
   if (!s.variables.empty()) s.emit({{"type", "variables.load"}, {"variables", s.variables}});
   if (!s.station.is_null()) s.emit({{"type", "station.load"}, {"station", s.station}});
   // last: the starter is complete once it is here (the page opens a ?open= flow on it, #94)
-  s.emit({{"type", "graph.load"}, {"graph", json::parse(catalog.graph)}});
-  if (!station.initial_psf.is_null() && station.initial_psf.is_object()) {
+  s.emit({{"type", "graph.load"}, {"graph", parts.graph}});
+  if (!s.info.initial_psf.is_null() && s.info.initial_psf.is_object()) {
     s.emit({{"type", "psf.load"},
-            {"name", station.initial_psf_name},
-            {"psf", station.initial_psf}});
+            {"name", s.info.initial_psf_name},
+            {"psf", s.info.initial_psf}});
   }
 }
 
@@ -257,9 +252,9 @@ void Session::on_message(const std::string& text) try {
   const json msg = json::parse(text, nullptr, /*allow_exceptions=*/false);
   const std::string type = msg.is_object() ? msg.value("type", "") : "";
   if (type == "graph.run") {
-    if (!s.spec.catalog->missing_imports.empty()) {
+    if (!s.info.missing_imports.empty()) {
       std::string missing;
-      for (const auto& m : s.spec.catalog->missing_imports) missing += (missing.empty() ? "" : ", ") + m;
+      for (const auto& m : s.info.missing_imports) missing += (missing.empty() ? "" : ", ") + m;
       s.log("error", "Cannot run: missing required toolkits (" + missing + "). Please install them first.");
       s.emit({{"type", "run.finished"}, {"run", "run-" + std::to_string(s.runs + 1)}, {"status", "failed"}});
       return;
@@ -319,11 +314,11 @@ void Session::on_message(const std::string& text) try {
                       {"settings", msg.value("settings", json::object())}};
       if (!station.is_null()) request["station"] = station;
       try {  // what the run goes with: the station's defaults, and graph.run's overrides
-        request["settings"] = settings_json(with_overrides(s.spec.run, msg.value("settings", json())));
+        request["settings"] = settings_json(with_overrides(s.info.run, msg.value("settings", json())));
       } catch (...) {
         // an invalid setting fails the run; the record still says what was asked
       }
-      record.emplace(std::move(*meta), s.spec.engine, std::move(request), std::move(tools));
+      record.emplace(std::move(*meta), s.info.engine, std::move(request), std::move(tools));
     }
     s.run = std::jthread([&s, id, number, graph = msg.value("graph", json::object()), station, variables, keys_now, tune_now,
                           speed_now, settings = msg.value("settings", json()), record = std::move(record)](std::stop_token stop) mutable {
@@ -350,7 +345,7 @@ void Session::on_message(const std::string& text) try {
         }
         s.emit(m);
       };
-      core::run(id, graph, station, s.spec, emit, keys_now, stop, settings, variables, tune_now, speed_now, &s.cache);
+      s.page->run(id, graph, station, variables, settings, emit, nullptr, {.keys = keys_now, .tune = tune_now, .speed = speed_now}, stop);
     });
   } else if (type == "station.set") {
     // An edit on the Station page: check it, keep it, and show it.
@@ -380,7 +375,7 @@ void Session::on_message(const std::string& text) try {
       if (s.live_run != 0) {
         // During a run (#75): the run owns the scene, so it isn't shown again. Keep the list for
         // the next run and hand it to this one, which takes the tunable variables' values.
-        s.emit({{"type", "variables.values"}, {"values", toolkit::Variables(s.with_live(variables)).values()}});
+        s.emit({{"type", "variables.values"}, {"values", s.page->values(s.with_live(variables))}});
         std::lock_guard lock(s.mutex);
         s.variables = variables;
         s.tuned = variables;
@@ -394,8 +389,9 @@ void Session::on_message(const std::string& text) try {
       s.show(station, variables, true);
       std::lock_guard lock(s.mutex);
       s.variables = variables;
-    } catch (const toolkit::VariableError& err) {
-      s.emit({{"type", "variables.values"}, {"values", json::object()}, {"error", err.what()}, {"at", err.where}});
+    } catch (const PageError& err) {
+      if (err.kind == PageError::Kind::variables)
+        s.emit({{"type", "variables.values"}, {"values", json::object()}, {"error", err.what()}, {"at", err.where}});
       s.log("error", std::string("invalid variables: ") + err.what());
     } catch (const std::exception& err) {
       s.log("error", std::string("invalid variables: ") + err.what());
@@ -409,7 +405,7 @@ void Session::on_message(const std::string& text) try {
       station = s.station;
       variables = s.variables;
     }
-    s.emit(analyse(msg, s.spec, station, s.with_live(variables)));
+    s.emit(s.page->analyse(msg, station, s.with_live(variables)));
   } else if (type == "run.cancel") {
     s.run.request_stop();
   } else if (type == "run.speed") {
@@ -437,7 +433,7 @@ void Session::on_message(const std::string& text) try {
     }
   } else if (type == "station.restart") {
     s.log("info", "restarting station…");
-    const auto dir = s.spec.catalog ? s.spec.catalog->dir : std::filesystem::path{};
+    const auto dir = s.info.dir;
     std::thread([dir] {
       std::this_thread::sleep_for(std::chrono::milliseconds(50));
       if (!dir.empty() && std::filesystem::is_regular_file(dir / "CMakeLists.txt")) {
