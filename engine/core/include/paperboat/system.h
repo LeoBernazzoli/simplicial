@@ -31,7 +31,10 @@
  * paperboat_host.poll: (i32 run) -> i32 (the Station page's run, below). A host that never runs a page gives them all
  * the same (emit and records doing nothing, poll returning 0).
  *
- * ABI 2 (paperboat#301) adds the Station page (pb_page_*) and PB_RECORD_INDEX; ABI 1's calls are unchanged.
+ * ABI 2 (paperboat#301) adds the Station page (pb_page_*) and PB_RECORD_INDEX; ABI 1's calls are unchanged. It adds
+ * imports too, so a host that knows only ABI 1 can't instantiate an ABI 2 module: its linker lacks
+ * paperboat_host.emit, .records and .poll. A host reads the module's ABI before it instantiates it (station.wasm.json's
+ * "abi", or the module's imports), and checks pb_abi() after.
  */
 #ifndef PAPERBOAT_SYSTEM_H
 #define PAPERBOAT_SYSTEM_H

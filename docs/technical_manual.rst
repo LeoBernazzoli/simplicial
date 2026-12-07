@@ -246,7 +246,10 @@ t = 0 from its start with every input at 0 (a ``NumericModel``'s ``event_count()
 **The Station page** (ABI 2, `paperboat#301 <https://github.com/paperboatlab/paperboat/issues/301>`_) is what
 Paperboat's station host serves from a module. The host keeps the protocol (``Session``: the socket, the station and
 variables the page set, the batching of samples, run records); the module computes every answer, with the same
-code as a station's own process (``core::Page``, ``core/page.hpp``). ABI 1's calls are unchanged.
+code as a station's own process (``core::Page``, ``core/page.hpp``). ABI 1's calls are unchanged. ABI 2 adds imports, so a
+host that knows only ABI 1 can't instantiate an ABI 2 module (its linker lacks ``emit``, ``records`` and ``poll``): a
+host reads the module's ABI before it instantiates it (``station.wasm.json``'s ``abi``, or the module's imports), and
+checks ``pb_abi()`` after.
 
 - ``pb_page_new(psf, run)`` makes a page over the open station, with the flow file it was started with (``--psf``,
   or nothing) and run settings over the station's own (``station.toml``'s ``[run]``, or nothing), and
