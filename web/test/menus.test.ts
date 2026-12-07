@@ -4,7 +4,7 @@ import { test } from "node:test";
 import { fileMenu } from "@paperboatlab/ui/workspace";
 import { fileItems, MENUS, registry, type Do, type View } from "../src/menus.ts";
 
-const view: View = { mode: "navigator", page: "flow", station: true, hidden: () => false, console: false, theme: "system", running: false, whyNot: "",
+const view: View = { mode: "navigator", page: "flow", station: true, hidden: () => false, focus: false, console: false, theme: "system", running: false, whyNot: "",
   flow: { lock: "", undo: true, redo: false, copy: true, paste: false, arrange: true, picked: false }, board: false, sampleTimes: false };
 const calls: string[] = [];
 const act = new Proxy({} as Do, { get: (_, k) => (...a: unknown[]) => calls.push(`${String(k)}(${a.join(",")})`) });
@@ -118,4 +118,13 @@ test("View › Sample times toggles the Flow's overlay, checked while it is on (
   assert.deepEqual(calls, ["sampleTimes()"]);
   assert.equal(find(registry(view, act), "view.sampleTimes").checked, false);
   assert.equal(find(registry({ ...view, sampleTimes: true }, act), "view.sampleTimes").checked, true);
+});
+
+test("View › Focus mode: checked while on, the key shown, no chord (the kit hears it ahead of the canvas)", () => {
+  const off = find(registry(view, act), "view.focus");
+  assert.deepEqual([off.label, off.menu, off.shortcut, off.checked, off.chord], ["Focus mode", "view", "Ctrl Shift Enter", false, undefined]);
+  assert.equal(find(registry({ ...view, focus: true }, act), "view.focus").checked, true);
+  calls.length = 0;
+  off.run();
+  assert.deepEqual(calls, ["focus()"]);
 });

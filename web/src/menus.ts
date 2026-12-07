@@ -29,6 +29,8 @@ export type View = {
   /** The station has a Station page (hello.station.visible). */
   station: boolean;
   hidden: (p: Pane) => boolean;
+  /** Focus mode is on (the kit's useFocusMode): every drawer of every view mode collapsed. */
+  focus: boolean;
   console: boolean;
   theme: Theme;
   running: boolean;
@@ -46,6 +48,7 @@ export type Do = {
   setMode: (m: Mode) => void;
   go: (p: Page) => void;
   toggle: (p: Pane) => void;
+  focus: () => void;
   console: () => void;
   setTheme: (t: Theme) => void;
   search: () => void;
@@ -125,6 +128,9 @@ export function registry(v: View, a: Do): Command[] {
       drawer("fl", "Flow drawer"),
     ] : []),
     { id: "view.console", label: "Console", menu: "view", group: "panels", shortcut: "Ctrl `", chord: { key: "`", ctrl: true }, checked: v.console, run: a.console },
+    // the kit's focusCommand (paperboat-ui#67), spelt out: this file stays free of the kit's components. No chord: the kit's
+    // useFocusMode hears Ctrl Shift Enter itself, ahead of the canvas and the editors
+    { id: "view.focus", label: "Focus mode", menu: "view", group: "focus-mode", shortcut: "Ctrl Shift Enter", checked: v.focus, run: a.focus },
     ...(["light", "dark", "system"] as Theme[]).map((t): Command => ({
       id: `view.theme.${t}`, label: t[0].toUpperCase() + t.slice(1), menu: "view", group: "theme", checked: v.theme === t, run: () => a.setTheme(t),
     })),

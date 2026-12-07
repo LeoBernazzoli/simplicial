@@ -15,8 +15,8 @@
 // Paperboat window (`shell()`), else a typed path and a download. Recent and the theme are the store every app shares.
 import {
   About, AppMark, ConsoleWindow, Dialog, ExampleBanner, Icon, Key, MenuBar, Notifications, PageRail, Panel, PanelsKey, Search, Segmented, Splash, Tabs,
-  Toasts, WindowKeys, exampleCommands, exampleFromUrl, formatNumber, isEnabled, readStored, typeLine, typing, ownKeys, useScale, useShortcuts, useTheme, useToasts, valueText, writeStored,
-  type Credit, type Example, type NotchHandle, type PaneRect, type SearchItem, type Theme, type Toast,
+  Toasts, WindowKeys, exampleCommands, exampleFromUrl, formatNumber, isEnabled, readStored, typeLine, typing, ownKeys, useFocusMode, useScale, useShortcuts, useTheme, useToasts, valueText, writeStored,
+  type Credit, type Example, type NotchHandle, type PaneRect, type PanelsHidden, type SearchItem, type Theme, type Toast,
 } from "@paperboatlab/ui";
 import { useUndo } from "@paperboatlab/ui/canvas";
 import type { FileEntry } from "@paperboatlab/ui/files";
@@ -719,6 +719,14 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
   const pages = station ? PAGES : PAGES.filter((p) => p !== "station");
   const hid = (p: Pane) => hidden[mode].includes(p);
   const toggle = (p: Pane, show = hid(p)) => setHidden((h) => ({ ...h, [mode]: show ? h[mode].filter((x) => x !== p) : [...h[mode], p] }));
+  // Focus mode (Ctrl Shift Enter, View › Focus mode; paperboat-ui#67): every drawer of every view mode collapses (the
+  // Variables, Navigator's; Commander's Board drawer; Lookout's Station and Flow drawers), so a mode switched to is
+  // focused too; the same key opens them again as they were. The rail and the bar stay.
+  const drawers: PanelsHidden = Object.fromEntries(MODES.flatMap((m) => PANES[m].filter((p) => station || p !== "st").map((p) => [`${m}.${p}`, hidden[m].includes(p)])));
+  const focusMode = useFocusMode({ hidden: drawers, remember: "simplicial.focus", onHidden: (next) => setHidden((h) => Object.fromEntries(MODES.map((m) => [m, [
+    ...h[m].filter((p) => !(`${m}.${p}` in next)),
+    ...PANES[m].filter((p) => next[`${m}.${p}`]),
+  ]])) as Record<Mode, Pane[]>) });
   const go = (p: Page) => { if (p === "station" && !station) return; setMode("navigator"); setPage(p); };
 
   const missing = nodes.some((n) => isBlock(n) && n.data.missing);
@@ -917,13 +925,13 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
   }), running, example ? READ_ONLY : "");
   const commands = [...files, ...registry(
     {
-      mode, page: shownPage, station, hidden: hid, console: consoleOpen, theme, running, whyNot,
+      mode, page: shownPage, station, hidden: hid, focus: focusMode.on, console: consoleOpen, theme, running, whyNot,
       flow: { lock, undo: history.canUndo, redo: history.canRedo, copy: picked, paste: !!flow.current?.canPaste(), arrange: canArrangeFlow(nodes, level),
         picked: !lock && (nodes.some((n) => n.selected) || edges.some((e) => e.selected)) },
       board: arranging, sampleTimes: sampleOverlay,
     },
     {
-      setMode, go, toggle, console: () => setConsoleOpen((o) => !o), setTheme: pickTheme, search: () => setSearch((s) => (s ? null : {})),
+      setMode, go, toggle, focus: focusMode.toggle, console: () => setConsoleOpen((o) => !o), setTheme: pickTheme, search: () => setSearch((s) => (s ? null : {})),
       run, cancel, player: () => player.current?.toggle(),
       station: () => setPicker(true), runSettings: WITHOUT ? undefined : () => setRunDialog(true), toolkits: WITHOUT ? undefined : () => setToolkits(true), runtimes: () => void manageRuntimes().catch((e) => failed("Can't open the Launcher", e)), report: () => window.open(ISSUES, "_blank", "noopener"), about: () => setAbout(true), shortcuts: () => setSettings("shortcuts"),
       undo: history.undo, redo: history.redo, cut: () => flow.current?.cut(), copy: () => flow.current?.copy(), paste: () => flow.current?.paste(),
