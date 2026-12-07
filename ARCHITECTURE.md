@@ -60,7 +60,8 @@ page ── paperboat/0 ── simplicial-engine host <station> ── paperboat
   a station's scene, its variables' values, analyses, runs), natively from the station's code; `flow_file.cpp`: a
   flow file's start and `--var`) and `paperboat::core` (host: the record, the `paperboat/0` session and server
   (`session.cpp`, `serve.cpp`, which keep the protocol's state and transport and ask their `Page` for the rest, so
-  Paperboat's station host serves a station's module with them, paperboat#301),
+  Paperboat's station host serves a station's module with them, paperboat#301; a host's page has `rebuilds` off, so
+  `station.restart` only relaunches it and never builds the station's CMakeLists.txt),
   `ProcessRunner`, whose children get stdin, stdout and stderr only, never the server's sockets; a background
   `run_stream`, the page server's install, leaves the server's signals alone, and its SIGTERM ends the install by its pid
   (`end_background`) before it exits; and the `StationManager`). `main.cpp`: a station's command line; `--run` writes the protocol's JSON

@@ -53,6 +53,10 @@ struct PageInfo {
   json variables = json::array();  // the default variables
   json initial_psf = nullptr;       // a flow file the process was started with (--psf), sent whole in psf.load
   std::string initial_psf_name;
+  // station.restart builds the station's program again first (its CMakeLists.txt in dir) before it relaunches. A
+  // station host's page (Paperboat's paperboat-station) leaves it false: its restart only relaunches, as its module
+  // is built in Paperboat's build image, never by the host's compiler.
+  bool rebuilds = true;
 };
 
 // The handshake's parts a session can't make itself: hello's station view and flows, the catalog message, the

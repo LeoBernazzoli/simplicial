@@ -43,7 +43,12 @@ struct Asked {
 
 class CannedPage final : public core::Page {
  public:
-  explicit CannedPage(Asked& asked) : asked_(asked) {
+  // `dir`: a station host's page for the station there (it only relaunches on station.restart)
+  explicit CannedPage(Asked& asked, std::filesystem::path dir = {}) : asked_(asked) {
+    if (!dir.empty()) {
+      info_.dir = std::move(dir);
+      info_.rebuilds = false;
+    }
     info_.engine = "canned";
     info_.domain = "canned";
     info_.run.real_time = false;
@@ -211,5 +216,33 @@ TEST_CASE("a station host's main over its pages: the station's command line, PAP
   std::vector<std::string> args = {"station", "--catalog"};
   std::vector<char*> argv = {args[0].data(), args[1].data()};
   CHECK(core::main(refusing, 2, argv.data(), 0) == 1);
+  std::filesystem::remove_all(dir);
+}
+
+TEST_CASE("station.restart on a station host's page only relaunches: its station's CMakeLists.txt isn't built (paperboat#301)") {
+  const auto dir = std::filesystem::temp_directory_path() / ("pb-page-restart-" + std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
+  std::filesystem::remove_all(dir);
+  std::filesystem::create_directories(dir);
+  std::ofstream(dir / "CMakeLists.txt") << "project(never_built)\n";
+  std::mutex mutex;
+  std::condition_variable restarted;
+  bool relaunched = false;
+  core::set_restart_handler([&] {
+    std::lock_guard lock(mutex);
+    relaunched = true;
+    restarted.notify_all();
+  });
+  Asked asked;
+  core::Session session(std::make_unique<CannedPage>(asked, dir), [](const std::string&) {});
+  session.on_message(json({{"type", "station.restart"}}).dump());
+  {
+    std::unique_lock lock(mutex);
+    REQUIRE(restarted.wait_for(lock, std::chrono::seconds(10), [&] { return relaunched; }));
+  }
+  core::set_restart_handler(nullptr);
+  // nothing built: the folder holds only what it had
+  std::vector<std::string> entries;
+  for (const auto& e : std::filesystem::directory_iterator(dir)) entries.push_back(e.path().filename().string());
+  CHECK(entries == std::vector<std::string>{"CMakeLists.txt"});
   std::filesystem::remove_all(dir);
 }

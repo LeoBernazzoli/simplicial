@@ -433,7 +433,7 @@ void Session::on_message(const std::string& text) try {
     }
   } else if (type == "station.restart") {
     s.log("info", "restarting station…");
-    const auto dir = s.info.dir;
+    const auto dir = s.info.rebuilds ? s.info.dir : std::filesystem::path();  // a station host's page only relaunches
     std::thread([dir] {
       std::this_thread::sleep_for(std::chrono::milliseconds(50));
       if (!dir.empty() && std::filesystem::is_regular_file(dir / "CMakeLists.txt")) {
