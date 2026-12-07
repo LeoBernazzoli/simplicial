@@ -117,6 +117,9 @@ struct CheckResult {
 using CheckProgress = std::function<void(const CheckStep& step, bool done)>;
 // Called per file packed or extracted: files done, files in all, bytes so far.
 using PackProgress = std::function<void(int files, int total, uint64_t bytes)>;
+// A line the packer says as it goes that isn't a progress count: what `paperboat module build` says while pack builds a
+// C++ station's module (pulling the build image the first time, then building), for the user to see as it comes
+using PackMessage = std::function<void(const std::string& line)>;
 
 struct PackResult {
   bool ok = false;
@@ -237,7 +240,8 @@ class StationManager {
                                  const std::filesystem::path& out_path = {},
                                  bool fast = true,
                                  const PackProgress& progress = {},
-                                 bool bundle_deps = false);
+                                 bool bundle_deps = false,
+                                 const PackMessage& message = {});
   static UnpackResult unpack_station(const std::filesystem::path& archive_path,
                                      const std::filesystem::path& dest_dir = {},
                                      bool verify = true,

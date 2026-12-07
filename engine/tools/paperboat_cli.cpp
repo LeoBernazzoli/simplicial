@@ -1353,6 +1353,10 @@ core::PackProgress progress_events() {
   };
 }
 
+// What pack says as it goes besides its counts (a C++ station's module build: pulling the build image the first time,
+// then building, paperboat#300): on stderr as it comes, with --json-stream too, whose events are stdout's
+void say_on_stderr(const std::string& line) { std::cerr << line << '\n' << std::flush; }
+
 int cmd_pack(const std::vector<std::string_view>& args) {
   std::string path;
   std::string out_path;
@@ -1373,7 +1377,7 @@ int cmd_pack(const std::vector<std::string_view>& args) {
   }
 
   if (stream) {
-    auto res = core::StationManager::pack_station(path, out_path, /*fast=*/true, progress_events(), bundle_deps);
+    auto res = core::StationManager::pack_station(path, out_path, /*fast=*/true, progress_events(), bundle_deps, say_on_stderr);
     emit({{"event", "result"}, {"ok", res.ok}, {"package", res.package_path.string()}, {"name", res.name},
           {"version", res.version}, {"files", res.file_count}, {"bytes", res.total_bytes}, {"sha256", res.sha256},
           {"deps", res.deps}, {"errors", res.errors}});
@@ -1381,7 +1385,7 @@ int cmd_pack(const std::vector<std::string_view>& args) {
   }
 
   std::cout << "==> Packing station " << (path.empty() ? "." : path) << "…\n";
-  auto res = core::StationManager::pack_station(path, out_path, /*fast=*/true, {}, bundle_deps);
+  auto res = core::StationManager::pack_station(path, out_path, /*fast=*/true, {}, bundle_deps, say_on_stderr);
   if (!res.ok) {
     std::cerr << "[failed] packing error:\n";
     for (const auto& e : res.errors) {

@@ -39,7 +39,9 @@ page ── paperboat/0 ── simplicial-engine host <station> ── paperboat
   with `-ffile-prefix-map`), with
   `station.wasm.json` beside it (its ABI, what built it, its sources' hash). A `.pst` carries it:
   `scripts/package_station.py` packs it, refusing one built from older sources, and names it in `PACKAGE.json`'s
-  `module` (sha256, abi, build_image, sources; `format` stays 0), and `unpack --verify` checks it.
+  `module` (sha256, abi, build_image, sources; `format` stays 0), and `unpack --verify` checks it. For a C++ station
+  pack builds a missing or stale module first, with `paperboat module build` in Paperboat's build image
+  (`build_module()`), and refuses without podman or docker (paperboat#300).
   The WebAssembly build also installs as an SDK (`scripts/build_wasm_sdk.sh`: the run core's static libraries,
   headers, `paperboat::station_entry`, `paperboat::wasm_options` and `paperboat_add_station_module`), which
   `station_module` builds against with `PAPERBOAT_SDK`: what paperboat's build image carries (paperboat#300).

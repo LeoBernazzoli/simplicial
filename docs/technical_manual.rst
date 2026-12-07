@@ -316,30 +316,42 @@ In a .pst
 
 A ``.pst`` carries the module next to the station's C++ project, which stays its source.
 ``scripts/package_station.py pack`` (``paperboat pack``) takes ``station.wasm`` from the station's top folder, or
-from ``build-wasm/`` where ``scripts/build_station_module.sh`` puts it. It needs the ``station.wasm.json`` the
+from ``build-wasm/`` where ``paperboat module build`` (and ``scripts/build_station_module.sh``) puts it. It needs the ``station.wasm.json`` the
 build wrote beside the module: the ABI it exports (``PB_SYSTEM_ABI``), what built it, the hash of the sources
 it was built from, and the module's own ``sha256``. A module without one isn't packed. ``build-wasm/`` and ``station.wasm.json`` aren't packed
 themselves. ``PACKAGE.json`` gets:
 
 .. code-block:: json
 
-   "module": { "path": "station.wasm", "sha256": "…", "abi": 1, "build_image": "wasi-sdk-34.0 + paperboat 0.1.7",
+   "module": { "path": "station.wasm", "sha256": "…", "abi": 1, "build_image": "paperboat-runtime-wasm-build:0.2.0-r1",
                "sources": "…" }
 
 - **Never a stale module.** ``sources`` is the sha256 of one line ``<path> <sha256 of the file>`` per file of
   ``main.cpp`` and everything under ``domain/``, sorted by path. The module build writes it each time it runs
   (``engine/cmake/station_module_about.cmake``), and ``pack`` computes it again from the station's folder: a
-  module built before a source changed, or a file was added or removed, isn't packed, and ``pack`` says to
-  rebuild it with ``scripts/build_station_module.sh``. ``test_station_module.sh`` checks the two hashes agree.
+  module built before a source changed, or a file was added or removed, isn't the one packed. ``test_station_module.sh`` checks the two hashes agree.
 - **Never a module changed after its build.** ``station.wasm.json``'s ``sha256`` is the module's as its build wrote
   it; ``pack`` refuses a module whose bytes are no longer those (patched or swapped since), or a
-  ``station.wasm.json`` that doesn't give it (a build from before 0.2.0), and says to rebuild it.
-  ``pack`` owns this check; W3 keeps it when it moves the build into the build image.
+  ``station.wasm.json`` that doesn't give it (a build from before 0.2.0).
+- **A C++ station always carries its module** (paperboat#300). For a station whose ``station.toml`` says
+  ``language = "cpp"``, ``pack`` builds a missing or stale module first (other sources, changed bytes, a
+  ``station.wasm.json`` that doesn't say them, or an ABI older than ``PB_SYSTEM_ABI``) with
+  ``paperboat module build <station>`` (``$PAPERBOAT_BIN``, else ``paperboat`` on ``PATH``): in Paperboat's
+  build image, so the host needs no compiler or CMake, and the same sources give the same bytes on every machine.
+  What the build says as it goes (pulling the build image, the first time, with the usual progress, then building)
+  shows as it comes, on ``pack``'s stderr. It then checks the new module as above, and packs it; a stale
+  ``station.wasm`` at the station's top folder (from an unpacked ``.pst``) never hides the one just built in
+  ``build-wasm/``. With no podman or docker the build image can't run, and
+  ``pack`` refuses, naming the cause and the fix (*install podman (podman.io), then try again*): it never packs
+  a C++ station without its module. A Python or Julia station is packed as before, with a module only if one
+  is there.
 - ``format`` stays 0, so older readers ignore the key. A station without a module packs as before, with no key.
-- ``build_image`` names the pinned wasi-sdk and the engine's version until paperboat's build image exists (W3).
+- ``build_image`` names the build image and its version (``paperboat-runtime-wasm-build:<version>-r<n>``); a
+  module built with ``scripts/build_station_module.sh`` on the host names wasi-sdk and the engine's version.
 - ``unpack`` verifies by default (``--no-verify`` skips it). It refuses a package whose module is missing or isn't the bytes its ``sha256`` names, whatever
   the files list says. ``info`` shows the module.
-- A ``.pst`` without a module, or with an older ABI, is rebuilt in the build image (W3), not here.
+- A ``.pst`` received without a module, or with an older ABI, is rebuilt in the build image when it runs (W4),
+  not here.
 
 The engine benchmark
 ~~~~~~~~~~~~~~~~~~~~

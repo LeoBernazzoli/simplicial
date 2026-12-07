@@ -16,9 +16,9 @@ against 0.2 unchanged. 1.0 will refuse it, and an SDK older than the one a stati
 
 **A station module built before 0.2.0.** A station's module, ``station.wasm``, records its own sha256 in
 ``station.wasm.json`` when it is built, and ``paperboat pack`` refuses a module whose bytes are no longer those. A
-module built before 0.2.0 has no sha256, so pack refuses it (*station.wasm.json doesn't give
-build-wasm/station.wasm's sha256: rebuild it with scripts/build_station_module.sh …*). Rebuild it once with 0.2.0 or
-newer: ``scripts/build_station_module.sh <station dir>``. :doc:`technical_manual` has what a module holds.
+module built before 0.2.0 has no sha256. For a C++ station, ``pack`` now builds such a module again itself, with
+``paperboat module build`` in Paperboat's build image: it needs podman or docker, and says so when neither is there.
+:doc:`technical_manual` has what a module holds.
 
 A block of numbers
 ~~~~~~~~~~~~~~~~~~

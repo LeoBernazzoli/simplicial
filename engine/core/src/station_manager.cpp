@@ -2324,10 +2324,11 @@ CheckResult StationManager::check_station(const fs::path& path, bool fast, const
 namespace {
 
 // Run scripts/package_station.py, streamed with no timeout (a .pst with bundled deps takes as long
-// as it takes): its stderr progress lines go to `progress` as they come, if given.
+// as it takes): its stderr progress lines go to `progress` as they come, if given, and its other stderr lines (what a
+// module build says, paperboat#300) to `message`, and are kept as error text too.
 ProcessResult run_packer(const std::vector<std::string>& args, const fs::path& cwd,
                          const std::vector<std::pair<std::string, std::string>>& env,
-                         const PackProgress& progress) {
+                         const PackProgress& progress, const PackMessage& message = {}) {
   ProcessResult r;
   r.exit_code = ProcessRunner::run_stream(args, cwd, env, [&](std::string_view stream, std::string_view line) {
     std::string& text = stream == "stdout" ? r.stdout_text : r.stderr_text;
@@ -2339,6 +2340,7 @@ ProcessResult run_packer(const std::vector<std::string>& args, const fs::path& c
         if (progress) progress(files, total, bytes);
         return;
       } catch (const std::exception&) {}  // not a progress line: keep it as error text
+      if (message) message(std::string(line));
     }
     text.append(line);
     text += '\n';
@@ -2349,7 +2351,8 @@ ProcessResult run_packer(const std::vector<std::string>& args, const fs::path& c
 }  // namespace
 
 PackResult StationManager::pack_station(const fs::path& path, const fs::path& out_path, bool /*fast*/,
-                                        const PackProgress& progress, bool bundle_deps) {
+                                        const PackProgress& progress, bool bundle_deps,
+                                        const PackMessage& message) {
   PackResult res;
   const fs::path dir = resolve_station_dir(path);
   if (!fs::is_directory(dir)) {
@@ -2381,7 +2384,7 @@ PackResult StationManager::pack_station(const fs::path& path, const fs::path& ou
   std::vector<std::string> pack_args = {py_env.python_bin.string(), script.string(), "pack", "--dir", dir.string(),
                                        "--out", package_out.string()};
   if (bundle_deps) pack_args.emplace_back("--bundle-deps");
-  auto pack_proc = run_packer(pack_args, repo_root, py_env.env, progress);
+  auto pack_proc = run_packer(pack_args, repo_root, py_env.env, progress, message);
 
   if (!pack_proc.ok()) {
     res.errors.push_back("packing script failed: " + output_of(pack_proc));

@@ -151,6 +151,7 @@ def bundle_deps(station_dir: Path, tmp: Path) -> dict[str, Path] | str:
 # the hash of the sources it was built from, and its own sha256).
 MODULE = "station.wasm"
 MODULE_PLACES = (MODULE, f"build-wasm/{MODULE}")
+SYSTEM_ABI = 1  # PB_SYSTEM_ABI (engine/core/include/paperboat/system.h): a module for an older ABI is built again
 
 
 def module_sources(station_dir: Path) -> str | None:
@@ -168,31 +169,80 @@ def module_sources(station_dir: Path) -> str | None:
 
 
 def find_module(station_dir: Path) -> tuple[Path, dict] | str | None:
-    """The station's module and its PACKAGE.json entry (without sha256), an error, or None when it has none."""
+    """The station's module and its PACKAGE.json entry (without sha256), an error, or None when it has none. The first
+    good one of MODULE_PLACES: a stale one at the root (from an unpacked .pst) never hides the one a build just wrote
+    to build-wasm/; with none good, the first one's error."""
+    error = None
     for rel in MODULE_PLACES:
-        wasm = station_dir / rel
-        if not wasm.is_file():
-            continue
-        about = wasm.with_name(MODULE + ".json")
-        try:
-            built = json.loads(about.read_text(encoding="utf-8"))
-        except (OSError, ValueError) as e:
-            return f"{rel} has no readable {about.name} beside it (build it with scripts/build_station_module.sh): {e}"
-        abi, image, sources = built.get("abi"), built.get("build_image"), built.get("sources")
-        if not isinstance(abi, int) or isinstance(abi, bool) or abi < 1 or not isinstance(image, str) or not image:
-            return f"{about.name} must give the module's abi (an integer ≥ 1) and build_image"
-        rebuild = f"rebuild it with scripts/build_station_module.sh {station_dir}"
-        if not isinstance(sources, str):
-            return f"{about.name} doesn't say which sources {rel} was built from: {rebuild}"
-        if sources != module_sources(station_dir):
-            return f"{rel} was built from other sources than the station's main.cpp and domain/ now: {rebuild}"
-        # the module's own bytes, as its build wrote them (#303): one patched or swapped since isn't the one built
-        built_sha = built.get("sha256")
-        if not isinstance(built_sha, str):
-            return f"{about.name} doesn't give {rel}'s sha256: {rebuild}"
-        if sha256_file(wasm) != built_sha:
-            return f"{rel} has changed since it was built (its sha256 isn't the one {about.name} gives): {rebuild}"
-        return wasm, {"path": MODULE, "abi": abi, "build_image": image, "sources": sources}
+        found = check_module(station_dir, rel)
+        if isinstance(found, tuple):
+            return found
+        error = error or found
+    return error
+
+
+def check_module(station_dir: Path, rel: str) -> tuple[Path, dict] | str | None:
+    """The module at `rel` and its PACKAGE.json entry, why it isn't packed as it is, or None when there is none."""
+    wasm = station_dir / rel
+    if not wasm.is_file():
+        return None
+    about = wasm.with_name(MODULE + ".json")
+    try:
+        built = json.loads(about.read_text(encoding="utf-8"))
+    except (OSError, ValueError) as e:
+        return f"{rel} has no readable {about.name} beside it (build it with: paperboat module build {station_dir}): {e}"
+    abi, image, sources = built.get("abi"), built.get("build_image"), built.get("sources")
+    if not isinstance(abi, int) or isinstance(abi, bool) or abi < 1 or not isinstance(image, str) or not image:
+        return f"{about.name} must give the module's abi (an integer ≥ 1) and build_image"
+    rebuild = f"rebuild it with: paperboat module build {station_dir}"
+    if not isinstance(sources, str):
+        return f"{about.name} doesn't say which sources {rel} was built from: {rebuild}"
+    if sources != module_sources(station_dir):
+        return f"{rel} was built from other sources than the station's main.cpp and domain/ now: {rebuild}"
+    # the module's own bytes, as its build wrote them (#303): one patched or swapped since isn't the one built
+    built_sha = built.get("sha256")
+    if not isinstance(built_sha, str):
+        return f"{about.name} doesn't give {rel}'s sha256: {rebuild}"
+    if sha256_file(wasm) != built_sha:
+        return f"{rel} has changed since it was built (its sha256 isn't the one {about.name} gives): {rebuild}"
+    if abi < SYSTEM_ABI:
+        return f"{rel} was built for ABI {abi}, older than this engine's {SYSTEM_ABI}: {rebuild}"
+    return wasm, {"path": MODULE, "abi": abi, "build_image": image, "sources": sources}
+
+
+def paperboat_cli() -> str:
+    """The paperboat CLI: $PAPERBOAT_BIN (the platform's name for it), else paperboat on the PATH."""
+    return os.environ.get("PAPERBOAT_BIN") or "paperboat"
+
+
+def build_module(station_dir: Path) -> str | None:
+    """Build a C++ station's module in Paperboat's build image (paperboat#300): `paperboat module build`, which puts
+    station.wasm and station.wasm.json in build-wasm/. What it says as it goes (pulling the image the first time, then
+    building) goes to stderr as it comes, so pack's own stdout stays its JSON. None when it built; else why not, with the
+    fix: what paperboat said after "paperboat: ". The host needs no compiler or CMake, only podman or docker: without
+    either it refuses, and so does pack."""
+    cli = paperboat_cli()
+    try:
+        proc = subprocess.Popen([cli, "module", "build", str(station_dir)], stdout=subprocess.PIPE,
+                                stderr=subprocess.STDOUT, text=True, errors="replace")
+    except OSError as e:
+        return (f"a C++ station's module is built by Paperboat (paperboat module build), and {cli} can't be run ({e}): "
+                "install Paperboat, then pack again")
+    said: list[str] = []  # its failure: the last "paperboat: …" line and the lines after it
+    tail: list[str] = []
+    assert proc.stdout is not None
+    for line in proc.stdout:
+        sys.stderr.write(line)
+        sys.stderr.flush()
+        line = line.rstrip("\n")
+        if line.startswith("paperboat: "):
+            said = [line.removeprefix("paperboat: ")]
+        elif said:
+            said.append(line)
+        tail = (tail + [line])[-5:]
+    if proc.wait() != 0:
+        why = "\n".join(said or tail).strip() or f"{cli} module build exited {proc.returncode}"
+        return f"pack builds a C++ station's module first, and it didn't build: {why}"
     return None
 
 
@@ -233,6 +283,15 @@ def cmd_pack(station_dir: Path, out_path: Path, bundle: bool = False) -> dict:
 
     sources = walk_files(station_dir, station_dir, patterns)
     module = find_module(station_dir)
+    # A C++ station always carries its module (paperboat#300): a missing or stale one (other sources, changed bytes,
+    # an older ABI) is built now, in the build image; one that still isn't right is never packed
+    if language == "cpp" and module_sources(station_dir) is not None and not isinstance(module, tuple):
+        error = build_module(station_dir)
+        if error:
+            return {"ok": False, "error": error}
+        module = find_module(station_dir)
+        if module is None:
+            module = "paperboat module build wrote no build-wasm/station.wasm"
     if isinstance(module, str):
         return {"ok": False, "error": module}
     if module:

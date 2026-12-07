@@ -627,6 +627,196 @@ std::string packer_python(const std::string& code, const std::vector<std::string
 }
 }  // namespace
 
+namespace {
+// A stand-in for `paperboat` (PAPERBOAT_BIN), as the real CLI is: `module build <dir>` says what it does on stderr
+// (pulling the image the first time, then building), writes build-wasm/station.wasm and its station.wasm.json as the
+// build image does and prints the module's path; with --json, the result is JSON on stdout and nothing goes to stderr.
+// A failure is "paperboat: <why>" on stderr, or {"error": <why>} on stdout with --json. Each call is logged; with `mode`
+// "no-podman" it refuses as paperboat does with neither podman nor docker.
+fs::path fake_paperboat(const fs::path& dir, const std::string& mode, int abi = 1) {
+  fs::create_directories(dir);
+  const fs::path bin = dir / "paperboat";
+  std::ofstream(bin) << "#!/usr/bin/env python3\n"
+                        "import hashlib, json, pathlib, sys\n"
+                        "sys.path.insert(0, " << nlohmann::json((tk::find_repo_root() / "scripts").string()).dump() << ")\n"
+                        "import package_station as p\n"
+                        "open(" << nlohmann::json((dir / "calls.txt").string()).dump() << ", 'a').write(' '.join(sys.argv[1:]) + '\\n')\n"
+                        "as_json = '--json' in sys.argv\n"
+                        "def fail(why):\n"
+                        "    print(json.dumps({'error': why})) if as_json else sys.stderr.write('paperboat: ' + why + '\\n')\n"
+                        "    sys.exit(1)\n"
+                        "if " << (mode == "no-podman" ? "True" : "False") << ":\n"
+                        "    fail(\"a station's module is built in Paperboat's build image, which needs podman or docker, \"\n"
+                        "         \"and neither is here: install podman (podman.io), then try again\")\n"
+                        "d = pathlib.Path(sys.argv[3]); out = d / 'build-wasm'; out.mkdir(exist_ok=True)\n"
+                        "if not as_json:\n"
+                        "    sys.stderr.write('pulling paperboat-runtime-wasm-build…\\n'); sys.stderr.flush()\n"
+                        "    sys.stderr.write(f\"building {d.name}'s module in the build image…\\n\")\n"
+                        "m = b'\\0asm\\1\\0\\0\\0' + p.module_sources(d).encode()\n"
+                        "(out / 'station.wasm').write_bytes(m)\n"
+                        "(out / 'station.wasm.json').write_text(json.dumps({'abi': " << abi << ", 'build_image': 'paperboat-runtime-wasm-build:0.2.0-r1', "
+                        "'sources': p.module_sources(d), 'sha256': hashlib.sha256(m).hexdigest()}))\n"
+                        "print(json.dumps({'module': str(out / 'station.wasm')}) if as_json else str(out / 'station.wasm'))\n";
+  fs::permissions(bin, fs::perms::owner_all);
+  return bin;
+}
+
+// package_station.py's cmd_pack of `src` into `pkg`, with PAPERBOAT_BIN = `bin`: its result
+// (and what it said on stderr, to `said`)
+nlohmann::json pack_with(const fs::path& bin, const fs::path& src, const fs::path& pkg, const std::string& before = "",
+                         std::string* said = nullptr) {
+  const auto r = core::ProcessRunner::run_sync(
+      {"python3", "-c", "import json, sys, pathlib, package_station as p\n" + before +
+                            "print(json.dumps(p.cmd_pack(pathlib.Path(sys.argv[1]), pathlib.Path(sys.argv[2]))))",
+       src.string(), pkg.string()},
+      {}, {{"PYTHONPATH", (tk::find_repo_root() / "scripts").string()}, {"PAPERBOAT_BIN", bin.string()}});
+  INFO(r.stderr_text);
+  if (said) *said = r.stderr_text;
+  return nlohmann::json::parse(r.stdout_text);
+}
+
+std::vector<std::string> lines_of(const fs::path& f) {
+  std::ifstream in(f);
+  std::vector<std::string> out;
+  for (std::string l; std::getline(in, l);) out.push_back(l);
+  return out;
+}
+}  // namespace
+
+TEST_CASE("pack builds a C++ station's missing or stale module through paperboat module build (paperboat#300)") {
+  const fs::path root = fs::temp_directory_path() / "pb_pack_builds_module";
+  std::error_code ec;
+  fs::remove_all(root, ec);
+  const fs::path src = root / "dc-motor", pkg = root / "dc-motor.pst", tools = root / "bin";
+  fs::create_directories(src / "domain");
+  std::ofstream(src / "station.toml") << "[station]\nformat = 0\nname = \"dc-motor\"\nversion = \"0.1.0\"\n"
+                                         "language = \"cpp\"\nrun = \"build/dc-motor\"\ndescriptor = \"descriptor.toml\"\n";
+  std::ofstream(src / "descriptor.toml") << "domain = \"motor\"\n";
+  std::ofstream(src / "main.cpp") << "int main() {}\n";
+  std::ofstream(src / "domain" / "motor.cpp") << "// motor\n";
+  const fs::path bin = fake_paperboat(tools, "build");
+  const auto calls = [&] { return lines_of(tools / "calls.txt"); };
+  const auto packed_module = [&] {
+    return nlohmann::json::parse(packer_python("z = zipfile.ZipFile(sys.argv[1]); print(json.dumps(json.loads(z.read('PACKAGE.json')).get('module')))",
+                                               {pkg.string()}));
+  };
+
+  // the ABI pack rebuilds below: the engine's own
+  std::ifstream h(tk::find_repo_root() / "engine" / "core" / "include" / "paperboat" / "system.h");
+  const std::string header{std::istreambuf_iterator<char>(h), {}};
+  const auto at = header.find("#define PB_SYSTEM_ABI ");
+  REQUIRE(at != std::string::npos);
+  CHECK(packer_python("print(p.SYSTEM_ABI)", {}) == header.substr(at + 22, header.find('\n', at) - at - 22) + "\n");
+
+  // no module: built, then packed; what the build says (pulling the image the first time) reaches the user as it comes
+  std::string said;
+  auto r = pack_with(bin, src, pkg, "", &said);
+  INFO(r.dump());
+  REQUIRE(r["ok"] == true);
+  CHECK(calls() == std::vector<std::string>{"module build " + src.string()});
+  CHECK_THAT(said, ContainsSubstring("pulling paperboat-runtime-wasm-build…\nbuilding dc-motor's module in the build image…\n"));
+  CHECK(packed_module()["build_image"] == "paperboat-runtime-wasm-build:0.2.0-r1");
+
+  // up to date: not built again
+  REQUIRE(pack_with(bin, src, pkg)["ok"] == true);
+  CHECK(calls().size() == 1);
+
+  // stale (domain/ changed since): built again, and the new one packed
+  std::ofstream(src / "domain" / "motor.cpp") << "// motor, changed\n";
+  REQUIRE(pack_with(bin, src, pkg)["ok"] == true);
+  CHECK(calls().size() == 2);
+  CHECK(packed_module()["sources"] == packer_python("print(p.module_sources(pathlib.Path(sys.argv[1])))", {src.string()}).substr(0, 64));
+
+  // its bytes changed since its build: built again
+  std::ofstream(src / "build-wasm" / "station.wasm", std::ios::binary) << "patched";
+  REQUIRE(pack_with(bin, src, pkg)["ok"] == true);
+  CHECK(calls().size() == 3);
+
+  // built for an older ABI than this engine's: built again (here the engine's is pretended newer)
+  REQUIRE(pack_with(bin, src, pkg, "p.SYSTEM_ABI = 2\n")["ok"] == false);  // the stand-in still builds ABI 1: never packed
+  CHECK(calls().size() == 4);
+
+  // a stale module at the station's root (from an unpacked .pst, say) doesn't hide the one the build just wrote
+  fs::remove_all(src / "build-wasm");
+  std::ofstream(src / "station.wasm", std::ios::binary) << "\0asm old";
+  std::ofstream(src / "station.wasm.json") << R"({"abi": 1, "build_image": "old", "sources": "old", "sha256": "old"})";
+  r = pack_with(bin, src, pkg);
+  INFO(r.dump());
+  REQUIRE(r["ok"] == true);
+  CHECK(calls().size() == 5);
+  CHECK(packed_module()["build_image"] == "paperboat-runtime-wasm-build:0.2.0-r1");
+  CHECK(packed_module()["sources"] == packer_python("print(p.module_sources(pathlib.Path(sys.argv[1])))", {src.string()}).substr(0, 64));
+  fs::remove(src / "station.wasm");
+  fs::remove(src / "station.wasm.json");
+
+  // a module that still isn't right after its build is never packed
+  const fs::path wrong = fake_paperboat(root / "wrong", "build", 0);
+  fs::remove_all(src / "build-wasm");
+  const auto bad = pack_with(wrong, src, pkg);
+  CHECK(bad["ok"] == false);
+  CHECK_THAT(bad["error"].get<std::string>(), ContainsSubstring("abi"));
+
+  // a Python station with a main.cpp isn't built: as before
+  fs::remove(pkg, ec);
+  fs::remove_all(src / "build-wasm");
+  std::ofstream(src / "station.toml") << "[station]\nformat = 0\nname = \"dc-motor\"\nversion = \"0.1.0\"\n"
+                                         "language = \"python\"\nrun = \"server.py\"\ndescriptor = \"descriptor.toml\"\n";
+  REQUIRE(pack_with(bin, src, pkg)["ok"] == true);
+  CHECK(calls().size() == 5);
+  fs::remove_all(root, ec);
+}
+
+TEST_CASE("pack refuses a C++ station whose module can't be built: no podman or docker, or no paperboat (paperboat#300)") {
+  const fs::path root = fs::temp_directory_path() / "pb_pack_no_podman";
+  std::error_code ec;
+  fs::remove_all(root, ec);
+  const fs::path src = root / "dc-motor", pkg = root / "dc-motor.pst";
+  fs::create_directories(src);
+  std::ofstream(src / "station.toml") << "[station]\nformat = 0\nname = \"dc-motor\"\nversion = \"0.1.0\"\n"
+                                         "language = \"cpp\"\nrun = \"build/dc-motor\"\ndescriptor = \"descriptor.toml\"\n";
+  std::ofstream(src / "descriptor.toml") << "domain = \"motor\"\n";
+  std::ofstream(src / "main.cpp") << "int main() {}\n";
+
+  const auto r = pack_with(fake_paperboat(root / "bin", "no-podman"), src, pkg);
+  CHECK(r["ok"] == false);
+  const std::string why = r["error"];
+  CHECK_THAT(why, ContainsSubstring("needs podman or docker"));  // the cause
+  CHECK_THAT(why, ContainsSubstring("install podman"));          // and the fix
+  CHECK_THAT(why, !ContainsSubstring("{") && !ContainsSubstring("paperboat: "));  // as words, not the CLI's JSON or prefix
+  CHECK_FALSE(fs::exists(pkg));                                   // never a .pst without its module
+
+  const auto none = pack_with(root / "no-such-paperboat", src, pkg);
+  CHECK(none["ok"] == false);
+  CHECK_THAT(none["error"].get<std::string>(), ContainsSubstring("install Paperboat"));
+  CHECK_FALSE(fs::exists(pkg));
+  fs::remove_all(root, ec);
+}
+
+TEST_CASE("simplicial pack passes on what the module build says as it goes: the image's first pull, then the build (paperboat#300)") {
+  const fs::path root = fs::temp_directory_path() / "pb_pack_build_progress";
+  std::error_code ec;
+  fs::remove_all(root, ec);
+  const fs::path src = root / "dc-motor", pkg = root / "dc-motor.pst";
+  fs::create_directories(src / "domain");
+  std::ofstream(src / "station.toml") << "[station]\nformat = 0\nname = \"dc-motor\"\nversion = \"0.1.0\"\n"
+                                         "language = \"cpp\"\nrun = \"build/dc-motor\"\ndescriptor = \"descriptor.toml\"\n";
+  std::ofstream(src / "descriptor.toml") << "domain = \"motor\"\n";
+  std::ofstream(src / "main.cpp") << "int main() {}\n";
+  std::ofstream(src / "domain" / "motor.cpp") << "// motor\n";
+  std::ofstream(src / "CMakeLists.txt") << "project(dc_motor CXX)\n";
+  const fs::path bin = fake_paperboat(root / "bin", "build");
+  ::setenv("PAPERBOAT_BIN", bin.c_str(), 1);
+  std::vector<std::string> lines;
+  const auto packed = core::StationManager::pack_station(src, pkg, /*fast=*/true, {}, false,
+                                                         [&](const std::string& line) { lines.push_back(line); });
+  ::unsetenv("PAPERBOAT_BIN");
+  for (const auto& e : packed.errors) UNSCOPED_INFO(e);
+  REQUIRE(packed.ok);
+  CHECK(std::ranges::find(lines, "pulling paperboat-runtime-wasm-build…") != lines.end());
+  CHECK(std::ranges::find(lines, "building dc-motor's module in the build image…") != lines.end());
+  fs::remove_all(root, ec);
+}
+
 TEST_CASE("a .pst carries the station's module, station.wasm, with its sha256, ABI and build in PACKAGE.json (#256)") {
   const fs::path src = fs::temp_directory_path() / "pb_pst_module_station";
   const fs::path pkg = fs::temp_directory_path() / "pb_pst_module.pst";
@@ -715,7 +905,7 @@ TEST_CASE("a .pst carries the station's module, station.wasm, with its sha256, A
   CHECK_FALSE(patched.ok);
   REQUIRE_FALSE(patched.errors.empty());
   CHECK_THAT(patched.errors.front(), ContainsSubstring("changed since it was built"));
-  CHECK_THAT(patched.errors.front(), ContainsSubstring("scripts/build_station_module.sh"));
+  CHECK_THAT(patched.errors.front(), ContainsSubstring("paperboat module build"));
   std::ofstream(src / "build-wasm" / "station.wasm", std::ios::binary) << std::string("\0asm\1\0\0\0module", 14);
   std::ofstream(src / "build-wasm" / "station.wasm.json") << R"({"abi": 1, "build_image": "wasi-sdk-34.0 + paperboat 0.1.7", "sources": ")" << sources << "\"}";
   const auto unsaid = core::StationManager::pack_station(src, pkg, /*fast=*/true);
@@ -731,7 +921,7 @@ TEST_CASE("a .pst carries the station's module, station.wasm, with its sha256, A
   const auto stale = core::StationManager::pack_station(src, pkg, /*fast=*/true);
   CHECK_FALSE(stale.ok);
   REQUIRE_FALSE(stale.errors.empty());
-  CHECK_THAT(stale.errors.front(), ContainsSubstring("scripts/build_station_module.sh"));
+  CHECK_THAT(stale.errors.front(), ContainsSubstring("paperboat module build"));
   std::ofstream(src / "domain" / "extra.cpp") << "\n";  // a file added: stale too
   about(sources_hash());
   CHECK_FALSE(core::StationManager::pack_station(src, pkg, /*fast=*/true).ok);
