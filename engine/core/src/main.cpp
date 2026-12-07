@@ -275,7 +275,11 @@ std::string run_starter(Page& page, std::ostream& out, const std::vector<std::pa
   return status;
 }
 
-int main(const Station& station, int argc, char** argv, int default_port) {
+namespace {
+
+// What both main()s read before they start: the options, station.toml's [run] and the flow file. An exit code when
+// they can't be read.
+std::optional<int> start_up(int argc, char** argv, int default_port, Options& options, PageStart& start) {
   {
     std::lock_guard lock(g_restart_mutex);
     if (g_restart_args.empty()) {  // a host (remote.cpp) may have remembered its own command line first
@@ -283,17 +287,15 @@ int main(const Station& station, int argc, char** argv, int default_port) {
         if (argv[i]) g_restart_args.emplace_back(argv[i]);
     }
   }
-  Options options;
   try {
     options = parse_options(argc, argv, default_port);
   } catch (const std::exception& err) {
     std::cerr << err.what() << '\n';
     return 2;
   }
-  Station b = station;
   if (const char* run = std::getenv("PAPERBOAT_RUN"); run && *run) {  // station.toml's [run], from paperboat
     try {
-      b.run = with_overrides(b.run, json::parse(run));
+      start.run = json::parse(run);
     } catch (const std::exception& err) {
       std::cerr << "error: PAPERBOAT_RUN (station.toml [run]): " << err.what() << '\n';
       return 2;
@@ -301,16 +303,67 @@ int main(const Station& station, int argc, char** argv, int default_port) {
   }
   if (!options.psf.empty()) {
     try {
-      b.initial_psf = load_json(options.psf);
-      b.initial_psf_name = std::filesystem::path(options.psf).stem().string();
-      if (b.initial_psf_name.ends_with(".paperboat")) {
-        b.initial_psf_name = b.initial_psf_name.substr(0, b.initial_psf_name.size() - 10);
-      }
+      start.psf = load_json(options.psf);
+      start.psf_name = std::filesystem::path(options.psf).stem().string();
+      if (start.psf_name.ends_with(".paperboat")) start.psf_name = start.psf_name.substr(0, start.psf_name.size() - 10);
     } catch (const std::exception& err) {
       std::cerr << "error: cannot load flow file " << options.psf << ": " << err.what() << '\n';
       return 1;
     }
   }
+  return std::nullopt;
+}
+
+int run_or_say(Page& page, const Options& options) {
+  try {
+    return run_starter(page, protocol_out().stream(), options.vars, options.duration) == "done" ? 0 : 1;
+  } catch (const std::invalid_argument& err) {
+    std::cerr << err.what() << '\n';
+    return 2;
+  }
+}
+
+}  // namespace
+
+int main(const PageMaker& pages, int argc, char** argv, int default_port) {
+  Options options;
+  PageStart start;
+  if (const auto code = start_up(argc, argv, default_port, options, start)) return *code;
+  std::unique_ptr<Page> first;
+  try {
+    first = pages(start);
+  } catch (const std::exception& err) {
+    std::cerr << "error: " << err.what() << '\n';
+    return 1;
+  }
+  if (options.catalog) {  // the page's catalog message: its block and station object types
+    const json catalog = first->hello().catalog;
+    json blocks = json::array(), objects = json::array();
+    for (const auto& b : catalog.value("blocks", json::array())) blocks.push_back(b.value("type", ""));
+    for (const auto& o : catalog.value("objects", json::array())) objects.push_back(o.value("type", ""));
+    std::cout << json{{"blocks", blocks}, {"objects", objects}}.dump() << '\n';
+    return 0;
+  }
+  if (options.run) return run_or_say(*first, options);
+  first.reset();
+  return serve([&pages, start] { return pages(start); }, options.port);
+}
+
+int main(const Station& station, int argc, char** argv, int default_port) {
+  Options options;
+  PageStart start;
+  if (const auto code = start_up(argc, argv, default_port, options, start)) return *code;
+  Station b = station;
+  if (!start.run.is_null()) {
+    try {
+      b.run = with_overrides(b.run, start.run);
+    } catch (const std::exception& err) {
+      std::cerr << "error: PAPERBOAT_RUN (station.toml [run]): " << err.what() << '\n';
+      return 2;
+    }
+  }
+  b.initial_psf = std::move(start.psf);
+  b.initial_psf_name = std::move(start.psf_name);
   if (options.catalog) {
     // What the station really offers, with the blocks and station objects its code registered
     json blocks = json::array(), objects = json::array();
@@ -319,14 +372,7 @@ int main(const Station& station, int argc, char** argv, int default_port) {
     std::cout << json{{"blocks", blocks}, {"objects", objects}}.dump() << '\n';
     return 0;
   }
-  if (options.run) {
-    try {
-      return run_starter(b, protocol_out().stream(), options.vars, options.duration) == "done" ? 0 : 1;
-    } catch (const std::invalid_argument& err) {
-      std::cerr << err.what() << '\n';
-      return 2;
-    }
-  }
+  if (options.run) return run_or_say(*native_page(b), options);
   return serve(b, options.port);
 }
 
