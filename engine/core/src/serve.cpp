@@ -481,7 +481,8 @@ ix::HttpResponsePtr package_route(const std::string& path, const ix::HttpRequest
       std::lock_guard lock(made_folders_lock);
       made_folders.insert(canonical_or_normal(out["folder"].get<std::string>()));
     }
-    if (dry) {  // the name taken: the package of that name you have (`package list`'s row), for a warning; never a refusal
+    if (dry && !out.contains("installed")) {  // the name taken: the package of that name you have (`package list`'s row), for a
+                                              // warning, never a refusal; the CLI says it itself since paperboat#375
       const auto have = ProcessRunner::run_sync({cli, "package", "list", "--json"}, {}, {}, std::chrono::seconds(20));
       const json rows = have.ok() ? json::parse(have.stdout_text, nullptr, false) : json();
       out["installed"] = nullptr;

@@ -98,7 +98,7 @@ page ── paperboat/0 ── simplicial-engine host <station> ── paperboat
   and `package install`, POST with the page's header only, the install in the background (`202 {id}`, then `GET ?id=`
   for its state and the CLI's latest line, as a station's start goes); `/__paperboat/package/make|pack` and
   `install?from=` are Make a package from these… (`package make` on the workspace's own files, `--dry-run` for the
-  dialog, with `installed`, `package list`'s row of that name, for its name-taken warning; `package pack`; `package install --from` the made folder; those two take only the folders this server's make
+  dialog, with `installed`, `package list`'s row of that name, for its name-taken warning (the CLI's own since paperboat#375, else asked of `package list`); `package pack`; `package install --from` the made folder; those two take only the folders this server's make
   wrote, kept by canonical path in `made_folders`); `/__paperboat/subsystems` gives the library's Subsystems
   shelf (`subsystems.cpp`: a `subsystem-library` add-on's `.pss` files, kept in `$PAPERBOAT_HOME/subsystems/<package>/`
   by `library install|uninstall|list`). `workspace.cpp`: the one file workflow's server side (plans/2026-11-26_11-05_one_file_workflow.md,

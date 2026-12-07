@@ -396,6 +396,7 @@ TEST_CASE("the page server makes a package from the folder's files, installs it 
   std::ofstream(cli) << "#!/bin/sh\nprintf '%s\\n' \"$*\" >> " << said.string() << "\ncase \"$1 $2 $3\" in\n"
                      << "  \"package make taken\") echo 'a package folder taken is already there' >&2; exit 2 ;;\n"
                      << "  \"package list --json\") echo '[{\"name\":\"control\",\"version\":\"1.2.0\",\"source\":\"index:paperboat-index\",\"hub\":null}]' ;;\n"
+                     << "  \"package make given\") echo '{\"name\":\"given\",\"folder\":\"/x/given\",\"files\":[],\"addons\":[],\"installed\":{\"name\":\"given\",\"version\":\"2.0.0\",\"source\":\"index:paperboat-index\",\"hub\":null}}' ;;\n"
                      << "  \"package make control\") echo '{\"name\":\"control\",\"folder\":\"/x/control\",\"files\":[],\"addons\":[]}' ;;\n"
                      << "  \"package make mytools\") case \"$*\" in *--dry-run*) echo '{\"name\":\"mytools\",\"folder\":\"/x/mytools\",\"files\":[],\"addons\":[]}' ;;\n"
                      << "    *) echo '{\"name\":\"mytools\",\"folder\":\"" << (root / "out" / "mytools").string() << "\",\"files\":2,\"hub\":null}' ;; esac ;;\n"
@@ -422,6 +423,9 @@ TEST_CASE("the page server makes a package from the folder's files, installs it 
   CHECK(control.value("name", "") == "control");
   REQUIRE(control.is_object());
   CHECK((control.contains("installed") && control["installed"].is_object() && control["installed"].value("source", "") == "index:paperboat-index"));
+  // a CLI whose dry run says it itself (paperboat#375): as it is, package list never asked
+  const json given = json::parse(body_of(answer_of(port, "POST", "/__paperboat/package/make", R"({"name":"given","files":["lib/tank.pss"],"dry":true})")), nullptr, false);
+  CHECK(given.value("installed", json()) == json{{"name", "given"}, {"version", "2.0.0"}, {"source", "index:paperboat-index"}, {"hub", nullptr}});
   // the make: into the folder typed, with the licence
   const std::string make = answer_of(port, "POST", "/__paperboat/package/make",
                                      json{{"name", "mytools"}, {"files", {"lib/tank.pss", "lib/level controller.pss"}}, {"to", out}, {"license", "CC-BY-4.0"}}.dump());
@@ -477,6 +481,7 @@ TEST_CASE("the page server makes a package from the folder's files, installs it 
                      "package list --json",
                      "package make control " + tank + " --dry-run --json",
                      "package list --json",
+                     "package make given " + tank + " --dry-run --json",
                      "package make mytools " + tank + " " + level + " --to " + out + " --license CC-BY-4.0 --json",
                      "package make taken " + tank + " --to " + out + " --json",
                      "package install --from " + made,
