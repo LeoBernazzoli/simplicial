@@ -391,9 +391,11 @@ TEST_CASE("the page server makes a package from the folder's files, installs it 
   std::ofstream(root / "out" / "mytools" / "paperboat-package.toml") << "paperboat-package = 1\n";
   const fs::path cli = root / "paperboat", said = root / "said";
   std::ofstream(cli) << "#!/bin/sh\nprintf '%s\\n' \"$*\" >> " << said.string() << "\ncase \"$1 $2 $3\" in\n"
+                     << "  \"package make taken\") echo 'a package folder taken is already there' >&2; exit 2 ;;\n"
+                     << "  \"package list --json\") echo '[{\"name\":\"control\",\"version\":\"1.2.0\",\"source\":\"index:paperboat-index\",\"hub\":null}]' ;;\n"
+                     << "  \"package make control\") echo '{\"name\":\"control\",\"folder\":\"/x/control\",\"files\":[],\"addons\":[]}' ;;\n"
                      << "  \"package make mytools\") case \"$*\" in *--dry-run*) echo '{\"name\":\"mytools\",\"folder\":\"/x/mytools\",\"files\":[],\"addons\":[]}' ;;\n"
                      << "    *) echo '{\"name\":\"mytools\",\"folder\":\"" << (root / "out" / "mytools").string() << "\",\"files\":2,\"hub\":null}' ;; esac ;;\n"
-                     << "  \"package make taken\") echo 'a package folder taken is already there' >&2; exit 2 ;;\n"
                      << "  \"package install --from\") echo 'installing mytools 0.1.0'; exit 0 ;;\n"
                      << "  \"package pack " << (root / "out" / "mytools").string() << "\") echo 'packed " << (root / "mytools-0.1.0.pbpkg").string() << "' ;;\n"
                      << "  *) exit 1 ;;\nesac\n";
@@ -411,6 +413,12 @@ TEST_CASE("the page server makes a package from the folder's files, installs it 
   const std::string dry = answer_of(port, "POST", "/__paperboat/package/make", R"({"name":"mytools","files":["lib/tank.pss","lib/level controller.pss"],"dry":true})");
   CHECK(dry.starts_with("HTTP/1.1 200"));
   CHECK(body_of(dry).find(R"("folder":"/x/mytools")") != std::string::npos);
+  // the name taken: the package of that name you have (package list's row), for the dialog's warning; none, null
+  CHECK(json::parse(body_of(dry), nullptr, false).value("installed", json(0)).is_null());
+  const json control = json::parse(body_of(answer_of(port, "POST", "/__paperboat/package/make", R"({"name":"control","files":["lib/tank.pss"],"dry":true})")), nullptr, false);
+  CHECK(control.value("name", "") == "control");
+  REQUIRE(control.is_object());
+  CHECK((control.contains("installed") && control["installed"].is_object() && control["installed"].value("source", "") == "index:paperboat-index"));
   // the make: into the folder typed, with the licence
   const std::string make = answer_of(port, "POST", "/__paperboat/package/make",
                                      json{{"name", "mytools"}, {"files", {"lib/tank.pss", "lib/level controller.pss"}}, {"to", out}, {"license", "CC-BY-4.0"}}.dump());
@@ -459,6 +467,9 @@ TEST_CASE("the page server makes a package from the folder's files, installs it 
   const std::string tank = (root / "lib" / "tank.pss").string(), level = (root / "lib" / "level controller.pss").string();
   CHECK(lines == std::vector<std::string>{
                      "package make mytools " + tank + " " + level + " --dry-run --json",
+                     "package list --json",
+                     "package make control " + tank + " --dry-run --json",
+                     "package list --json",
                      "package make mytools " + tank + " " + level + " --to " + out + " --license CC-BY-4.0 --json",
                      "package make taken " + tank + " --to " + out + " --json",
                      "package install --from " + made,

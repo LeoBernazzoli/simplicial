@@ -171,8 +171,11 @@ A package's subsystems are add-ons of kind ``subsystem-library``: a folder of ``
 2. Open the menu on one of them (a right click) and choose **Make a package from these…**; it says how many files.
    The command search has it too while files are chosen.
 3. The dialog shows each file and what takes it (a file nothing takes is greyed), what it becomes
-   (``mytools/tank`` on the Subsystems shelf) and what it needs (the toolkits the files were saved with). Name it;
-   it starts at 0.1.0 and CC-BY-4.0, which you can change.
+   (``mytools/tank`` on the Subsystems shelf) and what it needs (the toolkits the files were saved with). **Add
+   files…** lists the folder's other files something takes (a ``.jl`` for Julia, say), unticked: tick those to put
+   in too. Name it; it starts at 0.1.0 and CC-BY-4.0, which you can change. A name you have a package of already
+   is warned of, with where yours came from (*A package named control is installed · from paperboat-index*): pick
+   another, or make it anyway and choose which to keep when it installs.
 4. **Where:** in a hub, its ``packages/<name>/`` (added to the hub's ``hub.toml``, so it travels with the hub);
    otherwise a folder you choose. **Install it for me now** is on unless you turn it off.
 

@@ -205,7 +205,8 @@ a path stays inside it, never through a dot entry, and only a ``.psf`` or ``.pss
 ``POST /__paperboat/package/make``, ``POST /__paperboat/package/install?from=``, ``POST /__paperboat/package/pack``
    Make a package from these… (paperboat#259): the body ``{"name", "files", "dry"?, "to"?, "license"?}`` names files
    of the workspace (paths in it, each a file there, else ``400``) for ``paperboat package make <name> <files>
-   --json``: ``dry`` adds ``--dry-run`` (each file and what takes it, the add-ons); otherwise it goes ``--to`` the
+   --json``: ``dry`` adds ``--dry-run`` (each file and what takes it, the add-ons) and the answer's ``installed``: the
+   ``paperboat package list --json`` row of the package so named you have already, else ``null``; otherwise it goes ``--to`` the
    folder given, else into the hub's ``packages/`` (``--hub``) when the workspace is a hub, with ``--license``. The
    answer is the CLI's JSON; a refusal is ``502`` with its words. ``install?from=<folder>`` installs a made package
    (``package install --from``, ``--hub`` when it is in the hub's ``packages/``) in the background, as above.

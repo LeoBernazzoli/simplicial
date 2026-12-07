@@ -1,13 +1,15 @@
 // Make a package from these… (paperboat#259, P7, #282): the files chosen in the hub tree (Show files: Shift or Ctrl
 // click) in the kit's MakePackageDialog. What takes each file and what it becomes are `paperboat package make --dry-run`'s;
-// Needs are the .pss files' own toolkits. Make runs `package make` (into the hub's packages/ when the page works in a
-// hub, else a folder you choose), then `package install --from` it when Install it for me now is on; one toast says how
-// it went, with Show in Packages and Save as .pbpkg… (`package pack`).
+// Needs are the .pss files' own toolkits; a name you have a package of already is warned of (the dry run's `installed`);
+// Add files… lists the folder's other files something takes, unticked.
+// Make runs `package make` (into the hub's packages/ when the page works in a hub, else a folder you choose), then
+// `package install --from` it when Install it for me now is on; one toast says how it went, with Show in Packages and
+// Save as .pbpkg… (`package pack`).
 import { useEffect, useMemo, useState } from "react";
 import { MakePackageDialog, defaultLicence, packageNameWhy, type MakeFile } from "@paperboatlab/ui/packages";
 import type { useToasts } from "@paperboatlab/ui";
-import { installMade, makePackage, openPackages, packPackage, readPss, type Root } from "./hubs.ts";
-import { becomesOf, filesOf, makeNeeds, type Dry } from "./make.ts";
+import { installMade, listHub, makePackage, openPackages, packPackage, readPss, type Root } from "./hubs.ts";
+import { addedFiles, becomesOf, filesOf, makeNeeds, othersToAsk, takenFrom, type Dry } from "./make.ts";
 
 type Show = ReturnType<typeof useToasts>["show"];
 type NoteAction = NonNullable<Parameters<Show>[0]["actions"]>[number];
@@ -58,6 +60,15 @@ export function MakePackage({ paths, root, rootPath, hub, apps, show, pickFolder
     const t = setTimeout(() => void makePackage({ name: askName(name), files: chosen, dry: true }).then(setDry, () => {}), 250);
     return () => clearTimeout(t);
   }, [name, chosen.join("\n")]);  // eslint-disable-line react-hooks/exhaustive-deps
+  // Add files…: the folder's other files something takes, unticked, after yours
+  const addFiles = async () => {
+    try {
+      const ask = othersToAsk(await listHub(root), files);
+      if (ask.length) { const more = await makePackage({ name: "package", files: ask, dry: true }); setFiles((fs) => addedFiles(fs, more, rootPath)); }
+    } catch (e) {
+      show({ title: "Can't read the files", detail: words(e), state: "failed" });
+    }
+  };
   const becomes = useMemo(() => (dry ? becomesOf({ ...dry, name: askName(name) }, files, rootPath, apps) : []), [dry, files, name]);  // eslint-disable-line react-hooks/exhaustive-deps
   const kinds = [...new Set((dry?.addons ?? []).map((a) => a.kind))];
   const lic = licence ?? defaultLicence(kinds);
@@ -98,8 +109,8 @@ export function MakePackage({ paths, root, rootPath, hub, apps, show, pickFolder
 
   return (
     <MakePackageDialog files={files} onToggle={(p) => setFiles((fs) => fs.map((f) => (f.path === p ? { ...f, chosen: !f.chosen } : f)))}
-      lead="From Simplicial: the subsystems you selected."
-      name={name} onName={setName} becomes={becomes} needs={needs} licence={lic} onLicence={setLicence}
+      onAddFiles={() => void addFiles()} lead="From Simplicial: the subsystems you selected. Add files of other kinds if you like."
+      name={name} onName={setName} taken={takenFrom(dry, name)} becomes={becomes} needs={needs} licence={lic} onLicence={setLicence}
       licenceHint={kinds.length === 1 && kinds[0] === "subsystem-library" ? "subsystems: CC-BY-4.0; free, always" : undefined}
       hub={hub} where={inHub ? "hub" : "folder"} onWhere={setWhere} folder={folder}
       onPickFolder={() => void pickFolder("Where to make the package").then((f) => { if (f) { setFolder(f); setWhere("folder"); } })}

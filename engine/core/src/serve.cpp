@@ -427,6 +427,7 @@ ix::HttpResponsePtr package_route(const std::string& path, const ix::HttpRequest
   };
   if (path == "/__paperboat/package/make") {
     // {name, files: [paths in the folder or hub], dry?, to? (the folder it goes in; none in a hub: its packages/), license?}
+    // A dry run also says `installed`: the package named so that you have already (`package list`'s row), or null.
     const json b = json::parse(request->body, nullptr, false);
     if (!b.is_object()) return respond(400, "text/plain", "a JSON object\n");
     const std::string name = b.value("name", ""), license = b.value("license", ""), to = b.value("to", "");
@@ -456,8 +457,16 @@ ix::HttpResponsePtr package_route(const std::string& path, const ix::HttpRequest
     if (!dry && !license.empty()) argv.insert(argv.end(), {"--license", license});
     argv.push_back("--json");
     const auto r = ProcessRunner::run_sync(argv, {}, {}, std::chrono::seconds(60));
-    const json out = r.ok() ? json::parse(r.stdout_text, nullptr, false) : json();
-    return out.is_object() ? respond(200, "application/json", out.dump()) : cli_said(r);
+    json out = r.ok() ? json::parse(r.stdout_text, nullptr, false) : json();
+    if (!out.is_object()) return cli_said(r);
+    if (dry) {  // the name taken: the package of that name you have (`package list`'s row), for a warning; never a refusal
+      const auto have = ProcessRunner::run_sync({cli, "package", "list", "--json"}, {}, {}, std::chrono::seconds(20));
+      const json rows = have.ok() ? json::parse(have.stdout_text, nullptr, false) : json();
+      out["installed"] = nullptr;
+      for (const auto& row : rows.is_array() ? rows : json::array())
+        if (row.is_object() && row.value("name", "") == name) out["installed"] = row;
+    }
+    return respond(200, "application/json", out.dump());
   }
   if (path == "/__paperboat/package/pack") {  // Save as .pbpkg…: {folder (the made package), to}
     const json b = json::parse(request->body, nullptr, false);

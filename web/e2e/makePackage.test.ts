@@ -1,7 +1,9 @@
 // End to end (paperboat#259, P7, #282): Make a package from these…. In Show files, Ctrl click two .pss files, then the
 // menu on one of them offers Make a package from these… with "2 files"; the kit's dialog shows each file and what takes
 // it (`package make --dry-run`), what it becomes (mytools/level-controller, mytools/tank) and what it needs (the files'
-// own toolkits); Make package runs `package make`, then `package install --from` it, and one toast says how it went. The
+// own toolkits). A name you have a package of already is warned of (`package list`), and Add files… lists the folder's
+// other files something takes, unticked. Make package runs `package make`, then `package install --from` it, and one
+// toast says how it went. The
 // real engine and page in a headless Chromium over CDP; a stand-in CLI. `npm run e2e` (SIMPLICIAL_BUILD=<engine build>).
 import assert from "node:assert/strict";
 import { spawn, spawnSync, type ChildProcess } from "node:child_process";
@@ -21,6 +23,9 @@ test("Make a package from these…: two .pss chosen in Show files, made into a f
   const pss = (name: string, toolkits: object[]) => JSON.stringify({ paperboat: 1, kind: "subsystem", name, flow: { nodes: [], edges: [] }, toolkits });
   fs.writeFileSync(path.join(folder, "lib", "level-controller.pss"), pss("level-controller", [{ name: "control", version: "^0.3.1" }]));
   fs.writeFileSync(path.join(folder, "lib", "tank.pss"), pss("tank", []));
+  fs.mkdirSync(path.join(folder, "src"));
+  fs.writeFileSync(path.join(folder, "src", "fit.jl"), "module Fit end\n");
+  fs.writeFileSync(path.join(folder, "notes.txt"), "notes\n");
   // the stand-in CLI: what make --dry-run says of the files it is given, the make itself, the install
   fs.writeFileSync(cli, `#!/usr/bin/env node
 const fs = require("node:fs");
@@ -29,10 +34,13 @@ fs.appendFileSync(${JSON.stringify(said)}, a.join(" ") + "\\n");
 const w = a.slice(0, 2).join(" ");
 if (w === "app list") console.log('[{"name":"simplicial","label":"Simplicial","installed":{},"opens":["psf","pst"]}]');
 else if (w === "session list") console.log("[]");
+else if (w === "package list") console.log('[{"name":"control","version":"1.2.0","source":"index:paperboat-index","hub":null}]');
 else if (w === "package make") {
   const files = a.filter((x) => x.endsWith(".pss"));
+  const takes = (f) => f.endsWith(".pss") ? { kind: "subsystem-library", label: "Subsystems", by: "app simplicial" }
+    : f.endsWith(".jl") ? { kind: "julia-package", label: "Julia package", by: "runtime julia" } : { kind: null, label: null, by: null };
   if (a.includes("--dry-run")) console.log(JSON.stringify({ name: a[2], folder: "/x/" + a[2],
-    files: files.map((f) => ({ file: f, kind: "subsystem-library", label: "Subsystems", by: "app simplicial" })),
+    files: a.slice(3).filter((x) => x.startsWith("/")).map((f) => ({ file: f, ...takes(f) })),
     addons: files.length ? [{ kind: "subsystem-library", name: a[2], files }] : [] }));
   else console.log(JSON.stringify({ name: a[2], folder: ${JSON.stringify(path.join(out, "mytools"))}, files: files.length, hub: null }));
 } else if (w === "package install") console.log("installing mytools 0.1.0");
@@ -83,8 +91,23 @@ else process.exit(1);
     // the kit's dialog: each file and what takes it, what it becomes, what it needs; Where is the folder made into last
     await until("the dialog", `document.querySelector(".make-package")?.textContent.includes("Make a package from 2 files")`);
     await until("what takes each", `[...document.querySelectorAll(".make-package .make-file")].filter((f) => f.textContent.includes("Subsystems")).length === 2`);
-    await run(`document.querySelector(".make-package input").focus()`);
+    // a name you have a package of already: warned, from where it came; another name, no warning
+    const name = `document.querySelector(".make-package .make-name input")`;
+    await run(`${name}.focus()`);
+    await cmd("Input.insertText", { text: "control" });
+    await until("the name taken", `document.querySelector(".make-package .make-taken")?.textContent.includes("A package named control is installed")`);
+    assert.match(await run<string>(`document.querySelector(".make-package .make-taken").textContent`), /from paperboat-index · yours would be a second control/);
+    await run(`${name}.select()`);
     await cmd("Input.insertText", { text: "mytools" });
+    await until("no warning", `!document.querySelector(".make-package .make-taken")`);
+
+    // Add files…: the folder's other files something takes (fit.jl), unticked; notes.txt nothing takes, so not listed
+    await mouse(`[...document.querySelectorAll(".make-package button")].find((b) => b.textContent.includes("Add files…"))`);
+    const fit = `[...document.querySelectorAll(".make-package .make-file")].find((f) => f.textContent.includes("src/fit.jl"))`;
+    await until("fit.jl added", fit);
+    assert.match(await run<string>(`${fit}.textContent`), /Julia package/);
+    assert.equal(await run<boolean>(`${fit}.querySelector("input").checked`), false, "added unticked");
+    assert.equal(await run<number>(`document.querySelectorAll(".make-package .make-file").length`), 3, "notes.txt isn't listed");
     await until("what it becomes", `document.querySelector(".make-package")?.textContent.includes("mytools/level-controller, mytools/tank")`);
     const text = await run<string>(`document.querySelector(".make-package").textContent`);
     assert.match(text, /Subsystems · Simplicial/);
