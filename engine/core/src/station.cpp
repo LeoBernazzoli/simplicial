@@ -73,13 +73,16 @@ json entity_json(const toolkit::Entity& e) {
   return out;
 }
 
+void entities_of(const StationObjects& station, std::vector<toolkit::Entity>& out) {
+  for (std::size_t i = 0; i < station.size(); ++i)
+    for (auto& e : station[i].instance->entities(station[i].id, -kLane * static_cast<double>(i))) out.push_back(std::move(e));
+}
+
 json scene_of(const StationObjects& station) {
+  std::vector<toolkit::Entity> all;
+  entities_of(station, all);
   json out = json::array();
-  for (std::size_t i = 0; i < station.size(); ++i) {
-    for (const auto& e : station[i].instance->entities(station[i].id, -kLane * static_cast<double>(i))) {
-      out.push_back(entity_json(e));
-    }
-  }
+  for (const auto& e : all) out.push_back(entity_json(e));
   return out;
 }
 

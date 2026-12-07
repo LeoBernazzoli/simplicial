@@ -35,6 +35,8 @@ StationObjects make_station(const json& station, const toolkit::Catalog& catalog
 
 // Every object's entities as the protocol's Entity list, objects side by side in depth.
 json scene_of(const StationObjects& station);
+// The same entities, before they are JSON: appended to `out` (#258: a frame makes JSON only when there are some).
+void entities_of(const StationObjects& station, std::vector<toolkit::Entity>& out);
 
 // A number param's (or prop's) value in a graph or station: its number, true / false as
 // 1 / 0, or `fallback` when absent.

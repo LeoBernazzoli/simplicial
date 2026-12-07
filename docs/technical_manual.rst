@@ -396,6 +396,9 @@ keeping the benchmark's WebAssembly digests. What it has done so far:
   derivatives straight into them (``Run::derivatives_into``), so rk4, rk45, rk2, euler and discrete make no vector
   per step. ``step`` with a vector-returning f is the same method with f's vectors copied in and out. cvode and
   ida adapt ``step_into`` to ``step``.
+- **A frame makes JSON only for what draws.** The objects', the domain's and the blocks' entities are collected
+  first, and the scene patch is built only when there are some. Most flows draw nothing. A block call's guard
+  (``Calling``) asks ``std::uncaught_exceptions`` once, not twice: under WebAssembly's exceptions it is slow.
 - **Models of numbers.** A ``NumericModel`` (:doc:`stations`) gives its derivatives, outputs and event functions
   into arrays from x and u as arrays. In a run, u is its linked block's input array and its outputs are written in
   place, as a numeric block's. The station ABI hands it the host's x, u, dx, y and g as they are. ``Values``

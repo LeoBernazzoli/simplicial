@@ -44,7 +44,6 @@ class Calling {
  private:
   toolkit::Context& ctx_;
   std::string& failed_;
-  int exceptions_;
 };
 
 // While alive, the run is at a point inside a step (Context::minor): blocks with modes keep them.
@@ -264,6 +263,7 @@ class Run {
   // A NumericModel's inputs as numbers (#258): its linked block's, else all 0.
   std::span<const double> model_inputs(const Continuous& c);
   std::vector<double> no_inputs_ = {};
+  std::vector<toolkit::Entity> frame_entities_ = {};  // a frame's, reused (Run::frame)
   void sample_times();
   // dX/dt at (t, X) for every continuous state, the continuous blocks evaluated there.
   toolkit::solve::State derivatives(double t, const toolkit::solve::State& x);

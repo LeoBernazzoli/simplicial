@@ -218,13 +218,14 @@ std::variant<json, std::string> frame_fields(const toolkit::Frame& frame) {
 
 }  // namespace
 
-Calling::Calling(toolkit::Context& ctx, std::string_view node, std::string& failed)
-    : ctx_(ctx), failed_(failed), exceptions_(std::uncaught_exceptions()) {
+Calling::Calling(toolkit::Context& ctx, std::string_view node, std::string& failed) : ctx_(ctx), failed_(failed) {
   ctx_.node = node;
 }
 
+// The run makes a Calling only in a call, never while an exception unwinds, so any exception in flight here is
+// the call's: std::uncaught_exceptions() is asked once, not twice (it is slow under WebAssembly's exceptions, #258).
 Calling::~Calling() {
-  if (std::uncaught_exceptions() > exceptions_ && failed_.empty()) failed_ = std::string(ctx_.node);
+  if (std::uncaught_exceptions() > 0 && failed_.empty()) failed_ = std::string(ctx_.node);
   ctx_.node = {};
 }
 
@@ -1789,11 +1790,19 @@ void Run::frame(const Samples& samples, std::optional<double> progress) {
   for (const auto& [node, list] : story_samples_) emit_samples(list);
   story_samples_.clear();
   flush_frames(false);
-  json patch = scene_of(objects_);
+  // what the objects, the domain and the blocks draw, as JSON only when there is any (#258): most flows draw nothing
+  frame_entities_.clear();
+  entities_of(objects_, frame_entities_);
   if (state_)
-    for (const auto& e : entities_json(state_->patch())) patch.push_back(e);
-  for (const auto& e : scene_of_blocks(blocks())) patch.push_back(e);
-  patch = changed(std::move(patch));
+    for (auto& e : state_->patch()) frame_entities_.push_back(std::move(e));
+  for (const auto& [id, node] : g_.nodes)  // as blocks() lists them
+    if (node.block && !(node.commented && node.comment_mode == "out"))
+      for (auto& e : node.block->entities()) frame_entities_.push_back(std::move(e));
+  json patch = json::array();
+  if (!frame_entities_.empty()) {
+    for (const auto& e : frame_entities_) patch.push_back(entity_json(e));
+    patch = changed(std::move(patch));
+  }
   // the state after advance(): the end of the step just taken, not its start (an adaptive step is long)
   if (!patch.empty()) emit_({{"type", "scene.patch"}, {"t", sample_time(ctx_.t + ctx_.dt)}, {"entities", patch}});
   if (progress) emit_({{"type", "run.progress"}, {"run", id_}, {"fraction", *progress}});
