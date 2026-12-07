@@ -173,7 +173,8 @@ TEST_CASE("the page server answers its routes only to this computer's name, and 
                                            "/__paperboat/hubs", "/__paperboat/examples", "/__paperboat/station/log?port=1",
                                            "/__paperboat/station/find?name=x", "/__paperboat/hub/files?folder=" + root.string(),
                                            "/__paperboat/hub/apps", "/__paperboat/hub/sessions", "/__paperboat/package/check",
-                                           "/__paperboat/package/install", "/__paperboat/subsystems"};
+                                           "/__paperboat/package/install", "/__paperboat/package/make", "/__paperboat/package/pack",
+                                           "/__paperboat/subsystems"};
   for (const auto& route : routes) {
     INFO(route);
     for (const std::string& ok : {here, "localhost:" + std::to_string(port), "[::1]:" + std::to_string(port)})
@@ -367,6 +368,104 @@ TEST_CASE("the page server stopped during an install stops the install and goes"
 
   core::ProcessRunner::kill_pid(install, SIGKILL, 200);
   core::ProcessRunner::kill_pid(pid, SIGKILL, 200);
+  fs::remove_all(root);
+}
+
+// Make a package from these… (paperboat#259, #282): the page names files of its folder or hub and the server runs
+// `paperboat package make` on them, a dry run for what the dialog shows, then the make itself (into the hub when the page
+// works in one, else a folder the user typed). Install it for me now is `package install --from` the made folder, in the
+// background as any install; Save as .pbpkg… is `package pack`. A refusal is the CLI's words; only from the page, and
+// only the folder's own files.
+TEST_CASE("the page server makes a package from the folder's files, installs it and packs it, with the CLI") {
+  ix::initNetSystem();
+  const fs::path root = fs::temp_directory_path() / ("pb_make_" + std::to_string(::getpid()));
+  fs::remove_all(root);
+  fs::create_directories(root / "web" / "dist");
+  fs::create_directories(root / "engine" / "toolkit");
+  fs::create_directories(root / "lib");
+  fs::create_directories(root / "out" / "mytools");
+  std::ofstream(root / "commands.toml") << "";
+  std::ofstream(root / "web" / "dist" / "index.html") << "<!doctype html>";
+  std::ofstream(root / "lib" / "tank.pss") << "{}";
+  std::ofstream(root / "lib" / "level controller.pss") << "{}";
+  std::ofstream(root / "out" / "mytools" / "paperboat-package.toml") << "paperboat-package = 1\n";
+  const fs::path cli = root / "paperboat", said = root / "said";
+  std::ofstream(cli) << "#!/bin/sh\nprintf '%s\\n' \"$*\" >> " << said.string() << "\ncase \"$1 $2 $3\" in\n"
+                     << "  \"package make mytools\") case \"$*\" in *--dry-run*) echo '{\"name\":\"mytools\",\"folder\":\"/x/mytools\",\"files\":[],\"addons\":[]}' ;;\n"
+                     << "    *) echo '{\"name\":\"mytools\",\"folder\":\"" << (root / "out" / "mytools").string() << "\",\"files\":2,\"hub\":null}' ;; esac ;;\n"
+                     << "  \"package make taken\") echo 'a package folder taken is already there' >&2; exit 2 ;;\n"
+                     << "  \"package install --from\") echo 'installing mytools 0.1.0'; exit 0 ;;\n"
+                     << "  \"package pack " << (root / "out" / "mytools").string() << "\") echo 'packed " << (root / "mytools-0.1.0.pbpkg").string() << "' ;;\n"
+                     << "  *) exit 1 ;;\nesac\n";
+  fs::permissions(cli, fs::perms::owner_all);
+  const int port = test_port();
+  const int pid = core::ProcessRunner::run_detached({PAPERBOAT_TEST_CLI, "web", "start", "--port", std::to_string(port), "--folder", root.string()},
+                                                    root, {{"PAPERBOAT_ROOT", root.string()}, {"PAPERBOAT_NO_SCRATCHPAD", "1"}, {"PAPERBOAT_BIN", cli.string()}},
+                                                    root / "web.log");
+  REQUIRE(pid > 0);
+  for (int i = 0; i < 100 && status_of(port, "/", "127.0.0.1:" + std::to_string(port)).empty(); ++i) std::this_thread::sleep_for(std::chrono::milliseconds(100));
+  const auto body_of = [](const std::string& answer) { return answer.substr(answer.find("\r\n\r\n") + 4); };
+  const std::string out = (root / "out").string(), made = (root / "out" / "mytools").string();
+
+  // the dry run: what the dialog shows, the CLI's JSON as it is
+  const std::string dry = answer_of(port, "POST", "/__paperboat/package/make", R"({"name":"mytools","files":["lib/tank.pss","lib/level controller.pss"],"dry":true})");
+  CHECK(dry.starts_with("HTTP/1.1 200"));
+  CHECK(body_of(dry).find(R"("folder":"/x/mytools")") != std::string::npos);
+  // the make: into the folder typed, with the licence
+  const std::string make = answer_of(port, "POST", "/__paperboat/package/make",
+                                     json{{"name", "mytools"}, {"files", {"lib/tank.pss", "lib/level controller.pss"}}, {"to", out}, {"license", "CC-BY-4.0"}}.dump());
+  CHECK(make.starts_with("HTTP/1.1 200"));
+  CHECK(body_of(make).find(made) != std::string::npos);
+  // refused by the CLI: its words
+  const std::string taken = answer_of(port, "POST", "/__paperboat/package/make", json{{"name", "taken"}, {"files", {"lib/tank.pss"}}, {"to", out}}.dump());
+  CHECK(taken.starts_with("HTTP/1.1 502"));
+  CHECK(body_of(taken).find("a package folder taken is already there") != std::string::npos);
+  // refused here, the CLI never asked: a file outside the folder or not there, a name that isn't a package's (or would
+  // be an option), no files, no folder to make it in (the page isn't in a hub), a licence that would be an option, a GET
+  CHECK(answer_of(port, "POST", "/__paperboat/package/make", R"({"name":"mytools","files":["../commands.toml"],"dry":true})").starts_with("HTTP/1.1 400"));
+  CHECK(answer_of(port, "POST", "/__paperboat/package/make", R"({"name":"mytools","files":["lib/gone.pss"],"dry":true})").starts_with("HTTP/1.1 400"));
+  CHECK(answer_of(port, "POST", "/__paperboat/package/make", R"({"name":"--hub","files":["lib/tank.pss"],"dry":true})").starts_with("HTTP/1.1 400"));
+  CHECK(answer_of(port, "POST", "/__paperboat/package/make", R"({"name":"My Tools","files":["lib/tank.pss"],"dry":true})").starts_with("HTTP/1.1 400"));
+  CHECK(answer_of(port, "POST", "/__paperboat/package/make", R"({"name":"mytools","files":[],"dry":true})").starts_with("HTTP/1.1 400"));
+  CHECK(answer_of(port, "POST", "/__paperboat/package/make", R"({"name":"mytools","files":["lib/tank.pss"]})").starts_with("HTTP/1.1 400"));
+  CHECK(answer_of(port, "POST", "/__paperboat/package/make", json{{"name", "mytools"}, {"files", {"lib/tank.pss"}}, {"to", out}, {"license", "--hub"}}.dump())
+            .starts_with("HTTP/1.1 400"));
+  CHECK(answer_of(port, "GET", "/__paperboat/package/make").starts_with("HTTP/1.1 405"));
+
+  // Install it for me now: from the made folder, in the background as any install
+  const std::string started = answer_of(port, "POST", "/__paperboat/package/install?from=" + made);
+  CHECK(started.starts_with("HTTP/1.1 202"));
+  const json id = json::parse(body_of(started), nullptr, false);
+  REQUIRE(id.contains("id"));
+  json state;
+  for (int i = 0; i < 100; ++i, std::this_thread::sleep_for(std::chrono::milliseconds(100)))
+    if (state = json::parse(body_of(answer_of(port, "GET", "/__paperboat/package/install?id=" + std::to_string(id["id"].get<int>()))), nullptr, false);
+        state.value("state", "") != "working")
+      break;
+  CHECK(state.value("state", "") == "done");
+  CHECK(answer_of(port, "POST", "/__paperboat/package/install?from=" + out).starts_with("HTTP/1.1 400"));  // not a package's folder
+
+  // Save as .pbpkg…
+  const std::string packed = answer_of(port, "POST", "/__paperboat/package/pack", json{{"folder", made}, {"to", root.string()}}.dump());
+  CHECK(packed.starts_with("HTTP/1.1 200"));
+  CHECK(body_of(packed).find("mytools-0.1.0.pbpkg") != std::string::npos);
+  CHECK(answer_of(port, "POST", "/__paperboat/package/pack", json{{"folder", out}, {"to", root.string()}}.dump()).starts_with("HTTP/1.1 400"));
+  CHECK(answer_of(port, "POST", "/__paperboat/package/pack", json{{"folder", made}, {"to", "relative"}}.dump()).starts_with("HTTP/1.1 400"));
+
+  std::ifstream in(said);
+  std::vector<std::string> lines;
+  for (std::string line; std::getline(in, line);)
+    if (line.starts_with("package ")) lines.push_back(line);
+  const std::string tank = (root / "lib" / "tank.pss").string(), level = (root / "lib" / "level controller.pss").string();
+  CHECK(lines == std::vector<std::string>{
+                     "package make mytools " + tank + " " + level + " --dry-run --json",
+                     "package make mytools " + tank + " " + level + " --to " + out + " --license CC-BY-4.0 --json",
+                     "package make taken " + tank + " --to " + out + " --json",
+                     "package install --from " + made,
+                     "package pack " + made + " --to " + root.string(),
+                 });
+
+  core::ProcessRunner::kill_pid(pid);
   fs::remove_all(root);
 }
 

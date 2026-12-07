@@ -96,7 +96,9 @@ page ── paperboat/0 ── simplicial-engine host <station> ── paperboat
   `hub=<id>` or `folder=<absolute path>`, answer this computer only, write only `.psf` and start a station only with
   the page's own header. `/__paperboat/package/check|install` (paperboat#259) ask `paperboat package check --needs`
   and `package install`, POST with the page's header only, the install in the background (`202 {id}`, then `GET ?id=`
-  for its state and the CLI's latest line, as a station's start goes); `/__paperboat/subsystems` gives the library's Subsystems
+  for its state and the CLI's latest line, as a station's start goes); `/__paperboat/package/make|pack` and
+  `install?from=` are Make a package from these… (`package make` on the workspace's own files, `--dry-run` for the
+  dialog; `package pack`; `package install --from` the made folder); `/__paperboat/subsystems` gives the library's Subsystems
   shelf (`subsystems.cpp`: a `subsystem-library` add-on's `.pss` files, kept in `$PAPERBOAT_HOME/subsystems/<package>/`
   by `library install|uninstall|list`). `workspace.cpp`: the one file workflow's server side (plans/2026-11-26_11-05_one_file_workflow.md,
   "The contract every app follows"): `$PAPERBOAT_HOME` (as paperboat's `paths.cpp`), the store every app shares
@@ -166,7 +168,8 @@ page ── paperboat/0 ── simplicial-engine host <station> ── paperboat
     (`/__paperboat/workspace`: a folder, a hub, a file's folder or hub, nothing), the hubs (`/__paperboat/hubs`, which
     runs `paperboat hub list --json`: no Malachite, no hub), a workspace's tree and its `.psf` files
     (`/__paperboat/hub/files`, `/hub/file`, by `Root`: `hub=` or `folder=`; the kit's hub tree, `HubFiles`, over the bay from
-    the well's Files key; `/hub/apps`, `/hub/sessions` and `/hub/open` for a file of another app and Switch app…), the shared Recent and theme, and the examples
+    the well's Files key, its rows chosen with Shift and Ctrl click for Make a package from these…, `MakePackage.tsx`
+    over the kit's `MakePackageDialog`, its words in `make.ts`; `/hub/apps`, `/hub/sessions` and `/hub/open` for a file of another app and Switch app…), the shared Recent and theme, and the examples
     (`listExamples`, once at load: Ctrl K's **Open example: <name>**, the kit's `exampleCommands`, in no menu; `--to`
     the window's folder). An example's window (`exampleFromUrl`, read at load beside `OPENING`; `toSearch` keeps its
     params), or one whose server names its example (`example.id`: a window opened without `?example=`), has the kit's

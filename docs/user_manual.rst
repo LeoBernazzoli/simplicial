@@ -163,6 +163,23 @@ A package's subsystems are add-ons of kind ``subsystem-library``: a folder of ``
 ``library uninstall <package>``), for the block library's **Subsystems** shelf. ``paperboat package make`` puts
 ``.pss`` files in one (``make = [".pss"]`` in ``addons.toml``).
 
+**Make a package from these…** makes one from your own subsystems:
+
+1. In **Show files** (the Files key beside the workspace, Ctrl Shift E), choose the ``.pss`` files: Ctrl or Cmd
+   click adds or takes away one, Shift click takes the run from the last one pressed, and Shift ↑ ↓, Ctrl Space,
+   Ctrl A and Escape do the same from the keys. A plain click still opens a file.
+2. Open the menu on one of them (a right click) and choose **Make a package from these…**; it says how many files.
+   The command search has it too while files are chosen.
+3. The dialog shows each file and what takes it (a file nothing takes is greyed), what it becomes
+   (``mytools/tank`` on the Subsystems shelf) and what it needs (the toolkits the files were saved with). Name it;
+   it starts at 0.1.0 and CC-BY-4.0, which you can change.
+4. **Where:** in a hub, its ``packages/<name>/`` (added to the hub's ``hub.toml``, so it travels with the hub);
+   otherwise a folder you choose. **Install it for me now** is on unless you turn it off.
+
+**Make package** runs ``paperboat package make``, which copies the files and never moves them; one notification says
+how it went, with **Show in Packages** and **Save as .pbpkg…** (``paperboat package pack``, one file to share). A
+refusal is ``make``'s own words, and nothing is written.
+
 A toolkit installed, updated or removed anywhere while a station runs (Paperboat Launcher › **Packages**,
 ``paperboat package install`` in a terminal, another app) is announced in the window: *Toolkit control
 updated to 0.3.1 · the station "cart" runs the old blocks until it restarts*, with **Restart station** and

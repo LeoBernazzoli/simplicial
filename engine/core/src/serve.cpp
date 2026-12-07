@@ -17,6 +17,7 @@
 #include <memory>
 #include <mutex>
 #include <optional>
+#include <regex>
 #include <sstream>
 #include <stop_token>
 #include <string_view>
@@ -313,6 +314,10 @@ ix::HttpResponsePtr station_route(const std::string& path, const ix::HttpRequest
   return respond(200, "application/json", json{{"port", port}, {"url", "ws://localhost:" + std::to_string(port)}}.dump());
 }
 
+// What the page works in, switched at runtime (one per page server; plans/2026-11-26_11-05_one_file_workflow.md).
+std::mutex workspace_lock;
+json current_workspace = nullptr;  // {kind, root, name, hub?} or null: the Start page
+
 // The paperboat CLI (Malachite adds `hub`), or $PAPERBOAT_BIN (the platform's name for it; a stand-in in tests).
 std::string paperboat_cli() {
   const char* env = std::getenv("PAPERBOAT_BIN");
@@ -341,14 +346,21 @@ json job_json(const PackageJob& j) {
   return {{"package", j.package}, {"version", j.version}, {"state", j.state}, {"line", j.line}, {"error", j.error}};
 }
 
-int start_package_install(const std::string& cli, const std::string& name, const std::string& version) {
+// One install in the background: `name`@`version` from where packages are found, or a made package's folder (`name`
+// the folder, no version: `package install --from <folder>`, with `--hub` when it was made in the hub).
+int start_package_install(const std::string& cli, const std::string& name, const std::string& version, const std::string& hub = "") {
+  std::vector<std::string> argv = {cli, "package", "install"};
+  if (version.empty()) argv.insert(argv.end(), {"--from", name});
+  else argv.push_back(name + "@" + version);
+  if (!hub.empty()) argv.insert(argv.end(), {"--hub", hub});
   std::lock_guard lock(package_jobs_lock);
   for (const auto& [id, j] : package_jobs)
     if (j.package == name && j.version == version && j.state == "working") return id;
   const int id = package_jobs_next++;
   package_jobs[id] = PackageJob{name, version, "working", "", ""};
   while (package_jobs.size() > 32) package_jobs.erase(package_jobs.begin());
-  std::thread([cli, name, version, id]() {
+  std::thread([argv, id]() {
+    const std::string& program = argv.front();
     const auto set = [&](auto&& change) {
       std::lock_guard l(package_jobs_lock);
       if (const auto it = package_jobs.find(id); it != package_jobs.end()) change(it->second);
@@ -363,7 +375,7 @@ int start_package_install(const std::string& cli, const std::string& name, const
         std::unique_lock l(m);
         if (!cv.wait_for(l, done, std::chrono::minutes(30), [] { return false; }) && !done.stop_requested()) stop.request_stop();
       });
-      const int code = ProcessRunner::run_stream({cli, "package", "install", name + "@" + version}, {}, {},
+      const int code = ProcessRunner::run_stream(argv, {}, {},
                                                  [&](std::string_view stream, std::string_view text) {
                                                    std::string t(text);
                                                    while (!t.empty() && (t.back() == '\r' || t.back() == '\n' || t.back() == ' ')) t.pop_back();
@@ -377,7 +389,7 @@ int start_package_install(const std::string& cli, const std::string& name, const
       set([&](PackageJob& j) {
         if (code == 0 && !late) return void(j.state = "done");
         j.state = "failed";
-        j.error = late ? "paperboat package install: no answer in 30 minutes" : said.empty() ? "can't run " + cli : said;
+        j.error = late ? "paperboat package install: no answer in 30 minutes" : said.empty() ? "can't run " + program : said;
       });
     } catch (const std::exception& e) {
       set([&](PackageJob& j) { j.state = "failed", j.error = std::string("the install stopped: ") + e.what(); });
@@ -396,6 +408,71 @@ ix::HttpResponsePtr package_route(const std::string& path, const ix::HttpRequest
     return respond(200, "application/json", job_json(it->second).dump());
   }
   if (request->method != "POST" || !from_page(request)) return respond(405, "text/plain", "POST from the page\n");
+  std::error_code ec;
+  const auto workspace = [] {  // the folder or hub the page works in: {root, hub (its folder when it is a hub's)}
+    std::lock_guard lock(workspace_lock);
+    const json w = current_workspace;
+    const std::string root = w.is_object() ? w.value("root", "") : "";
+    return std::pair{fs::path(root), w.is_object() && w.value("kind", "") == "hub" ? root : std::string()};
+  };
+  // a made package's folder, or where a .pbpkg goes: typed by the user (~ is home), never an option
+  const auto folder = [](const std::string& typed) -> std::optional<fs::path> {
+    if (typed.empty() || typed.front() == '-' || typed.size() > 4096) return std::nullopt;
+    const fs::path p = workspace::typed(typed);
+    return p.is_absolute() ? std::optional(p.lexically_normal()) : std::nullopt;
+  };
+  const auto is_package = [&](const std::optional<fs::path>& p) { return p && fs::is_regular_file(*p / "paperboat-package.toml", ec); };
+  const auto cli_said = [&](const ProcessResult& r) {
+    return respond(502, "text/plain", r.stderr_text.empty() ? "can't run " + cli + "\n" : r.stderr_text);
+  };
+  if (path == "/__paperboat/package/make") {
+    // {name, files: [paths in the folder or hub], dry?, to? (the folder it goes in; none in a hub: its packages/), license?}
+    const json b = json::parse(request->body, nullptr, false);
+    if (!b.is_object()) return respond(400, "text/plain", "a JSON object\n");
+    const std::string name = b.value("name", ""), license = b.value("license", ""), to = b.value("to", "");
+    const bool dry = b.value("dry", false);
+    static const std::regex kName("[a-z0-9][a-z0-9-]{0,63}"), kLicense("[A-Za-z0-9(][A-Za-z0-9.+() -]{0,127}");
+    if (!std::regex_match(name, kName)) return respond(400, "text/plain", "a package name: a-z, 0-9 and -\n");
+    if (!license.empty() && !std::regex_match(license, kLicense)) return respond(400, "text/plain", "a licence: an SPDX identifier or expression\n");
+    const auto [root, hub] = workspace();
+    const json files = b.value("files", json::array());
+    if (root.empty() || !files.is_array() || files.empty() || files.size() > 500) return respond(400, "text/plain", "which files of the folder?\n");
+    std::vector<std::string> argv = {cli, "package", "make", name};
+    for (const auto& f : files) {
+      const auto at = f.is_string() ? hubs::inside(root, f.get<std::string>()) : std::nullopt;
+      if (!at || !fs::is_regular_file(*at, ec)) return respond(400, "text/plain", "not a file in the folder: " + (f.is_string() ? f.get<std::string>() : f.dump()) + "\n");
+      argv.push_back(at->string());
+    }
+    if (dry) argv.push_back("--dry-run");
+    if (!to.empty()) {
+      const auto out = folder(to);
+      if (!out) return respond(400, "text/plain", "where: a folder's full path\n");
+      argv.insert(argv.end(), {"--to", out->string()});
+    } else if (!hub.empty()) {
+      argv.insert(argv.end(), {"--hub", hub});
+    } else if (!dry) {
+      return respond(400, "text/plain", "where: the folder to make it in\n");
+    }
+    if (!dry && !license.empty()) argv.insert(argv.end(), {"--license", license});
+    argv.push_back("--json");
+    const auto r = ProcessRunner::run_sync(argv, {}, {}, std::chrono::seconds(60));
+    const json out = r.ok() ? json::parse(r.stdout_text, nullptr, false) : json();
+    return out.is_object() ? respond(200, "application/json", out.dump()) : cli_said(r);
+  }
+  if (path == "/__paperboat/package/pack") {  // Save as .pbpkg…: {folder (the made package), to}
+    const json b = json::parse(request->body, nullptr, false);
+    const auto from = b.is_object() ? folder(b.value("folder", "")) : std::nullopt, to = b.is_object() ? folder(b.value("to", "")) : std::nullopt;
+    if (!is_package(from) || !to) return respond(400, "text/plain", "which package's folder, and where to?\n");
+    const auto r = ProcessRunner::run_sync({cli, "package", "pack", from->string(), "--to", to->string()}, {}, {}, std::chrono::seconds(120));
+    return r.ok() ? respond(200, "text/plain", r.stdout_text) : cli_said(r);
+  }
+  if (path == "/__paperboat/package/install" && !query(request->uri, "from").empty()) {  // a package just made: from its folder
+    const auto from = folder(query(request->uri, "from"));
+    if (!is_package(from)) return respond(400, "text/plain", "not a package's folder\n");
+    const auto [root, hub] = workspace();
+    const bool in_hub = !hub.empty() && from->string().starts_with((fs::path(hub) / "packages").string() + "/");
+    return respond(202, "application/json", json{{"id", start_package_install(cli, from->string(), "", in_hub ? hub : "")}}.dump());
+  }
   if (path == "/__paperboat/package/check") {
     const json needs = json::parse(request->body, nullptr, false);
     if (!needs.is_array()) return respond(400, "text/plain", "the needs: a JSON array\n");
@@ -411,10 +488,6 @@ ix::HttpResponsePtr package_route(const std::string& path, const ix::HttpRequest
   if (!word(name, "-_") || !word(version, ".-+")) return respond(400, "text/plain", "which package, at which version?\n");
   return respond(202, "application/json", json{{"id", start_package_install(cli, name, version)}}.dump());
 }
-
-// What the page works in, switched at runtime (one per page server; plans/2026-11-26_11-05_one_file_workflow.md).
-std::mutex workspace_lock;
-json current_workspace = nullptr;  // {kind, root, name, hub?} or null: the Start page
 
 // GET /__paperboat/workspace: {workspace, home}. POST (from the page) {folder: path} | {hub: id} | {file: path} | {}:
 // work in that folder (or the hub whose folder holds it), that hub, the folder or hub of that file ({workspace,
@@ -499,7 +572,7 @@ ix::HttpResponsePtr hub_route(const std::string& path, const ix::HttpRequestPtr&
   const bool store = path == "/__paperboat/workspace" || path == "/__paperboat/recent" || path == "/__paperboat/settings";
   const bool launcher = path == "/__paperboat/launcher";
   const bool example = path == "/__paperboat/examples" || path == "/__paperboat/example/open" || path == "/__paperboat/example/copy";
-  const bool package = path == "/__paperboat/package/check" || path == "/__paperboat/package/install";
+  const bool package = path.starts_with("/__paperboat/package/");
   const bool shelf = path == "/__paperboat/subsystems";
   if (!path.starts_with("/__paperboat/hub") && !station && !store && !launcher && !example && !package && !shelf) return nullptr;
   if (!from_here(remote)) return respond(403, "text/plain", "hubs are only for this computer\n");

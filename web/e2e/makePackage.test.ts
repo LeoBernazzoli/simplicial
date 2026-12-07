@@ -1,0 +1,112 @@
+// End to end (paperboat#259, P7, #282): Make a package from these…. In Show files, Ctrl click two .pss files, then the
+// menu on one of them offers Make a package from these… with "2 files"; the kit's dialog shows each file and what takes
+// it (`package make --dry-run`), what it becomes (mytools/level-controller, mytools/tank) and what it needs (the files'
+// own toolkits); Make package runs `package make`, then `package install --from` it, and one toast says how it went. The
+// real engine and page in a headless Chromium over CDP; a stand-in CLI. `npm run e2e` (SIMPLICIAL_BUILD=<engine build>).
+import assert from "node:assert/strict";
+import { spawn, spawnSync, type ChildProcess } from "node:child_process";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { test } from "node:test";
+import { browser, connect, ENGINE, missing, port, ROOT, sleep, STATION } from "./harness.ts";
+
+test("Make a package from these…: two .pss chosen in Show files, made into a folder and installed", { skip: missing, timeout: 180_000 }, async () => {
+  const tmp = fs.mkdtempSync(path.join(process.env.SIMPLICIAL_E2E_TMP ?? os.tmpdir(), "simplicial-e2e-make-"));
+  const folder = path.join(tmp, "lab"), out = path.join(tmp, "out"), profile = path.join(tmp, "profile"), cli = path.join(tmp, "paperboat"), said = path.join(tmp, "said");
+  fs.mkdirSync(path.join(folder, "lib"), { recursive: true });
+  fs.mkdirSync(path.join(out, "mytools"), { recursive: true });
+  fs.writeFileSync(path.join(out, "mytools", "paperboat-package.toml"), "paperboat-package = 1\n");
+  fs.writeFileSync(path.join(folder, "loop.psf"), `${JSON.stringify({ paperboat: 1, station: { name: "scratchpad" }, flow: { nodes: [], edges: [] } }, null, 2)}\n`);
+  const pss = (name: string, toolkits: object[]) => JSON.stringify({ paperboat: 1, kind: "subsystem", name, flow: { nodes: [], edges: [] }, toolkits });
+  fs.writeFileSync(path.join(folder, "lib", "level-controller.pss"), pss("level-controller", [{ name: "control", version: "^0.3.1" }]));
+  fs.writeFileSync(path.join(folder, "lib", "tank.pss"), pss("tank", []));
+  // the stand-in CLI: what make --dry-run says of the files it is given, the make itself, the install
+  fs.writeFileSync(cli, `#!/usr/bin/env node
+const fs = require("node:fs");
+const a = process.argv.slice(2);
+fs.appendFileSync(${JSON.stringify(said)}, a.join(" ") + "\\n");
+const w = a.slice(0, 2).join(" ");
+if (w === "app list") console.log('[{"name":"simplicial","label":"Simplicial","installed":{},"opens":["psf","pst"]}]');
+else if (w === "session list") console.log("[]");
+else if (w === "package make") {
+  const files = a.filter((x) => x.endsWith(".pss"));
+  if (a.includes("--dry-run")) console.log(JSON.stringify({ name: a[2], folder: "/x/" + a[2],
+    files: files.map((f) => ({ file: f, kind: "subsystem-library", label: "Subsystems", by: "app simplicial" })),
+    addons: files.length ? [{ kind: "subsystem-library", name: a[2], files }] : [] }));
+  else console.log(JSON.stringify({ name: a[2], folder: ${JSON.stringify(path.join(out, "mytools"))}, files: files.length, hub: null }));
+} else if (w === "package install") console.log("installing mytools 0.1.0");
+else process.exit(1);
+`, { mode: 0o755 });
+  const env = { ...process.env, PAPERBOAT_HOME: path.join(tmp, "home"), PAPERBOAT_ROOT: ROOT, PAPERBOAT_BIN: cli };
+  const [station, web, debug] = [port(), port(), port()];
+  const kids: ChildProcess[] = [
+    spawn(STATION, ["--port", String(station)], { cwd: folder, env, stdio: "ignore" }),
+    spawn(ENGINE, ["web", "start", "--port", String(web), "--host", "127.0.0.1", "--folder", folder], { cwd: folder, env, stdio: "ignore" }),
+  ];
+  const [bin, pre] = browser()!;
+  const flatpak = bin === "flatpak" ? [`--filesystem=${tmp}`] : [];
+  kids.push(spawn(bin, [...pre.slice(0, 1), ...flatpak, ...pre.slice(1), "--headless=new", "--disable-gpu", ...(process.env.CI ? ["--no-sandbox"] : []), `--remote-debugging-port=${debug}`,
+    `--user-data-dir=${profile}`, "--no-first-run", "about:blank"], { stdio: "ignore" }));
+  let page: Awaited<ReturnType<typeof connect>> | undefined;
+  try {
+    page = await connect(debug);
+    const { cmd, run, until, mouse, still } = page;
+    for (let i = 0; i < 80; i++) { try { await fetch(`http://127.0.0.1:${web}/`); break; } catch { await sleep(250); } }
+    await cmd("Page.navigate", { url: `http://127.0.0.1:${web}/?station=ws://localhost:${station}&open=:loop.psf` });
+    await until("the flow to open", `(document.querySelector(".pg-flow .sum")?.textContent ?? "").startsWith("loop.psf")`, 40000);
+    await run(`localStorage.setItem("simplicial.make.folder", ${JSON.stringify(out)})`);  // the folder made into last time
+
+    const row = (name: string) => `[...document.querySelectorAll(".hub-fly .file-row")].find((r) => r.querySelector(".nm")?.textContent === ${JSON.stringify(name)})`;
+    const press = async (expr: string, init: { button?: string; modifiers?: number } = {}) => {
+      const at = await still(expr);
+      assert.ok(at, `nothing at ${expr}`);
+      for (const type of ["mousePressed", "mouseReleased"])
+        await cmd("Input.dispatchMouseEvent", { type, x: at[0], y: at[1], button: init.button ?? "left", clickCount: 1, modifiers: init.modifiers ?? 0 });
+    };
+    await mouse(`document.querySelector(".ws-files")`);
+    await until("the hub tree", `${row("lib")}`);
+    await mouse(row("lib"));
+    await until("lib's files", `${row("tank.pss")}`);
+    await press(row("level-controller.pss"), { modifiers: 2 });  // Ctrl
+    await press(row("tank.pss"), { modifiers: 2 });
+    await until("both chosen", `${row("level-controller.pss")}.classList.contains("on") && ${row("tank.pss")}.classList.contains("on")`);
+    assert.equal(await run<string>(`document.querySelector(".pg-flow .sum")?.textContent.startsWith("loop.psf") ? "flow" : "moved"`), "flow", "a Ctrl click opens nothing");
+
+    // the menu on one of them: Make a package from these…, 2 files
+    await press(row("tank.pss"), { button: "right" });
+    const item = `[...document.querySelectorAll(".file-menu .menu-item")].find((i) => i.textContent.includes("Make a package from these…"))`;
+    await until("the menu item", item);
+    assert.match(await run<string>(`${item}.textContent`), /2 files/);
+    await mouse(item);
+
+    // the kit's dialog: each file and what takes it, what it becomes, what it needs; Where is the folder made into last
+    await until("the dialog", `document.querySelector(".make-package")?.textContent.includes("Make a package from 2 files")`);
+    await until("what takes each", `[...document.querySelectorAll(".make-package .make-file")].filter((f) => f.textContent.includes("Subsystems")).length === 2`);
+    await run(`document.querySelector(".make-package input").focus()`);
+    await cmd("Input.insertText", { text: "mytools" });
+    await until("what it becomes", `document.querySelector(".make-package")?.textContent.includes("mytools/level-controller, mytools/tank")`);
+    const text = await run<string>(`document.querySelector(".make-package").textContent`);
+    assert.match(text, /Subsystems · Simplicial/);
+    assert.match(text, /control \^0\.3\.1/);
+    assert.match(text, /from level-controller\.pss/);
+    assert.match(text, /CC-BY-4\.0/);
+    await mouse(`[...document.querySelectorAll(".make-package button")].find((b) => b.textContent.trim() === "Make package")`);
+
+    // made, installed for you: one toast; the CLI asked as it should be
+    await until("the toast", `[...document.querySelectorAll(".toast")].some((t) => t.textContent.includes("mytools 0.1.0 made") && t.textContent.includes("installed for you"))`, 20000);
+    assert.ok(await run<boolean>(`!document.querySelector(".make-package")`), "the dialog closed");
+    const asked = fs.readFileSync(said, "utf8").split("\n").filter((l) => l.startsWith("package make mytools") || l.startsWith("package install"));
+    const files = `${path.join(folder, "lib", "level-controller.pss")} ${path.join(folder, "lib", "tank.pss")}`;
+    assert.ok(asked.includes(`package make mytools ${files} --to ${out} --license CC-BY-4.0 --json`), asked.join("\n"));
+    assert.ok(asked.includes(`package install --from ${path.join(out, "mytools")}`), asked.join("\n"));
+    assert.deepEqual(page.errors, []);
+  } finally {
+    await Promise.race([page?.cmd("Browser.close"), sleep(2000)]);
+    page?.close();
+    for (const k of kids) k.kill();
+    spawnSync("pkill", ["-f", "--", `--user-data-dir=${profile}`]);
+    await sleep(500);
+    fs.rmSync(tmp, { recursive: true, force: true });
+  }
+});

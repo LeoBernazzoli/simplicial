@@ -12,6 +12,7 @@ import { parsePss } from "./flow/pss.ts";
 import { parseFlow } from "./project.ts";
 import type { NeedCheck } from "@paperboatlab/ui/packages";
 import type { Need } from "./needs.ts";
+import type { Dry } from "./make.ts";
 import type { ShelfPss } from "./flow/librarySearch.ts";
 
 export { parseFlow };
@@ -148,6 +149,9 @@ export async function checkNeeds(needs: Need[]): Promise<NeedCheck[] | { refused
  *  changes; a refusal throws the CLI's words. */
 export async function installPackage(name: string, version: string, onLine?: (line: string) => void): Promise<void> {
   const { id } = (await (await ask(`/__paperboat/package/install?${new URLSearchParams({ package: name, version })}`, page())).json()) as { id: number };
+  await waitInstall(id, name, onLine);
+}
+async function waitInstall(id: number, name: string, onLine?: (line: string) => void): Promise<void> {
   let said = "";
   for (;;) {
     const j = (await (await ask(`/__paperboat/package/install?id=${id}`)).json()) as { state: string; line: string; error: string };
@@ -157,6 +161,19 @@ export async function installPackage(name: string, version: string, onLine?: (li
     await new Promise((r) => setTimeout(r, 500));
   }
 }
+/** Make a package from these… (paperboat#259, #282): `paperboat package make` on files of the folder or hub the page
+ *  works in (paths in it). A dry run says what it would do; the make goes into the hub's packages/ when the page works in
+ *  a hub, else into `to`. A refusal throws the CLI's words. */
+export async function makePackage(body: { name: string; files: string[]; dry?: boolean; to?: string; license?: string }): Promise<Dry & { hub?: string | null }> {
+  return (await (await ask("/__paperboat/package/make", page(body))).json()) as Dry & { hub?: string | null };
+}
+/** Install it for me now: `package install --from` the made folder, in the background as any install. */
+export async function installMade(folder: string, onLine?: (line: string) => void): Promise<void> {
+  const { id } = (await (await ask(`/__paperboat/package/install?${new URLSearchParams({ from: folder })}`, page())).json()) as { id: number };
+  await waitInstall(id, folder.slice(folder.lastIndexOf("/") + 1), onLine);
+}
+/** Save as .pbpkg…: `package pack` the made folder into `to`; the CLI's line ("packed …"). */
+export const packPackage = async (folder: string, to: string): Promise<string> => (await (await ask("/__paperboat/package/pack", page({ folder, to }))).text()).trim();
 /** The block library's Subsystems shelf: the .pss files packages installed (paperboat#259, #282), each read as a .pss
  *  is (one this page can't open is left out); none when the page has no server of its own. */
 export async function listSubsystems(): Promise<ShelfPss[]> {

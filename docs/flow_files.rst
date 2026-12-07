@@ -202,6 +202,16 @@ a path stays inside it, never through a dot entry, and only a ``.psf`` or ``.pss
    "state": "working" | "done" | "failed", "line", "error"}``: ``line`` the CLI's latest line, ``error`` its words when
    it fails (or after 30 minutes, when it is stopped). An unknown id is ``404``. From the page only.
 
+``POST /__paperboat/package/make``, ``POST /__paperboat/package/install?from=``, ``POST /__paperboat/package/pack``
+   Make a package from these… (paperboat#259): the body ``{"name", "files", "dry"?, "to"?, "license"?}`` names files
+   of the workspace (paths in it, each a file there, else ``400``) for ``paperboat package make <name> <files>
+   --json``: ``dry`` adds ``--dry-run`` (each file and what takes it, the add-ons); otherwise it goes ``--to`` the
+   folder given, else into the hub's ``packages/`` (``--hub``) when the workspace is a hub, with ``--license``. The
+   answer is the CLI's JSON; a refusal is ``502`` with its words. ``install?from=<folder>`` installs a made package
+   (``package install --from``, ``--hub`` when it is in the hub's ``packages/``) in the background, as above.
+   ``pack`` takes ``{"folder", "to"}`` (``package pack <folder> --to <to>``). A package name is a-z, 0-9 and ``-``;
+   folders are full paths; from the page only.
+
 ``GET /__paperboat/subsystems``
    The block library's Subsystems shelf: ``[{"package", "file", "pss"}]``, every ``.pss`` the packages installed
    (``$PAPERBOAT_HOME/subsystems/<package>/``), with what it holds.

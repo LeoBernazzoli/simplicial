@@ -49,6 +49,8 @@ import { toFlow, toGraph } from "./flow/flowGraph.ts";
 import { MaskDialog } from "./flow/MaskDialog.tsx";
 import { buildPss, neededToolkits, outsideRefs, parsePss, pssFrom, resolveMasks } from "./flow/pss.ts";
 import { needRows, needsText, needsTitle, pssNeeds, refusedRows, refusedText, refusedWords } from "./needs.ts";
+import { MakePackage } from "./MakePackage.tsx";
+import { MAKE_LABEL, MAKE_WHY, makeItem } from "./make.ts";
 import { collapseLinks, expandLink, linkGroup, relinked, resolveLinks, sha256, type LinkNote } from "./flow/pssLinks.ts";
 import { fromGraph } from "./flow/flowGraph.ts";
 import { canArrangeFlow } from "./flow/flowLayout.ts";
@@ -245,6 +247,12 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
   const opener = useOpening();   // a folder or hub on its way: Start, the well and Connect to a hub say so
   const [file, setFile] = useState<OpenedFile | null>(null);
   const [fly, setFly] = useState(false);
+  // Make a package from these… (#282): the files chosen in Show files (Shift or Ctrl click), and the dialog's files
+  const [chosenFiles, setChosenFiles] = useState<string[]>([]);
+  const [making, setMaking] = useState<string[] | null>(null);
+  // a folder asked for by typing it (a browser has no folder dialog), and what waits on it
+  const [askFolder, setAskFolder] = useState<{ title: string; done: (p: string | null) => void } | null>(null);
+  useEffect(() => { if (fly) setChosenFiles([]); }, [fly]);  // the tree opens with nothing chosen
   const [switcher, setSwitcher] = useState<SwitchItem[] | null>(null);
   const [apps, setApps] = useState<AppEntry[]>([]);
   useEffect(() => { void listApps().then(setApps); }, []);
@@ -907,6 +915,19 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
       before: settled,
     }).catch((e) => failed(`Can't open ${baseName(p)}`, e));
   };
+  const pickFolder = (title: string): Promise<string | null> => {
+    const sh = shell();
+    return sh ? sh.pickFolder(title) : new Promise((done) => setAskFolder({ title, done }));
+  };
+  const makeFrom = (paths: string[]) => { setFly(false); setMaking(paths); };
+  /** Show files' menu: Open on a file, and Make a package from these… with the chosen files (else the one pressed). */
+  const filesMenu = (entry?: FileEntry, chosen: FileEntry[] = []) => {
+    const paths = chosen.filter((e) => e.kind === "file").map((e) => e.path);
+    return [
+      ...(entry?.kind === "file" ? [{ id: "open", label: "Open", run: () => { setFly(false); openHubFile(entry.path); } }, "-" as const] : []),
+      makeItem(paths, () => makeFrom(paths)),
+    ];
+  };
   const openSwitcher = () => { if (ws) void listSessions().then((s) => setSwitcher(switchItems(s, recent, ws.root, "simplicial"))); };
   const appLabels = Object.fromEntries(apps.map((a) => [a.name, a.label]));
 
@@ -934,7 +955,10 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
       sampleTimes: () => setSampleOverlay((on) => !on), placePss,
     },
   ), ...exampleCommands(examples, (id) => void openExample(id, example ? opened?.to : ws?.root).catch((e) => failed("Can't open the example", e))),
-  ...hubCommands({ onFiles: showFiles, onSwitch: openSwitcher }).map((c) => ({ ...c, enabled: !!ws, why: "no folder open" }))];
+  ...hubCommands({ onFiles: showFiles, onSwitch: openSwitcher }).map((c) => ({ ...c, enabled: !!ws, why: "no folder open" })),
+  // the command search's, not a menu's: the files are chosen in Show files
+  { id: "package.make", label: MAKE_LABEL, menu: "files", group: "files", enabled: !!ws && chosenFiles.length > 0, why: ws ? MAKE_WHY : "no folder open",
+    meta: chosenFiles.length ? `${chosenFiles.length} file${chosenFiles.length === 1 ? "" : "s"}` : undefined, run: () => makeFrom(chosenFiles) }];
   useShortcuts(booted ? commands : []);
 
   /** Quick add at a point: the cursor over the Flow, else a third down its middle; only where the Flow is in view. */
@@ -1076,7 +1100,8 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
         ]} />
         <div className="main">
           <div className="pages bay">
-            {ws && <HubFiles open={fly} onClose={() => setFly(false)} name={ws.name} load={() => listHub(rootOf(ws)!)} active={file?.path} onOpen={openHubFile} />}
+            {ws && <HubFiles open={fly} onClose={() => setFly(false)} name={ws.name} load={() => listHub(rootOf(ws)!)} active={file?.path} onOpen={openHubFile}
+              menu={filesMenu} onSelect={(c) => setChosenFiles(c.filter((e) => e.kind === "file").map((e) => e.path))} />}
             {opened && <ExampleBanner name={opened.name} folder={opened.to && tilde(opened.to, userHome)} onCopy={() => void copyExampleTo()} />}
             {fileNeeds.map((n) => (
               <NeedsNotice key={n.file} title={needsTitle(n.file, n.rows)} text={n.refused ? refusedText(n.rows) : needsText(n.rows)} needs={n.rows}
@@ -1210,6 +1235,10 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
         onConnect={(id) => { setAsk(null); connect(id, ask === "connect-open"); }} />}
       {ask === "folder" && <TypedPath title="Open folder" initial={ws?.kind === "folder" ? ws.root : ""} onClose={() => setAsk(null)}
         onOpen={(p) => { setAsk(null); workInFolder(p); }} />}
+      {making && ws && rootOf(ws) && <MakePackage paths={making} root={rootOf(ws)!} rootPath={ws.root} hub={ws.kind === "hub" ? ws.name : undefined} apps={appLabels}
+        show={notes.show} pickFolder={pickFolder} onClose={() => setMaking(null)} />}
+      {askFolder && <TypedPath title={askFolder.title} onClose={() => { askFolder.done(null); setAskFolder(null); }}
+        onOpen={(p) => { askFolder.done(p); setAskFolder(null); }} />}
       {ask === "copy-to" && <TypedPath title="Copy the example to" onClose={() => setAsk(null)} onOpen={(p) => { setAsk(null); copyTo(p); }} />}
       {ask === "file" && <TypedPath title="Open a local file" what="file" initial={ws?.kind === "folder" ? `${ws.root}/` : ""} onClose={() => setAsk(null)}
         onOpen={(p) => { setAsk(null); openPath(p); }} />}
