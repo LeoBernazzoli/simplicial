@@ -853,11 +853,18 @@ void pb_set_page_host(pb_host_emit_fn emit, pb_host_records_fn records, pb_host_
 
 // ---- The Station page (ABI 2, paperboat#301) ----
 
-int32_t pb_page_new(const char* psf, size_t psf_size) {
+int32_t pb_page_new(const char* psf, size_t psf_size, const char* run, size_t run_size) {
   return guarded([&] {
     auto p = std::make_unique<PageState>();
     p->spec = opened();
     p->spec.initial_psf = parsed(psf, psf_size, "psf");
+    if (const json overrides = parsed(run, run_size, "run"); !overrides.is_null()) {
+      try {
+        p->spec.run = with_overrides(p->spec.run, overrides);
+      } catch (const std::exception& e) {
+        throw Refused{PB_E_ARGUMENT, std::string("run: ") + e.what()};
+      }
+    }
     p->page = native_page(p->spec);  // after spec has its place: the page keeps a reference
     const int32_t handle = next_handle();
     pages().emplace(handle, std::move(p));

@@ -248,8 +248,9 @@ Paperboat's station host serves from a module. The host keeps the protocol (``Se
 variables the page set, the batching of samples, run records); the module computes every answer, with the same
 code as a station's own process (``core::Page``, ``core/page.hpp``). ABI 1's calls are unchanged.
 
-- ``pb_page_new(psf)`` makes a page over the open station, with the flow file it was started with (``--psf``, or
-  nothing), and ``pb_page_free`` drops it.
+- ``pb_page_new(psf, run)`` makes a page over the open station, with the flow file it was started with (``--psf``,
+  or nothing) and run settings over the station's own (``station.toml``'s ``[run]``, or nothing), and
+  ``pb_page_free`` drops it.
 - ``pb_page_info`` and ``pb_page_hello`` give what the handshake needs (the engine, domain, run settings and their
   ``mode``, the starter station and variables; the station view, flows, catalog and starter graph).
 - ``pb_page_show(station, variables, report)`` gives ``{"messages": [...]}``: the scene, after a ``variables.values``

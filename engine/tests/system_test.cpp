@@ -679,7 +679,7 @@ const json kSpring = {{"objects", {{{"id", "spring-1"}, {"type", "spring"}, {"pr
 TEST_CASE("a page over the open station: its info, handshake, shows, values, analyses and flow files are its own page's (ABI 2)") {
   Open open;
   const auto native = core::native_page(open.station);
-  const int32_t page = pb_page_new(nullptr, 0);
+  const int32_t page = pb_page_new(nullptr, 0, nullptr, 0);
   REQUIRE(page > 0);
 
   const json info = page_json(pb_page_info(page));
@@ -740,8 +740,18 @@ TEST_CASE("a page over the open station: its info, handshake, shows, values, ana
   CHECK(page_json(pb_page_flow_start(page, newer.data(), newer.size())).contains("error"));
 
   // a page started with a flow file (--psf)
-  const int32_t with_psf = pb_page_new(f.data(), f.size());
+  const int32_t with_psf = pb_page_new(f.data(), f.size(), nullptr, 0);
   REQUIRE(with_psf > 0);
+  // station.toml's [run] over the station's own (PAPERBOAT_RUN): the page's run settings
+  const std::string run = R"({"dt": 0.05, "duration": 3})";
+  const int32_t with_run = pb_page_new(nullptr, 0, run.data(), run.size());
+  REQUIRE(with_run > 0);
+  const json run_info = page_json(pb_page_info(with_run));
+  CHECK(run_info["run"]["dt"] == 0.05);
+  CHECK(run_info["run"]["duration"] == 3);
+  CHECK(pb_page_free(with_run) == PB_OK);
+  const std::string bad_run = R"({"dt": "fast"})";
+  CHECK(pb_page_new(nullptr, 0, bad_run.data(), bad_run.size()) == PB_E_ARGUMENT);
   CHECK(pb_page_free(with_psf) == PB_OK);
   CHECK(pb_page_free(page) == PB_OK);
   CHECK(pb_page_free(page) == PB_E_NOT_FOUND);
@@ -770,7 +780,7 @@ TEST_CASE("a page's run gives what the station's own page's run gives: its messa
 
   PageHost host;
   host.install();
-  const int32_t page = pb_page_new(nullptr, 0);
+  const int32_t page = pb_page_new(nullptr, 0, nullptr, 0);
   REQUIRE(page > 0);
   CHECK(page_run(page, "run-x", graph, kSpring, settings) == PB_OK);
   CHECK(host.polls > 10);  // between steps, as a live run asks for its keys
@@ -814,7 +824,7 @@ TEST_CASE("a live page run reads keys, variables and speed the host gives as it 
     return host.polls >= 40 ? 1 : 0;
   };
   host.install();
-  const int32_t page = pb_page_new(nullptr, 0);
+  const int32_t page = pb_page_new(nullptr, 0, nullptr, 0);
   REQUIRE(page > 0);
   const json graph = {{"nodes", {node("k", "key"), node("scope", "scope")}}, {"edges", {wire("k", "pressed", "scope", "a")}}};
   CHECK(page_run(page, "run-k", graph, kSpring, {{"duration", 10}}) == PB_CANCELLED);

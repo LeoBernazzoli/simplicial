@@ -178,7 +178,8 @@ PB_API(pb_run_free) int32_t pb_run_free(int32_t run);
    (the station and variables the page set, a live client's variables) and passes it in; the module keeps nothing of
    it between calls. JSON goes in and comes out in the protocol's shapes. Text that comes out is the page's, valid until
    the next pb_page_* call on that page.
-   - pb_page_new: a page, one per connection. `psf` is a flow file the host was started with (--psf), or empty.
+   - pb_page_new: a page, one per connection. `psf` is a flow file the host was started with (--psf), or empty; `run`
+     is run settings over the station's own (station.toml's [run], PAPERBOAT_RUN), or empty.
    - pb_page_info: {"engine", "domain", "station_page", "run" (hello.run's settings, with "mode"), "missing_imports",
      "station" (the starter station, or null), "variables" (the defaults)}.
    - pb_page_hello: {"station_view", "flows", "catalog" (the catalog message), "graph" (the starter graph)}.
@@ -189,7 +190,7 @@ PB_API(pb_run_free) int32_t pb_run_free(int32_t run);
    - pb_page_flow_start: {"graph", "station", "variables", "run" (or null), "misfits"}, or {"error"} for a file it can't
      read.
    Each returns null only when the call itself is refused (pb_error). */
-PB_API(pb_page_new) int32_t pb_page_new(const char* psf, size_t psf_size);
+PB_API(pb_page_new) int32_t pb_page_new(const char* psf, size_t psf_size, const char* run, size_t run_size);
 PB_API(pb_page_free) int32_t pb_page_free(int32_t page);
 PB_API(pb_page_info) const char* pb_page_info(int32_t page);
 PB_API(pb_page_hello) const char* pb_page_hello(int32_t page);

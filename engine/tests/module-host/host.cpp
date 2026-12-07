@@ -380,7 +380,7 @@ int main(int argc, char** argv) {
 
     // ABI 2, the Station page: a page over the open station, its handshake, and the same flow as a page's run, its
     // records through paperboat_host.records: the flow's levels, bit for bit
-    const int32_t page = m.i32("pb_page_new", {M::I(0), M::I(0)});
+    const int32_t page = m.i32("pb_page_new", {M::I(0), M::I(0), M::I(0), M::I(0)});
     if (page <= 0) throw std::runtime_error("pb_page_new: " + m.error());
     EXPECT(m.text(m.i32("pb_page_hello", {M::I(page)})).find("\"catalog\"") != std::string::npos);
     EXPECT(m.text(m.i32("pb_page_info", {M::I(page)})).find("\"mode\":\"clock\"") != std::string::npos);
