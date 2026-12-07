@@ -10,6 +10,7 @@
 #   remove   {name} filled in
 #   list     prints a JSON array of {name, version?, installed?, builtin?}: what is installed, for doctor
 #   after    what the user does for it to take effect, said after an install or a removal
+#   make     the files `paperboat package make` puts in an add-on of this kind (Make a package…, paperboat#259)
 
 [[handles]]
 kind    = "toolkit"
@@ -19,3 +20,15 @@ install = ["toolkit", "install", "{name}", "--path", "{dir}"]
 remove  = ["toolkit", "uninstall", "{name}"]
 list    = ["toolkit", "list", "--json"]
 after   = "Restart the station to load its blocks"
+
+# A package's subsystems (paperboat#259, P7): a folder of .pss files, kept in $PAPERBOAT_HOME/subsystems/<package>/
+# and shown on the block library's Subsystems shelf under the package's name (mytools/tank).
+[[handles]]
+kind    = "subsystem-library"
+label   = "Subsystems"
+scope   = "user"
+install = ["library", "install", "{name}", "--path", "{dir}"]
+remove  = ["library", "uninstall", "{name}"]
+list    = ["library", "list", "--json"]
+make    = [".pss"]
+after   = "Open the block library: they are on its Subsystems shelf"

@@ -148,7 +148,9 @@ of the bay, one row per toolkit: what it is and the file's blocks it brings that
 words, and the one install known to fit (**Install control 0.3.1**, **Update control to 0.4.0**; with several,
 **Install all**). A toolkit no index has offers **Find in Packages…** (the Launcher's Packages page); a newer major
 version than the file was made with is said and nothing is offered. Installing runs ``paperboat package install``
-and restarts the station to load the blocks; a refusal says the resolver's words, with **Details** in the Console.
+in the background (a build can take minutes), the row showing its latest line meanwhile (*installing control 0.3.1:
+building control 0.3.1*), and restarts the station to load the blocks; a refusal says the resolver's words, with
+**Details** in the Console.
 Its blocks stay lost blocks until then. The line stays until every need is met or you hide it (×), which lasts
 until the file opens again. When the check itself is refused (a range it can't read refuses the whole list), the line
 still shows, each row saying it couldn't be checked in the CLI's words, with nothing offered and **Details** in the
@@ -194,8 +196,15 @@ a path stays inside it, never through a dot entry, and only a ``.psf`` or ``.pss
 
 ``POST /__paperboat/package/check``, ``POST /__paperboat/package/install?package=&version=``
    What a ``.pss`` needs (paperboat#259): the body, ``[{"kind", "name", "range"}]``, is asked of ``paperboat
-   package check --needs <json> --json``, a row per need; the install is ``paperboat package install
-   <package>@<version>``, its refusal ``502`` with the CLI's words. From the page only.
+   package check --needs <json> --json``, a row per need. The install is ``paperboat package install
+   <package>@<version>``, run in the background: ``202`` with ``{"id"}`` at once (the same id while that version of
+   that package installs already), then ``GET /__paperboat/package/install?id=`` says ``{"package", "version",
+   "state": "working" | "done" | "failed", "line", "error"}``: ``line`` the CLI's latest line, ``error`` its words when
+   it fails (or after 30 minutes, when it is stopped). An unknown id is ``404``. From the page only.
+
+``GET /__paperboat/subsystems``
+   The block library's Subsystems shelf: ``[{"package", "file", "pss"}]``, every ``.pss`` the packages installed
+   (``$PAPERBOAT_HOME/subsystems/<package>/``), with what it holds.
 
 ``GET /__paperboat/station/find?hub=&path=`` (``?folder=&path=``, or ``?name=&version=``)
    ``{"found": {"where": "path" | "workspace" | "installed" | "running", "path", "name", "version",

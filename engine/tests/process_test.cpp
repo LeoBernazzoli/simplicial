@@ -10,6 +10,10 @@
 
 #include <catch2/catch_test_macros.hpp>
 
+#ifndef _WIN32
+#include <unistd.h>
+#endif
+
 #include "paperboat/core/process.hpp"
 
 #ifdef _WIN32
@@ -155,6 +159,25 @@ TEST_CASE("process: run_detached logs to a file, and a detached process can be f
   CHECK(wait_for([&] { return !ProcessRunner::is_alive(group); }));
   fs::remove(log);
 }
+
+#ifndef _WIN32
+// The page server runs the CLI (`package install`, a build that can take minutes) with run_stream. Its child held a copy
+// of every socket the server had open, so a connection the server had answered and closed stayed open while the CLI ran:
+// the browser sent its next request on it, and nothing ever answered (#282: the install's progress never showed). A
+// child of run_sync and run_stream gets its three streams only, as a detached one does.
+TEST_CASE("process: a child of run_sync or run_stream does not inherit our other descriptors") {
+  int fds[2];
+  REQUIRE(::pipe(fds) == 0);  // no close-on-exec: as a socket an HTTP library accepted
+  const std::string held = "if [ -e /dev/fd/" + std::to_string(fds[1]) + " ]; then echo held; else echo closed; fi";
+  const auto r = ProcessRunner::run_sync({"/bin/sh", "-c", held}, {}, {}, 10s);
+  CHECK(r.stdout_text == "closed\n");
+  std::string streamed;
+  CHECK(ProcessRunner::run_stream({"/bin/sh", "-c", held}, {}, {}, [&](std::string_view, std::string_view line) { streamed += line; }) == 0);
+  CHECK(streamed == "closed");
+  ::close(fds[0]);
+  ::close(fds[1]);
+}
+#endif
 
 #ifdef _WIN32
 // `paperboat start --daemon` in a CI step: the step's output is an inheritable pipe, and a detached server that

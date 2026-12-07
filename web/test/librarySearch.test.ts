@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { findBlocks, groupsOf, kindWord, libraryToolkits, SHELVES } from "../src/flow/librarySearch.ts";
-import type { BlockDef, ToolkitStatus } from "../src/protocol.ts";
+import { findBlocks, findSubsystems, groupsOf, kindWord, libraryToolkits, SHELVES, subsystemCards, type ShelfPss } from "../src/flow/librarySearch.ts";
+import type { BlockDef, SubsystemFile, ToolkitStatus } from "../src/protocol.ts";
 
 const def = (type: string, label: string, group: string, more: Partial<BlockDef> = {}): BlockDef =>
   ({ type, label, group, kind: "function", inputs: [{ id: "u" }], outputs: [{ id: "y" }], params: [], ...more }) as BlockDef;
@@ -58,4 +58,38 @@ test("the toolkits on their shelves: built in, the station's own, installed, the
   assert.deepEqual(older.filter((t) => t.group === "Built in").map((t) => t.name), ["signal", "math", "step"],
     "a station that doesn't name its packages: the library's own as built in");
   assert.ok(SHELVES.indexOf("User toolkit") > SHELVES.indexOf("Installed") && SHELVES.indexOf("User toolkit") < SHELVES.indexOf("Not installed"), "a place kept for simplicial#82");
+});
+
+// A package's subsystems (paperboat#259, P7, #282): on their own shelf, a row per package, each file a card under the
+// package's name (mytools/tank), so one never shadows a block of the same name.
+const pss = (name: string, more: Partial<SubsystemFile> = {}): SubsystemFile => ({
+  paperboat: 1, kind: "subsystem", name,
+  flow: { nodes: [{ id: "in1", type: "inport", params: {} }, { id: "k", type: "gain", params: {} }, { id: "out1", type: "outport", params: {} }, { id: "out2", type: "outport", params: {} }], edges: [] },
+  ...more,
+});
+const shelf: ShelfPss[] = [
+  { package: "mytools", file: "tank.pss", pss: pss("tank", { note: "A tank's level from its in and out flows" }) },
+  { package: "mytools", file: "level-controller.pss", pss: pss("level-controller", { label: "Level controller" }) },
+  { package: "plant", file: "gain.pss", pss: pss("gain", { flow: { ...pss("gain").flow, groups: [{ id: "inner", kind: "subsystem", nodes: ["out2"] }] } }) },
+];
+
+test("a package's subsystems: a card each under the package's name, with its ports and its note", () => {
+  const cards = subsystemCards(shelf);
+  assert.deepEqual(cards.map((c) => [c.id, c.package, c.label, c.ports]), [
+    ["mytools/level-controller", "mytools", "Level controller", "in1 → out1, out2"],
+    ["mytools/tank", "mytools", "tank", "in1 → out1, out2"],
+    ["plant/gain", "plant", "gain", "in1 → out1"],  // a nested group's Out isn't its port
+  ]);
+  assert.equal(cards[1].note, "A tank's level from its in and out flows");
+  assert.deepEqual(findSubsystems(cards, "tank").map((c) => c.id), ["mytools/tank"]);
+  assert.deepEqual(findSubsystems(cards, "level from").map((c) => c.id), ["mytools/tank"], "its note too");
+  assert.deepEqual(findSubsystems(cards, "mytools").map((c) => c.id), ["mytools/level-controller", "mytools/tank"]);
+});
+
+test("the Subsystems shelf: a row per package, after the toolkits installed, its count its files", () => {
+  const shelves = libraryToolkits([gain], [], subsystemCards(shelf));
+  assert.deepEqual(shelves.map((t) => [t.name, t.group, t.count, t.kind]), [
+    ["math", "Built in", 1, "built in"], ["mytools", "Subsystems", 2, "subsystems"], ["plant", "Subsystems", 1, "subsystems"],
+  ]);
+  assert.ok(SHELVES.indexOf("Subsystems") > SHELVES.indexOf("User toolkit") && SHELVES.indexOf("Subsystems") < SHELVES.indexOf("Not installed"));
 });

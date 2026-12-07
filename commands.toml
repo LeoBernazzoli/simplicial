@@ -99,4 +99,26 @@ args = "<toolkit>"
 desc = "Remove a toolkit and its blocks"
 group = "Toolkits"
 
+# ── Subsystems ──
+[[command]]
+id = "library.list"
+name = "library list"
+args = "[--json]"
+desc = "The subsystems packages put on the library shelf (mytools/tank)"
+group = "Toolkits"
+
+[[command]]
+id = "library.install"
+name = "library install"
+args = "<package> --path <folder>"
+desc = "Put a folder's .pss files on the library shelf, under the package's name"
+group = "Toolkits"
+
+[[command]]
+id = "library.uninstall"
+name = "library uninstall"
+args = "<package>"
+desc = "Take a package's subsystems off the library shelf"
+group = "Toolkits"
+
 # ── Runtimes ──

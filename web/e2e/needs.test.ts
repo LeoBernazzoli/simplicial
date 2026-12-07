@@ -3,7 +3,8 @@
 // toolkit, with the file's lost blocks it brings, and the one key that fits. A refused install says the CLI's words
 // and its Details are in the Console; installing again works, ticks the row and restarts the station; Find in
 // Packages… opens the Launcher's Packages page; × hides the line until the file opens again. A check the CLI refuses (a
-// range it can't read refuses the whole list, #330) still shows the notice, each row in the CLI's words.
+// range it can't read refuses the whole list, #330) still shows the notice, each row in the CLI's words. An install goes
+// on in the background: the row shows the CLI's latest line meanwhile.
 import assert from "node:assert/strict";
 import { spawn, spawnSync, type ChildProcess } from "node:child_process";
 import fs from "node:fs";
@@ -34,12 +35,13 @@ test("a .pss's needs: the notice, a refused install and its Details, an install 
   fs.writeFileSync(path.join(folder, "lift.psf"), JSON.stringify(FLOW));
   fs.writeFileSync(path.join(folder, "lift-control.pss"), JSON.stringify(PSS));
   // the stand-in CLI: check answers control missing (0.3.1 fits) and vision in no index; the first install is
-  // refused, the second goes in; what it is asked is kept
-  const cli = path.join(tmp, "paperboat"), said = path.join(tmp, "said"), tries = path.join(tmp, "tries");
+  // refused, the second says its line and goes in once the test lets it (the release file: never a window of a fixed
+  // length the page's polls must fall in, which a loaded CI runner missed); what it is asked is kept
+  const cli = path.join(tmp, "paperboat"), said = path.join(tmp, "said"), tries = path.join(tmp, "tries"), release = path.join(tmp, "release");
   const rows = [row("control", { range: "^0.3.1", install: { package: "control", version: "0.3.1", update: false } }), row("vision", { range: "^0.1.0", state: "unknown" })];
   fs.writeFileSync(cli, `#!/bin/sh\nprintf '%s\\n' "$*" >> ${said}\ncase "$1 $2" in\n`
     + `  "package check") echo '${JSON.stringify(rows)}'; exit 0 ;;\n`
-    + `  "package install") echo x >> ${tries}; [ "$(wc -l < ${tries})" -gt 1 ] && exit 0; echo "control can't be installed: ControlSystems 1.10 needs Polynomials 4" >&2; echo "you have 3.2 (from mpc)" >&2; exit 1 ;;\n`
+    + `  "package install") echo x >> ${tries}; [ "$(wc -l < ${tries})" -gt 1 ] && { echo "building control 0.3.1"; i=0; while [ ! -e ${release} ] && [ $i -lt 600 ]; do sleep 0.1; i=$((i+1)); done; exit 0; }; echo "control can't be installed: ControlSystems 1.10 needs Polynomials 4" >&2; echo "you have 3.2 (from mpc)" >&2; exit 1 ;;\n`
     + `  "launcher --page") exit 0 ;;\nesac\nexit 1\n`, { mode: 0o755 });
   const env = { ...process.env, PAPERBOAT_HOME: path.join(tmp, "home"), PAPERBOAT_ROOT: ROOT, PAPERBOAT_BIN: cli };
   const [station, web, debug] = [port(), port(), port()];
@@ -96,12 +98,22 @@ test("a .pss's needs: the notice, a refused install and its Details, an install 
     await cmd("Page.navigate", { url: `http://127.0.0.1:${web}/?station=ws://localhost:${station}&open=:lift.psf` });
     await until("the notice again", notice, 40000);
 
-    // installed: the row ticks and says the station restarts
+    // installed: in the background, the CLI's latest line on the row while it works (review of #323); then the row
+    // ticks and says the station restarts. What the row says is kept as it changes, in the page: "installed" lasts
+    // only until the restarted station's check, which a poll from here can miss
+    await run(`(() => { window.__said = []; new MutationObserver(() => { const t = document.querySelector('.needs-row[data-need="control"] .needs-why')?.textContent;
+      if (t && window.__said.at(-1) !== t) window.__said.push(t); }).observe(document.body, { childList: true, subtree: true, characterData: true }); })()`);
     await click('.needs-row[data-need="control"] button', "Install control 0.3.1");
-    await until("installed", `document.querySelector('.needs-row[data-need="control"]')?.textContent.includes("installed 0.3.1 · restarting the station")`, 20000);
+    await until("its progress", `document.querySelector('.needs-row[data-need="control"]')?.textContent.includes("installing control 0.3.1: building control 0.3.1")`, 20000);
+    fs.writeFileSync(release, "");
+    await until("installed", `window.__said.some((t) => t.includes("installed 0.3.1 · restarting the station"))`, 20000);
+    const shown = await run<string[]>("window.__said");
+    const working = shown.indexOf("installing control 0.3.1: building control 0.3.1"), done = shown.findIndex((t) => t.includes("installed 0.3.1"));
+    assert.ok(working >= 0 && working < done, shown.join(" | "));
     await shot("installed");
     assert.match(asked(), /package install control@0\.3\.1\n.*package install control@0\.3\.1/s);
   } finally {
+    fs.writeFileSync(release, "");  // a held install ends, so its server stops with the rest
     await Promise.race([page?.cmd("Browser.close"), sleep(2000)]);
     page?.close();
     for (const k of kids) k.kill();

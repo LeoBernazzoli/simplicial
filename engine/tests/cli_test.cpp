@@ -1514,3 +1514,31 @@ TEST_CASE("toolkit list ended by SIGTERM or SIGINT while it asks paperboat: pape
   CHECK(gone);
   fs::remove_all(tmp);
 }
+
+TEST_CASE("library install, list and uninstall: a package's subsystems, as paperboat package install runs them (paperboat#259)") {
+  const fs::path cli = find_cli();
+  REQUIRE(fs::is_regular_file(cli));
+  const fs::path tmp = fs::temp_directory_path() / "pb_cli_library";
+  fs::remove_all(tmp);
+  fs::create_directories(tmp / "mytools" / "subsystem-library");
+  std::ofstream(tmp / "mytools" / "subsystem-library" / "tank.pss") << R"({"paperboat": 1, "kind": "subsystem", "name": "tank", "flow": {"nodes": [], "edges": []}})";
+  const auto run = [&](std::vector<std::string> args) {
+    args.insert(args.begin(), cli.string());
+    return core::ProcessRunner::run_sync(args, {}, {{"PAPERBOAT_HOME", (tmp / "home").string()}}, std::chrono::seconds(30));
+  };
+  auto r = run({"library", "install", "mytools", "--path", (tmp / "mytools" / "subsystem-library").string()});
+  INFO(r.stderr_text);
+  CHECK(r.exit_code == 0);
+  CHECK(r.stdout_text == "installed mytools: 1 subsystem on the library shelf (mytools/…)\n");
+  CHECK(fs::is_regular_file(tmp / "home" / "subsystems" / "mytools" / "tank.pss"));
+  r = run({"library", "list", "--json"});
+  CHECK(nlohmann::json::parse(r.stdout_text) == nlohmann::json::parse(R"([{"name": "mytools", "installed": true, "files": ["tank.pss"]}])"));
+  CHECK(run({"library", "list"}).stdout_text == "mytools/tank\n");
+  r = run({"library", "install", "mytools", "--path", (tmp / "nowhere").string()});
+  CHECK(r.exit_code == 1);
+  CHECK_THAT(r.stderr_text, ContainsSubstring("paperboat library: no folder"));
+  CHECK(run({"library", "uninstall", "mytools"}).exit_code == 0);
+  CHECK(run({"library", "list", "--json"}).stdout_text == "[]\n");
+  CHECK(run({"library", "uninstall", "mytools"}).exit_code == 1);
+  fs::remove_all(tmp);
+}

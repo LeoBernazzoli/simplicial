@@ -174,6 +174,8 @@ std::wstring environment_block(const Env& custom) {
 std::mutex g_jobs_mutex;
 std::map<DWORD, HANDLE> g_jobs;
 std::atomic<HANDLE> g_active_job{nullptr};
+// The jobs background run_streams run now: end_background's.
+std::array<std::atomic<HANDLE>, 64> g_background{};
 
 HANDLE make_job() {
   HANDLE job = CreateJobObjectW(nullptr, nullptr);
@@ -428,13 +430,22 @@ ProcessResult ProcessRunner::run_sync(const std::vector<std::string>& args, cons
 }
 
 int ProcessRunner::run_stream(const std::vector<std::string>& args, const fs::path& cwd, const Env& env,
-                              ProcessOutputCallback on_output, std::stop_token stop) {
+                              ProcessOutputCallback on_output, std::stop_token stop, bool background) {
   if (args.empty()) return -1;
   Child child;
   if (!spawn_piped(args, cwd, env, child)) return -1;
 
-  g_active_job.store(child.job);
-  SetConsoleCtrlHandler(on_ctrl, TRUE);
+  // the foreground ends the child on Ctrl-C meanwhile; the background lists its job instead (end_background)
+  std::atomic<HANDLE>* listed = nullptr;
+  if (background) {
+    for (auto& slot : g_background) {
+      HANDLE none = nullptr;
+      if (slot.compare_exchange_strong(none, child.job)) { listed = &slot; break; }
+    }
+  } else {
+    g_active_job.store(child.job);
+    SetConsoleCtrlHandler(on_ctrl, TRUE);
+  }
 
   int exit_code = -1;
   bool reaped = false;
@@ -470,8 +481,12 @@ int ProcessRunner::run_stream(const std::vector<std::string>& args, const fs::pa
     TerminateJobObject(child.job, 143);  // stragglers; the main process already has its status
   }
 
-  g_active_job.store(nullptr);
-  SetConsoleCtrlHandler(on_ctrl, FALSE);
+  if (listed) {
+    listed->store(nullptr);
+  } else if (!background) {
+    g_active_job.store(nullptr);
+    SetConsoleCtrlHandler(on_ctrl, FALSE);
+  }
   release(child);
   return reaped ? exit_code : -1;
 }
@@ -499,6 +514,11 @@ int ProcessRunner::run_detached(const std::vector<std::string>& args, const fs::
   const int pid = static_cast<int>(child.pid);
   close_handle(child.process);
   return pid;
+}
+
+void ProcessRunner::end_background() {
+  for (auto& slot : g_background)
+    if (HANDLE job = slot.load()) TerminateJobObject(job, 143);  // the CLI and what it started
 }
 
 bool ProcessRunner::is_alive(int pid) {

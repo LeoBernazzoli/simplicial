@@ -12,6 +12,7 @@ import { parsePss } from "./flow/pss.ts";
 import { parseFlow } from "./project.ts";
 import type { NeedCheck } from "@paperboatlab/ui/packages";
 import type { Need } from "./needs.ts";
+import type { ShelfPss } from "./flow/librarySearch.ts";
 
 export { parseFlow };
 
@@ -142,10 +143,32 @@ export async function checkNeeds(needs: Need[]): Promise<NeedCheck[] | { refused
     return null;
   }
 }
-/** Install the version the check offered (`paperboat package install <package>@<version>`); a refusal throws the
- *  CLI's words. */
-export const installPackage = async (name: string, version: string) =>
-  void (await ask(`/__paperboat/package/install?${new URLSearchParams({ package: name, version })}`, page()));
+/** Install the version the check offered (`paperboat package install <package>@<version>`). It goes on in the
+ *  page server's background (a build can take minutes): this waits on it, giving `onLine` the CLI's latest line as it
+ *  changes; a refusal throws the CLI's words. */
+export async function installPackage(name: string, version: string, onLine?: (line: string) => void): Promise<void> {
+  const { id } = (await (await ask(`/__paperboat/package/install?${new URLSearchParams({ package: name, version })}`, page())).json()) as { id: number };
+  let said = "";
+  for (;;) {
+    const j = (await (await ask(`/__paperboat/package/install?id=${id}`)).json()) as { state: string; line: string; error: string };
+    if (j.line && j.line !== said && j.state === "working") onLine?.((said = j.line));
+    if (j.state === "done") return;
+    if (j.state === "failed") throw new Error(j.error.trim() || `${name} can't be installed`);
+    await new Promise((r) => setTimeout(r, 500));
+  }
+}
+/** The block library's Subsystems shelf: the .pss files packages installed (paperboat#259, #282), each read as a .pss
+ *  is (one this page can't open is left out); none when the page has no server of its own. */
+export async function listSubsystems(): Promise<ShelfPss[]> {
+  try {
+    const rows = (await (await ask("/__paperboat/subsystems")).json()) as ShelfPss[];
+    return (Array.isArray(rows) ? rows : []).flatMap((r) => {
+      try { return [{ ...r, pss: parsePss(JSON.stringify(r.pss)) }]; } catch { return []; }
+    });
+  } catch {
+    return [];
+  }
+}
 /** Paperboat's examples for Simplicial (`paperboat example list`, paperboat#72): Ctrl+K's Open example: <name>. None
  *  without Paperboat, or when the page has no server of its own. */
 export async function listExamples(): Promise<Example[]> {

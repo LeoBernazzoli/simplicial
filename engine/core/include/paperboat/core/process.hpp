@@ -41,12 +41,20 @@ class ProcessRunner {
 
   // Streaming execution: forwards stdout and stderr lines to callback in real-time.
   // Handles process group isolation and ensures children are cleanly reaped on stop or signal.
+  // In the foreground (a command line) it forwards this process's SIGINT and SIGTERM (Ctrl-C) to the child while it
+  // runs. `background` (a server's install on a thread of its own) leaves this process's signals alone: the child is
+  // listed for end_background instead, which the server's own handler calls before it exits.
   static int run_stream(
       const std::vector<std::string>& args,
       const std::filesystem::path& cwd = {},
       const std::vector<std::pair<std::string, std::string>>& env = {},
       ProcessOutputCallback on_output = nullptr,
-      std::stop_token stop = {});
+      std::stop_token stop = {},
+      bool background = false);
+
+  // Stop every child a background run_stream runs now (SIGTERM to each one's process group, by its pid; Windows: its
+  // job). Async-signal-safe: for a server's SIGINT/SIGTERM handler, before it exits.
+  static void end_background();
 
   // Detached daemon execution: runs in a new session (setsid), redirecting output to log_file.
   // Returns the spawned child PID, or -1 on error.

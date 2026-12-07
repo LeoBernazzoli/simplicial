@@ -44,6 +44,7 @@ import { OnBlocks, RunStates, Vars } from "./flow/flowContexts.ts";
 import { FlowEditor, type FlowControls } from "./flow/FlowEditor.tsx";
 import { SampleTimes } from "./flow/SampleTimes.tsx";
 import { BlockLibrary } from "./flow/BlockLibrary.tsx";
+import { subsystemCards, type SubsystemCard } from "./flow/librarySearch.ts";
 import { toFlow, toGraph } from "./flow/flowGraph.ts";
 import { MaskDialog } from "./flow/MaskDialog.tsx";
 import { buildPss, neededToolkits, outsideRefs, parsePss, pssFrom, resolveMasks } from "./flow/pss.ts";
@@ -62,7 +63,7 @@ import { RunNotch } from "./RunNotch.tsx";
 import { RunSettingsDialog } from "./RunSettingsDialog.tsx";
 import { Toolkits } from "./Toolkits.tsx";
 import {
-  checkNeeds, clearRecent, findStation, installPackage, openPackages, getRecent, getWorkspace, listedAt, listApps, listExamples, listHub, listHubs, listSessions, openInApp, copyExample, manageRuntimes, openExample, openInMalachite, readFlow, rootOf, writePss, pssFiles, settingsIO, type Served, setWorkspace,
+  checkNeeds, clearRecent, listSubsystems, findStation, installPackage, openPackages, getRecent, getWorkspace, listedAt, listApps, listExamples, listHub, listHubs, listSessions, openInApp, copyExample, manageRuntimes, openExample, openInMalachite, readFlow, rootOf, writePss, pssFiles, settingsIO, type Served, setWorkspace,
   installMissing, startStation, stationLog, stationStatus, stem, TYPES, writeFlow, type Finding, type HubEntry, type OpenedFile, type Place, type Root, type Status, type Which,
 } from "./hubs.ts";
 import { apartNote, fromSearch, lookedList, movedNote, named, otherWay, startOf, startedNote, toSearch, versionNote, type Note } from "./stationLink.ts";
@@ -159,6 +160,8 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
   const [fileNeeds, setFileNeeds] = useState<{ file: string; f: SubsystemFile; rows: NeedRow[]; refused?: boolean }[]>([]);  // NeedsNotice, a .pss each
   const [search, setSearch] = useState<null | { at?: { x: number; y: number } }>(null);
   const [library, setLibrary] = useState(false);  // the block library, from the Flow's Add block
+  const [shelf, setShelf] = useState<SubsystemCard[]>([]);  // its Subsystems shelf, read each time it opens
+  useEffect(() => { if (library) void listSubsystems().then((s) => setShelf(subsystemCards(s))); }, [library]);
   const [maskOf, setMaskOf] = useState<string | null>(null);  // the group whose parameters (mask) are shown
   const locating = useRef<string | null>(null);  // the linked group whose .pss the picker finds (else it places one)
   const pssInput = useRef<HTMLInputElement>(null);  // a .pss from elsewhere (no hub or folder): placed as a copy
@@ -773,9 +776,13 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
     }
     const fresh = needRows(checks, f, state.toolkits, state.blocks);
     setFileNeeds((all) => {
-      // a refusal stays said while the need is still unmet
+      // an install at work stays at work (it goes on in the background: a check meanwhile, the file opened again or the
+      // station's toolkits changing, never wipes its progress); a refusal stays said while the need is still unmet
       const was = all.find((n) => n.file === what && !n.refused)?.rows ?? [];  // not a refused check's "couldn't be checked"
-      const rows = fresh.map((r) => ({ ...r, ...(r.state !== "ok" && was.find((x) => x.name === r.name && x.work?.state === "failed")?.work ? { work: was.find((x) => x.name === r.name)!.work } : {}) }));
+      const rows = fresh.map((r) => {
+        const work = was.find((x) => x.name === r.name)?.work;
+        return { ...r, ...(work && (work.state === "working" || (work.state === "failed" && r.state !== "ok")) ? { work } : {}) };
+      });
       return [...all.filter((n) => n.file !== what), ...(needShown(rows).length ? [{ file: what, f, rows }] : [])];
     });
   };
@@ -788,7 +795,7 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
       const i = r.install!;
       setWork(file, r.name, { state: "working", text: `installing ${i.package} ${i.version}…` });
       try {
-        await installPackage(i.package, i.version);
+        await installPackage(i.package, i.version, (line) => setWork(file, r.name, { state: "working", text: `installing ${i.package} ${i.version}: ${line}` }));
         any = true;
         setWork(file, r.name, { state: "done", text: `installed ${i.version} · restarting the station…` });
       } catch (e) {
@@ -860,16 +867,19 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
       show(r.graph);
     } catch (e) { failed(`Can't place ${baseName(path)}`, e); }
   };
-  /** A .pss from outside any hub or folder: its inside placed as a copy (nothing to link it to). */
+  /** A .pss placed as a copy, its inside in a new group in the middle of the view (nothing to link it to). */
+  const placeCopy = (f: SubsystemFile, name: string, why: string) => {
+    const gid = freeId(f.kind, nodes);
+    const at = screenToFlowPosition({ x: window.innerWidth / 2, y: window.innerHeight / 2 });
+    const g = toFlow(nodes, edges, state.loaded?.flow);
+    show(expandLink({ ...g, groups: [...(g.groups ?? []), { id: gid, kind: f.kind, nodes: [], pos: [Math.round(at.x), Math.round(at.y)], ...(level ? { parent: level } : {}) }] }, gid, f));
+    void checkFile(name, f);
+    notes.show({ title: `Placed a copy of ${name}`, detail: why, state: "done" });
+  };
+  /** A .pss from outside any hub or folder. */
   const copyPss = async (picked: File) => {
     try {
-      const f = parsePss(await picked.text());
-      const gid = freeId(f.kind, nodes);
-      const at = screenToFlowPosition({ x: window.innerWidth / 2, y: window.innerHeight / 2 });
-      const g = toFlow(nodes, edges, state.loaded?.flow);
-      show(expandLink({ ...g, groups: [...(g.groups ?? []), { id: gid, kind: f.kind, nodes: [], pos: [Math.round(at.x), Math.round(at.y)], ...(level ? { parent: level } : {}) }] }, gid, f));
-      void checkFile(picked.name, f);
-      notes.show({ title: `Placed a copy of ${picked.name}`, detail: "It isn't in a hub or folder with this flow, so it isn't linked", state: "done" });
+      placeCopy(parsePss(await picked.text()), picked.name, "It isn't in a hub or folder with this flow, so it isn't linked");
     } catch (e) { failed(`Can't place ${picked.name}`, e); }
   };
   const cancel = () => send({ type: "run.cancel" });
@@ -1169,12 +1179,16 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
         send={send} onClose={() => setToolkits(false)} />}
       {maskOf && <MaskDialog id={maskOf} nodes={nodes} known={boundable} setNodes={setNodes} lock={lock} onClose={() => setMaskOf(null)}
         onSave={(path) => savePss(maskOf, path).catch((e) => { failed(`Can't save ${path}`, e); return null; })} />}
-      {library && !lock && <BlockLibrary blocks={blocks} toolkits={state.toolkits} onClose={() => setLibrary(false)} onToolkits={() => { setLibrary(false); setToolkits(true); }}
+      {library && !lock && <BlockLibrary blocks={blocks} toolkits={state.toolkits} subsystems={shelf} onClose={() => setLibrary(false)} onToolkits={() => { setLibrary(false); setToolkits(true); }}
         used={nodes.filter(isBlock).reduce<Record<string, number>>((m, n) => ({ ...m, [n.data.def.type]: (m[n.data.def.type] ?? 0) + 1 }), {})}
         onAdd={(b) => {  // in the middle of the Flow in view, as quick add does at the cursor
           const r = flowBody.current?.getBoundingClientRect();
           if (r) flow.current?.place(b, { x: r.left + r.width / 2, y: r.top + r.height / 2 });
           setLibrary(false);
+        }}
+        onPlace={(c) => {  // a package's subsystem: a copy, as a file from outside the hub (the package keeps the original)
+          setLibrary(false);
+          placeCopy(c.pss, c.id, `From the package ${c.package}: a copy, so it stays as it is when the package changes`);
         }} />}
       {switcher && <AppSwitcher items={switcher} labels={appLabels} onClose={() => setSwitcher(null)} onFile={(p) => { setSwitcher(null); openHubFile(p); }}
         onApp={(it) => { setSwitcher(null); guard(() => void openElsewhere(it.url, { app: it.app, label: appLabels[it.app] ?? it.app, file: it.file }, shared.open).catch((e) => failed(`Can't switch to ${appLabels[it.app] ?? it.app}`, e))); }} />}

@@ -120,6 +120,7 @@ add_executable(paperboat_tests
   remote_test.cpp
   server_test.cpp
   local_only_test.cpp
+  subsystems_test.cpp
 )
 target_link_libraries(paperboat_tests
   PRIVATE paperboat::toolkit paperboat::core nlohmann_json::nlohmann_json Catch2::Catch2WithMain paperboat_warnings)

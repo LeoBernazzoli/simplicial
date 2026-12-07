@@ -6,6 +6,7 @@
 #include <atomic>
 #include <cctype>
 #include <chrono>
+#include <condition_variable>
 #include <csignal>
 #include <cstdlib>
 #include <cstring>
@@ -17,6 +18,7 @@
 #include <mutex>
 #include <optional>
 #include <sstream>
+#include <stop_token>
 #include <string_view>
 #include <thread>
 #include <utility>
@@ -31,6 +33,7 @@
 #include "paperboat/toolkit/platform.hpp"
 #include "paperboat/core/examples.hpp"
 #include "paperboat/core/hubs.hpp"
+#include "paperboat/core/subsystems.hpp"
 #include "paperboat/core/process.hpp"
 #include "paperboat/core/remote.hpp"
 #include "paperboat/core/server.hpp"
@@ -321,25 +324,92 @@ std::string paperboat_cli() {
 // POST /__paperboat/package/install?package=&version= (`paperboat package install <package>@<version>`, from the page
 // only; PAPERBOAT_FROM, which bin/simplicial sets, tells the bell and the other apps it came from Simplicial). A refusal
 // is the CLI's own words.
+//
+// An install goes on in the background, as a station's start does (review of #323): a build can take minutes, and a
+// request held that long would hold one of the server's few threads. POST answers 202 {id} at once (the same id while
+// that package@version is still being installed: one CLI, not two); GET /__paperboat/package/install?id= says how it
+// goes, {state: working|done|failed, line (the CLI's latest), error (its words, when it failed)}, and the page waits on
+// it. The last 32 are kept; one stops after 30 minutes, as before.
+struct PackageJob {
+  std::string package, version, state = "working", line, error;
+};
+std::mutex package_jobs_lock;
+std::map<int, PackageJob> package_jobs;
+int package_jobs_next = 1;
+
+json job_json(const PackageJob& j) {
+  return {{"package", j.package}, {"version", j.version}, {"state", j.state}, {"line", j.line}, {"error", j.error}};
+}
+
+int start_package_install(const std::string& cli, const std::string& name, const std::string& version) {
+  std::lock_guard lock(package_jobs_lock);
+  for (const auto& [id, j] : package_jobs)
+    if (j.package == name && j.version == version && j.state == "working") return id;
+  const int id = package_jobs_next++;
+  package_jobs[id] = PackageJob{name, version, "working", "", ""};
+  while (package_jobs.size() > 32) package_jobs.erase(package_jobs.begin());
+  std::thread([cli, name, version, id]() {
+    const auto set = [&](auto&& change) {
+      std::lock_guard l(package_jobs_lock);
+      if (const auto it = package_jobs.find(id); it != package_jobs.end()) change(it->second);
+    };
+    std::string said;  // its stderr: a refusal's words
+    // nothing it throws may leave the thread: that ends the page server
+    try {
+      std::stop_source stop;
+      std::jthread watch([&stop](std::stop_token done) {  // the 30 minutes run_sync gave it
+        std::mutex m;
+        std::condition_variable_any cv;
+        std::unique_lock l(m);
+        if (!cv.wait_for(l, done, std::chrono::minutes(30), [] { return false; }) && !done.stop_requested()) stop.request_stop();
+      });
+      const int code = ProcessRunner::run_stream({cli, "package", "install", name + "@" + version}, {}, {},
+                                                 [&](std::string_view stream, std::string_view text) {
+                                                   std::string t(text);
+                                                   while (!t.empty() && (t.back() == '\r' || t.back() == '\n' || t.back() == ' ')) t.pop_back();
+                                                   if (t.empty()) return;
+                                                   if (stream == "stderr" && said.size() < 16384) said += t + "\n";
+                                                   set([&](PackageJob& j) { j.line = t; });
+                                                 },
+                                                 stop.get_token(), /*background=*/true);
+      const bool late = stop.stop_requested();
+      watch.request_stop();
+      set([&](PackageJob& j) {
+        if (code == 0 && !late) return void(j.state = "done");
+        j.state = "failed";
+        j.error = late ? "paperboat package install: no answer in 30 minutes" : said.empty() ? "can't run " + cli : said;
+      });
+    } catch (const std::exception& e) {
+      set([&](PackageJob& j) { j.state = "failed", j.error = std::string("the install stopped: ") + e.what(); });
+    }
+  }).detach();
+  return id;
+}
+
 ix::HttpResponsePtr package_route(const std::string& path, const ix::HttpRequestPtr& request, const std::string& cli) {
+  if (path == "/__paperboat/package/install" && request->method == "GET") {
+    const std::string id = query(request->uri, "id");
+    if (id.empty() || id.size() > 9 || id.find_first_not_of("0123456789") != std::string::npos) return respond(400, "text/plain", "which install? ?id=\n");
+    std::lock_guard lock(package_jobs_lock);
+    const auto it = package_jobs.find(std::stoi(id));
+    if (it == package_jobs.end()) return respond(404, "text/plain", "no such install\n");
+    return respond(200, "application/json", job_json(it->second).dump());
+  }
   if (request->method != "POST" || !from_page(request)) return respond(405, "text/plain", "POST from the page\n");
-  const auto said = [&](const ProcessResult& r) {
-    return respond(502, "text/plain", r.stderr_text.empty() ? "can't run " + cli + "\n" : r.stderr_text);
-  };
   if (path == "/__paperboat/package/check") {
     const json needs = json::parse(request->body, nullptr, false);
     if (!needs.is_array()) return respond(400, "text/plain", "the needs: a JSON array\n");
     const auto r = ProcessRunner::run_sync({cli, "package", "check", "--needs", needs.dump(), "--json"}, {}, {}, std::chrono::seconds(60));
     const json rows = r.ok() ? json::parse(r.stdout_text, nullptr, false) : json();
-    return rows.is_array() ? respond(200, "application/json", rows.dump()) : said(r);
+    if (rows.is_array()) return respond(200, "application/json", rows.dump());
+    return respond(502, "text/plain", r.stderr_text.empty() ? "can't run " + cli + "\n" : r.stderr_text);
   }
   const std::string name = query(request->uri, "package"), version = query(request->uri, "version");
   const auto word = [](const std::string& w, const char* also) {
     return !w.empty() && w.front() != '-' && std::all_of(w.begin(), w.end(), [&](char c) { return std::isalnum(static_cast<unsigned char>(c)) || std::strchr(also, c); });
   };
   if (!word(name, "-_") || !word(version, ".-+")) return respond(400, "text/plain", "which package, at which version?\n");
-  const auto r = ProcessRunner::run_sync({cli, "package", "install", name + "@" + version}, {}, {}, std::chrono::minutes(30));
-  return r.ok() ? respond(200, "application/json", "{}") : said(r);
+  return respond(202, "application/json", json{{"id", start_package_install(cli, name, version)}}.dump());
 }
 
 // What the page works in, switched at runtime (one per page server; plans/2026-11-26_11-05_one_file_workflow.md).
@@ -430,7 +500,8 @@ ix::HttpResponsePtr hub_route(const std::string& path, const ix::HttpRequestPtr&
   const bool launcher = path == "/__paperboat/launcher";
   const bool example = path == "/__paperboat/examples" || path == "/__paperboat/example/open" || path == "/__paperboat/example/copy";
   const bool package = path == "/__paperboat/package/check" || path == "/__paperboat/package/install";
-  if (!path.starts_with("/__paperboat/hub") && !station && !store && !launcher && !example && !package) return nullptr;
+  const bool shelf = path == "/__paperboat/subsystems";
+  if (!path.starts_with("/__paperboat/hub") && !station && !store && !launcher && !example && !package && !shelf) return nullptr;
   if (!from_here(remote)) return respond(403, "text/plain", "hubs are only for this computer\n");
   const std::string cli = paperboat_cli();
   if (launcher) {  // Run › Manage runtimes…: the Launcher on its Runtimes page (paperboat#69); ?page=packages: Find in Packages…
@@ -448,6 +519,8 @@ ix::HttpResponsePtr hub_route(const std::string& path, const ix::HttpRequestPtr&
   }
   if (station) return station_route(path, request, cli);
   if (package) return package_route(path, request, cli);
+  // the block library's Subsystems shelf: the .pss files packages installed (subsystems.hpp), each with what it holds
+  if (shelf) return respond(200, "application/json", subsystems::shelf().dump());
   if (store) return workspace_route(path, request, cli);
   if (path == "/__paperboat/hubs") return respond(200, "application/json", hubs::list(cli).dump());
   // the hub's other apps (paperboat-ui#129): the installed ones and the types each opens (`app list`, apps.toml
@@ -696,7 +769,14 @@ int serve_files(const fs::path& dir, int port, const std::string& host, const fs
   StationManager::register_running_station(page);
   static int page_port = 0;
   page_port = port;
-  for (const int sig : {SIGINT, SIGTERM}) std::signal(sig, [](int) { StationManager::unregister_running_station(page_port); std::_Exit(0); });
+  // its own stop: a background install's CLI first (by its pid; it runs in a group of its own, so nothing else ends
+  // it), then the server goes as it always did
+  for (const int sig : {SIGINT, SIGTERM})
+    std::signal(sig, [](int) {
+      ProcessRunner::end_background();
+      StationManager::unregister_running_station(page_port);
+      std::_Exit(0);
+    });
   std::cout << "Paperboat web app on http://localhost:" << port << "/  (Ctrl+C stops it)" << std::endl;
   server.wait();
   StationManager::unregister_running_station(port);

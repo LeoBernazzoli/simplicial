@@ -51,6 +51,10 @@ toolkits that aren't installed are listed under **Not installed**, with their bl
 them. To add a block where you are, press ``/`` or double-click the canvas: quick add, a search at the
 cursor.
 
+**Subsystems** lists the packages that hold subsystem files, a card for each file under the package's name
+(``mytools/tank``), so one never takes a block's place; a search finds them too. Enter or a click places a copy
+of it on the Flow, as a ``.pss`` from outside the hub is placed: it stays as it is when the package changes.
+
 .. note:: Not written yet: the Graph view.
 
 Run
@@ -153,6 +157,11 @@ and a package that holds a toolkit install it through ``toolkit install <name> -
 (Paperboat's technical manual, Packages). A toolkit from a package is kept at the version it has there
 (Paperboat says it in ``PAPERBOAT_ADDON_VERSION``), so **Toolkits** shows *control 0.3.0*, not *local*; one
 added from a folder of your own is *local*. ``simplicial update`` leaves a toolkit from a folder as it is: its package updates it.
+
+A package's subsystems are add-ons of kind ``subsystem-library``: a folder of ``.pss`` files, which
+``library install <package> --path <dir>`` keeps in ``$PAPERBOAT_HOME/subsystems/<package>/`` (``library list``,
+``library uninstall <package>``), for the block library's **Subsystems** shelf. ``paperboat package make`` puts
+``.pss`` files in one (``make = [".pss"]`` in ``addons.toml``).
 
 A toolkit installed, updated or removed anywhere while a station runs (Paperboat Launcher › **Packages**,
 ``paperboat package install`` in a terminal, another app) is announced in the window: *Toolkit control

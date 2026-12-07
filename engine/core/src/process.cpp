@@ -12,6 +12,9 @@
 #include <fstream>
 #include <poll.h>
 #include <sys/stat.h>
+#ifdef __linux__
+#include <sys/syscall.h>  // SYS_close_range
+#endif
 #include <sys/types.h>
 #include <sys/wait.h>
 #include <thread>
@@ -28,6 +31,8 @@ namespace {
 namespace fs = std::filesystem;
 
 static std::atomic<pid_t> g_active_child_pgid{0};
+// The children background run_streams run now (each its own process group, by its pid): end_background's.
+static std::array<std::atomic<pid_t>, 64> g_background{};
 
 void signal_handler(int sig) {
   pid_t pgid = g_active_child_pgid.load();
@@ -107,6 +112,17 @@ void process_buffer_lines(std::string& buffer, std::string_view stream_name, con
   _exit(127);
 }
 
+// In a forked child before exec: close every descriptor but 0, 1 and 2. A child holds nothing of ours else: not a
+// server's listening socket (it would outlive the server), not a connection the server answered and closed (the
+// browser sends its next request on it, and nothing answers while the child runs: #282's install progress).
+void close_inherited() {
+#if defined(__linux__) && defined(SYS_close_range)
+  if (::syscall(SYS_close_range, 3U, ~0U, 0U) == 0) return;  // Linux 5.9+; else one at a time
+#endif
+  const long most = std::min(sysconf(_SC_OPEN_MAX), 65536L);
+  for (int fd = 3; fd < most; ++fd) close(fd);
+}
+
 // The code a waitpid status reports: the exit status, or 128 + the signal; else `fallback`.
 int exit_code_of(int status, int fallback) {
   if (WIFEXITED(status)) return WEXITSTATUS(status);
@@ -162,6 +178,7 @@ pid_t spawn_piped(const std::vector<std::string>& args, const fs::path& cwd, con
     dup2(pipe_err[1], STDERR_FILENO);
     close(pipe_out[1]);
     close(pipe_err[1]);
+    close_inherited();
     exec_child(args, cwd, env);
   }
 
@@ -307,21 +324,32 @@ int ProcessRunner::run_stream(
     const fs::path& cwd,
     const Env& env,
     ProcessOutputCallback on_output,
-    std::stop_token stop) {
+    std::stop_token stop,
+    bool background) {
   if (args.empty()) return -1;
 
   Pipes pipes;
   pid_t pid = spawn_piped(args, cwd, env, pipes);
   if (pid < 0) return -1;
 
-  g_active_child_pgid.store(pid);
+  // the foreground forwards this process's signals to the child meanwhile; the background lists it instead, so a
+  // server's own handler stays its own (a SIGTERM to it once went to the install, and the server ran on: #282)
   struct sigaction sa_int{}, sa_term{}, old_int{}, old_term{};
-  sa_int.sa_handler = signal_handler;
-  sigemptyset(&sa_int.sa_mask);
-  sa_term.sa_handler = signal_handler;
-  sigemptyset(&sa_term.sa_mask);
-  sigaction(SIGINT, &sa_int, &old_int);
-  sigaction(SIGTERM, &sa_term, &old_term);
+  std::atomic<pid_t>* listed = nullptr;
+  if (background) {
+    for (auto& slot : g_background) {
+      pid_t none = 0;
+      if (slot.compare_exchange_strong(none, pid)) { listed = &slot; break; }
+    }
+  } else {
+    g_active_child_pgid.store(pid);
+    sa_int.sa_handler = signal_handler;
+    sigemptyset(&sa_int.sa_mask);
+    sa_term.sa_handler = signal_handler;
+    sigemptyset(&sa_term.sa_mask);
+    sigaction(SIGINT, &sa_int, &old_int);
+    sigaction(SIGTERM, &sa_term, &old_term);
+  }
 
   int status = 0;
   bool reaped = false;
@@ -358,11 +386,20 @@ int ProcessRunner::run_stream(
   if (!reaped) reaped = waitpid(pid, &status, 0) == pid;
   const int exit_code = reaped ? exit_code_of(status, -1) : -1;
 
-  g_active_child_pgid.store(0);
-  sigaction(SIGINT, &old_int, nullptr);
-  sigaction(SIGTERM, &old_term, nullptr);
+  if (listed) {
+    listed->store(0);
+  } else if (!background) {
+    g_active_child_pgid.store(0);
+    sigaction(SIGINT, &old_int, nullptr);
+    sigaction(SIGTERM, &old_term, nullptr);
+  }
 
   return exit_code;
+}
+
+void ProcessRunner::end_background() {
+  for (auto& slot : g_background)
+    if (const pid_t pid = slot.load(); pid > 1) kill(-pid, SIGTERM);  // its group: the CLI and what it started
 }
 
 int ProcessRunner::run_detached(
@@ -403,9 +440,7 @@ int ProcessRunner::run_detached(
     dup2(out_fd, STDERR_FILENO);
     close(out_fd);
   }
-  // Nothing else is inherited: a server's listening socket would outlive it in the detached process.
-  const long most = std::min(sysconf(_SC_OPEN_MAX), 65536L);
-  for (int fd = 3; fd < most; ++fd) close(fd);
+  close_inherited();  // nothing else is inherited: a server's listening socket would outlive it in the detached process
 
   exec_child(args, cwd, env);
 }

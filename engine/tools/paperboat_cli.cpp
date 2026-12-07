@@ -32,6 +32,7 @@
 #include "paperboat/core/station_manager.hpp"
 #include "paperboat/core/process.hpp"
 #include "paperboat/core/remote.hpp"
+#include "paperboat/core/subsystems.hpp"
 #include "paperboat/toolkit/descriptor.hpp"
 #include "paperboat/toolkit/platform.hpp"
 #include "paperboat/toolkit/update.hpp"
@@ -148,6 +149,11 @@ Toolkits:
                              Update an installed toolkit, or every installed one
   toolkit uninstall <name>   Remove an optional toolkit
   toolkit versions <name>    Query remote versions/tags for a toolkit
+  library list [--json]      The subsystems packages put on the library shelf (mytools/tank)
+  library install <package> --path <dir>
+                             Keep a folder's .pss files for the library shelf, under the package's name
+  library uninstall <package>
+                             Take a package's subsystems off the library shelf
 
 Verification & Packaging:
   check [path] [--fast] [--json | --json-stream]
@@ -1088,6 +1094,48 @@ int cmd_toolkit(const std::vector<std::string_view>& args) {
   return 0;
 }
 
+// library install <package> --path <dir> | uninstall <package> | list [--json]: a package's subsystems (its
+// subsystem-library add-on, paperboat#259), as `paperboat package install` and `doctor` run them (addons.toml).
+int cmd_library(const std::vector<std::string_view>& args) {
+  namespace ss = paperboat::core::subsystems;
+  std::string sub = args.empty() ? "list" : std::string(args[0]), name, path;
+  bool json_out = false;
+  for (std::size_t i = 1; i < args.size(); ++i) {
+    if (args[i] == "--json") json_out = true;
+    else if (args[i] == "--path" && i + 1 < args.size()) path = std::string(args[++i]);
+    else if (!args[i].starts_with("-") && name.empty()) name = std::string(args[i]);
+  }
+  if (sub == "list") {
+    const auto list = ss::list();
+    if (json_out) std::cout << list.dump() << '\n';
+    else for (const auto& p : list)
+      for (const auto& f : p["files"]) std::cout << p["name"].get<std::string>() << "/" << fs::path(f.get<std::string>()).stem().string() << '\n';
+    return 0;
+  }
+  if (name.empty() || (sub == "install" && path.empty())) {
+    std::cerr << "error: library install <package> --path <folder> | library uninstall <package>\n";
+    return 2;
+  }
+  std::string why;
+  if (sub == "install") why = ss::install(name, path);
+  else if (sub == "uninstall" || sub == "remove") why = ss::uninstall(name);
+  else {
+    std::cerr << "error: unknown library subcommand: " << sub << '\n';
+    return 2;
+  }
+  if (!why.empty()) {
+    std::cerr << "paperboat library: " << why << '\n';
+    return 1;
+  }
+  if (sub == "install") {
+    std::size_t n = 0;
+    for (const auto& p : ss::list()) if (p["name"] == name) n = p["files"].size();
+    std::cout << "installed " << name << ": " << n << (n == 1 ? " subsystem" : " subsystems") << " on the library shelf (" << name << "/…)\n";
+  }
+  else std::cout << "removed the subsystems " << name << '\n';
+  return 0;
+}
+
 // The build directory of the running binary (engine/build/dev, engine/build, ...).
 fs::path running_build_dir(const fs::path& root) {
   fs::path p = platform::exe_path();
@@ -1448,6 +1496,8 @@ const std::vector<CommandSpec>& command_table() {
        {"start", "stop", "restart", "build"}, {"--port", "--host", "--daemon"}},
       {"toolkit", cmd_toolkit, "Manage optional toolkits", {}, {"list", "install", "update", "uninstall", "versions"},
        {"--json", "--all", "--no-build", "--version"}, "toolkit"},
+      {"library", cmd_library, "A package's subsystems (.pss) on the library shelf", {}, {"list", "install", "uninstall"},
+       {"--json", "--path"}, "package"},
       {"check", cmd_check, "Verify a station (manifest, catalog, smoke, golden)", {}, {},
        {"--fast", "--json", "--json-stream"}, "station"},
       {"pack", cmd_pack, "Package a station as .pst", {}, {}, {"--out", "--bundle-deps", "--json-stream"}, "station"},
