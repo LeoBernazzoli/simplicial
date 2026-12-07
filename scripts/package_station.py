@@ -155,6 +155,8 @@ MODULE_PLACES = (MODULE, f"build-wasm/{MODULE}")
 # older ABI is built again. Still 1: the build image builds ABI 1 until it is pinned to a release with ABI 2's page
 # calls (paperboat#301), when Paperboat's station host needs them and this becomes 2.
 SYSTEM_ABI = 1
+# The ABI Paperboat's station host runs (paperboat-station, paperboat#301): what a station's start needs of its module.
+HOST_ABI = 2
 
 
 def module_sources(station_dir: Path, toolkits: list[dict] | tuple = ()) -> str | None:
@@ -204,21 +206,24 @@ def module_toolkits(station_dir: Path, built: dict) -> list[dict] | str:
     return error
 
 
-def find_module(station_dir: Path) -> tuple[Path, dict] | str | None:
+def find_module(station_dir: Path, min_abi: int | None = None) -> tuple[Path, dict] | str | None:
     """The station's module and its PACKAGE.json entry (without sha256), an error, or None when it has none. The first
     good one of MODULE_PLACES: a stale one at the root (from an unpacked .pst) never hides the one a build just wrote
     to build-wasm/; with none good, the first one's error."""
     error = None
     for rel in MODULE_PLACES:
-        found = check_module(station_dir, rel)
+        found = check_module(station_dir, rel, min_abi)
         if isinstance(found, tuple):
             return found
         error = error or found
     return error
 
 
-def check_module(station_dir: Path, rel: str) -> tuple[Path, dict] | str | None:
-    """The module at `rel` and its PACKAGE.json entry, why it isn't packed as it is, or None when there is none."""
+def check_module(station_dir: Path, rel: str, min_abi: int | None = None) -> tuple[Path, dict] | str | None:
+    """The module at `rel` and its PACKAGE.json entry, why it isn't packed as it is, or None when there is none. `min_abi`:
+    the oldest ABI taken, SYSTEM_ABI (pack's) unless given."""
+    if min_abi is None:
+        min_abi = SYSTEM_ABI  # read now, not when this was defined: a test may set it
     wasm = station_dir / rel
     if not wasm.is_file():
         return None
@@ -250,8 +255,8 @@ def check_module(station_dir: Path, rel: str) -> tuple[Path, dict] | str | None:
         return f"{about.name} doesn't give {rel}'s sha256: {rebuild}"
     if sha256_file(wasm) != built_sha:
         return f"{rel} has changed since it was built (its sha256 isn't the one {about.name} gives): {rebuild}"
-    if abi < SYSTEM_ABI:
-        return f"{rel} was built for ABI {abi}, older than this engine's {SYSTEM_ABI}: {rebuild}"
+    if abi < min_abi:
+        return f"{rel} was built for ABI {abi}, older than this engine's {min_abi}: {rebuild}"
     return wasm, {"path": MODULE, "abi": abi, "build_image": image, "sources": sources}
 
 
@@ -260,7 +265,7 @@ def paperboat_cli() -> str:
     return os.environ.get("PAPERBOAT_BIN") or "paperboat"
 
 
-def build_module(station_dir: Path) -> str | None:
+def build_module(station_dir: Path, who: str = "pack") -> str | None:
     """Build a C++ station's module in Paperboat's build image (paperboat#300): `paperboat module build`, which puts
     station.wasm and station.wasm.json in build-wasm/. What it says as it goes (pulling the image the first time, then
     building) goes to stderr as it comes, so pack's own stdout stays its JSON. None when it built; else why not, with the
@@ -272,7 +277,7 @@ def build_module(station_dir: Path) -> str | None:
                                 stderr=subprocess.STDOUT, text=True, errors="replace")
     except OSError as e:
         return (f"a C++ station's module is built by Paperboat (paperboat module build), and {cli} can't be run ({e}): "
-                "install Paperboat, then pack again")
+                f"install Paperboat, then {who} again")
     said: list[str] = []  # its failure: the last "paperboat: …" line and the lines after it
     tail: list[str] = []
     assert proc.stdout is not None
@@ -287,8 +292,29 @@ def build_module(station_dir: Path) -> str | None:
         tail = (tail + [line])[-5:]
     if proc.wait() != 0:
         why = "\n".join(said or tail).strip() or f"{cli} module build exited {proc.returncode}"
-        return f"pack builds a C++ station's module first, and it didn't build: {why}"
+        return f"{who} builds a C++ station's module first, and it didn't build: {why}"
     return None
+
+
+def cmd_module(station_dir: Path, build: bool) -> dict:
+    """The module a C++ station starts from in Paperboat's station host (paperboat#301): {"ok", "module" (its path),
+    "built" (built now)}, or {"ok": false, "error"}. A current one (its sources, its bytes, ABI 2 or later) is taken as
+    it is, so a station whose module is current starts with no podman or docker. A missing or stale one is built once
+    with `paperboat module build` when `build`, which needs podman or docker and says so without them."""
+    if module_sources(station_dir) is None:
+        return {"ok": False, "error": f"{station_dir} has no main.cpp: not a C++ station"}
+    module = find_module(station_dir, HOST_ABI)
+    if isinstance(module, tuple):
+        return {"ok": True, "module": str(module[0]), "abi": module[1]["abi"], "built": False}
+    if not build:
+        return {"ok": False, "error": module or f"{station_dir} has no module (build it with: paperboat module build {station_dir})"}
+    error = build_module(station_dir, "start")
+    if error:
+        return {"ok": False, "error": error}
+    module = find_module(station_dir, HOST_ABI)
+    if not isinstance(module, tuple):
+        return {"ok": False, "error": module or "paperboat module build wrote no build-wasm/station.wasm"}
+    return {"ok": True, "module": str(module[0]), "abi": module[1]["abi"], "built": True}
 
 
 def deps_kind(station_dir: Path) -> str:
@@ -433,6 +459,8 @@ def cmd_unpack(pkg_path: Path, dest_dir: Path, verify: bool) -> dict:
         except (OSError, ValueError):
             before = {}
         if before.get("sha256") == digest:  # unpacked already: its build/ and the rest stay as they are
+            if not (dest_dir / (MODULE + ".json")).is_file():  # unpacked before the module's facts were written back
+                write_module_about(dest_dir, pkg_meta.get("module"))
             return {"ok": True, "dir": str(dest_dir), "name": name, "version": version,
                     "file_count": len(pkg_meta.get("files", [])), "unchanged": True}
 
@@ -472,6 +500,7 @@ def cmd_unpack(pkg_path: Path, dest_dir: Path, verify: bool) -> dict:
                             "error": f"checksum mismatch for {item['path']}: expected {item['sha256']}, got {actual_hash}",
                         }
 
+            write_module_about(stage, module)
             (stage / STAMP).write_text(json.dumps({"sha256": digest, "name": name, "version": version}))
             old = None
             kept = False
@@ -509,6 +538,17 @@ def cmd_unpack(pkg_path: Path, dest_dir: Path, verify: bool) -> dict:
         "version": version,
         "file_count": len(pkg_meta.get("files", [])),
     }
+
+
+def write_module_about(station_dir: Path, module) -> None:
+    """PACKAGE.json's module entry written back beside the module as station.wasm.json (pack leaves that file out and
+    keeps its facts in PACKAGE.json), so an unpacked .pst's module is checked as its build left it: a current one starts
+    in Paperboat's station host as it is, with no podman or docker (paperboat#301). check_module still compares the
+    module's bytes with the sha256 written here."""
+    if not isinstance(module, dict) or module.get("path") != MODULE:
+        return
+    about = {k: module[k] for k in ("abi", "build_image", "sources", "sha256") if k in module}
+    (station_dir / (MODULE + ".json")).write_text(json.dumps(about), encoding="utf-8")
 
 
 def module_error(module, stage: Path) -> str | None:
@@ -594,6 +634,10 @@ def main():
     unpack_p.add_argument("--verify", action=argparse.BooleanOptionalAction, default=True,
                           help="Verify file and module checksums (default; --no-verify skips it)")
 
+    module_p = subparsers.add_parser("module")
+    module_p.add_argument("--dir", type=Path, required=True, help="Station directory")
+    module_p.add_argument("--build", action="store_true", help="Build a missing or stale module (paperboat module build)")
+
     info_p = subparsers.add_parser("info")
     info_p.add_argument("pkgs", nargs="*", type=Path, help="Package paths (.pst)")
 
@@ -612,6 +656,8 @@ def main():
             print(json.dumps({"ok": False, "error": "missing package file"}))
             sys.exit(1)
         res = cmd_unpack(pkg_file.resolve(), args.dir.resolve(), args.verify)
+    elif args.subcommand == "module":
+        res = cmd_module(args.dir.resolve(), args.build)
     elif args.subcommand == "info":
         res = cmd_info(args.pkgs)
     else:

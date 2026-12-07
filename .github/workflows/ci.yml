@@ -117,6 +117,30 @@ jobs:
       - name: Toolkits in a station's module
         run: scripts/test_wasm_toolkits.sh examples/simplicial/02-cart-pole-cpp
 
+  # QA's stations (engine/bench/stations) in Paperboat's station host (paperboat#301), started by simplicial-engine run
+  # as a user starts them, headless and live, with the module's own results (identity.txt) bit for bit: this engine as
+  # the SDK, and paperboat-station built against it from paperboat at a pinned commit (scripts/test_station_host.sh)
+  station-host:
+    name: Stations in paperboat-station
+    needs: changes
+    if: ${{ !cancelled() && needs.changes.outputs.engine != 'false' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 75
+    env:
+      CXX: g++-14
+      CC: gcc-14
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+      - name: Install build tools
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends ninja-build g++-14 nlohmann-json3-dev
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6.1.0
+        with:
+          path: ~/.cache/simplicial-wasm
+          key: wasm-toolchain-${{ hashFiles('scripts/wasm_toolchain.sh') }}
+      - name: Toolchain (wasi-sdk 34, pinned)
+        run: scripts/wasm_toolchain.sh "$HOME/.cache/simplicial-wasm" >> "$GITHUB_ENV"
+      - run: scripts/test_station_host.sh
+
   # paperboat check on a bare host: Fedora's python3 and nothing pip installs (#57). On a pull request only when the
   # engine, CMake or packaging changed (a skipped job reports success); if `changes` fails it runs anyway.
   check:

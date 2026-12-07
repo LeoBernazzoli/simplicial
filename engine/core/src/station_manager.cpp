@@ -1302,6 +1302,20 @@ std::vector<fs::path> StationManager::toolkit_examples(const fs::path& repo_root
   return out;
 }
 
+namespace {
+
+// Whether a station needs an optional toolkit (toolkit_requirements.toml, its descriptor's imports): a native plugin
+// today, not yet linked into a module (paperboat#392), so such a C++ station still builds and starts natively.
+bool needs_optional_toolkit(const fs::path& dir) {
+  fs::path root = toolkit::find_repo_root(dir);
+  if (root.empty()) root = toolkit::find_repo_root();
+  for (const auto& t : toolkit::list_toolkits(root, dir))
+    if (t.required && !t.builtin) return true;
+  return false;
+}
+
+}  // namespace
+
 int StationManager::run_station(const fs::path& path_or_domain, const StationRunOptions& opts) {
   fs::path target = fix_pkk_typo(path_or_domain.empty() ? fs::current_path() : path_or_domain);
 
@@ -1428,11 +1442,14 @@ int StationManager::run_station(const fs::path& path_or_domain, const StationRun
 
   // The optional toolkits it declares (toolkit_requirements.toml, its descriptor's imports): one not installed
   // fails here, named, before a build fails on it in CMake's output, and the page offers to install it.
+  bool needs_toolkit = false;  // an optional one: a native plugin, not yet linked into a module (paperboat#301)
   if (!is_prebuilt_wb) {
     fs::path root = toolkit::find_repo_root(dir);
     if (root.empty()) root = toolkit::find_repo_root();
-    for (const auto& t : toolkit::list_toolkits(root, dir))
+    for (const auto& t : toolkit::list_toolkits(root, dir)) {
+      if (t.required && !t.builtin) needs_toolkit = true;
       if (t.required && !t.installed) start.missing.push_back(t.name);
+    }
     if (!start.missing.empty()) {
       std::string names, commands;
       for (const auto& n : start.missing) {
@@ -1444,42 +1461,64 @@ int StationManager::run_station(const fs::path& path_or_domain, const StationRun
   }
 
   if (kind == StationKind::Cpp) {
-    if (opts.build && !is_prebuilt_wb) {
-      std::string err;
-      double elapsed = 0.0;
-      if (!ensure_built(dir, opts.clean, opts.verbose, &err, &elapsed, [&](std::string_view stage) { now_at("building", stage); })) {
-        std::cerr << "error: build failed: " << err << '\n';
-        return failed("build failed: " + headline(err));
+    // A C++ station runs in Paperboat's station host from its module (paperboat#301): nothing is compiled here, and
+    // only a missing or stale module needs the build image. The engine's own scratchpad (a checkout's) stays native,
+    // and so does a station that needs an optional toolkit (toolkits are native plugins, not yet linked into a module) or
+    // one whose station.toml says why it has no module (`native`: Articula's FMU path, until articula#186).
+    const bool native = is_prebuilt_wb || dir.filename() == "scratchpad" || needs_toolkit || !manifest.native.empty();
+    std::vector<std::string> args;
+    fs::path run_cwd = dir;
+    std::string shown;
+    const auto in_host = [&]() -> std::optional<std::string> {
+      now_at("building", "module");
+      auto host = host_command(dir, manifest, opts.build, [&](std::string_view line) { log_cb("stderr", line); });
+      if (!host.error.empty()) return host.error;
+      args = std::move(host.command);
+      return std::nullopt;
+    };
+    if (native) {
+      if (opts.build && !is_prebuilt_wb) {
+        std::string err;
+        double elapsed = 0.0;
+        if (!ensure_built(dir, opts.clean, opts.verbose, &err, &elapsed, [&](std::string_view stage) { now_at("building", stage); })) {
+          std::cerr << "error: build failed: " << err << '\n';
+          return failed("build failed: " + headline(err));
+        }
+        if (opts.time_metrics) {
+          std::cout << "[timing] build completed in " << elapsed << " s\n";
+        }
       }
-      if (opts.time_metrics) {
-        std::cout << "[timing] build completed in " << elapsed << " s\n";
+      // Locate binary in build/ (or use installed prebuilt scratchpad executable directly)
+      const fs::path build = is_prebuilt_wb ? fs::path{} : examples::build_dir(dir);
+      const fs::path run = manifest.run.empty() ? fs::path{} : fs::path(manifest.run).lexically_normal();
+      const fs::path named = !run.empty() && *run.begin() == "build" ? build / run.lexically_relative("build") : dir / run;
+      fs::path bin = is_prebuilt_wb
+                         ? wb_bin
+                         : (manifest.has_manifest && !run.empty() && fs::is_regular_file(named) ? named : built_binary(build));
+      if (bin.empty() && dir.filename() == "scratchpad") {
+        const fs::path root = toolkit::find_repo_root(dir);
+        if (!root.empty()) bin = scratchpad_binary(root);
       }
+      if (bin.empty()) return failed("compiled binary not found in " + (is_prebuilt_wb ? dir / "build" : build).string());
+      run_cwd = is_prebuilt_wb ? dir.parent_path() : dir;
+      args = {bin.string()};
+      shown = bin.filename().string();
+    } else {
+      if (const auto why = in_host()) return failed(*why);
+      shown = "paperboat-station";
     }
+    const auto with_options = [&] {
+      args.insert(args.end(), {"--port", std::to_string(port)});
+      if (opts.run) args.emplace_back("--run");
+      if (!opts.psf_file.empty()) {
+        args.emplace_back("--psf");
+        args.emplace_back(opts.psf_file);
+      }
+      append_vars(args, opts);
+    };
+    with_options();
 
-    // Locate binary in build/ (or use installed prebuilt scratchpad executable directly)
-    // station.toml's `run` names build/<program>; an example's build/ is its scratch (examples.hpp)
-    const fs::path build = is_prebuilt_wb ? fs::path{} : examples::build_dir(dir);
-    const fs::path run = manifest.run.empty() ? fs::path{} : fs::path(manifest.run).lexically_normal();
-    const fs::path named = !run.empty() && *run.begin() == "build" ? build / run.lexically_relative("build") : dir / run;
-    fs::path bin = is_prebuilt_wb
-                       ? wb_bin
-                       : (manifest.has_manifest && !run.empty() && fs::is_regular_file(named) ? named : built_binary(build));
-    if (bin.empty() && dir.filename() == "scratchpad") {
-      const fs::path root = toolkit::find_repo_root(dir);
-      if (!root.empty()) bin = scratchpad_binary(root);
-    }
-    if (bin.empty()) return failed("compiled binary not found in " + (is_prebuilt_wb ? dir / "build" : build).string());
-    const fs::path run_cwd = is_prebuilt_wb ? dir.parent_path() : dir;
-
-    std::vector<std::string> args = {bin.string(), "--port", std::to_string(port)};
-    if (opts.run) args.emplace_back("--run");
-    if (!opts.psf_file.empty()) {
-      args.emplace_back("--psf");
-      args.emplace_back(opts.psf_file);
-    }
-    append_vars(args, opts);
-
-    std::cout << "paperboat running " << bin.filename().string() << " on " << ws_url(port) << std::endl;
+    std::cout << "paperboat running " << shown << " on " << ws_url(port) << std::endl;
     // Say we supervise: the station asks to be started again when it is rebuilt, instead of
     // spawning a replacement that our kill-on-close job would take down with us.
     std::vector<std::pair<std::string, std::string>> env = run_env(manifest, opts);
@@ -1488,7 +1527,12 @@ int StationManager::run_station(const fs::path& path_or_domain, const StationRun
     for (;;) {
       const int code = ProcessRunner::run_stream(args, run_cwd, env, log_cb);
       if (code != core::kRestartExit) return code != 0 && !last_error.empty() ? failed(last_error) : code;
-      std::cout << "restarting " << bin.filename().string() << "…" << std::endl;
+      std::cout << "restarting " << shown << "…" << std::endl;
+      if (!native) {  // its module again: built now if it went stale meanwhile
+        if (const auto why = in_host()) return failed(*why);
+        with_options();
+        now_at("starting", "waiting");
+      }
     }
   } else {
     // A Julia or Python station: the engine serves it, the domain code runs in a runtime from
@@ -1725,6 +1769,7 @@ StationManifest StationManager::load_manifest(const fs::path& station_dir, std::
 #endif
     m.port = static_cast<int>(doc["station"]["port"].value_or(51301));
     m.descriptor = doc["station"]["descriptor"].value_or("descriptor.toml");
+    m.native = doc["station"]["native"].value_or("");
 
     auto parse_toolkit_node = [&](const toml::node* node) {
       if (!node) return;
@@ -2062,8 +2107,16 @@ CheckResult StationManager::check_station(const fs::path& path, bool fast, const
         // static load cannot see: ask the built station what it offers.
         bool counted = false;
         const bool remote = manifest.language == "julia" || manifest.language == "python";
-        if (!fast && (remote || (manifest.language == "cpp" && ensure_built(dir, false, false, nullptr) && fs::is_regular_file(dir / manifest.run)))) {
-          std::vector<std::string> command = remote ? remote_command(dir) : std::vector<std::string>{(dir / manifest.run).string()};
+        // a C++ station's in the station host, from its module (paperboat#301); natively when it needs a toolkit, or
+        // when no station host is installed (check is a developer's: it may build where run doesn't)
+        HostCommand host;
+        if (!fast && manifest.language == "cpp") {
+          if (!needs_optional_toolkit(dir) && manifest.native.empty() && !station_host().empty()) host = host_command(dir, manifest, true);
+          else if (ensure_built(dir, false, false, nullptr) && fs::is_regular_file(dir / manifest.run))
+            host.command = {(dir / manifest.run).string()};
+        }
+        if (!fast && (remote || !host.command.empty())) {
+          std::vector<std::string> command = remote ? remote_command(dir) : host.command;
           command.emplace_back("--catalog");
           const auto probe = ProcessRunner::run_sync(command, dir);
           try {
@@ -2182,11 +2235,17 @@ CheckResult StationManager::check_station(const fs::path& path, bool fast, const
   t_start = std::chrono::steady_clock::now();
 
   auto py_env = prepare_python_env(repo_root, dir);
-  if (manifest.language == "cpp") {
+  HostCommand host;  // a C++ station runs in the station host, from its module (paperboat#301)
+  // natively when it needs a toolkit (not linked into modules yet) or no station host is installed, as above
+  if (manifest.language == "cpp" && (needs_optional_toolkit(dir) || !manifest.native.empty() || station_host().empty())) {
     std::string build_err;
-    if (!ensure_built(dir, false, false, &build_err)) {
-      return fail(step_smoke, "build failed: " + build_err);
-    }
+    if (!ensure_built(dir, false, false, &build_err)) return fail(step_smoke, "build failed: " + build_err);
+    const fs::path bin = dir / manifest.run;
+    if (!fs::is_regular_file(bin)) return fail(step_smoke, "executable not found: " + bin.string());
+    host.command = {bin.string()};
+  } else if (manifest.language == "cpp") {
+    host = host_command(dir, manifest, true);
+    if (!host.error.empty()) return fail(step_smoke, host.error);
   }
 
   int smoke_port = find_free_port(18765, 18999);
@@ -2197,11 +2256,8 @@ CheckResult StationManager::check_station(const fs::path& path, bool fast, const
   // Construct launch command
   std::vector<std::string> launch_cmd;
   if (manifest.language == "cpp") {
-    fs::path bin = dir / manifest.run;
-    if (!fs::is_regular_file(bin)) {
-      return fail(step_smoke, "executable not found: " + bin.string());
-    }
-    launch_cmd = {bin.string(), "--port", std::to_string(smoke_port)};
+    launch_cmd = host.command;
+    launch_cmd.insert(launch_cmd.end(), {"--port", std::to_string(smoke_port)});
   } else {
     launch_cmd = remote_command(dir);
     launch_cmd.insert(launch_cmd.end(), {"--port", std::to_string(smoke_port)});
@@ -2349,6 +2405,74 @@ ProcessResult run_packer(const std::vector<std::string>& args, const fs::path& c
 }
 
 }  // namespace
+
+namespace {
+
+#ifdef _WIN32
+constexpr const char* kStationHost = "paperboat-station.exe";
+constexpr const char* kPaperboat = "paperboat.exe";
+#else
+constexpr const char* kStationHost = "paperboat-station";
+constexpr const char* kPaperboat = "paperboat";
+#endif
+
+// `name` in a folder of the PATH, or empty
+fs::path on_path(const std::string& name) {
+  const char* path = std::getenv("PATH");
+  if (!path) return {};
+  std::stringstream dirs(path);
+  std::error_code ec;
+  for (std::string dir; std::getline(dirs, dir, kPathSep);)
+    if (!dir.empty() && fs::is_regular_file(fs::path(dir) / name, ec)) return fs::path(dir) / name;
+  return {};
+}
+
+}  // namespace
+
+fs::path StationManager::station_host() {
+  if (const char* named = std::getenv("PAPERBOAT_STATION"); named && *named) return named;
+  if (fs::path found = on_path(kStationHost); !found.empty()) return found;
+  // beside the paperboat CLI: its packages put both in one bin/
+  fs::path cli;
+  if (const char* bin = std::getenv("PAPERBOAT_BIN"); bin && *bin) cli = fs::path(bin).has_parent_path() ? fs::path(bin) : on_path(bin);
+  else cli = on_path(kPaperboat);
+  std::error_code ec;
+  if (!cli.empty() && fs::is_regular_file(cli.parent_path() / kStationHost, ec)) return cli.parent_path() / kStationHost;
+  return {};
+}
+
+StationManager::HostCommand StationManager::host_command(const fs::path& dir, const StationManifest& manifest, bool build,
+                                                         const std::function<void(std::string_view line)>& said) {
+  HostCommand out;
+  const fs::path host = station_host();
+  if (host.empty()) {
+    out.error = "a C++ station runs in Paperboat's station host (paperboat-station), and it isn't installed: install Paperboat "
+                "(or set PAPERBOAT_STATION to it)";
+    return out;
+  }
+  // Its module, as pack finds it (scripts/package_station.py module): current, else built now
+  const fs::path repo_root = toolkit::find_repo_root(dir);
+  auto py_env = prepare_python_env(repo_root, dir);
+  std::vector<std::string> args = {py_env.python_bin.string(), (repo_root / "scripts" / "package_station.py").string(), "module",
+                                   "--dir", dir.string()};
+  if (build) args.emplace_back("--build");
+  const auto r = run_packer(args, repo_root, py_env.env, {}, [&](const std::string& line) {
+    if (said) said(line);
+  });
+  try {
+    const auto j = json::parse(r.stdout_text);
+    if (!j.value("ok", false)) {
+      out.error = j.value("error", "the station's module isn't there");
+      return out;
+    }
+    out.built = j.value("built", false);
+    out.command = {host.string(), "--module", j.at("module").get<std::string>(), "--descriptor",
+                   (dir / (manifest.descriptor.empty() ? "descriptor.toml" : manifest.descriptor)).string()};
+  } catch (const std::exception& e) {
+    out.error = "can't find the station's module: " + (r.stderr_text.empty() ? std::string(e.what()) : headline(r.stderr_text));
+  }
+  return out;
+}
 
 PackResult StationManager::pack_station(const fs::path& path, const fs::path& out_path, bool /*fast*/,
                                         const PackProgress& progress, bool bundle_deps,

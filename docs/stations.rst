@@ -28,6 +28,23 @@ then try again*. With no ``paperboat`` to run it says *install Paperboat, then p
 it packs a station without one as it is, and refuses a stale one, saying to rebuild it with
 ``scripts/build_station_module.sh``. A Python or Julia station packs as before.
 
+**Starting a C++ station.** From Simplicial 0.4.0, ``paperboat run`` and ``open`` (and ``check``) run a C++ station
+in Paperboat's station host, ``paperboat-station``, from its module: every number is computed in WebAssembly, the same
+on every machine, and nothing is compiled on the host. A station whose module is current (as ``pack`` judges it, and
+built for station ABI 2) starts as it is, with no podman or docker; so does a ``.pst``, which carries its module. A
+missing or stale one, or one built for ABI 1 before 0.4.0, is built once with ``paperboat module build`` first, which
+needs podman or docker and says so without them. The host is ``$PAPERBOAT_STATION``, else ``paperboat-station`` on
+``PATH``, else the one beside ``paperboat``; Paperboat's packages install it. Without it a C++ station doesn't start,
+and says to install Paperboat. The engine's own scratchpad (a checkout's) still builds and runs natively, and so does
+a station that needs an optional toolkit (control, optimization, opencv): toolkits are native plugins today, not yet
+linked into a module (paperboat#392), so such a station is built with CMake and a C++ compiler and started as before.
+So is a station whose ``station.toml`` says why it has no module, ``native = "<why>"`` under ``[station]``: Articula
+writes it for a station on its FMU path, whose FMU is native code (until that path goes, articula#186).
+
+**A station's numbers change once in 0.4.0.** A C++ station's runs now come from its module, built with wasi-libc's
+maths and without floating-point contraction (W1), where they came from the host's compiler and C library: the last
+bits of a run's samples can differ from 0.3's, once, and are then the same on every machine.
+
 **A station module built before 0.2.0.** A station's module records its own sha256 in ``station.wasm.json`` when it
 is built, and ``pack`` refuses a module whose bytes are no longer those. A module built before 0.2.0 has no sha256.
 From the next release after 0.2.0, ``pack`` builds such a module again itself, as above.

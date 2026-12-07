@@ -381,7 +381,9 @@ A ``.pst`` carries the module next to the station's C++ project, which stays its
 from ``build-wasm/`` where ``paperboat module build`` (and ``scripts/build_station_module.sh``) puts it. It needs the ``station.wasm.json`` the
 build wrote beside the module: the ABI it exports (``PB_SYSTEM_ABI``), what built it, the hash of the sources
 it was built from, and the module's own ``sha256``. A module without one isn't packed. ``build-wasm/`` and ``station.wasm.json`` aren't packed
-themselves. ``PACKAGE.json`` gets:
+themselves; unpacking writes ``station.wasm.json`` back beside the module from ``PACKAGE.json``'s entry (start still
+checks the module's bytes against its ``sha256``), so a ``.pst``'s current module starts in the station host as it is,
+with no podman or docker (paperboat#301). ``PACKAGE.json`` gets:
 
 .. code-block:: json
 

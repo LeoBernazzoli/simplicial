@@ -49,6 +49,11 @@ if(CMAKE_SYSTEM_NAME STREQUAL "WASI")
   target_compile_options(paperboat_wasm_options INTERFACE ${_pb_wasm_compile} "$<BUILD_INTERFACE:${_pb_wasm_paths}>")
   target_link_options(paperboat_wasm_options INTERFACE -fwasm-exceptions -lunwind)
   include(cmake/StationModule.cmake)
+elseif(CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
+  # Native builds too (simplicial-engine, the scratchpad, the native SDK and what links it): no fused multiply-add the
+  # compiler contracts on its own (paperboat#301, as the modules), so a native run's doubles follow the source.
+  # MSVC doesn't contract under its default /fp:precise.
+  add_compile_options(-ffp-contract=off)
 endif()
 option(PAPERBOAT_STATIC_RUNTIME "Link libstdc++ and libgcc statically, so a release binary needs only glibc" OFF)
 # Shared engine libraries (pb#352): one copy of the registry, the solvers' run defaults and the toolkit

@@ -798,6 +798,234 @@ TEST_CASE("pack refuses a C++ station whose module can't be built: no podman or 
   fs::remove_all(root, ec);
 }
 
+namespace {
+fs::path find_cli();  // below: the CLI built with these tests
+}  // namespace
+
+namespace {
+// A stand-in for paperboat-station (PAPERBOAT_STATION): its command line to args.txt beside it, then it ends
+fs::path fake_station_host(const fs::path& dir) {
+  fs::create_directories(dir);
+  const fs::path bin = dir / "paperboat-station";
+  std::ofstream(bin) << "#!/usr/bin/env python3\nimport sys\n"
+                        "open(" << nlohmann::json((dir / "args.txt").string()).dump() << ", 'w').write('\\n'.join(sys.argv[1:]) + '\\n')\n";
+  fs::permissions(bin, fs::perms::owner_all);
+  return bin;
+}
+
+// A PATH with python3 and nothing else: no podman, no docker, no compiler, no CMake
+fs::path python_only_path(const fs::path& dir) {
+  fs::create_directories(dir);
+  const auto which = core::ProcessRunner::run_sync({"sh", "-c", "command -v python3"});
+  const fs::path python = which.stdout_text.substr(0, which.stdout_text.find('\n'));
+  fs::create_symlink(fs::canonical(python), dir / "python3");
+  return dir;
+}
+}  // namespace
+
+TEST_CASE("a C++ station starts in paperboat-station from its module: a current one with no podman or docker (paperboat#301)") {
+  const fs::path root = fs::temp_directory_path() / ("pb_start_in_host_" + std::to_string(::getpid()));
+  std::error_code ec;
+  fs::remove_all(root, ec);
+  const fs::path src = root / "dc-motor";
+  fs::create_directories(src / "domain");
+  std::ofstream(src / "station.toml") << "[station]\nformat = 0\nname = \"dc-motor\"\nversion = \"0.1.0\"\n"
+                                         "language = \"cpp\"\nrun = \"build/dc-motor\"\ndescriptor = \"descriptor.toml\"\n";
+  std::ofstream(src / "descriptor.toml") << "domain = \"motor\"\n";
+  std::ofstream(src / "main.cpp") << "int main() {}\n";
+  std::ofstream(src / "domain" / "motor.cpp") << "// motor\n";
+  std::ofstream(src / "CMakeLists.txt") << "project(dc_motor CXX)\n";
+  const fs::path tools = root / "bin", host = fake_station_host(root / "host");
+  const fs::path builds = fake_paperboat(tools, "build", 2);
+  const auto kept = [](const char* name) -> std::optional<std::string> {
+    const char* v = std::getenv(name);
+    return v ? std::optional<std::string>(v) : std::nullopt;
+  };
+  const auto path = kept("PATH"), runtime = kept("PAPERBOAT_RUNTIME_DIR"), data = kept("PAPERBOAT_DATA_DIR");
+  ::setenv("PAPERBOAT_RUNTIME_DIR", (root / "run").c_str(), 1);
+  ::setenv("PAPERBOAT_STATION", host.c_str(), 1);
+  // a toolkit registry of its own: the start never asks the stand-in paperboat for one (its calls are the builds)
+  fs::create_directories(root / "registry");
+  std::ofstream(root / "registry" / "toolkits.toml") << "";
+  ::setenv("PAPERBOAT_DATA_DIR", (root / "registry").c_str(), 1);
+  const auto start = [&](const fs::path& paperboat, const fs::path& target = {}) {
+    ::setenv("PAPERBOAT_BIN", paperboat.c_str(), 1);
+    ::setenv("PATH", python_only_path(root / ("path-" + std::to_string(std::rand()))).c_str(), 1);
+    fs::remove(host.parent_path() / "args.txt", ec);
+    core::StationRunOptions opts;
+    opts.port = 18731;
+    const int code = core::StationManager::run_station(target.empty() ? src : target, opts);
+    ::setenv("PATH", path ? path->c_str() : "/usr/bin:/bin", 1);
+    return code;
+  };
+  const auto host_args = [&] { return lines_of(host.parent_path() / "args.txt"); };
+  const auto calls = [&] { return lines_of(tools / "calls.txt"); };
+
+  // no module yet: built once (the build image), then the host starts from it
+  REQUIRE(start(builds) == 0);
+  CHECK(calls().size() == 1);
+  const std::vector<std::string> expected = {"--module", (src / "build-wasm" / "station.wasm").string(), "--descriptor",
+                                             (src / "descriptor.toml").string(), "--port", "18731"};
+  CHECK(host_args() == expected);
+
+  // current: started as it is, with neither podman nor docker (nor a compiler) on the PATH; nothing is built
+  const fs::path refuses = fake_paperboat(root / "no-podman", "no-podman");
+  REQUIRE(start(refuses) == 0);
+  CHECK(lines_of(root / "no-podman" / "calls.txt").empty());
+  CHECK(host_args() == expected);
+  CHECK_FALSE(fs::exists(src / "build"));  // nothing compiled natively
+
+  // a .pst carrying its current module starts the same way, with neither podman nor docker: its unpacked module is
+  // taken as it is (pack leaves station.wasm.json out; unpack writes it back from PACKAGE.json's module)
+  const fs::path pkg = root / "dc-motor.pst";
+  REQUIRE(pack_with(builds, src, pkg)["ok"] == true);
+  CHECK(calls().size() == 1);  // the module was current: pack built nothing
+  REQUIRE(start(refuses, pkg) == 0);
+  CHECK(lines_of(root / "no-podman" / "calls.txt").empty());
+  const auto pst_args = host_args();
+  REQUIRE(pst_args.size() == expected.size());
+  CHECK(pst_args[0] == "--module");
+  CHECK(fs::path(pst_args[1]).filename() == "station.wasm");
+  CHECK(fs::path(pst_args[1]).parent_path() != src / "build-wasm");  // the .pst's own, unpacked
+  CHECK(fs::path(pst_args[3]).filename() == "descriptor.toml");
+  // and again, from the same unpacked folder
+  REQUIRE(start(refuses, pkg) == 0);
+  CHECK(lines_of(root / "no-podman" / "calls.txt").empty());
+  // and opened: a flow file naming the .pst, run headless by the CLI with a PATH of python3 only
+  std::ofstream(root / "flow.psf") << nlohmann::json{
+      {"paperboat", 1},
+      {"station", {{"name", "dc-motor"}, {"version", "0.1.0"}, {"path", "dc-motor.pst"}}},
+      {"flow", {{"nodes", nlohmann::json::array()}, {"edges", nlohmann::json::array()}}}}.dump();
+  fs::remove(host.parent_path() / "args.txt", ec);
+  ::setenv("PAPERBOAT_BIN", refuses.c_str(), 1);
+  const auto opened = core::ProcessRunner::run_sync({find_cli().string(), "open", (root / "flow.psf").string(), "--run", "--port", "18735"},
+                                                     tk::find_repo_root(), {{"PATH", python_only_path(root / "path-open").string()}});
+  INFO(opened.stdout_text << opened.stderr_text);
+  CHECK(opened.exit_code == 0);
+  CHECK(lines_of(root / "no-podman" / "calls.txt").empty());
+  const auto open_args = host_args();
+  REQUIRE(open_args.size() >= 2);
+  CHECK(fs::path(open_args[1]).filename() == "station.wasm");
+  CHECK(std::find(open_args.begin(), open_args.end(), "--run") != open_args.end());
+
+  // stale (domain/ changed) and nothing to build it with: refused, with the cause and the fix
+  std::ofstream(src / "domain" / "motor.cpp") << "// motor, changed\n";
+  CHECK(start(refuses) != 0);
+  CHECK(lines_of(root / "no-podman" / "calls.txt").size() == 1);
+  CHECK_FALSE(fs::exists(host.parent_path() / "args.txt"));
+  const auto failed = core::StationManager::list_starting_stations();
+  REQUIRE_FALSE(failed.empty());
+  CHECK_THAT(failed.back().error, ContainsSubstring("needs podman or docker"));
+  CHECK_THAT(failed.back().error, ContainsSubstring("install podman"));
+
+  // a module for station ABI 1 (built before 0.4) is built again, as a stale one is
+  const fs::path old = fake_paperboat(root / "old", "build", 1);
+  CHECK(start(old) != 0);  // the stand-in still builds ABI 1: never run
+  REQUIRE(start(builds) == 0);
+  CHECK(calls().size() == 2);
+
+  // no station host at all: says how to get one
+  ::unsetenv("PAPERBOAT_STATION");
+  CHECK(start(root / "no-such-paperboat") != 0);
+  CHECK_THAT(core::StationManager::list_starting_stations().back().error, ContainsSubstring("paperboat-station"));
+
+  ::unsetenv("PAPERBOAT_BIN");
+  if (runtime) ::setenv("PAPERBOAT_RUNTIME_DIR", runtime->c_str(), 1);
+  else ::unsetenv("PAPERBOAT_RUNTIME_DIR");
+  if (data) ::setenv("PAPERBOAT_DATA_DIR", data->c_str(), 1);
+  else ::unsetenv("PAPERBOAT_DATA_DIR");
+  fs::remove_all(root, ec);
+}
+
+TEST_CASE("a C++ station that needs an optional toolkit still starts natively: toolkits aren't linked into modules yet (paperboat#301)") {
+  const fs::path root = fs::temp_directory_path() / ("pb_start_toolkit_native_" + std::to_string(::getpid()));
+  std::error_code ec;
+  fs::remove_all(root, ec);
+  // a checkout with the opencv toolkit installed, and paperboat's registry naming it optional
+  fs::create_directories(root / "engine" / "toolkit" / "opencv");
+  std::ofstream(root / "commands.toml") << "";
+  std::ofstream(root / "engine" / "toolkit" / "opencv" / "toolkit.toml") << "name = \"opencv\"\noptional = true\n";
+  fs::create_directories(root / "registry");
+  std::ofstream(root / "registry" / "toolkits.toml") << "[[toolkits]]\nname = \"opencv\"\nkind = \"optional\"\ndescription = \"OpenCV\"\n";
+  // a station that needs it, already built natively (build/vision)
+  const fs::path src = root / "vision";
+  fs::create_directories(src / "build");
+  std::ofstream(src / "station.toml") << "[station]\nformat = 0\nname = \"vision\"\nversion = \"0.1.0\"\n"
+                                         "language = \"cpp\"\nrun = \"build/vision\"\ndescriptor = \"descriptor.toml\"\n";
+  std::ofstream(src / "descriptor.toml") << "domain = \"vision\"\n";
+  std::ofstream(src / "toolkit_requirements.toml") << "toolkits = [\"opencv\"]\n";
+  std::ofstream(src / "build" / "vision") << "#!/bin/sh\necho \"$@\" > " << (root / "native.txt").string() << "\n";
+  fs::permissions(src / "build" / "vision", fs::perms::owner_all);
+  const fs::path host = fake_station_host(root / "host");
+  const auto kept = [](const char* name) -> std::optional<std::string> {
+    const char* v = std::getenv(name);
+    return v ? std::optional<std::string>(v) : std::nullopt;
+  };
+  const auto had = kept("PAPERBOAT_DATA_DIR"), repo = kept("PAPERBOAT_ROOT"), runtime = kept("PAPERBOAT_RUNTIME_DIR");
+  ::setenv("PAPERBOAT_DATA_DIR", (root / "registry").c_str(), 1);
+  ::setenv("PAPERBOAT_ROOT", root.c_str(), 1);  // this checkout, with its toolkit installed
+  ::setenv("PAPERBOAT_STATION", host.c_str(), 1);
+  ::setenv("PAPERBOAT_RUNTIME_DIR", (root / "run").c_str(), 1);
+
+  core::StationRunOptions opts;
+  opts.port = 18732;
+  opts.build = false;  // built already
+  CHECK(core::StationManager::run_station(src, opts) == 0);
+  CHECK(lines_of(root / "native.txt") == std::vector<std::string>{"--port 18732"});  // its own binary
+  CHECK_FALSE(fs::exists(root / "host" / "args.txt"));                                // not the station host
+
+  ::unsetenv("PAPERBOAT_STATION");
+  const auto put_back = [](const char* name, const std::optional<std::string>& v) {
+    v ? (void)::setenv(name, v->c_str(), 1) : (void)::unsetenv(name);
+  };
+  put_back("PAPERBOAT_DATA_DIR", had);
+  put_back("PAPERBOAT_ROOT", repo);
+  put_back("PAPERBOAT_RUNTIME_DIR", runtime);
+  fs::remove_all(root, ec);
+}
+
+TEST_CASE("a C++ station whose station.toml says why it has no module (native) starts natively: Articula's FMU path (paperboat#301)") {
+  const fs::path root = fs::temp_directory_path() / ("pb_start_native_" + std::to_string(::getpid()));
+  std::error_code ec;
+  fs::remove_all(root, ec);
+  const fs::path src = root / "ends";
+  fs::create_directories(src / "build");
+  std::ofstream(src / "station.toml") << "[station]\nnative = \"Ends takes the FMU path, which can't be packed into a .pst\"\n"
+                                         "format = 0\nname = \"ends\"\nversion = \"0.1.0\"\nlanguage = \"cpp\"\n"
+                                         "run = \"build/ends\"\ndescriptor = \"descriptor.toml\"\n";
+  std::ofstream(src / "descriptor.toml") << "domain = \"ends\"\n";
+  std::ofstream(src / "build" / "ends") << "#!/bin/sh\necho \"$@\" > " << (root / "native.txt").string() << "\n";
+  fs::permissions(src / "build" / "ends", fs::perms::owner_all);
+  fs::create_directories(root / "registry");
+  std::ofstream(root / "registry" / "toolkits.toml") << "";  // no toolkits: it isn't one that needs a toolkit
+  const fs::path host = fake_station_host(root / "host");
+  const auto kept = [](const char* name) -> std::optional<std::string> {
+    const char* v = std::getenv(name);
+    return v ? std::optional<std::string>(v) : std::nullopt;
+  };
+  const auto data = kept("PAPERBOAT_DATA_DIR"), runtime = kept("PAPERBOAT_RUNTIME_DIR");
+  ::setenv("PAPERBOAT_DATA_DIR", (root / "registry").c_str(), 1);
+  ::setenv("PAPERBOAT_RUNTIME_DIR", (root / "run").c_str(), 1);
+  ::setenv("PAPERBOAT_STATION", host.c_str(), 1);
+
+  CHECK(core::StationManager::load_manifest(src).native == "Ends takes the FMU path, which can't be packed into a .pst");
+  core::StationRunOptions opts;
+  opts.port = 18733;
+  opts.build = false;  // built already
+  CHECK(core::StationManager::run_station(src, opts) == 0);
+  CHECK(lines_of(root / "native.txt") == std::vector<std::string>{"--port 18733"});  // its own binary
+  CHECK_FALSE(fs::exists(root / "host" / "args.txt"));                                // not the station host
+  CHECK_FALSE(fs::exists(src / "build-wasm"));                                        // and no module built
+
+  ::unsetenv("PAPERBOAT_STATION");
+  const auto put_back = [](const char* name, const std::optional<std::string>& v) {
+    v ? (void)::setenv(name, v->c_str(), 1) : (void)::unsetenv(name);
+  };
+  put_back("PAPERBOAT_DATA_DIR", data);
+  put_back("PAPERBOAT_RUNTIME_DIR", runtime);
+  fs::remove_all(root, ec);
+}
+
 TEST_CASE("simplicial pack passes on what the module build says as it goes: the image's first pull, then the build (paperboat#300)") {
   const fs::path root = fs::temp_directory_path() / "pb_pack_build_progress";
   std::error_code ec;
@@ -1155,6 +1383,14 @@ TEST_CASE("list_toolkits includes built-in toolkit and inspect_toolkit categoriz
 }
 
 namespace {
+// A current module for `station` (station ABI 2), as `paperboat module build` leaves it: so it starts in the station
+// host (PAPERBOAT_STATION) with nothing to build (paperboat#301)
+void give_module(const fs::path& station) {
+  if (!fs::exists(station / "main.cpp")) std::ofstream(station / "main.cpp") << "int main() {}\n";  // what it's built from
+  const fs::path bin = fake_paperboat(station.parent_path() / (station.filename().string() + "-builder"), "build", 2);
+  REQUIRE(core::ProcessRunner::run_sync({bin.string(), "module", "build", station.string()}).exit_code == 0);
+}
+
 // The CLI built with these tests: <build>/tests/paperboat_tests -> <build>/tools/simplicial-engine.
 fs::path find_cli() {
   const fs::path beside = paperboat::platform::exe_path().parent_path().parent_path() / "tools" / "simplicial-engine";
@@ -1201,6 +1437,9 @@ TEST_CASE("paperboat open validates project file and station") {
     fs::permissions(station_dir / "server.sh", fs::perms::owner_all);
   };
   script("exit 0");
+  // a C++ station runs in the station host from its module (paperboat#301): the script stands in for the host
+  give_module(station_dir);
+  ::setenv("PAPERBOAT_STATION", (station_dir / "server.sh").c_str(), 1);
 
   const fs::path valid_proj = fs::temp_directory_path() / "test_run.psf";
   std::ofstream(valid_proj) << "{\"paperboat\": 0, \"station\": \"" + station_dir.string() + "\", \"flow\": {\"nodes\": [], \"edges\": []}}";
@@ -1219,9 +1458,11 @@ TEST_CASE("paperboat open validates project file and station") {
   CHECK(record_seen == fs::absolute(record_dir).lexically_normal().string());
   CHECK(fs::is_directory(record_dir));
 
+  ::unsetenv("PAPERBOAT_STATION");
   fs::remove(valid_proj);
   fs::remove_all(record_dir);
   fs::remove_all(station_dir);
+  fs::remove_all(fs::temp_directory_path() / "pb_test_station-builder");
 }
 
 // The app saves format 1 (#66): the station is a header, found at its path from the .psf, else in the hub.
@@ -1238,6 +1479,9 @@ TEST_CASE("paperboat open --run finds a format-1 flow's station at its relative 
   std::ofstream(station / "descriptor.toml") << "domain = \"test_rel_probe\"\nimport = [\"math\"]\n";
   std::ofstream(station / "server.sh") << "#!/bin/sh\nprintf ran > ran.txt\n";
   fs::permissions(station / "server.sh", fs::perms::owner_all);
+  // a C++ station runs in the station host from its module (paperboat#301): the script stands in for the host
+  give_module(station);
+  ::setenv("PAPERBOAT_STATION", (station / "server.sh").c_str(), 1);
 
   const auto flow = [&](const std::string& path) {
     const fs::path psf = hub / "flows" / "x.psf";
@@ -1264,6 +1508,7 @@ TEST_CASE("paperboat open --run finds a format-1 flow's station at its relative 
   // format 2 is not one this tool reads
   std::ofstream(hub / "flows" / "x.psf") << R"({"paperboat": 2, "station": {"name": "test_rel_probe"}, "flow": {}})";
   CHECK(core::ProcessRunner::run_sync({cli.string(), "open", (hub / "flows" / "x.psf").string(), "--run"}).exit_code != 0);
+  ::unsetenv("PAPERBOAT_STATION");
   fs::remove_all(hub);
 }
 
