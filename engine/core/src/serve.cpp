@@ -18,6 +18,7 @@
 #include <mutex>
 #include <optional>
 #include <regex>
+#include <set>
 #include <sstream>
 #include <stop_token>
 #include <string_view>
@@ -342,6 +343,17 @@ std::mutex package_jobs_lock;
 std::map<int, PackageJob> package_jobs;
 int package_jobs_next = 1;
 
+// The folders this server's `package make` wrote (simplicial#343): Install it for me now and Save as .pbpkg… take only
+// these, so the page installs or packs nothing but what it just made from its own files. Kept by their canonical path,
+// so the same folder named another way (a symlink, `..`) still counts.
+std::mutex made_folders_lock;
+std::set<fs::path> made_folders;
+fs::path canonical_or_normal(const fs::path& p) {
+  std::error_code ec;
+  const fs::path c = fs::weakly_canonical(p, ec);
+  return ec ? p.lexically_normal() : c;
+}
+
 json job_json(const PackageJob& j) {
   return {{"package", j.package}, {"version", j.version}, {"state", j.state}, {"line", j.line}, {"error", j.error}};
 }
@@ -421,7 +433,13 @@ ix::HttpResponsePtr package_route(const std::string& path, const ix::HttpRequest
     const fs::path p = workspace::typed(typed);
     return p.is_absolute() ? std::optional(p.lexically_normal()) : std::nullopt;
   };
-  const auto is_package = [&](const std::optional<fs::path>& p) { return p && fs::is_regular_file(*p / "paperboat-package.toml", ec); };
+  // a folder this server's make wrote, still a package's: its canonical path, which the CLI is given; else none
+  const auto made = [&](const std::optional<fs::path>& p) -> std::optional<fs::path> {
+    if (!p) return std::nullopt;
+    const fs::path key = canonical_or_normal(*p);
+    std::lock_guard lock(made_folders_lock);
+    return made_folders.contains(key) && fs::is_regular_file(key / "paperboat-package.toml", ec) ? std::optional(key) : std::nullopt;
+  };
   const auto cli_said = [&](const ProcessResult& r) {
     return respond(502, "text/plain", r.stderr_text.empty() ? "can't run " + cli + "\n" : r.stderr_text);
   };
@@ -459,6 +477,10 @@ ix::HttpResponsePtr package_route(const std::string& path, const ix::HttpRequest
     const auto r = ProcessRunner::run_sync(argv, {}, {}, std::chrono::seconds(60));
     json out = r.ok() ? json::parse(r.stdout_text, nullptr, false) : json();
     if (!out.is_object()) return cli_said(r);
+    if (!dry && out.contains("folder") && out["folder"].is_string()) {
+      std::lock_guard lock(made_folders_lock);
+      made_folders.insert(canonical_or_normal(out["folder"].get<std::string>()));
+    }
     if (dry) {  // the name taken: the package of that name you have (`package list`'s row), for a warning; never a refusal
       const auto have = ProcessRunner::run_sync({cli, "package", "list", "--json"}, {}, {}, std::chrono::seconds(20));
       const json rows = have.ok() ? json::parse(have.stdout_text, nullptr, false) : json();
@@ -470,16 +492,16 @@ ix::HttpResponsePtr package_route(const std::string& path, const ix::HttpRequest
   }
   if (path == "/__paperboat/package/pack") {  // Save as .pbpkg…: {folder (the made package), to}
     const json b = json::parse(request->body, nullptr, false);
-    const auto from = b.is_object() ? folder(b.value("folder", "")) : std::nullopt, to = b.is_object() ? folder(b.value("to", "")) : std::nullopt;
-    if (!is_package(from) || !to) return respond(400, "text/plain", "which package's folder, and where to?\n");
+    const auto from = made(b.is_object() ? folder(b.value("folder", "")) : std::nullopt), to = b.is_object() ? folder(b.value("to", "")) : std::nullopt;
+    if (!from || !to) return respond(400, "text/plain", "which package made here, and where to?\n");
     const auto r = ProcessRunner::run_sync({cli, "package", "pack", from->string(), "--to", to->string()}, {}, {}, std::chrono::seconds(120));
     return r.ok() ? respond(200, "text/plain", r.stdout_text) : cli_said(r);
   }
   if (path == "/__paperboat/package/install" && !query(request->uri, "from").empty()) {  // a package just made: from its folder
-    const auto from = folder(query(request->uri, "from"));
-    if (!is_package(from)) return respond(400, "text/plain", "not a package's folder\n");
+    const auto from = made(folder(query(request->uri, "from")));
+    if (!from) return respond(400, "text/plain", "not a package made here\n");
     const auto [root, hub] = workspace();
-    const bool in_hub = !hub.empty() && from->string().starts_with((fs::path(hub) / "packages").string() + "/");
+    const bool in_hub = !hub.empty() && from->string().starts_with((canonical_or_normal(hub) / "packages").string() + "/");
     return respond(202, "application/json", json{{"id", start_package_install(cli, from->string(), "", in_hub ? hub : "")}}.dump());
   }
   if (path == "/__paperboat/package/check") {

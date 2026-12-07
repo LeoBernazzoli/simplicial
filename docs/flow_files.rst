@@ -211,7 +211,9 @@ a path stays inside it, never through a dot entry, and only a ``.psf`` or ``.pss
    answer is the CLI's JSON; a refusal is ``502`` with its words. ``install?from=<folder>`` installs a made package
    (``package install --from``, ``--hub`` when it is in the hub's ``packages/``) in the background, as above.
    ``pack`` takes ``{"folder", "to"}`` (``package pack <folder> --to <to>``). A package name is a-z, 0-9 and ``-``;
-   folders are full paths; from the page only.
+   folders are full paths; from the page only. ``install?from=`` and ``pack`` take only a folder this server's
+   ``make`` wrote (by its real path, so a symlink to it counts), else ``400``: the page installs or packs nothing but
+   what it made.
 
 ``GET /__paperboat/subsystems``
    The block library's Subsystems shelf: ``[{"package", "file", "pss"}]``, every ``.pss`` the packages installed

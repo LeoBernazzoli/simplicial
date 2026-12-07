@@ -389,6 +389,9 @@ TEST_CASE("the page server makes a package from the folder's files, installs it 
   std::ofstream(root / "lib" / "tank.pss") << "{}";
   std::ofstream(root / "lib" / "level controller.pss") << "{}";
   std::ofstream(root / "out" / "mytools" / "paperboat-package.toml") << "paperboat-package = 1\n";
+  fs::create_directories(root / "elsewhere");  // a package this server's make didn't write
+  std::ofstream(root / "elsewhere" / "paperboat-package.toml") << "paperboat-package = 1\n";
+  fs::create_directory_symlink(root / "out" / "mytools", root / "linked");  // the made folder by another path
   const fs::path cli = root / "paperboat", said = root / "said";
   std::ofstream(cli) << "#!/bin/sh\nprintf '%s\\n' \"$*\" >> " << said.string() << "\ncase \"$1 $2 $3\" in\n"
                      << "  \"package make taken\") echo 'a package folder taken is already there' >&2; exit 2 ;;\n"
@@ -452,6 +455,8 @@ TEST_CASE("the page server makes a package from the folder's files, installs it 
       break;
   CHECK(state.value("state", "") == "done");
   CHECK(answer_of(port, "POST", "/__paperboat/package/install?from=" + out).starts_with("HTTP/1.1 400"));  // not a package's folder
+  // only a folder this server's make wrote (simplicial#341): another package's folder is refused, never installed
+  CHECK(answer_of(port, "POST", "/__paperboat/package/install?from=" + (root / "elsewhere").string()).starts_with("HTTP/1.1 400"));
 
   // Save as .pbpkg…
   const std::string packed = answer_of(port, "POST", "/__paperboat/package/pack", json{{"folder", made}, {"to", root.string()}}.dump());
@@ -459,6 +464,8 @@ TEST_CASE("the page server makes a package from the folder's files, installs it 
   CHECK(body_of(packed).find("mytools-0.1.0.pbpkg") != std::string::npos);
   CHECK(answer_of(port, "POST", "/__paperboat/package/pack", json{{"folder", out}, {"to", root.string()}}.dump()).starts_with("HTTP/1.1 400"));
   CHECK(answer_of(port, "POST", "/__paperboat/package/pack", json{{"folder", made}, {"to", "relative"}}.dump()).starts_with("HTTP/1.1 400"));
+  CHECK(answer_of(port, "POST", "/__paperboat/package/pack", json{{"folder", (root / "elsewhere").string()}, {"to", root.string()}}.dump()).starts_with("HTTP/1.1 400"));
+  CHECK(answer_of(port, "POST", "/__paperboat/package/pack", json{{"folder", (root / "linked").string()}, {"to", root.string()}}.dump()).starts_with("HTTP/1.1 200"));
 
   std::ifstream in(said);
   std::vector<std::string> lines;
@@ -474,6 +481,7 @@ TEST_CASE("the page server makes a package from the folder's files, installs it 
                      "package make taken " + tank + " --to " + out + " --json",
                      "package install --from " + made,
                      "package pack " + made + " --to " + root.string(),
+                     "package pack " + made + " --to " + root.string(),  // the made folder by its symlink: its own path
                  });
 
   core::ProcessRunner::kill_pid(pid);
