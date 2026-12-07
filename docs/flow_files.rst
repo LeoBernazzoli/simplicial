@@ -210,7 +210,8 @@ a path stays inside it, never through a dot entry, and only a ``.psf`` or ``.pss
    paperboat#375; asked of ``package list`` only for an older CLI); otherwise it goes ``--to`` the
    folder given, else into the hub's ``packages/`` (``--hub``) when the workspace is a hub, with ``--license``. The
    answer is the CLI's JSON; a refusal is ``502`` with its words. ``install?from=<folder>`` installs a made package
-   (``package install --from``, ``--hub`` when it is in the hub's ``packages/``) in the background, as above.
+   (``package install --from … --json``, ``--hub`` when it is in the hub's ``packages/``) in the background, as above;
+   its state, once done, has ``installed``: how many add-ons the answer says went in, which the made toast says.
    ``pack`` takes ``{"folder", "to"}`` (``package pack <folder> --to <to>``). A package name is a-z, 0-9 and ``-``;
    folders are full paths; from the page only. ``install?from=`` and ``pack`` take only a folder this server's
    ``make`` wrote (by its real path, so a symlink to it counts), else ``400``: the page installs or packs nothing but

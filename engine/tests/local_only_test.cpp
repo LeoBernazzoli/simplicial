@@ -400,7 +400,7 @@ TEST_CASE("the page server makes a package from the folder's files, installs it 
                      << "  \"package make control\") echo '{\"name\":\"control\",\"folder\":\"/x/control\",\"files\":[],\"addons\":[]}' ;;\n"
                      << "  \"package make mytools\") case \"$*\" in *--dry-run*) echo '{\"name\":\"mytools\",\"folder\":\"/x/mytools\",\"files\":[],\"addons\":[]}' ;;\n"
                      << "    *) echo '{\"name\":\"mytools\",\"folder\":\"" << (root / "out" / "mytools").string() << "\",\"files\":2,\"hub\":null}' ;; esac ;;\n"
-                     << "  \"package install --from\") echo 'installing mytools 0.1.0'; exit 0 ;;\n"
+                     << "  \"package install --from\") echo 'installing mytools 0.1.0' >&2; echo '{'; echo '  \"installed\": [{\"kind\":\"subsystem-library\",\"name\":\"mytools\"}],'; echo '  \"pending\": [],'; echo '  \"skipped\": []'; echo '}' ;;\n"
                      << "  \"package pack " << (root / "out" / "mytools").string() << "\") echo 'packed " << (root / "mytools-0.1.0.pbpkg").string() << "' ;;\n"
                      << "  *) exit 1 ;;\nesac\n";
   fs::permissions(cli, fs::perms::owner_all);
@@ -458,6 +458,9 @@ TEST_CASE("the page server makes a package from the folder's files, installs it 
         state.value("state", "") != "working")
       break;
   CHECK(state.value("state", "") == "done");
+  // what it put in, from its --json answer read whole, for the made toast (QA on 0.3.1); its line is what it said
+  CHECK(state.value("installed", -1) == 1);
+  CHECK(state.value("line", "") == "installing mytools 0.1.0");
   CHECK(answer_of(port, "POST", "/__paperboat/package/install?from=" + out).starts_with("HTTP/1.1 400"));  // not a package's folder
   // only a folder this server's make wrote (simplicial#341): another package's folder is refused, never installed
   CHECK(answer_of(port, "POST", "/__paperboat/package/install?from=" + (root / "elsewhere").string()).starts_with("HTTP/1.1 400"));
@@ -484,7 +487,7 @@ TEST_CASE("the page server makes a package from the folder's files, installs it 
                      "package make given " + tank + " --dry-run --json",
                      "package make mytools " + tank + " " + level + " --to " + out + " --license CC-BY-4.0 --json",
                      "package make taken " + tank + " --to " + out + " --json",
-                     "package install --from " + made,
+                     "package install --from " + made + " --json",
                      "package pack " + made + " --to " + root.string(),
                      "package pack " + made + " --to " + root.string(),  // the made folder by its symlink: its own path
                  });

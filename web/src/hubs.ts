@@ -151,12 +151,12 @@ export async function installPackage(name: string, version: string, onLine?: (li
   const { id } = (await (await ask(`/__paperboat/package/install?${new URLSearchParams({ package: name, version })}`, page())).json()) as { id: number };
   await waitInstall(id, name, onLine);
 }
-async function waitInstall(id: number, name: string, onLine?: (line: string) => void): Promise<void> {
+async function waitInstall(id: number, name: string, onLine?: (line: string) => void): Promise<number | undefined> {
   let said = "";
   for (;;) {
-    const j = (await (await ask(`/__paperboat/package/install?id=${id}`)).json()) as { state: string; line: string; error: string };
+    const j = (await (await ask(`/__paperboat/package/install?id=${id}`)).json()) as { state: string; line: string; error: string; installed?: number };
     if (j.line && j.line !== said && j.state === "working") onLine?.((said = j.line));
-    if (j.state === "done") return;
+    if (j.state === "done") return typeof j.installed === "number" ? j.installed : undefined;   // a made package's: what it put in
     if (j.state === "failed") throw new Error(j.error.trim() || `${name} can't be installed`);
     await new Promise((r) => setTimeout(r, 500));
   }
@@ -168,9 +168,9 @@ export async function makePackage(body: { name: string; files: string[]; dry?: b
   return (await (await ask("/__paperboat/package/make", page(body))).json()) as Dry & { hub?: string | null };
 }
 /** Install it for me now: `package install --from` the made folder, in the background as any install. */
-export async function installMade(folder: string, onLine?: (line: string) => void): Promise<void> {
+export async function installMade(folder: string, onLine?: (line: string) => void): Promise<number | undefined> {
   const { id } = (await (await ask(`/__paperboat/package/install?${new URLSearchParams({ from: folder })}`, page())).json()) as { id: number };
-  await waitInstall(id, folder.slice(folder.lastIndexOf("/") + 1), onLine);
+  return waitInstall(id, folder.slice(folder.lastIndexOf("/") + 1), onLine);   // what it put in: the made toast says it
 }
 /** Save as .pbpkg…: `package pack` the made folder into `to`; the CLI's line ("packed …"). */
 export const packPackage = async (folder: string, to: string): Promise<string> => (await (await ask("/__paperboat/package/pack", page({ folder, to }))).text()).trim();

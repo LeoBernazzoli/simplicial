@@ -338,6 +338,7 @@ std::string paperboat_cli() {
 // it. The last 32 are kept; one stops after 30 minutes, as before.
 struct PackageJob {
   std::string package, version, state = "working", line, error;
+  int installed = -1;  // how many add-ons it put in, from its --json answer (a made package's install); -1: not said
 };
 std::mutex package_jobs_lock;
 std::map<int, PackageJob> package_jobs;
@@ -355,7 +356,21 @@ fs::path canonical_or_normal(const fs::path& p) {
 }
 
 json job_json(const PackageJob& j) {
-  return {{"package", j.package}, {"version", j.version}, {"state", j.state}, {"line", j.line}, {"error", j.error}};
+  json out = {{"package", j.package}, {"version", j.version}, {"state", j.state}, {"line", j.line}, {"error", j.error}};
+  if (j.installed >= 0) out["installed"] = j.installed;  // for the made toast: what it put in, never the dry run's count
+  return out;
+}
+
+// The CLI's --json answer at the end of its stdout, on one line or pretty-printed over many (its first line at the margin,
+// { or [). Discarded when there is none.
+json json_at_end(const std::vector<std::string>& lines) {
+  for (std::size_t i = lines.size(); i-- > 0;) {
+    if (lines[i].empty() || (lines[i][0] != '{' && lines[i][0] != '[')) continue;
+    std::string text;
+    for (std::size_t k = i; k < lines.size(); ++k) text += lines[k] + "\n";
+    if (json j = json::parse(text, nullptr, false); !j.is_discarded()) return j;
+  }
+  return json(json::value_t::discarded);
 }
 
 // One install in the background: `name`@`version` from where packages are found, or a made package's folder (`name`
@@ -365,6 +380,7 @@ int start_package_install(const std::string& cli, const std::string& name, const
   if (version.empty()) argv.insert(argv.end(), {"--from", name});
   else argv.push_back(name + "@" + version);
   if (!hub.empty()) argv.insert(argv.end(), {"--hub", hub});
+  if (version.empty()) argv.push_back("--json");  // a made package's: its answer says what it put in
   std::lock_guard lock(package_jobs_lock);
   for (const auto& [id, j] : package_jobs)
     if (j.package == name && j.version == version && j.state == "working") return id;
@@ -378,6 +394,7 @@ int start_package_install(const std::string& cli, const std::string& name, const
       if (const auto it = package_jobs.find(id); it != package_jobs.end()) change(it->second);
     };
     std::string said;  // its stderr: a refusal's words
+    std::vector<std::string> out;  // its stdout: with --json, its answer at the end
     // nothing it throws may leave the thread: that ends the page server
     try {
       std::stop_source stop;
@@ -393,12 +410,23 @@ int start_package_install(const std::string& cli, const std::string& name, const
                                                    while (!t.empty() && (t.back() == '\r' || t.back() == '\n' || t.back() == ' ')) t.pop_back();
                                                    if (t.empty()) return;
                                                    if (stream == "stderr" && said.size() < 16384) said += t + "\n";
+                                                   if (stream == "stdout" && out.size() < 4096)
+                                                     for (std::size_t at = 0, nl; at <= t.size(); at = nl + 1) {  // a chunk may hold several lines
+                                                       nl = t.find('\n', at);
+                                                       if (nl == std::string::npos) nl = t.size();
+                                                       out.push_back(t.substr(at, nl - at));
+                                                     }
+                                                   // its --json answer is read whole at the end, never shown as its latest line
+                                                   if (stream == "stdout" && (t.front() == '{' || t.front() == '}' || t.front() == '[' || t.front() == ']' || t.front() == ' '))
+                                                     return;
                                                    set([&](PackageJob& j) { j.line = t; });
                                                  },
                                                  stop.get_token(), /*background=*/true);
       const bool late = stop.stop_requested();
       watch.request_stop();
+      const json answer = json_at_end(out);
       set([&](PackageJob& j) {
+        if (answer.is_object() && answer.contains("installed") && answer["installed"].is_array()) j.installed = static_cast<int>(answer["installed"].size());
         if (code == 0 && !late) return void(j.state = "done");
         j.state = "failed";
         j.error = late ? "paperboat package install: no answer in 30 minutes" : said.empty() ? "can't run " + program : said;

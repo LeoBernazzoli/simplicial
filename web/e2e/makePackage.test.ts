@@ -42,8 +42,11 @@ else if (w === "package make") {
   if (a.includes("--dry-run")) console.log(JSON.stringify({ name: a[2], folder: "/x/" + a[2],
     files: a.slice(3).filter((x) => x.startsWith("/")).map((f) => ({ file: f, ...takes(f) })),
     addons: files.length ? [{ kind: "subsystem-library", name: a[2], files }] : [] }));
-  else console.log(JSON.stringify({ name: a[2], folder: ${JSON.stringify(path.join(out, "mytools"))}, files: files.length, hub: null }));
-} else if (w === "package install") console.log("installing mytools 0.1.0");
+  else console.log(JSON.stringify({ name: a[2], version: "0.2.0", folder: ${JSON.stringify(path.join(out, "mytools"))}, files: files.length, hub: null }));
+} else if (w === "package install") {   // its --json answer, pretty-printed: what it put in, which the toast says
+  console.error("installing mytools 0.2.0");
+  console.log(JSON.stringify({ name: "mytools", version: "0.2.0", installed: [{ kind: "subsystem-library", name: "mytools" }, { kind: "subsystem-library", name: "mytools-2" }], pending: [], skipped: [] }, null, 2));
+}
 else process.exit(1);
 `, { mode: 0o755 });
   const env = { ...process.env, PAPERBOAT_HOME: path.join(tmp, "home"), PAPERBOAT_ROOT: ROOT, PAPERBOAT_BIN: cli };
@@ -117,12 +120,12 @@ else process.exit(1);
     await mouse(`[...document.querySelectorAll(".make-package button")].find((b) => b.textContent.trim() === "Make package")`);
 
     // made, installed for you: one toast; the CLI asked as it should be
-    await until("the toast", `[...document.querySelectorAll(".toast")].some((t) => t.textContent.includes("mytools 0.1.0 made") && t.textContent.includes("installed for you"))`, 20000);
+    await until("the toast", `[...document.querySelectorAll(".toast")].some((t) => t.textContent.includes("mytools 0.2.0 made") && t.textContent.includes("installed for you · 2 add-ons"))`, 20000);
     assert.ok(await run<boolean>(`!document.querySelector(".make-package")`), "the dialog closed");
     const asked = fs.readFileSync(said, "utf8").split("\n").filter((l) => l.startsWith("package make mytools") || l.startsWith("package install"));
     const files = `${path.join(folder, "lib", "level-controller.pss")} ${path.join(folder, "lib", "tank.pss")}`;
     assert.ok(asked.includes(`package make mytools ${files} --to ${out} --license CC-BY-4.0 --json`), asked.join("\n"));
-    assert.ok(asked.includes(`package install --from ${path.join(out, "mytools")}`), asked.join("\n"));
+    assert.ok(asked.includes(`package install --from ${path.join(out, "mytools")} --json`), asked.join("\n"));
     assert.deepEqual(page.errors, []);
   } finally {
     await Promise.race([page?.cmd("Browser.close"), sleep(2000)]);
