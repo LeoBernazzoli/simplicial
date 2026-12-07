@@ -15,7 +15,7 @@
 // Paperboat window (`shell()`), else a typed path and a download. Recent and the theme are the store every app shares.
 import {
   About, AppMark, ConsoleWindow, Dialog, ExampleBanner, Icon, Key, MenuBar, Notifications, PageRail, Panel, PanelsKey, Search, Segmented, Splash, Tabs,
-  Toasts, WindowKeys, exampleCommands, exampleFromUrl, formatNumber, isEnabled, readStored, typeLine, typing, ownKeys, useFocusMode, useScale, useShortcuts, useTheme, useToasts, valueText, writeStored,
+  Toasts, WindowKeys, ExampleOffer, EXAMPLES_TO_INSTALL, EXAMPLES_TO_INSTALL_LABEL, exampleCommands, exampleFromUrl, exampleLine, examplePackage, installOffer, offeredAddons, type OfferedAddon, formatNumber, isEnabled, readStored, typeLine, typing, ownKeys, useFocusMode, useScale, useShortcuts, useTheme, useToasts, valueText, writeStored,
   type Credit, type Example, type NotchHandle, type PaneRect, type PanelsHidden, type SearchItem, type Theme, type Toast,
 } from "@paperboatlab/ui";
 import { useUndo } from "@paperboatlab/ui/canvas";
@@ -65,7 +65,7 @@ import { RunNotch } from "./RunNotch.tsx";
 import { RunSettingsDialog } from "./RunSettingsDialog.tsx";
 import { Toolkits } from "./Toolkits.tsx";
 import {
-  checkNeeds, clearRecent, listSubsystems, findStation, installPackage, openPackages, getRecent, getWorkspace, listedAt, listApps, listExamples, listHub, listHubs, listSessions, openInApp, copyExample, manageRuntimes, openExample, openInMalachite, readFlow, rootOf, writePss, pssFiles, settingsIO, type Served, setWorkspace,
+  checkNeeds, clearRecent, listSubsystems, findStation, installPackage, openPackages, getRecent, getWorkspace, listedAt, listApps, listExamples, listHub, listHubs, listSessions, openInApp, copyExample, manageRuntimes, openExample, openInMalachite, packagePlan, readFlow, rootOf, writePss, pssFiles, settingsIO, type Served, setWorkspace,
   installMissing, startStation, stationLog, stationStatus, stem, TYPES, writeFlow, type Finding, type HubEntry, type OpenedFile, type Place, type Root, type Status, type Which,
 } from "./hubs.ts";
 import { apartNote, fromSearch, lookedList, movedNote, named, otherWay, startOf, startedNote, toSearch, versionNote, type Note } from "./stationLink.ts";
@@ -246,6 +246,8 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
   const [recent, setRecent] = useState<RecentEntry[]>([]);
   const [hubs, setHubs] = useState<Hub[]>([]);
   const [examples, setExamples] = useState<Example[]>([]);  // Ctrl+K's Open example: <name> (paperboat#72)
+  // the offer to install the package of an example you don't have (paperboat#296): which, and what the package adds
+  const [offer, setOffer] = useState<{ id: string; name: string; pkg: string; version?: string; index?: string; adds?: OfferedAddon[] } | null>(null);
   const opener = useOpening();   // a folder or hub on its way: Start, the well and Connect to a hub say so
   const [file, setFile] = useState<OpenedFile | null>(null);
   const [fly, setFly] = useState(false);
@@ -516,6 +518,29 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
     if (!sh) return setAsk("folder");
     const p = await sh.pickFolder("Open folder");
     if (p) workInFolder(p);
+  };
+  /** Open example: where it is, in a new window (`paperboat example open`). One of a package you don't have, from the
+   *  indexes or a link, is offered first (paperboat#296, the kit's ExampleOffer: what the package adds, from its
+   *  install's dry run); Install and open installs it as every install does, then opens it. */
+  type Offer = NonNullable<typeof offer>;
+  const offerExample = (o: Offer) => {
+    setOffer(o);
+    const said = (adds: OfferedAddon[]) => setOffer((x) => (x && x.id === o.id ? { ...x, adds } : x));
+    packagePlan(o.pkg).then((plan) => said(offeredAddons(plan)), () => said([]));
+  };
+  const openAnExample = (id: string) => openExample(id, example ? opened?.to : ws?.root).catch((e) => {
+    const i = installOffer(e);
+    if (!i) return failed("Can't open the example", e);
+    offerExample({ id, name: examples.find((x) => x.id === id)?.name ?? id.split("/").pop()!, pkg: i.package, version: i.version || undefined });
+  });
+  const installAndOpen = (o: Offer) => {
+    const t = notes.show({ title: `Installing ${o.pkg}`, detail: `for the example ${o.name}`, state: "working" });
+    const version = o.version ?? examples.find((x) => x.id === o.id)?.version ?? "";
+    installPackage(o.pkg, version, (line) => notes.show({ id: t, title: `Installing ${o.pkg}`, detail: line, state: "working" })).then(async () => {
+      setExamples(await listExamples());
+      notes.show({ id: t, title: `${o.pkg}${version ? ` ${version}` : ""} installed`, detail: `opening ${o.name}`, state: "done" });
+      await openAnExample(o.id);
+    }, (e) => notes.show({ id: t, title: `${o.pkg} wasn't installed`, detail: e instanceof Error ? e.message : String(e), state: "failed" }));
   };
   /** The example banner's Copy: into the folder it was opened from, else one picked as Open folder… picks it. */
   const copyTo = (to: string) => void copyExample(opened!.id, to).then(
@@ -938,7 +963,8 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
       all: () => { go("flow"); flow.current?.selectAll(); }, arrange: () => void flow.current?.arrange(), arrangeBoard,
       sampleTimes: () => setSampleOverlay((on) => !on), placePss,
     },
-  ), ...exampleCommands(examples, (id) => void openExample(id, example ? opened?.to : ws?.root).catch((e) => failed("Can't open the example", e))),
+  ), ...exampleCommands(examples, (id) => void openAnExample(id),
+    (e) => offerExample({ id: e.id, name: e.name, pkg: e.package!, version: e.version ?? undefined, index: e.index ?? undefined })),
   ...hubCommands({ onFiles: showFiles, onSwitch: openSwitcher }).map((c) => ({ ...c, enabled: !!ws, why: "no folder open" })),
   // the command search's, not a menu's: the files are chosen in Show files
   { id: "package.make", label: MAKE_LABEL, menu: "files", group: "files", enabled: !!ws && chosenFiles.length > 0, why: ws ? MAKE_WHY : "no folder open",
@@ -979,8 +1005,8 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
   const stations = useStations(!!search && !search.at, 0, URL_).found;
   const searchItems: SearchItem[] = search?.at ? blockItems : [
     ...commands.filter((c) => !c.quiet).sort((a, b) => Number(!isEnabled(a)) - Number(!isEnabled(b))).map((c): SearchItem => ({  // what can't run goes last
-      id: c.id, label: c.label, group: "Commands", scope: "Commands", icon: c.id.startsWith("view.") && PAGES.includes(c.id.slice(5) as Page) ? "go" : "command",
-      detail: MENUS.find((m) => m.id === c.menu)?.label, shortcut: c.shortcut, disabled: !isEnabled(c), why: c.why, run: c.run,
+      id: c.id, label: c.label, group: c.group === EXAMPLES_TO_INSTALL ? EXAMPLES_TO_INSTALL_LABEL : "Commands", scope: "Commands", icon: c.id.startsWith("view.") && PAGES.includes(c.id.slice(5) as Page) ? "go" : "command",
+      detail: c.id.startsWith("example:") ? c.meta : MENUS.find((m) => m.id === c.menu)?.label, shortcut: c.shortcut, disabled: !isEnabled(c), why: c.why, run: c.run,
     })),
     ...blockItems.map((b) => ({ ...b, group: "Blocks" })),
     ...stations.map((f): SearchItem => ({
@@ -993,6 +1019,11 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
       run: () => toggle("r", true),
     })),
   ];
+  // Ctrl K's line over the keys for an example of a package you don't have: what Enter does
+  const exampleFooter = (sel: SearchItem | undefined) => {
+    const e = sel?.group === EXAMPLES_TO_INSTALL_LABEL ? examples.find((x) => `example:${x.id}` === sel.id && x.source === "index") : undefined;
+    return e ? exampleLine(e) : undefined;
+  };
 
   // the Board's tabs (the layout's; a strip only with two or more) and its latest readouts (the hidden drawer's head)
   const tabs = [...new Set(layout?.tabs ?? [])];
@@ -1086,7 +1117,7 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
           <div className="pages bay">
             {ws && <HubFiles open={fly} onClose={() => setFly(false)} name={ws.name} load={() => listHub(rootOf(ws)!)} active={file?.path} onOpen={openHubFile}
               menu={filesMenu} onSelect={(c) => setChosenFiles(c.filter((e) => e.kind === "file").map((e) => e.path))} />}
-            {opened && <ExampleBanner name={opened.name} folder={opened.to && tilde(opened.to, userHome)} onCopy={() => void copyExampleTo()} />}
+            {opened && <ExampleBanner name={opened.name} pkg={examplePackage(examples.find((x) => x.id === opened.id && x.source !== "index") ?? { package: null, version: null })} folder={opened.to && tilde(opened.to, userHome)} onCopy={() => void copyExampleTo()} />}
             {fileNeeds.notices.map((n) => (
               <NeedsNotice key={n.key} title={needsTitle(n.key, n.rows)} text={n.rows.some((r) => r.refused) ? refusedText(n.rows) : needsText(n.rows)} needs={n.rows}
                 onInstall={(r) => void fileNeeds.install(n.key, [r])} onInstallAll={(rs) => void fileNeeds.install(n.key, rs)}
@@ -1201,7 +1232,7 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
         }} />}
       {switcher && <AppSwitcher items={switcher} labels={appLabels} onClose={() => setSwitcher(null)} onFile={(p) => { setSwitcher(null); openHubFile(p); }}
         onApp={(it) => { setSwitcher(null); guard(() => void openElsewhere(it.url, { app: it.app, label: appLabels[it.app] ?? it.app, file: it.file }, shared.open).catch((e) => failed(`Can't switch to ${appLabels[it.app] ?? it.app}`, e))); }} />}
-      {search && <Search items={searchItems} at={search.at} action={search.at ? "add here" : "run"} onClose={() => setSearch(null)}
+      {search && <Search items={searchItems} footer={search.at ? undefined : exampleFooter} at={search.at} action={search.at ? "add here" : "run"} onClose={() => setSearch(null)}
         scopes={search.at ? [] : ["All", "Commands", "Blocks", "Variables", "Stations"]}
         placeholder={search.at ? "Add a block here" : "Search commands, blocks, variables and stations"} />}
       {filePick === "pss" && pickRoot && <OpenFile what={locating.current ? "its subsystem file" : "a subsystem file"} types={["pss"]} hub={pickRoot.hub} list={() => listHub(pickRoot.root)}
@@ -1223,6 +1254,8 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
         show={notes.show} pickFolder={pickFolder} onClose={() => setMaking(null)} />}
       {askFolder && <TypedPath title={askFolder.title} onClose={() => { askFolder.done(null); setAskFolder(null); }}
         onOpen={(p) => { askFolder.done(p); setAskFolder(null); }} />}
+      {offer && <ExampleOffer name={offer.name} pkg={offer.pkg} version={offer.version} index={offer.index} adds={offer.adds}
+        onInstall={() => installAndOpen(offer)} onClose={() => setOffer(null)} />}
       {ask === "copy-to" && <TypedPath title="Copy the example to" onClose={() => setAsk(null)} onOpen={(p) => { setAsk(null); copyTo(p); }} />}
       {ask === "file" && <TypedPath title="Open a local file" what="file" initial={ws?.kind === "folder" ? `${ws.root}/` : ""} onClose={() => setAsk(null)}
         onOpen={(p) => { setAsk(null); openPath(p); }} />}

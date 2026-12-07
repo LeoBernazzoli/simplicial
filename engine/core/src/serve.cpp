@@ -532,6 +532,10 @@ ix::HttpResponsePtr package_route(const std::string& path, const ix::HttpRequest
     const bool in_hub = !hub.empty() && from->string().starts_with((canonical_or_normal(hub) / "packages").string() + "/");
     return respond(202, "application/json", json{{"id", start_package_install(cli, from->string(), "", in_hub ? hub : "")}}.dump());
   }
+  if (path == "/__paperboat/package/plan") {  // the offer to install an example's package: what it adds (paperboat#296)
+    const json r = hubs::package_plan(cli, query(request->uri, "package"));
+    return r.contains("error") ? respond(502, "text/plain", r["error"].get<std::string>() + "\n") : respond(200, "application/json", r.dump());
+  }
   if (path == "/__paperboat/package/check") {
     const json needs = json::parse(request->body, nullptr, false);
     if (!needs.is_array()) return respond(400, "text/plain", "the needs: a JSON array\n");
@@ -626,6 +630,8 @@ ix::HttpResponsePtr workspace_route(const std::string& path, const ix::HttpReque
 // [] without the CLI) and POST /__paperboat/example/open?id=<id>[&to=<folder>] (`paperboat example open <id> --to`:
 // in place, a new window; `to`, the page's folder, is where the example's banner copies it), and the banner's
 // POST /__paperboat/example/copy?id=<id>&to=<folder> (`paperboat example copy <id> --to <folder> --open`, paperboat#75).
+// An example of a package you don't have (paperboat#296): the list has it too (`--index`), open answers 409 with
+// {error, install}, and POST /__paperboat/package/plan?package=<name> says what installing it would add.
 ix::HttpResponsePtr hub_route(const std::string& path, const ix::HttpRequestPtr& request, const std::string& remote) {
   const bool station = path.starts_with("/__paperboat/station/");
   const bool store = path == "/__paperboat/workspace" || path == "/__paperboat/recent" || path == "/__paperboat/settings";
@@ -647,6 +653,7 @@ ix::HttpResponsePtr hub_route(const std::string& path, const ix::HttpRequestPtr&
     if (request->method != "POST" || !from_page(request)) return respond(405, "text/plain", "POST from the page\n");
     const std::string id = query(request->uri, "id"), to = query(request->uri, "to");
     const json r = path.ends_with("/open") ? hubs::open_example(cli, id, to) : hubs::copy_example(cli, id, to);
+    if (r.contains("install")) return respond(409, "application/json", r.dump());  // a package you don't have: the page offers it
     return r.contains("error") ? respond(502, "text/plain", r["error"].get<std::string>() + "\n") : respond(200, "application/json", r.dump());
   }
   if (station) return station_route(path, request, cli);

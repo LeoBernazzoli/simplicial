@@ -22,6 +22,12 @@ example's own station, with a line at the top: run it as it is, or **copy it to 
 window works in (with none, Simplicial asks for one); the copy opens in a new window of its own.
 Without Paperboat installed the list is empty.
 
+An example that came with a package shows the package's name beside it, in the search and on that line. The examples
+of packages you don't have yet are listed after the rest, under **Examples in packages to install**
+(``paperboat example list --app simplicial --index``, which
+`paperboat#427 <https://github.com/paperboatlab/paperboat/pull/427>`_ adds). Opening one says what its
+package adds and offers **Install and open**: the package installs as any install does, then the example opens.
+
 An example is read-only: its Flow, Station page and Variables don't change, Save and Save as are off,
 and nothing is written into its folder. A run works as usual; a C++ example builds in
 ``$PAPERBOAT_HOME/cache/simplicial/examples``, not in its own ``build/``. A Julia or Python example's

@@ -18,15 +18,20 @@ namespace paperboat::core::hubs {
 // (examples.hpp: Malachite once listed the ones it opened) is left out: the user's hubs only.
 nlohmann::json known(const std::string& cli);
 
-// Paperboat's examples for Simplicial (paperboat#72): `<cli> example list --app simplicial --json` as it answers
-// ({id, app, kind, name, description, path}), the ones with an id and a name; [] when the CLI is missing or fails
-// (the app works without Paperboat).
+// Paperboat's examples for Simplicial (paperboat#72): `<cli> example list --app simplicial --index --json` as it answers
+// ({id, app, kind, name, description, path}; one of a package you don't have, from the indexes: source "index",
+// package, version, index, install, paperboat#296), the ones with an id and a name. A Paperboat without --index: its
+// list without them. [] when the CLI is missing or fails (the app works without Paperboat).
 nlohmann::json examples(const std::string& cli);
 
 // `<cli> example open <id> [--to <to>] --json`: the example opened where it is, in a new window ({…, path, cache,
 // session, url}); `to`, an absolute folder, is where its banner's Copy goes (paperboat#75). Or {error} (the CLI's,
-// else what it said on stderr).
+// else what it said on stderr), with `install` ({package, version, command}) when it is in a package you don't have.
 nlohmann::json open_example(const std::string& cli, const std::string& id, const std::string& to = {});
+
+// What installing the package `name` would do (`<cli> package install <name> --dry-run --json`: {addons, …}), for the
+// offer to install an example's package (paperboat#296); {error} when it can't say, or `name` is no package name.
+nlohmann::json package_plan(const std::string& cli, const std::string& name);
 
 // `<cli> example copy <id> --to <to> --open --json`: the example copied into `to` (an absolute folder) and the copy
 // opened in a new window ({…, path (the copy), session}), or {error} as open_example's ("… is there already").

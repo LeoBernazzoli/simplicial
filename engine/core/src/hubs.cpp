@@ -7,6 +7,7 @@
 #include <chrono>
 #include <fstream>
 #include <map>
+#include <regex>
 #include <sstream>
 #include <system_error>
 #include <vector>
@@ -255,7 +256,8 @@ json known(const std::string& cli) {
 }
 
 json examples(const std::string& cli) {
-  const auto r = ProcessRunner::run_sync({cli, "example", "list", "--app", "simplicial", "--json"}, {}, {}, std::chrono::seconds(60));
+  auto r = ProcessRunner::run_sync({cli, "example", "list", "--app", "simplicial", "--index", "--json"}, {}, {}, std::chrono::seconds(60));
+  if (!r.ok()) r = ProcessRunner::run_sync({cli, "example", "list", "--app", "simplicial", "--json"}, {}, {}, std::chrono::seconds(60));
   const json all = r.ok() ? json::parse(r.stdout_text, nullptr, /*allow_exceptions=*/false) : json();
   json out = json::array();
   if (!all.is_array()) return out;
@@ -275,7 +277,11 @@ json run_example(const std::string& cli, std::vector<std::string> argv) {
   const auto r = ProcessRunner::run_sync(argv, {}, {}, std::chrono::seconds(120));
   const json doc = json::parse(r.stdout_text, nullptr, /*allow_exceptions=*/false);
   if (r.ok() && doc.is_object() && !doc.contains("error")) return doc;
-  if (doc.is_object() && doc.contains("error") && doc["error"].is_string()) return {{"error", doc["error"]}};
+  if (doc.is_object() && doc.contains("error") && doc["error"].is_string()) {
+    json out = {{"error", doc["error"]}};
+    if (doc.contains("install") && doc["install"].is_object()) out["install"] = doc["install"];  // a package you don't have
+    return out;
+  }
   std::string why = r.stderr_text;
   while (!why.empty() && std::isspace(static_cast<unsigned char>(why.back()))) why.pop_back();
   return {{"error", why.empty() ? "can't run " + what : why}};
@@ -291,6 +297,18 @@ json open_example(const std::string& cli, const std::string& id, const std::stri
   if (to.empty()) return run_example(cli, {"open", id});
   if (!folder_ok(to)) return {{"error", to + " is not an absolute folder"}};
   return run_example(cli, {"open", id, "--to", to});
+}
+
+json package_plan(const std::string& cli, const std::string& name) {
+  static const std::regex kName("[a-z0-9][a-z0-9-]{0,63}");
+  if (!std::regex_match(name, kName)) return {{"error", "no package named"}};
+  const auto r = ProcessRunner::run_sync({cli, "package", "install", name, "--dry-run", "--json"}, {}, {}, std::chrono::seconds(120));
+  const json doc = json::parse(r.stdout_text, nullptr, /*allow_exceptions=*/false);
+  if (doc.is_object() && !doc.contains("error")) return doc;
+  if (doc.is_object() && doc["error"].is_string()) return {{"error", doc["error"]}};
+  std::string why = r.stderr_text;
+  while (!why.empty() && std::isspace(static_cast<unsigned char>(why.back()))) why.pop_back();
+  return {{"error", why.empty() ? "can't run " + cli + " package install " + name : why}};
 }
 
 json copy_example(const std::string& cli, const std::string& id, const std::string& to) {

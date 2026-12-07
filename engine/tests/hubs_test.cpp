@@ -123,6 +123,38 @@ TEST_CASE("the examples come from paperboat example list; none without it; open 
     CHECK((r["error"] == "no folder" || r["error"] == bad + " is not an absolute folder"));
   }
   CHECK(hubs::open_example(cli.string(), "simplicial/09-modular-synth-cpp", "-x") == nlohmann::json{{"error", "-x is not an absolute folder"}});
+  fs::remove_all(dir);
+}
+
+TEST_CASE("examples of packages you don't have: listed with --index, open says the install, the plan says what it adds") {
+  const fs::path dir = fs::temp_directory_path() / "pb_hubs_index_examples";
+  fs::remove_all(dir);
+  const fs::path cli = dir / "paperboat";
+  write(cli, "#!/bin/sh\n"
+             "if [ \"$*\" = \"example list --app simplicial --index --json\" ]; then cat <<'EOF'\n"
+             "[{\"id\": \"optimization/opt-01\", \"app\": \"simplicial\", \"name\": \"Beam sizing (QP)\", \"description\": \"\","
+             " \"source\": \"index\", \"package\": \"optimization\", \"version\": \"0.2.0\", \"index\": \"paperboatlab\", \"path\": null}]\nEOF\n"
+             "elif [ \"$*\" = \"example open optimization/opt-01 --json\" ]; then\n"
+             "  echo '{\"error\": \"optimization/opt-01 is in optimization, which you do not have\", \"install\": {\"package\": \"optimization\", \"version\": \"0.2.0\", \"command\": \"paperboat package install optimization\"}}'; exit 2\n"
+             "elif [ \"$*\" = \"package install optimization --dry-run --json\" ]; then\n"
+             "  echo '{\"dry_run\": true, \"ok\": true, \"package\": \"optimization\", \"addons\": [{\"kind\": \"toolkit\", \"name\": \"optimization\", \"state\": \"install\"}]}'\n"
+             "elif [ \"$1 $2\" = \"package install\" ]; then echo '{\"error\": \"no package nope in the indexes\"}'; exit 2\n"
+             "else exit 1; fi\n");
+  fs::permissions(cli, fs::perms::owner_all);
+  const auto got = hubs::examples(cli.string());
+  REQUIRE(got.size() == 1);
+  CHECK(got[0]["source"] == "index");
+  CHECK(got[0]["package"] == "optimization");
+  const auto open = hubs::open_example(cli.string(), "optimization/opt-01");
+  CHECK(open["error"] == "optimization/opt-01 is in optimization, which you do not have");
+  CHECK(open["install"]["package"] == "optimization");
+  CHECK(open["install"]["version"] == "0.2.0");
+  const auto plan = hubs::package_plan(cli.string(), "optimization");
+  REQUIRE(plan["addons"].size() == 1);
+  CHECK(plan["addons"][0]["kind"] == "toolkit");
+  CHECK(hubs::package_plan(cli.string(), "nope") == nlohmann::json{{"error", "no package nope in the indexes"}});
+  for (const std::string bad : {"", "-x", "--help", "Opt", "a b", "x@1.0"})  // never reaches the CLI
+    CHECK(hubs::package_plan(cli.string(), bad) == nlohmann::json{{"error", "no package named"}});
   CHECK(hubs::copy_example(cli.string(), "--help", "/home/me").contains("error"));
   CHECK(hubs::examples((dir / "no-such-paperboat").string()).empty());  // no Paperboat, no examples
   CHECK(hubs::open_example((dir / "no-such-paperboat").string(), "simplicial/09-modular-synth-cpp").contains("error"));

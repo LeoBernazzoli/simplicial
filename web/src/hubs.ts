@@ -196,9 +196,20 @@ export async function listExamples(): Promise<Example[]> {
     return [];
   }
 }
-/** Open example: the CLI opens it where it is, in a new window; its banner copies it to `to` (this page's folder). */
-export const openExample = async (id: string, to?: string) =>
-  void (await ask(`/__paperboat/example/open?${new URLSearchParams({ id, ...(to ? { to } : {}) })}`, page()));
+/** Open example: the CLI opens it where it is, in a new window; its banner copies it to `to` (this page's folder).
+ *  One of a package you don't have (paperboat#296): it throws the CLI's words with `install` ({package, version,
+ *  command}), which the kit's installOffer reads. */
+export async function openExample(id: string, to?: string): Promise<void> {
+  const r = await fetch(`/__paperboat/example/open?${new URLSearchParams({ id, ...(to ? { to } : {}) })}`, { cache: "no-store", ...page() });
+  if (r.status === 409) {
+    const j = (await r.json()) as { error?: string; install?: unknown };
+    throw Object.assign(new Error(j.error ?? `${id} is in a package you don't have`), { install: j.install });
+  }
+  if (!r.ok) throw new Error((await r.text()).trim() || `${r.status}`);
+}
+/** What installing an example's package would add (`paperboat package install <name> --dry-run`), for the offer. */
+export const packagePlan = async (name: string): Promise<unknown> =>
+  (await ask(`/__paperboat/package/plan?${new URLSearchParams({ package: name })}`, page())).json();
 /** The example banner's Copy (paperboat#75): `paperboat example copy <id> --to <to> --open`; the copy's path. */
 export const copyExample = async (id: string, to: string): Promise<string> =>
   ((await (await ask(`/__paperboat/example/copy?${new URLSearchParams({ id, to })}`, page())).json()) as { path: string }).path;
