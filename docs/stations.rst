@@ -14,6 +14,12 @@ C++ stations
 Any newer 0.x SDK satisfies it, since the engine's C++ API only adds within 0.x: a station written for 0.1 builds
 against 0.2 unchanged. 1.0 will refuse it, and an SDK older than the one a station asks for refuses it too.
 
+**A station module built before 0.2.0.** A station's module, ``station.wasm``, records its own sha256 in
+``station.wasm.json`` when it is built, and ``paperboat pack`` refuses a module whose bytes are no longer those. A
+module built before 0.2.0 has no sha256, so pack refuses it (*station.wasm.json doesn't give
+build-wasm/station.wasm's sha256: rebuild it with scripts/build_station_module.sh …*). Rebuild it once with 0.2.0 or
+newer: ``scripts/build_station_module.sh <station dir>``. :doc:`technical_manual` has what a module holds.
+
 A block of numbers
 ~~~~~~~~~~~~~~~~~~
 
