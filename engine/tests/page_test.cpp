@@ -1,6 +1,11 @@
 // A session over a Page that isn't the station's own code (page.hpp, paperboat#301): what Paperboat's station host
 // serves for a station's module. The session keeps the protocol; the page answers everything it computes.
 #include <chrono>
+#include <cstdint>
+#include <cstdlib>
+#include <filesystem>
+#include <fstream>
+#include <iostream>
 #include <condition_variable>
 #include <mutex>
 #include <sstream>
@@ -159,4 +164,48 @@ TEST_CASE("a headless --run on another page: its flow file's start, never paced,
   CHECK_THAT(out.str(), ContainsSubstring("\"run.finished\""));
   // --var for a variable the page doesn't have is refused, as a station refuses it
   CHECK_THROWS_WITH(core::run_starter(page, out, {{"nope", "1"}}), ContainsSubstring("no such variable"));
+}
+
+TEST_CASE("a station host's main over its pages: the station's command line, PAPERBOAT_RUN, --psf and --catalog (paperboat#301)") {
+  Asked asked;
+  std::vector<core::PageStart> starts;
+  const core::PageMaker pages = [&](const core::PageStart& start) {
+    starts.push_back(start);
+    return std::make_unique<CannedPage>(asked);
+  };
+  const auto dir = std::filesystem::temp_directory_path() / ("pb-page-main-" + std::to_string(reinterpret_cast<std::uintptr_t>(&asked)));
+  std::filesystem::create_directories(dir);
+  const auto psf = dir / "lift.paperboat.psf";
+  std::ofstream(psf) << R"({"paperboat": 1, "run": {"duration": 4}})";
+  const auto call = [&](std::vector<std::string> args) {
+    std::vector<char*> argv;
+    for (auto& a : args) argv.push_back(a.data());
+    std::ostringstream out;
+    auto* was = std::cout.rdbuf(out.rdbuf());
+    const int code = core::main(pages, static_cast<int>(argv.size()), argv.data(), 0);
+    std::cout.rdbuf(was);
+    return std::pair{code, out.str()};
+  };
+
+  ::setenv("PAPERBOAT_RUN", R"({"dt": 0.5})", 1);
+  const auto [code, out] = call({"station", "--catalog", "--psf", psf.string()});
+  ::unsetenv("PAPERBOAT_RUN");
+  CHECK(code == 0);
+  CHECK(json::parse(out) == json({{"blocks", json::array()}, {"objects", json::array()}}));
+  REQUIRE(starts.size() == 1);
+  CHECK(starts[0].run == json({{"dt", 0.5}}));
+  CHECK(starts[0].psf == json({{"paperboat", 1}, {"run", {{"duration", 4}}}}));
+  CHECK(starts[0].psf_name == "lift");
+
+  // what the station's own main refuses, this one refuses the same way; a page that can't start says why
+  CHECK(call({"station", "--nope"}).first == 2);
+  ::setenv("PAPERBOAT_RUN", "{", 1);
+  CHECK(call({"station", "--catalog"}).first == 2);
+  ::unsetenv("PAPERBOAT_RUN");
+  CHECK(call({"station", "--psf", (dir / "missing.psf").string()}).first == 1);
+  const core::PageMaker refusing = [](const core::PageStart&) -> std::unique_ptr<core::Page> { throw std::runtime_error("no module"); };
+  std::vector<std::string> args = {"station", "--catalog"};
+  std::vector<char*> argv = {args[0].data(), args[1].data()};
+  CHECK(core::main(refusing, 2, argv.data(), 0) == 1);
+  std::filesystem::remove_all(dir);
 }
