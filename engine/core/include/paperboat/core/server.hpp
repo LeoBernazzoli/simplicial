@@ -11,6 +11,7 @@
 #include <utility>
 #include <vector>
 
+#include "paperboat/core/page.hpp"
 #include "paperboat/core/run.hpp"
 
 namespace paperboat::core {
@@ -25,6 +26,8 @@ class Session {
   // The live variables the server has now: a run and the station's show take them under the flow's own.
   using Live = std::function<json()>;
   Session(const Station& station, Send send, Remote remote = {}, Live live = {});  // sends the handshake
+  // The same, asking `page` for what it computes (page.hpp): a station host's module, say.
+  Session(std::unique_ptr<Page> page, Send send, Remote remote = {}, Live live = {});
   ~Session();
   Session(const Session&) = delete;
   Session& operator=(const Session&) = delete;
@@ -68,25 +71,12 @@ Options parse_options(int argc, char** argv, int default_port);  // throws std::
 std::string run_starter(const Station& station, std::ostream& out,
                         const std::vector<std::pair<std::string, std::string>>& vars = {},
                         std::optional<double> duration = std::nullopt);
+// The same for `page` (page.hpp): what a station host runs for a station's module. The flow file is the page's
+// info().initial_psf.
+std::string run_starter(Page& page, std::ostream& out, const std::vector<std::pair<std::string, std::string>>& vars = {},
+                        std::optional<double> duration = std::nullopt);
 
-// The descriptor's default variables with `vars` (name, text) set over them, each value
-// read as its variable's type. Throws std::invalid_argument.
-json with_vars(const toolkit::Catalog& catalog, const std::vector<std::pair<std::string, std::string>>& vars);
-
-// What a flow file (`--psf`) runs headless (#253), read as the page reads it: its flow, the
-// station's objects and variables, and its run settings (null: none). Format 1 applies its
-// `overrides` to the catalog's starter (variables, then removed, changed and added objects)
-// and adds the flow's own variables; format 0 takes its full copies. An override that no
-// longer fits (a variable, object, prop or link the station hasn't) is left out and said in
-// `misfits`. Throws std::invalid_argument for a newer format.
-struct FlowStart {
-  json graph;
-  json station;
-  json variables;
-  json run = nullptr;
-  std::vector<std::string> misfits = {};
-};
-FlowStart flow_start(const toolkit::Catalog& catalog, const json& psf);
+// with_vars, FlowStart and flow_start: page.hpp
 
 // What a station's main() returns: parse the options, then serve or run the starter.
 int main(const Station& station, int argc, char** argv, int default_port);
@@ -111,6 +101,8 @@ int port_arg(int argc, char** argv, int fallback);
 // Serve the protocol on ws://127.0.0.1:port until the process ends. Returns non-zero if
 // it can't listen.
 int serve(const Station& station, int port);
+// The same for pages made by `pages` (page.hpp): what a station host serves for a station's module.
+int serve(std::function<std::unique_ptr<Page>()> pages, int port);
 
 // Serves a built web app's folder (index.html, assets/) over HTTP until killed: an installed
 // paperboat's `start` with no checkout (share/paperboat/web). Unknown paths get index.html, as a
@@ -122,11 +114,15 @@ int serve_files(const std::filesystem::path& dir, int port, const std::string& h
 // bindings, which must keep its own main loop for Ctrl+C).
 class Server {
  public:
+  // A page for each connection (page.hpp): native_page(station), or a station host's module.
+  using Pages = std::function<std::unique_ptr<Page>()>;
   Server(const Station& station, int port);
+  Server(Pages pages, int port);
   ~Server();
   Server(const Server&) = delete;
   Server& operator=(const Server&) = delete;
   std::string start();  // "" when listening, else why not
+  const std::string& engine() const;
   void stop();
 
  private:

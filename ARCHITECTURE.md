@@ -56,7 +56,11 @@ page ── paperboat/0 ── simplicial-engine host <station> ── paperboat
 - `engine/core/`: `paperboat::run` (run core: `station.cpp`, the graph compiler `graph.cpp`: sort, loops, the run loop
   and executors (the clock's a step at a time in `ClockSteps`, and `SteppedRun` for the station ABI, #256), the cache, `analysis.cpp`, `sample.cpp`: a sample's `signal` message, the host's JSON for the run's
   flat records, `system.cpp`: the station ABI `paperboat/system.h`, a station's systems and its runs a step at a time,
-  #256) and `paperboat::core` (host: the record, the `paperboat/0` session and server (`session.cpp`, `serve.cpp`),
+  #256; `page.cpp`: the `Page`, what the Station page asks a station to compute (the handshake's catalog and starters,
+  a station's scene, its variables' values, analyses, runs), natively from the station's code; `flow_file.cpp`: a
+  flow file's start and `--var`) and `paperboat::core` (host: the record, the `paperboat/0` session and server
+  (`session.cpp`, `serve.cpp`, which keep the protocol's state and transport and ask their `Page` for the rest, so
+  Paperboat's station host serves a station's module with them, paperboat#301),
   `ProcessRunner`, whose children get stdin, stdout and stderr only, never the server's sockets; a background
   `run_stream`, the page server's install, leaves the server's signals alone, and its SIGTERM ends the install by its pid
   (`end_background`) before it exits; and the `StationManager`). `main.cpp`: a station's command line; `--run` writes the protocol's JSON
@@ -280,7 +284,7 @@ page ── paperboat/0 ── simplicial-engine host <station> ── paperboat
 12. **A `.pst` is the station; a `.psf` is its child.** Simplicial never writes a `.pst` (a new version is packed);
     a `.psf` holds only what differs from its station's starter and points to it (name, version, sha256, a path
     relative to itself). An override that no longer fits is kept in the file, never dropped unasked. One station
-    per window. A headless `--run --psf` reads it as the page does (`core::flow_start`, `main.cpp`; the page's is
+    per window. A headless `--run --psf` reads it as the page does (`core::flow_start`, `flow_file.cpp`; the page's is
     `opened` and `applyOverrides` in `web/src/project.ts`): change one, change both. A station started on one (`--psf`,
     served) still sends its own starter; the page applies the file (`psf.load`) with `opened`, as File › Open does.
 13. **An example is read-only.** Nothing Simplicial does writes into a paperboat-examples folder (`examples.hpp`):
