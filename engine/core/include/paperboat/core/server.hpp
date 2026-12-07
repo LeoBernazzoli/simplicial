@@ -81,6 +81,19 @@ std::string run_starter(Page& page, std::ostream& out, const std::vector<std::pa
 // What a station's main() returns: parse the options, then serve or run the starter.
 int main(const Station& station, int argc, char** argv, int default_port);
 
+// What a page starts with, from the command line and the environment, as a station's main() reads them:
+// station.toml's [run] (PAPERBOAT_RUN, null: none) and the flow file it was started with (--psf, null: none).
+struct PageStart {
+  json run = nullptr;
+  json psf = nullptr;
+  std::string psf_name = "";  // the flow file's name, without .paperboat.psf (psf.load's)
+};
+// One page per connection (and one for --run and --catalog), each from the same start. Throws what it can't start.
+using PageMaker = std::function<std::unique_ptr<Page>(const PageStart&)>;
+// The same main() for pages a station host makes (page.hpp): the same command line, PAPERBOAT_RUN, --run, --catalog
+// (from the page's catalog) and restart, serving `pages`' pages.
+int main(const PageMaker& pages, int argc, char** argv, int default_port);
+
 // Remember the process command line so `station.restart` can relaunch the same command.
 void remember_args(int argc, char** argv);
 void remember_args(std::vector<std::string> args);
