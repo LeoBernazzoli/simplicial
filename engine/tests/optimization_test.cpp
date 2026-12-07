@@ -22,7 +22,7 @@ const Registry& registry() {
   return with_optimization;
 }
 
-std::unique_ptr<Step> solve(const std::string& name, const std::string& file) {
+std::unique_ptr<Step> step_for(const std::string& name, const std::string& file) {
   const Template* t = registry().find(name);
   REQUIRE(t != nullptr);
   REQUIRE(t->make_step);
@@ -38,7 +38,7 @@ Values run(Step& step) {
 }  // namespace
 
 TEST_CASE("optimization/qp solves a quadratic program (OSQP)") {
-  auto step = solve("optimization/qp", std::string(PAPERBOAT_TEST_DATA) + "/qp.json");
+  auto step = step_for("optimization/qp", std::string(PAPERBOAT_TEST_DATA) + "/qp.json");
   const Values out = run(*step);
   const Vector* x = get_vector(out, "x");
   REQUIRE(x != nullptr);
@@ -50,7 +50,7 @@ TEST_CASE("optimization/qp solves a quadratic program (OSQP)") {
 }
 
 TEST_CASE("optimization/lp solves a linear program (OSQP)") {
-  auto step = solve("optimization/lp", std::string(PAPERBOAT_TEST_DATA) + "/lp.json");
+  auto step = step_for("optimization/lp", std::string(PAPERBOAT_TEST_DATA) + "/lp.json");
   const Values out = run(*step);
   const Vector* x = get_vector(out, "x");
   REQUIRE(x != nullptr);
@@ -61,6 +61,6 @@ TEST_CASE("optimization/lp solves a linear program (OSQP)") {
 }
 
 TEST_CASE("optimization blocks name the file they cannot read") {
-  auto step = solve("optimization/qp", "/nonexistent/paperboat-qp.json");
+  auto step = step_for("optimization/qp", "/nonexistent/paperboat-qp.json");
   CHECK_THROWS_WITH(step->enter(Context{}, {}), ContainsSubstring("cannot open"));
 }
