@@ -109,7 +109,9 @@ std::string settings_stamp() {
   std::error_code ec;
   const fs::path f = home() / "settings.json";
   const auto t = fs::last_write_time(f, ec);
-  return ec ? "" : std::to_string(t.time_since_epoch().count()) + ":" + std::to_string(fs::file_size(f, ec));
+  // in nanoseconds: libc++'s file_clock counts in a 128-bit integer, which std::to_string doesn't take
+  const auto ns = std::chrono::duration_cast<std::chrono::nanoseconds>(t.time_since_epoch()).count();
+  return ec ? "" : std::to_string(ns) + ":" + std::to_string(fs::file_size(f, ec));
 }
 
 json place_of(const fs::path& dir, const json& hubs) {
