@@ -151,7 +151,10 @@ def bundle_deps(station_dir: Path, tmp: Path) -> dict[str, Path] | str:
 # the hash of the sources it was built from, and its own sha256).
 MODULE = "station.wasm"
 MODULE_PLACES = (MODULE, f"build-wasm/{MODULE}")
-SYSTEM_ABI = 1  # PB_SYSTEM_ABI (engine/core/include/paperboat/system.h): a module for an older ABI is built again
+# The oldest station ABI pack takes (at most PB_SYSTEM_ABI, engine/core/include/paperboat/system.h): a module for an
+# older ABI is built again. Still 1: the build image builds ABI 1 until it is pinned to a release with ABI 2's page
+# calls (paperboat#301), when Paperboat's station host needs them and this becomes 2.
+SYSTEM_ABI = 1
 
 
 def module_sources(station_dir: Path) -> str | None:
