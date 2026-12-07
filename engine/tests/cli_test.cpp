@@ -1440,16 +1440,25 @@ TEST_CASE("toolkit list as a command: paperboat's answer when it gives one; a hu
   CHECK(r.exit_code == 0);
   CHECK_THAT(r.stdout_text, ContainsSubstring("\"fromcli\""));
   CHECK(std::chrono::steady_clock::now() - t0 < std::chrono::seconds(5));
-  // a hung one: the list answers by 10 s (toolkits.toml) and the process ends then, not when paperboat would
+  // a hung one: the list answers by 10 s (toolkits.toml) and the process ends then, not when paperboat would; its
+  // child, whose pid it writes down, ends with it (its process group). Only that pid is looked at: another program's
+  // `sleep 90` on this machine is none of this test's business (#331).
+  const fs::path sleeper = tmp / "sleep.pid";
   for (const auto& args : {std::vector<std::string>{"toolkit", "list", "--json"}, std::vector<std::string>{"toolkit", "install", "no-such-kit"}}) {
     t0 = std::chrono::steady_clock::now();
-    r = run(fake("hangs", "sleep 90; echo '[]'"), args);
+    r = run(fake("hangs", "sleep 90 & echo $! > " + sleeper.string() + "\nwait\necho '[]'"), args);
     const auto took = std::chrono::steady_clock::now() - t0;
     INFO(args[1] << ": " << std::chrono::duration_cast<std::chrono::seconds>(took).count() << " s; " << r.stderr_text);
     CHECK(took < std::chrono::seconds(13));
     CHECK_THAT(r.stderr_text, ContainsSubstring("didn't answer in 10 s"));
+    int child = 0;
+    std::ifstream(sleeper) >> child;
+    REQUIRE(child > 0);
+    bool gone = false;
+    for (int i = 0; i < 20 && !gone; ++i, std::this_thread::sleep_for(std::chrono::milliseconds(100))) gone = ::kill(child, 0) != 0;
+    CHECK(gone);  // killed with its process group
+    fs::remove(sleeper);
   }
-  CHECK(std::system("for i in $(seq 20); do pgrep -f '[s]leep 90' > /dev/null || exit 0; sleep 0.1; done; exit 1") == 0);  // killed with its process group
   fs::remove_all(tmp);
 }
 
