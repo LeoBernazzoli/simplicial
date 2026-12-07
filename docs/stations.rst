@@ -26,7 +26,10 @@ is built in Paperboat's build image, which needs podman or docker, and neither i
 then try again*. With no ``paperboat`` to run it says *install Paperboat, then pack again*. It needs Paperboat
 0.4.0 or newer: 0.3.1's ``module build`` refuses, and its build image doesn't compile ``domain/*.c``.
 Simplicial 0.2.0's ``pack`` builds no module: it packs a station without one as it is, and refuses a stale one,
-saying to rebuild it with ``scripts/build_station_module.sh``. A Python or Julia station packs as before.
+saying to rebuild it with ``scripts/build_station_module.sh``. A station whose ``main.cpp`` or ``domain/`` includes an
+optional toolkit (``#include "paperboat/toolkit/control.hpp"``: control, optimization, opencv) packs as in 0.2.0, to
+run natively: the build image has only the SDK's own toolkit, so no module is built, and pack says so. A good module
+it already has is packed; a stale one refuses, saying to remove it. A Python or Julia station packs as before.
 
 **A station module built before 0.2.0.** A station's module records its own sha256 in ``station.wasm.json`` when it
 is built, and ``pack`` refuses a module whose bytes are no longer those. A module built before 0.2.0 has no sha256.

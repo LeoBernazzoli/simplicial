@@ -798,6 +798,61 @@ TEST_CASE("pack refuses a C++ station whose module can't be built: no podman or 
   fs::remove_all(root, ec);
 }
 
+TEST_CASE("pack packs a C++ station that includes an optional toolkit natively, as 0.2.0 did: the build image hasn't it") {
+  const fs::path root = fs::temp_directory_path() / "pb_pack_optional_toolkit";
+  std::error_code ec;
+  fs::remove_all(root, ec);
+  const fs::path src = root / "cart-pole", pkg = root / "cart-pole.pst", tools = root / "bin";
+  fs::create_directories(src / "domain");
+  std::ofstream(src / "station.toml") << "[station]\nformat = 0\nname = \"cart-pole\"\nversion = \"0.1.0\"\n"
+                                         "language = \"cpp\"\nrun = \"build/cart-pole\"\ndescriptor = \"descriptor.toml\"\n";
+  std::ofstream(src / "descriptor.toml") << "domain = \"cart\"\n";
+  std::ofstream(src / "main.cpp") << "#include <paperboat/sdk.hpp>\n#include \"paperboat/toolkit/control.hpp\"\nint main() {}\n";
+  std::ofstream(src / "domain" / "vision.cpp") << "#include <paperboat/toolkit/scene.hpp>\n#include <paperboat/toolkit/opencv.hpp>\n";
+  const fs::path bin = fake_paperboat(tools, "build");
+  const auto calls = [&] { return lines_of(tools / "calls.txt"); };
+
+  // the SDK's own toolkit headers are the engine's: only another one is optional
+  std::vector<std::string> headers;
+  for (const auto& e : fs::directory_iterator(tk::find_repo_root() / "engine" / "toolkit" / "include" / "paperboat" / "toolkit"))
+    if (e.path().extension() == ".hpp") headers.push_back(e.path().stem().string());
+  std::sort(headers.begin(), headers.end());
+  CHECK(nlohmann::json::parse(packer_python("print(json.dumps(sorted(p.SDK_TOOLKIT_HEADERS)))", {})) == nlohmann::json(headers));
+  CHECK(packer_python("print(p.optional_toolkits(pathlib.Path(sys.argv[1])))", {src.string()}) == "['control', 'opencv']\n");
+
+  // no module: none is built, and the station packs without one, saying why
+  std::string said;
+  auto r = pack_with(bin, src, pkg, "", &said);
+  INFO(r.dump());
+  REQUIRE(r["ok"] == true);
+  CHECK_FALSE(fs::exists(tools / "calls.txt"));
+  CHECK_THAT(said, ContainsSubstring("cart-pole uses the optional toolkits control, opencv, which Paperboat's build image doesn't have"));
+  CHECK(packer_python("z = zipfile.ZipFile(sys.argv[1]); m = json.loads(z.read('PACKAGE.json'))\n"
+                      "print('module' in m, 'station.wasm' in z.namelist())", {pkg.string()}) == "False False\n");
+
+  // a good module (built by hand with the toolkit linked in) is packed as any is
+  const auto build_by_hand = [&] {
+    return core::ProcessRunner::run_sync({bin.string(), "module", "build", src.string()}, {}, {}).exit_code;
+  };
+  REQUIRE(build_by_hand() == 0);
+  r = pack_with(bin, src, pkg);
+  REQUIRE(r["ok"] == true);
+  CHECK(calls().size() == 1);  // only the hand build
+  CHECK(packer_python("z = zipfile.ZipFile(sys.argv[1]); print('module' in json.loads(z.read('PACKAGE.json')))", {pkg.string()}) == "True\n");
+
+  // a stale one still refuses, saying it can't be built and how to pack without it
+  std::ofstream(src / "domain" / "vision.cpp", std::ios::app) << "// changed\n";
+  r = pack_with(bin, src, pkg);
+  CHECK(r["ok"] == false);
+  const std::string why = r["error"];
+  CHECK_THAT(why, ContainsSubstring("other sources"));
+  CHECK_THAT(why, ContainsSubstring("optional toolkits control, opencv"));
+  CHECK_THAT(why, ContainsSubstring("Remove the module"));
+  CHECK_THAT(why, !ContainsSubstring("paperboat module build"));
+  CHECK(calls().size() == 1);
+  fs::remove_all(root, ec);
+}
+
 TEST_CASE("simplicial pack passes on what the module build says as it goes: the image's first pull, then the build (paperboat#300)") {
   const fs::path root = fs::temp_directory_path() / "pb_pack_build_progress";
   std::error_code ec;

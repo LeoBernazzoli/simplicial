@@ -13,6 +13,7 @@ import fnmatch
 import hashlib
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -255,6 +256,32 @@ def check_module(station_dir: Path, rel: str) -> tuple[Path, dict] | str | None:
     return wasm, {"path": MODULE, "abi": abi, "build_image": image, "sources": sources}
 
 
+# The toolkit headers the engine's SDK has (engine/toolkit/include/paperboat/toolkit/, a test checks): the build image
+# has these and no other. An optional toolkit (control, optimization, opencv, …) is a native plugin, not in the image.
+SDK_TOOLKIT_HEADERS = frozenset({
+    "analysis", "bases", "block", "descriptor", "expression", "installer", "model", "number", "platform", "plugin",
+    "registry", "scene", "self", "solve", "station", "update", "variables",
+})
+TOOLKIT_INCLUDE = re.compile(r'^\s*#\s*include\s*[<"]paperboat/toolkit/([A-Za-z0-9_]+)(?:\.hpp?|/)', re.M)
+
+
+def optional_toolkits(station_dir: Path) -> list[str]:
+    """The optional toolkits a C++ station's sources include (main.cpp and domain/: `#include
+    "paperboat/toolkit/control.hpp"`), sorted: what Paperboat's build image can't build its module with yet."""
+    files = [station_dir / "main.cpp"]
+    domain = station_dir / "domain"
+    if domain.is_dir():
+        files += [f for f in domain.rglob("*") if f.is_file() and f.suffix in (".c", ".cc", ".cpp", ".cxx", ".h", ".hpp")]
+    found = set()
+    for f in files:
+        try:
+            text = f.read_text(encoding="utf-8", errors="replace")
+        except OSError:
+            continue
+        found.update(m for m in TOOLKIT_INCLUDE.findall(text) if m not in SDK_TOOLKIT_HEADERS)
+    return sorted(found)
+
+
 def paperboat_cli() -> str:
     """The paperboat CLI: $PAPERBOAT_BIN (the platform's name for it), else paperboat on the PATH."""
     return os.environ.get("PAPERBOAT_BIN") or "paperboat"
@@ -329,8 +356,20 @@ def cmd_pack(station_dir: Path, out_path: Path, bundle: bool = False) -> dict:
     sources = walk_files(station_dir, station_dir, patterns)
     module = find_module(station_dir)
     # A C++ station always carries its module (paperboat#300): a missing or stale one (other sources, changed bytes,
-    # an older ABI) is built now, in the build image; one that still isn't right is never packed
-    if language == "cpp" and module_sources(station_dir) is not None and not isinstance(module, tuple):
+    # an older ABI) is built now, in the build image; one that still isn't right is never packed. Except a station that
+    # includes an optional toolkit, which the build image doesn't have: it packs as in 0.2.0, natively, with no module
+    # (or the good one it has), and a stale module still refuses
+    toolkits = optional_toolkits(station_dir) if language == "cpp" and module_sources(station_dir) is not None else []
+    uses = f"uses the optional toolkit{'s' if len(toolkits) > 1 else ''} {', '.join(toolkits)}"
+    if toolkits and module is None:
+        print(f"{name} {uses}, which Paperboat's build image doesn't have: "
+              "packed without a module, to run natively", file=sys.stderr, flush=True)
+    elif toolkits and isinstance(module, str):
+        why = module.split(": rebuild it with", 1)[0]
+        module = (f"{why}, and it can't be built again: {name} {uses}, which "
+                  "Paperboat's build image doesn't have. Remove the module (its station.wasm and station.wasm.json) to "
+                  "pack the station without one, to run natively")
+    elif language == "cpp" and module_sources(station_dir) is not None and not isinstance(module, tuple):
         error = build_module(station_dir)
         if error:
             return {"ok": False, "error": error}
