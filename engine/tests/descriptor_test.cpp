@@ -698,6 +698,31 @@ description = "Quadratic and linear programs."
       "opencv", "local", root, {.source_dir = {}, .build_dir = {}, .skip_rebuild = true}, logger, local.string());
   CHECK(local_installed.ok);
   CHECK(fs::is_regular_file(root / "engine" / "toolkit" / "opencv" / "toolkit.toml"));
+  // From a package (paperboat#362, QA's N2): `paperboat package install` gives the version the toolkit has there in
+  // PAPERBOAT_ADDON_VERSION, and a folder install with none asked keeps it, not "local" (the Toolkits dialog said
+  // "local → 0.3.0"); its ref is still the folder's. Without it, or with something that isn't a version, "local".
+  const auto marker = [&] { return nlohmann::json::parse(std::ifstream(root / "engine" / "toolkit" / "opencv" / ".paperboat-toolkit.json")); };
+  const tk::HostBuild no_build{.source_dir = {}, .build_dir = {}, .skip_rebuild = true};
+  CHECK(marker()["version"] == "local");
+  setenv("PAPERBOAT_ADDON_VERSION", "0.3.0", 1);
+  REQUIRE(tk::install_toolkit("opencv", "", root, no_build, logger, local.string()).ok);
+  CHECK(marker()["version"] == "0.3.0");
+  CHECK(marker()["ref"] == "local");
+  CHECK(tk::list_toolkits(root, station_dir)[1].version == "0.3.0");
+  // never "outdated", even below the newest release: `simplicial update` would put a release from git over the
+  // package's toolkit, which its package updates
+  setenv("PAPERBOAT_ADDON_VERSION", "0.0.1", 1);
+  REQUIRE(tk::install_toolkit("opencv", "", root, no_build, logger, local.string()).ok);
+  CHECK(marker()["version"] == "0.0.1");
+  CHECK_FALSE(tk::toolkit_outdated(tk::list_toolkits(root, station_dir)[1], root));
+  REQUIRE(tk::install_toolkit("opencv", "0.2.0", root, no_build, logger, local.string()).ok);
+  CHECK(marker()["version"] == "0.2.0");  // a version asked wins
+  setenv("PAPERBOAT_ADDON_VERSION", "0.3.0; rm -rf", 1);
+  REQUIRE(tk::install_toolkit("opencv", "", root, no_build, logger, local.string()).ok);
+  CHECK(marker()["version"] == "local");
+  unsetenv("PAPERBOAT_ADDON_VERSION");
+  REQUIRE(tk::install_toolkit("opencv", "", root, no_build, logger, local.string()).ok);
+  CHECK(marker()["version"] == "local");
 
   // A catalog entry without a source cannot install by itself: the user must pass one.
   const fs::path no_repo_root = tmp / "no-repo";

@@ -1198,6 +1198,14 @@ ToolkitResult install_files(const ToolkitEntry& entry, std::string_view requeste
   std::string git_ref;
 
   if (local) {
+    // a folder from a package: `paperboat package install` says the version the toolkit has there (paperboat#362,
+    // QA's N2), kept instead of "local" so the Toolkits dialog and the update check see it; only a plain version
+    if (const char* given = std::getenv("PAPERBOAT_ADDON_VERSION"); version.empty() && given) {
+      const std::string_view v(given);
+      if (!v.empty() && v.size() <= 64 && v.find_first_not_of("0123456789.+-abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ") == std::string_view::npos &&
+          parse_version(v))
+        version = std::string(v);
+    }
     version = version.empty() ? "local" : version;
     git_ref = "local";
   } else if (version.empty()) {
@@ -1307,7 +1315,9 @@ bool toolkit_outdated(const ToolkitEntry& entry, const fs::path& repo_root) {
     return false;
   }
   const std::string version = m.value("version", "");
-  if (version == "local") return false;
+  // one from a folder (a package's, at its version since paperboat#362, or your own) has no release to move to: its
+  // package updates it, never this repository's releases
+  if (version == "local" || m.value("ref", "") == "local") return false;
   if (version != "dev") {
     const auto releases = list_releases(entry);
     const auto have = parse_version(version), best = releases.empty() ? std::nullopt : parse_version(releases.front());
