@@ -1,0 +1,13 @@
+OpenCV 4.12.0 for wasm32-wasip1 (paperboat#392): WASI has no sched_getaffinity or cpu_set_t, as Emscripten has none.
+
+--- a/modules/core/src/parallel.cpp
++++ b/modules/core/src/parallel.cpp
+@@ -999,7 +999,7 @@
+ 
+ #if defined _GNU_SOURCE \
+     && !defined(__MINGW32__) /* not implemented (2020-03) */ \
+-    && !defined(__EMSCRIPTEN__) \
++    && !defined(__EMSCRIPTEN__) && !defined(__wasi__) \
+     && !defined(__ANDROID__)  // TODO: add check for modern Android NDK
+ 
+     cpu_set_t cpu_set;

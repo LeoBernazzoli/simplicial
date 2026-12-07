@@ -267,6 +267,8 @@ if(PAPERBOAT_INSTALL)
     list(APPEND _pb_installed paperboat_wasm_options paperboat_station_entry)
     install(FILES cmake/StationModule.cmake cmake/station_module_about.cmake DESTINATION ${PAPERBOAT_CMAKE_DIR} COMPONENT dev)
     install(FILES cmake/station_module/CMakeLists.txt DESTINATION ${PAPERBOAT_CMAKE_DIR}/station_module COMPONENT dev)
+    # the optional toolkits for modules (paperboat#392): scripts/build_wasm_toolkits.sh builds them against this SDK
+    install(FILES cmake/toolkit_module/CMakeLists.txt DESTINATION ${PAPERBOAT_CMAKE_DIR}/toolkit_module COMPONENT dev)
   endif()
   install(TARGETS ${_pb_installed} EXPORT PaperboatTargets
           OBJECTS DESTINATION ${CMAKE_INSTALL_LIBDIR}/paperboat COMPONENT dev

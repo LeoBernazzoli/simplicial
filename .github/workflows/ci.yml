@@ -83,7 +83,7 @@ jobs:
     needs: changes
     if: ${{ !cancelled() && needs.changes.outputs.engine != 'false' }}
     runs-on: ubuntu-latest
-    timeout-minutes: 75
+    timeout-minutes: 120
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
       - name: Install build tools
@@ -103,6 +103,19 @@ jobs:
       - run: scripts/test_station_module.sh
       # the same station against the installed WebAssembly SDK, as paperboat's build image builds it (paperboat#300)
       - run: scripts/test_wasm_sdk.sh
+      # the optional toolkits in a station's module (paperboat#392): OSQP and OpenCV's subset, the three toolkits at
+      # their releases, then the cart-pole's (control, optimization) and the opencv parts counter's modules, each run
+      # the builds after the pinned downloads run with no network (unshare -rn): Ubuntu's AppArmor allows the user
+      # namespace only when told to
+      - run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          repository: paperboatlab/paperboat-examples
+          ref: 45c6fb92b07c12c88bafd79f5e8beb62be27e7fd  # dev with the cart-pole's expected.json, as paperboat's images.yml
+          path: examples
+          sparse-checkout: simplicial/02-cart-pole-cpp
+      - name: Toolkits in a station's module
+        run: scripts/test_wasm_toolkits.sh examples/simplicial/02-cart-pole-cpp
 
   # paperboat check on a bare host: Fedora's python3 and nothing pip installs (#57). On a pull request only when the
   # engine, CMake or packaging changed (a skipped job reports success); if `changes` fails it runs anyway.

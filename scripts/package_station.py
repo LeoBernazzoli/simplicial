@@ -157,10 +157,11 @@ MODULE_PLACES = (MODULE, f"build-wasm/{MODULE}")
 SYSTEM_ABI = 1
 
 
-def module_sources(station_dir: Path) -> str | None:
+def module_sources(station_dir: Path, toolkits: list[dict] | tuple = ()) -> str | None:
     """The hash of what a station's module is built from: main.cpp and every file under domain/. sha256 of one line
-    "<path> <sha256 of the file>\n" per file, sorted by path ('/'-separated). engine/cmake/station_module_about.cmake
-    computes the same when the module is built. None without a main.cpp."""
+    "<path> <sha256 of the file>\n" per file, sorted by path ('/'-separated), then one line
+    "toolkit/<name> <version> <sources>\n" per toolkit it links (paperboat#392: `toolkits`, module_toolkits()), sorted by
+    name. engine/cmake/station_module_about.cmake computes the same when the module is built. None without a main.cpp."""
     if not (station_dir / "main.cpp").is_file():
         return None
     files = ["main.cpp"]
@@ -168,7 +169,39 @@ def module_sources(station_dir: Path) -> str | None:
     if domain.is_dir():
         files += [f.relative_to(station_dir).as_posix() for f in domain.rglob("*") if f.is_file()]
     lines = "".join(f"{rel} {sha256_file(station_dir / rel)}\n" for rel in sorted(files))
+    lines += "".join(f"toolkit/{t['name']} {t['version']} {t['sources']}\n" for t in sorted(toolkits, key=lambda t: t["name"]))
     return hashlib.sha256(lines.encode("utf-8")).hexdigest()
+
+
+def valid_toolkits(value) -> bool:
+    """A list of {"name", "version", "sources"} strings, as station.wasm.json and paperboat give the toolkits."""
+    return isinstance(value, list) and all(
+        isinstance(t, dict) and all(isinstance(t.get(k), str) and " " not in t[k] and t[k] for k in ("name", "version", "sources"))
+        for t in value)
+
+
+def module_toolkits(station_dir: Path, built: dict) -> list[dict] | str:
+    """The toolkits a module of this station links now (paperboat#392), each {"name", "version", "sources"}: what
+    `paperboat module toolkits <station> --json` says, the build image's copy of each or an installed one, so a newer
+    image or installing or updating a toolkit makes the module stale. A Paperboat without that command (or none here):
+    those the module says it was built with (`built`, its station.wasm.json), so only the station's own files count.
+    An error (paperboat's) as text."""
+    fallback = built.get("toolkits", [])
+    try:
+        proc = subprocess.run([paperboat_cli(), "module", "toolkits", str(station_dir), "--json"], capture_output=True,
+                              text=True, errors="replace", timeout=60)
+    except (OSError, subprocess.TimeoutExpired):
+        return fallback if valid_toolkits(fallback) else []
+    try:
+        said = json.loads(proc.stdout)
+    except ValueError:
+        said = None
+    if isinstance(said, dict) and proc.returncode == 0 and valid_toolkits(said.get("toolkits")):
+        return said["toolkits"]
+    error = said.get("error") if isinstance(said, dict) else None
+    if not isinstance(error, str) or error.startswith("no command"):
+        return fallback if valid_toolkits(fallback) else []
+    return error
 
 
 def find_module(station_dir: Path) -> tuple[Path, dict] | str | None:
@@ -200,7 +233,16 @@ def check_module(station_dir: Path, rel: str) -> tuple[Path, dict] | str | None:
     rebuild = f"rebuild it with: paperboat module build {station_dir}"
     if not isinstance(sources, str):
         return f"{about.name} doesn't say which sources {rel} was built from: {rebuild}"
-    if sources != module_sources(station_dir):
+    toolkits = module_toolkits(station_dir, built)
+    if isinstance(toolkits, str):
+        return f"can't tell which toolkits {rel} should link: {toolkits}"
+    if sources != module_sources(station_dir, toolkits):
+        was = built.get("toolkits", [])
+        if valid_toolkits(was) and sources == module_sources(station_dir, was):
+            linked = sorted(f"{t['name']} {t['version']}" for t in was)
+            now = sorted(f"{t['name']} {t['version']}" for t in toolkits)
+            return (f"{rel} was built with other toolkits ({', '.join(linked) or 'none'}) than the station links now "
+                    f"({', '.join(now) or 'none'}): {rebuild}")
         return f"{rel} was built from other sources than the station's main.cpp and domain/ now: {rebuild}"
     # the module's own bytes, as its build wrote them (#303): one patched or swapped since isn't the one built
     built_sha = built.get("sha256")

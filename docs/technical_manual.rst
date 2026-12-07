@@ -294,7 +294,7 @@ Simplicial's station host and JulixBase.jl both run (`simplicial#256
 - **What goes in.** The station's ``main.cpp`` and every ``.cpp`` under ``domain/``, unchanged, and every ``.c``
   there, compiled as C (a Modelica external function's C sources, which Articula copies under
   ``domain/externals/``; `#346 <https://github.com/paperboatlab/simplicial/issues/346>`_), with the run core,
-  the built-in toolkits, any toolkits given as static WebAssembly libraries (``STATION_TOOLKITS``), and the
+  the built-in toolkits, the optional toolkits it links (``STATION_TOOLKITS``, below), and the
   module's entry (``core/src/station_module.cpp``). The station's own ``CMakeLists.txt`` builds its native
   program and isn't read. ``engine/cmake/station_module/`` is the project that builds it, and
   ``paperboat_add_station_module`` (``engine/cmake/StationModule.cmake``) makes a module target in any
@@ -308,6 +308,32 @@ Simplicial's station host and JulixBase.jl both run (`simplicial#256
   The SDK's place is mapped to ``/paperboat/sdk``, so a module is the same bytes wherever the SDK is installed, and
   the same as one built from the engine's sources. ``PAPERBOAT_BUILD_IMAGE`` (the image's name and version) is what
   ``station.wasm.json`` records as ``build_image``. ``scripts/test_wasm_sdk.sh`` checks it all.
+- **Optional toolkits** (`paperboat#392 <https://github.com/paperboatlab/paperboat/issues/392>`_). A station
+  that imports ``control``, ``optimization`` or ``opencv`` links it into its module, as a static library: nothing
+  is loaded at run time. ``STATION_TOOLKITS`` names them (``control;opencv``), and the module build finds each in
+  ``STATION_TOOLKIT_DIRS``, then the SDK's ``toolkits/``, with the toolkits it needs (control brings
+  optimization); an entry that isn't a name is a library, linked as it is. The station's ``main.cpp`` registers
+  them as a native station does (``control::register_control(r)``). They are built against an installed SDK, the
+  way an installed Simplicial builds a toolkit as a plugin, but static, by ``engine/cmake/toolkit_module/``
+  (installed with the SDK):
+
+  .. code-block:: sh
+
+     scripts/build_wasm_deps.sh <prefix> osqp opencv nlopt           # their dependencies, into the SDK
+     scripts/build_wasm_toolkits.sh <prefix> <optimization> <control> <opencv>   # each toolkit's engine/toolkit/<name>
+
+  The dependencies are pinned by sha256 and built with the run core's flags: OSQP 1.0.0, NLopt 2.11.0, and OpenCV 4.12.0's
+  ``core``, ``imgproc`` and ``imgcodecs``, with PNG and JPEG only. That OpenCV has no threads (``parallel_for``
+  runs serially) and no SIMD intrinsics, so its filters are slower than a native build's. libpng and OpenCV's
+  codecs use ``setjmp``/``longjmp``, which WebAssembly runs on the same exception handling the module uses
+  (``-mllvm -wasm-enable-sjlj``). Ipopt doesn't build for WebAssembly (its linear solvers are Fortran): nonlinear
+  problems move to NLopt (SLSQP for constrained ones), whose results are the same bits as a native build's, and
+  control's ``nmpc`` to an SQP on OSQP (paperboat#392); Ipopt stays an option natively where it is installed. Each
+  toolkit installs as ``<prefix>/toolkits/<name>/``: its library, headers, ``toolkit.toml`` and
+  ``paperboat-toolkit.cmake``, which defines ``paperboat::toolkit_<name>`` and gives its version and the hash of
+  its sources (its ``CMakeLists.txt``, ``toolkit.toml``, ``include/`` and ``src/``). Paperboat's build image
+  carries the three at their releases. ``scripts/test_wasm_toolkits.sh`` builds them all and runs the cart-pole's
+  and the parts counter's starters from their modules.
 - **The entry.** The module is a WASI reactor. A host instantiates it, calls ``_initialize``, then the station
   ABI. At ``pb_open`` the entry runs the station's ``main()`` once. Inside a module, ``paperboat::main`` keeps the
   ``Station`` for the ABI instead of serving. ``load_descriptor_file`` reads the descriptor text the host handed
@@ -315,8 +341,10 @@ Simplicial's station host and JulixBase.jl both run (`simplicial#256
 - **What it exports:** ``memory``, ``_initialize`` and the station ABI, nothing else.
 - **What it imports:** ``paperboat_host.input`` (the host's u(t) for a callback input), ``paperboat_host.emit``,
   ``.records`` and ``.poll`` (a page's run, ABI 2) and WASI. A host gives WASI
-  with no files, no environment, no preopened directories and no arguments, and keeps stderr for the station's
-  own messages. The C library still imports WASI's file, clock and random functions, but with nothing given
+  with no environment and no arguments, and keeps stderr for the station's own messages. Its files are the
+  station's (paperboat-station, paperboat#392): the station's folder read-only as ``/`` and its ``output/``
+  read-write as ``/output``, so a file param named relative to the station reads, and a block writing into
+  ``output/`` writes; nothing outside the folder opens. The C library still imports WASI's file, clock and random functions, but with nothing given
   they find nothing.
 - **Random blocks without a seed.** A Random block whose ``seed`` is 0 draws its seed from WASI's
   ``random_get``. The host draws one seed for the run when it starts, gives every ``random_get`` of that run
@@ -361,7 +389,24 @@ themselves. ``PACKAGE.json`` gets:
                "sources": "…" }
 
 - **Never a stale module.** ``sources`` is the sha256 of one line ``<path> <sha256 of the file>`` per file of
-  ``main.cpp`` and everything under ``domain/``, sorted by path. The module build writes it each time it runs
+  ``main.cpp`` and everything under ``domain/``, sorted by path, then one line ``toolkit/<name> <version>
+  <sources>`` per optional toolkit the module links, sorted by name (a station with none hashes as before).
+  Every line is its fields separated by one space and ended by ``\n``; paths are relative to the station's folder,
+  with ``/``; hashes are lowercase hex. A toolkit's ``<version>`` is its ``toolkit.toml``'s ``version`` and its
+  ``<sources>`` the sha256 of the same kind of lines over its ``CMakeLists.txt``, ``toolkit.toml`` and every file
+  under ``include/`` and ``src/``, paths relative to the toolkit's folder, sorted by path. For the cart-pole:
+
+  .. code-block:: text
+
+     domain/cart_pole.cpp 3f1c…\n
+     domain/cart_pole.hpp 0d58…\n
+     main.cpp 9a07…\n
+     toolkit/control 0.3.0 c41e…\n
+     toolkit/optimization 0.1.1 7b2d…\n
+
+  ``pack`` gets those toolkits from ``paperboat module toolkits <station> --json``, so a build image that carries
+  another version of one makes the module stale; a Paperboat without that command leaves them as
+  ``station.wasm.json``'s ``toolkits`` says. The module build writes it each time it runs
   (``engine/cmake/station_module_about.cmake``), and ``pack`` computes it again from the station's folder: a
   module built before a source changed, or a file was added or removed, isn't the one packed. ``test_station_module.sh`` checks the two hashes agree.
 - **Never a module changed after its build.** ``station.wasm.json``'s ``sha256`` is the module's as its build wrote

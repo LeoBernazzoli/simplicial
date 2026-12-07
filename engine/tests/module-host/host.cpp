@@ -5,6 +5,9 @@
 // computes every number; this host only compares bits.
 //
 // usage: module_host <station.wasm> <descriptor.toml>   (the test station: engine/tests/module-station)
+//        module_host --starter <station.wasm> <descriptor.toml>   any station: its starter run on the page, to the end
+//          (scripts/test_wasm_toolkits.sh: a station that links optional toolkits, paperboat#392), its records counted
+//          and digested
 #include <wasi.h>
 #include <wasm.h>
 #include <wasmtime.h>
@@ -12,7 +15,10 @@
 #include <cmath>
 #include <cstdint>
 #include <cstdio>
+#include <algorithm>
+#include <cctype>
 #include <cstring>
+#include <string_view>
 #include <fstream>
 #include <initializer_list>
 #include <iterator>
@@ -75,6 +81,10 @@ class Module;
 
 // The Station page's host (ABI 2): a page run's messages, its scope's records and its polls, as the module gave them.
 struct PageHost {
+  bool any = false;  // a starter's run (--starter): records of any node, counted and digested, not the scope's levels
+  size_t records = 0;
+  uint64_t digest = 1469598103934665603ULL;  // FNV-1a over each record's node name, time and values
+  std::vector<std::pair<std::string, double>> last;  // each node's last number (its first value), in the order first seen
   std::vector<std::string> messages;
   std::vector<double> levels, times;
   int polls = 0;
@@ -227,6 +237,25 @@ wasm_trap_t* host_records(void* env, wasmtime_caller_t* caller, const wasmtime_v
   const int32_t records = m.i32("pb_run_record_data", {M::I(run)}), values = m.i32("pb_run_values", {M::I(run)});
   for (int32_t i = 0; i < n; ++i) {
     const pb_record rec = m.record(records, static_cast<size_t>(i));
+    if (page_host.any) {
+      const auto mix = [](const void* bytes, size_t size) {
+        for (size_t k = 0; k < size; ++k) page_host.digest = (page_host.digest ^ static_cast<const uint8_t*>(bytes)[k]) * 1099511628211ULL;
+      };
+      const std::string node = m.text(m.i32("pb_run_name", {M::I(run), M::I(static_cast<int32_t>(rec.node))}));
+      mix(node.data(), node.size() + 1);
+      mix(&rec.t, sizeof rec.t);
+      if (rec.kind == PB_RECORD_NUMBER) for (uint32_t k = 0; k < rec.count; ++k) {
+        const double v = m.f64(values, rec.first + k);
+        mix(&v, sizeof v);
+        if (k == 0) {
+          auto at = std::find_if(page_host.last.begin(), page_host.last.end(), [&](const auto& e) { return e.first == node; });
+          if (at == page_host.last.end()) page_host.last.emplace_back(node, v);
+          else at->second = v;
+        }
+      }
+      ++page_host.records;
+      continue;
+    }
     EXPECT(m.text(m.i32("pb_run_name", {M::I(run), M::I(static_cast<int32_t>(rec.node))})) == "scope");
     EXPECT(rec.kind == PB_RECORD_NUMBER);
     page_host.levels.push_back(m.f64(values, rec.first));
@@ -283,9 +312,94 @@ std::vector<std::pair<double, std::vector<double>>> system_run(Module& m, int32_
   return out;
 }
 
+// The value of `key` in a JSON object's text, at its top level, as text (an object, array, string or scalar), or "".
+std::string member(const std::string& json, const std::string& key) {
+  int depth = 0;
+  bool in_string = false;
+  const std::string quoted = "\"" + key + "\"";
+  for (size_t i = 0; i < json.size(); ++i) {
+    const char c = json[i];
+    if (in_string) {
+      if (c == '\\') ++i;
+      else if (c == '"') in_string = false;
+      continue;
+    }
+    if (c == '{' || c == '[') ++depth;
+    else if (c == '}' || c == ']') --depth;
+    else if (c == '"') {
+      if (depth == 1 && json.compare(i, quoted.size(), quoted) == 0) {
+        size_t at = json.find_first_not_of(" \t\n\r", i + quoted.size());
+        if (at == std::string::npos || json[at] != ':') { in_string = true; continue; }
+        at = json.find_first_not_of(" \t\n\r", at + 1);
+        size_t end = at;
+        int d = 0;
+        bool s = false;
+        for (; end < json.size(); ++end) {
+          const char e = json[end];
+          if (s) { if (e == '\\') ++end; else if (e == '"') s = false; continue; }
+          if (e == '"') s = true;
+          else if (e == '{' || e == '[') ++d;
+          else if (e == '}' || e == ']') { if (d == 0) break; --d; }
+          else if (e == ',' && d == 0) break;
+        }
+        std::string v = json.substr(at, end - at);
+        while (!v.empty() && std::isspace(static_cast<unsigned char>(v.back()))) v.pop_back();
+        return v;
+      }
+      in_string = true;
+    }
+  }
+  return "";
+}
+
+// --starter: the station's starter run on a page (its starter graph and station), to the end. Prints the run's
+// records, their digest and how it ended; fails unless it is done with records.
+int starter(const char* module_path, const char* descriptor_path) {
+  Module m(read_file(module_path));
+  const std::string descriptor = read_file(descriptor_path);
+  const int32_t d = m.put(descriptor);
+  if (m.i32("pb_open", {M::I(d), M::I(static_cast<int32_t>(descriptor.size()))}) != PB_OK) throw std::runtime_error("pb_open: " + m.error());
+  const int32_t page = m.i32("pb_page_new", {M::I(0), M::I(0), M::I(0), M::I(0)});
+  if (page <= 0) throw std::runtime_error("pb_page_new: " + m.error());
+  const std::string info = m.text(m.i32("pb_page_info", {M::I(page)}));
+  std::string station = member(info, "station"), variables = member(info, "variables");
+  const std::string graph = member(m.text(m.i32("pb_page_hello", {M::I(page)})), "graph");
+  if (graph.empty() || graph == "null") throw std::runtime_error("the station has no starter graph");
+  if (station.empty() || station == "null") station = "{}";
+  if (variables == "null") variables.clear();
+  page_host = PageHost{};
+  page_host.any = true;
+  const std::string id = "starter";
+  const int32_t pid = m.put(id), g = m.put(graph), st = m.put(station), v = variables.empty() ? 0 : m.put(variables);
+  const int32_t ran = m.i32("pb_page_run", {M::I(page), M::I(pid), M::I(static_cast<int32_t>(id.size())), M::I(g), M::I(static_cast<int32_t>(graph.size())),
+                                            M::I(st), M::I(static_cast<int32_t>(station.size())), M::I(v), M::I(static_cast<int32_t>(variables.size())),
+                                            M::I(0), M::I(0), M::I(0)});
+  const std::string last = page_host.messages.empty() ? "(none)" : page_host.messages.back();
+  std::printf("module_host: starter ran (%d): %zu records, digest %016llx; last message %s\n", ran, page_host.records,
+              static_cast<unsigned long long>(page_host.digest), last.c_str());
+  std::string last_json = "{";
+  for (const auto& [node, v] : page_host.last) {
+    char number[32];
+    std::snprintf(number, sizeof number, "%.17g", v);
+    last_json += (last_json.size() > 1 ? ", \"" : "\"") + node + "\": " + (std::isfinite(v) ? number : "null");
+  }
+  std::printf("module_host: last %s}\n", last_json.c_str());
+  if (ran != PB_OK) throw std::runtime_error("pb_page_run: " + std::to_string(ran) + ": " + m.error());
+  if (page_host.records == 0 || last.find("\"done\"") == std::string::npos) throw std::runtime_error("the starter didn't run to the end with records");
+  return 0;
+}
+
 }  // namespace
 
 int main(int argc, char** argv) {
+  if (argc == 4 && std::string_view(argv[1]) == "--starter") {
+    try {
+      return starter(argv[2], argv[3]);
+    } catch (const std::exception& e) {
+      std::fprintf(stderr, "module_host: %s\n", e.what());
+      return 1;
+    }
+  }
   if (argc != 3) {
     std::fprintf(stderr, "usage: %s <station.wasm> <descriptor.toml>\n", argv[0]);
     return 2;

@@ -632,7 +632,8 @@ namespace {
 // (pulling the image the first time, then building), writes build-wasm/station.wasm and its station.wasm.json as the
 // build image does and prints the module's path; with --json, the result is JSON on stdout and nothing goes to stderr.
 // A failure is "paperboat: <why>" on stderr, or {"error": <why>} on stdout with --json. Each call is logged; with `mode`
-// "no-podman" it refuses as paperboat does with neither podman nor docker.
+// "no-podman" it refuses as paperboat does with neither podman nor docker. `module toolkits` (paperboat#392) says the
+// station links none, and isn't logged.
 fs::path fake_paperboat(const fs::path& dir, const std::string& mode, int abi = 1) {
   fs::create_directories(dir);
   const fs::path bin = dir / "paperboat";
@@ -640,6 +641,8 @@ fs::path fake_paperboat(const fs::path& dir, const std::string& mode, int abi = 
                         "import hashlib, json, pathlib, sys\n"
                         "sys.path.insert(0, " << nlohmann::json((tk::find_repo_root() / "scripts").string()).dump() << ")\n"
                         "import package_station as p\n"
+                        "if sys.argv[1:3] == ['module', 'toolkits']:  # what a module links (paperboat#392): no toolkit here\n"
+                        "    print(json.dumps({'toolkits': []})); sys.exit(0)\n"
                         "open(" << nlohmann::json((dir / "calls.txt").string()).dump() << ", 'a').write(' '.join(sys.argv[1:]) + '\\n')\n"
                         "as_json = '--json' in sys.argv\n"
                         "def fail(why):\n"
