@@ -207,3 +207,9 @@ string(REGEX REPLACE ".*COMPATIBILITY ([A-Za-z]+).*" "\\1" _pb_version_rule "${_
 add_test(NAME sdk_version_accepts_older_0x
   COMMAND ${CMAKE_COMMAND} "-DCOMPATIBILITY=${_pb_version_rule}" "-DOUT=${CMAKE_CURRENT_BINARY_DIR}/sdk-version-test"
           -P ${CMAKE_CURRENT_SOURCE_DIR}/sdk_version_test.cmake)
+
+# The Values deprecation reaches a station built against the installed SDK (#329): its warning is at the station's line.
+add_test(NAME sdk_station_values_deprecation
+  COMMAND ${CMAKE_COMMAND} -DBUILD_DIR=${CMAKE_BINARY_DIR} -DSOURCE_DIR=${CMAKE_CURRENT_SOURCE_DIR}/deprecation-station
+          -DCXX=${CMAKE_CXX_COMPILER} "-DGENERATOR=${CMAKE_GENERATOR}" -DMAKE_PROGRAM=${CMAKE_MAKE_PROGRAM} -DCONFIG=$<CONFIG>
+          -P ${CMAKE_CURRENT_SOURCE_DIR}/sdk_deprecation_test.cmake)

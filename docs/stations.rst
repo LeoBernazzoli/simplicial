@@ -49,7 +49,8 @@ vector, or a Step flow call them, by the port ids the engine gives the block.
 
 **Values blocks are deprecated** (the owner's decision, 2026-12-06): a block of numbers on ``Values`` is removed
 at 1.0. Until then the engine runs it as before, and ``define_block`` prints a compile-time deprecation warning
-naming it. A block with vector, table, text or handle ports keeps ``Values``. It declares
+naming it, at the station's line that names ``define_block<B>``, whether the station builds in the tree or against
+the installed SDK. A block with vector, table, text or handle ports keeps ``Values``. It declares
 ``static constexpr bool values_ports = true;`` and the warning goes away.
 
 To move a block to numbers:
@@ -102,7 +103,8 @@ for both. ``NumericModel``'s Values forms are adapters to the numeric ones, by t
 ``define_object`` and the engine set them (``set_ports``).
 
 **Values Models are deprecated** with Values blocks (the owner's decision, 2026-12-06), and removed at 1.0. Until
-then the engine runs them as before, and ``define_object`` prints a compile-time deprecation warning naming one.
+then the engine runs them as before, and ``define_object`` prints a compile-time deprecation warning naming one, at
+the station's line, as ``define_block`` does.
 
 To move a Model to numbers:
 

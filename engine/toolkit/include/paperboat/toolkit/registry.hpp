@@ -105,62 +105,88 @@ concept values_ports_declared = requires {
   requires B::values_ports;
 };
 template <class B>
-[[deprecated(
-    "a Values block: derive it from paperboat::NumericBlock (the span forms step_into, outputs_into, …), or, if it has "
-    "vector, table, text or handle ports, declare `static constexpr bool values_ports = true;`. Values blocks of numbers "
-    "are removed at 1.0 (simplicial#258)")]] constexpr void values_block_is_deprecated() {}
-
-template <class B>
-Template define_block(const std::string& package, BlockDef def, Config config = {}) {
-  static_assert(std::is_base_of_v<Block, B> || std::is_base_of_v<Step, B>, "B must derive from Block or Step");
-#ifndef PAPERBOAT_ALLOW_VALUES_BLOCKS  // the engine's own tests, which run Values blocks on purpose until 1.0
-  if constexpr (std::is_base_of_v<Block, B> && !std::is_base_of_v<NumericBlock, B> && !values_ports_declared<B>)
-    values_block_is_deprecated<B>();
-#endif
-  Template t;
-  t.name = package + "/" + def.type;
-  t.def = std::move(def);
-  t.config = std::move(config);
-  if constexpr (std::is_base_of_v<Step, B>) {
-    t.make_step = &construct<B, Step>;
-    if (t.def.flows.empty()) t.def.flows = {"step"};  // a step on a path: a Step flow's, unless it says
-  } else {
-    t.make = &construct<B, Block>;
-  }
-  return t;
-}
-
+concept values_block =
+    std::is_base_of_v<Block, B> && !std::is_base_of_v<NumericBlock, B> && !values_ports_declared<B>;
 // A Model on Values (#258): deprecated, removed at 1.0. A Model derives from NumericModel (model.hpp).
-template <class M>
-[[deprecated(
-    "a Values Model: derive it from paperboat::NumericModel (the span forms derivatives_into, outputs_into, …). "
-    "Values Models are removed at 1.0 (simplicial#258)")]] constexpr void values_model_is_deprecated() {}
+template <class O>
+concept values_model = std::is_base_of_v<Model, O> && !std::is_base_of_v<NumericModel, O>;
+
+// define_block<B>(package, def, config = {}) and define_object<O>(package, def) are variable templates, objects called
+// like functions, so that a Values block's or Model's deprecation is on the name the station writes, define_block<B>,
+// and the compiler says it at the station's line, naming B (#329). A warning raised inside this header is dropped for
+// a station built against the installed SDK (its headers are -isystem), and GCC drops one on a deprecated function
+// whose arguments brace-initialise a vector (`.inputs = {{"u"}}`, as nearly every call does); a deprecated variable is
+// named before its arguments are read.
+#ifdef PAPERBOAT_ALLOW_VALUES_BLOCKS  // the engine's own tests and bench, which run Values blocks on purpose until 1.0
+#define PAPERBOAT_VALUES_DEPRECATED(why)
+#else
+#define PAPERBOAT_VALUES_DEPRECATED(why) [[deprecated(why)]]
+#endif
+
+namespace detail {
+template <class B>
+struct BlockDefiner {
+  Template operator()(const std::string& package, BlockDef def, Config config = {}) const {
+    static_assert(std::is_base_of_v<Block, B> || std::is_base_of_v<Step, B>, "B must derive from Block or Step");
+    Template t;
+    t.name = package + "/" + def.type;
+    t.def = std::move(def);
+    t.config = std::move(config);
+    if constexpr (std::is_base_of_v<Step, B>) {
+      t.make_step = &construct<B, Step>;
+      if (t.def.flows.empty()) t.def.flows = {"step"};  // a step on a path: a Step flow's, unless it says
+    } else {
+      t.make = &construct<B, Block>;
+    }
+    return t;
+  }
+};
 
 template <class O>
-StationTemplate define_object(const std::string& package, ObjectDef def) {
-  static_assert(std::is_base_of_v<StationObject, O>, "O must derive from StationObject");
-#ifndef PAPERBOAT_ALLOW_VALUES_BLOCKS  // the engine's own tests, which run Values Models on purpose until 1.0
-  if constexpr (std::is_base_of_v<Model, O> && !std::is_base_of_v<NumericModel, O>) values_model_is_deprecated<O>();
-#endif
-  StationTemplate t;
-  t.name = package + "/" + def.type;
-  t.def = std::move(def);
-  if constexpr (std::is_base_of_v<NumericModel, O>) {  // its ports: its linked block's
-    std::vector<std::string> inputs, outputs;
-    if (t.def.block) {
-      for (const auto& p : t.def.block->inputs) inputs.push_back(p.id);
-      for (const auto& p : t.def.block->outputs) outputs.push_back(p.id);
+struct ObjectDefiner {
+  StationTemplate operator()(const std::string& package, ObjectDef def) const {
+    static_assert(std::is_base_of_v<StationObject, O>, "O must derive from StationObject");
+    StationTemplate t;
+    t.name = package + "/" + def.type;
+    t.def = std::move(def);
+    if constexpr (std::is_base_of_v<NumericModel, O>) {  // its ports: its linked block's
+      std::vector<std::string> inputs, outputs;
+      if (t.def.block) {
+        for (const auto& p : t.def.block->inputs) inputs.push_back(p.id);
+        for (const auto& p : t.def.block->outputs) outputs.push_back(p.id);
+      }
+      t.make = [inputs, outputs](const Values& props) -> std::unique_ptr<StationObject> {
+        auto made = construct<O, O>(props, {});
+        made->set_ports(inputs, outputs);
+        return made;
+      };
+    } else {
+      t.make = [](const Values& props) { return construct<O, StationObject>(props, {}); };
     }
-    t.make = [inputs, outputs](const Values& props) -> std::unique_ptr<StationObject> {
-      auto made = construct<O, O>(props, {});
-      made->set_ports(inputs, outputs);
-      return made;
-    };
-  } else {
-    t.make = [](const Values& props) { return construct<O, StationObject>(props, {}); };
+    return t;
   }
-  return t;
-}
+};
+}  // namespace detail
+
+template <class B>
+inline constexpr detail::BlockDefiner<B> define_block{};
+template <class B>
+  requires values_block<B>
+PAPERBOAT_VALUES_DEPRECATED(
+    "a Values block: derive it from paperboat::NumericBlock (the span forms step_into, outputs_into, …), or, if it has "
+    "vector, table, text or handle ports, declare `static constexpr bool values_ports = true;`. Values blocks of numbers "
+    "are removed at 1.0 (simplicial#258)")
+inline constexpr detail::BlockDefiner<B> define_block<B>{};
+
+template <class O>
+inline constexpr detail::ObjectDefiner<O> define_object{};
+template <class O>
+  requires values_model<O>
+PAPERBOAT_VALUES_DEPRECATED(
+    "a Values Model: derive it from paperboat::NumericModel (the span forms derivatives_into, outputs_into, …). "
+    "Values Models are removed at 1.0 (simplicial#258)")
+inline constexpr detail::ObjectDefiner<O> define_object<O>{};
+#undef PAPERBOAT_VALUES_DEPRECATED
 
 // Every built-in template.
 const Registry& builtins();
