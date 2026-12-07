@@ -12,7 +12,7 @@ import { parsePss } from "./flow/pss.ts";
 import { parseFlow } from "./project.ts";
 import type { NeedCheck } from "@paperboatlab/ui/packages";
 import type { Need } from "./needs.ts";
-import type { Dry } from "./make.ts";
+import type { MakeDry as Dry } from "@paperboatlab/ui/packages";
 import type { ShelfPss } from "./flow/librarySearch.ts";
 
 export { parseFlow };

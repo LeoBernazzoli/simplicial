@@ -169,7 +169,7 @@ page ── paperboat/0 ── simplicial-engine host <station> ── paperboat
     runs `paperboat hub list --json`: no Malachite, no hub), a workspace's tree and its `.psf` files
     (`/__paperboat/hub/files`, `/hub/file`, by `Root`: `hub=` or `folder=`; the kit's hub tree, `HubFiles`, over the bay from
     the well's Files key, its rows chosen with Shift and Ctrl click for Make a package from these…, `MakePackage.tsx`
-    over the kit's `MakePackageDialog`, its words in `make.ts`; `/hub/apps`, `/hub/sessions` and `/hub/open` for a file of another app and Switch app…), the shared Recent and theme, and the examples
+    over the kit's `MakePackage` (the flow every app shares), Simplicial's words and Needs in `make.ts`; `/hub/apps`, `/hub/sessions` and `/hub/open` for a file of another app and Switch app…), the shared Recent and theme, and the examples
     (`listExamples`, once at load: Ctrl K's **Open example: <name>**, the kit's `exampleCommands`, in no menu; `--to`
     the window's folder). An example's window (`exampleFromUrl`, read at load beside `OPENING`; `toSearch` keeps its
     params), or one whose server names its example (`example.id`: a window opened without `?example=`), has the kit's
