@@ -146,7 +146,7 @@ the hub or folder: one that does goes missing, and a ``.pss`` from elsewhere is 
 (paperboat#259), which holds the one version rule every app uses, and what isn't met shows in a line at the top
 of the bay, one row per toolkit: what it is and the file's blocks it brings that this station hasn't, its state in
 words, and the one install known to fit (**Install control 0.3.1**, **Update control to 0.4.0**; with several,
-**Install all**). A toolkit no index has offers **Find in Packages…** (the Launcher's Packages page); a newer major
+**Install all (2)**). A toolkit no index has offers **Find in Packages…** (the Launcher's Packages page); a newer major
 version than the file was made with is said and nothing is offered. Installing runs ``paperboat package install``
 in the background (a build can take minutes), the row showing its latest line meanwhile (*installing control 0.3.1:
 building control 0.3.1*), and restarts the station to load the blocks; a refusal says the resolver's words, with

@@ -165,23 +165,32 @@ A package's subsystems are add-ons of kind ``subsystem-library``: a folder of ``
 
 **Make a package from these…** makes one from your own subsystems:
 
-1. In **Show files** (the Files key beside the workspace, Ctrl Shift E), choose the ``.pss`` files: Ctrl or Cmd
+1. In **Show files** (the Files key in the bar's well, Ctrl Shift E), choose the ``.pss`` files: Ctrl or Cmd
    click adds or takes away one, Shift click takes the run from the last one pressed, and Shift ↑ ↓, Ctrl Space,
    Ctrl A and Escape do the same from the keys. A plain click still opens a file.
 2. Open the menu on one of them (a right click) and choose **Make a package from these…**; it says how many files.
-   The command search has it too while files are chosen.
+   On a file you haven't chosen, the menu is that file's alone. The command search (Ctrl K) has it too, greyed
+   while no file is chosen, with why: *choose files in Show files first: Shift or Ctrl click*.
 3. The dialog shows each file and what takes it (a file nothing takes is greyed), what it becomes
-   (``mytools/tank`` on the Subsystems shelf) and what it needs (the toolkits the files were saved with). **Add
-   files…** lists the folder's other files something takes (a ``.jl`` for Julia, say), unticked: tick those to put
-   in too. Name it; it starts at 0.1.0 and CC-BY-4.0, which you can change. A name you have a package of already
-   is warned of, with where yours came from (*A package named control is installed · from paperboat-index*): pick
-   another, or make it anyway and choose which to keep when it installs.
+   (``mytools/tank`` on the Subsystems shelf) and what it needs (the toolkits the files were saved with, each with
+   the files that use it). **Add files…** lists the folder's other files something takes (a ``.jl`` for Julia, say),
+   unticked: tick those to put in too. Name it: a-z, 0-9 and ``-``, and **Make package** stays off until the name is
+   one. It starts at 0.1.0. The licence starts at CC-BY-4.0 for subsystems alone (*subsystems: CC-BY-4.0; free,
+   always*), and at CC-BY-4.0 AND MIT when code goes in too (a Julia package, say); you can change it. What it
+   becomes is asked of ``paperboat package make --dry-run`` again as the name and the files change, and only the
+   latest answer counts. A name you have a package of already is warned of, with where yours came from (*A package
+   named control is installed · from paperboat-index*), for the name you typed last only: pick another, or make it
+   anyway and choose which to keep when it installs.
 4. **Where:** in a hub, its ``packages/<name>/`` (added to the hub's ``hub.toml``, so it travels with the hub);
-   otherwise a folder you choose. **Install it for me now** is on unless you turn it off.
+   otherwise a folder you choose (the window's folder dialog, or a path you type in a browser), the last one
+   remembered. **Install it for me now** is on unless you turn it off.
 
-**Make package** runs ``paperboat package make``, which copies the files and never moves them; one notification says
-how it went, with **Show in Packages** and **Save as .pbpkg…** (``paperboat package pack``, one file to share). A
-refusal is ``make``'s own words, and nothing is written.
+**Make package** runs ``paperboat package make``, which copies the files and never moves them, then
+``paperboat package install --from`` the folder it made when **Install it for me now** is on. One notification says
+how it went, with the install's latest line while it runs, and **Show in Packages** and **Save as .pbpkg…**
+(``paperboat package pack``, one file to share). An install that fails leaves the package made: the notification
+says *not installed*, with the install's words. A refusal of the make is ``make``'s own words, and nothing is
+written.
 
 A toolkit installed, updated or removed anywhere while a station runs (Paperboat Launcher › **Packages**,
 ``paperboat package install`` in a terminal, another app) is announced in the window: *Toolkit control
@@ -222,7 +231,7 @@ on the Flow, Ctrl / comments it out instead. The ones you use most:
 - Ctrl N, Ctrl O, Ctrl Shift O, Ctrl S, Ctrl Shift S: new flow, open a file, open a folder, save,
   save as.
 - Ctrl R: run; Esc: cancel the run.
-- Ctrl Shift E (or the folder key in the bar's well): the hub's files, over the Flow. A flow or a
+- Ctrl Shift E (or the Files key in the bar's well): **Show files**, the hub's files, over the Flow. A flow or a
   station opens here; another app's file opens in its app (this window turns into it, or a new one opens:
   Settings › General). Esc closes it.
 - Alt A: **Switch app…**, the apps running on this folder or hub and its recent files; Alt Left (or the
