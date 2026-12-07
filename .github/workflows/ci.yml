@@ -101,13 +101,13 @@ jobs:
       # a station's module (station.wasm, #256), built from the test station as it is and driven through the station
       # ABI by a native host on Wasmtime's C API
       - run: scripts/test_station_module.sh
+      # the SDK's second build and the toolkits' builds after their pinned downloads run with no network (unshare -rn):
+      # Ubuntu's AppArmor allows the user namespace only when told to
+      - run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
       # the same station against the installed WebAssembly SDK, as paperboat's build image builds it (paperboat#300)
       - run: scripts/test_wasm_sdk.sh
       # the optional toolkits in a station's module (paperboat#392): OSQP and OpenCV's subset, the three toolkits at
       # their releases, then the cart-pole's (control, optimization) and the opencv parts counter's modules, each run
-      # the builds after the pinned downloads run with no network (unshare -rn): Ubuntu's AppArmor allows the user
-      # namespace only when told to
-      - run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
           repository: paperboatlab/paperboat-examples

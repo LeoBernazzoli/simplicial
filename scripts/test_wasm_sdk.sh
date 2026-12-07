@@ -29,7 +29,14 @@ mv "$top/sdk" "$top/moved/sdk-elsewhere"
 cp -r engine/tests/module-station "$top/moved/station"
 # with no network where this machine lets an unprivileged user make a namespace without one (CI's runners do)
 offline=()
-if unshare -rn true 2>/dev/null; then offline=(unshare -rn); else echo "note: no unshare -rn here: the second build has the network" >&2; fi
+if unshare -rn true 2>/dev/null; then
+  offline=(unshare -rn)
+elif [ -n "${CI:-}" ]; then  # CI must show it offline (its job allows unprivileged user namespaces)
+  echo "FAIL: no unshare -rn under CI: the second build can't be shown offline (sysctl kernel.apparmor_restrict_unprivileged_userns=0)" >&2
+  exit 1
+else
+  echo "note: no unshare -rn here: the second build has the network" >&2
+fi
 again=$(PAPERBOAT_SDK="$top/moved/sdk-elsewhere" "${offline[@]}" scripts/build_station_module.sh "$top/moved/station" "$top/moved/build")
 one=$(sha256sum "$module" | cut -d' ' -f1) two=$(sha256sum "$again" | cut -d' ' -f1)
 echo "station.wasm from the SDK: $one, $two moved${offline:+ and offline}"
