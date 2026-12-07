@@ -77,9 +77,9 @@ struct PageError : std::runtime_error {
 // What a live run reads from its page as it goes: the keys held down, a changed variables list, a new speed. Each is
 // asked between steps or frames, as run() does (run.hpp).
 struct LiveRun {
-  KeysNow keys;
-  VariablesNow tune;
-  SpeedNow speed;
+  KeysNow keys = nullptr;
+  VariablesNow tune = nullptr;
+  SpeedNow speed = nullptr;
   bool paced = true;  // false: never paced in real time, whatever the settings (a headless --run)
 };
 
