@@ -2877,6 +2877,22 @@ TEST_CASE("the run's state stays at its end: no solver step past the stop time (
   CHECK(std::ranges::any_of(run.logs, [](const json& m) { return m.value("text", "") == "spring-1: v = 0.544, x = -0.8391"; }));
 }
 
+TEST_CASE("the run's finish log reads a Model as at the stop time, what it works out in derivatives() too (#114)") {
+  // a stopwatch on euler, dt 0.1 for 1 s: its state is x(1) = 1, and what its last derivatives() call saw is t = 1, not
+  // t = 0.9, the last step's start (01-smart-thermostat-python's ambient temperature, read one step early)
+  Collected out;
+  const json station = {{"objects", {{{"id", "watch-1"}, {"type", "stopwatch"}}}}};
+  const json graph = {{"nodes", {{{"id", "watch-1"}, {"type", "stopwatch"}}, {{"id", "g"}, {"type", "graph"}}}},
+                      {"edges", {{{"from", {"watch-1", "seen"}}, {"to", {"g", "in"}}}}}};
+  const core::Station spec{.engine = "test", .catalog = &spring_catalog(), .run = {.dt = 0.1, .duration = 1, .real_time = false}};
+  REQUIRE(core::run("r", graph, station, spec, out.emit(), nullptr, {}, {{"solver", "euler"}}) == "done");
+  std::vector<std::string> logs;
+  for (const auto& m : out.messages)
+    if (m["type"] == "log") logs.push_back(m.value("text", ""));
+  INFO(json(logs).dump());
+  CHECK(std::ranges::find(logs, "watch-1: seen = 1, x = 1") != logs.end());
+}
+
 TEST_CASE("an Integrator's reset is an event: on an adaptive solver it lands where the reset rises (#156 review)") {
   // A Number 1 into an Integrator reset by a Step at 1.03 s, on rk45 (steps of 0.2 s): y = t − 1.03 after it, exactly
   const json graph = {{"nodes", {{{"id", "one"}, {"type", "constant"}},

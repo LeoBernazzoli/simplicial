@@ -64,6 +64,19 @@ struct Spring final : tk::Model {
   double k;
 };
 
+// A stopwatch as a Model: x = t, and `seen`, the time of its last derivatives() call, which it reads out (as a
+// Python station's Model keeps what it works out there: 01-smart-thermostat-python's ambient temperature).
+struct Stopwatch final : tk::Model {
+  explicit Stopwatch(const tk::Values&) : Model({0.0}) {}
+  tk::solve::State derivatives(double t, const tk::solve::State&, const tk::Values&) const override {
+    seen = t;
+    return {1.0};
+  }
+  tk::Values read() const override { return {{"x", x()[0]}, {"seen", seen}}; }
+  std::vector<tk::Entity> entities(const std::string&, double) const override { return {}; }
+  mutable double seen = 0;
+};
+
 // A ball dropped from h0 onto the floor (#114): x = [height, velocity], x'' = −g. Its event is the floor
 // (height = 0); falling onto it, it bounces back at `e` times its speed.
 struct Ball final : tk::Model {
@@ -274,6 +287,13 @@ inline const tk::Registry& registry() {
                 .links = {},
                 .block = tk::BlockDef{.type = "spring", .label = "Spring", .kind = tk::Kind::Source,
                                       .inputs = {{"force"}}, .outputs = {{"x"}, {"v"}}}}));
+    out.add(tk::define_object<Stopwatch>(
+        "rig", {.type = "stopwatch",
+                .label = "Stopwatch",
+                .role = "body",
+                .props = {},
+                .links = {},
+                .block = tk::BlockDef{.type = "stopwatch", .label = "Stopwatch", .kind = tk::Kind::Source, .outputs = {{"x"}, {"seen"}}}}));
     out.add(tk::define_object<Spinner>("rig", {.type = "spinner", .label = "Spinner", .role = "body", .props = {}, .links = {}}));
     return out;
   }();

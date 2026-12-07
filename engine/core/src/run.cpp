@@ -1592,6 +1592,20 @@ std::optional<std::string> Run::advance() {
   // the run's end: its state stays there, never a solver step past it (#114)
   // (what steps itself took its last update above, as Simulink's discrete states at the final time do)
   if (settings_.duration > 0 && t0 >= settings_.duration - 1e-9 * std::max(1.0, settings_.duration)) {
+    // the continuous part evaluated once at the stop time, no step: what a Model works out in derivatives() (a
+    // room's ambient temperature) and the continuous blocks' outputs are the stop time's in the final log and scene,
+    // as Simulink computes its outputs at the final time; before #156 the step past the end did it
+    if (!continuous_.empty()) {
+      toolkit::solve::State x;
+      for (const auto& c : continuous_) {
+        const auto part = c.model ? c.model->x() : c.block->block->state();
+        x.insert(x.end(), part.begin(), part.end());
+      }
+      toolkit::solve::State dx(x.size(), 0.0);
+      derivatives_into(t0, x, dx);
+      put_states(x);
+      ctx_.t = t0;
+    }
     ctx_.dt = 0;
     return ended;
   }
