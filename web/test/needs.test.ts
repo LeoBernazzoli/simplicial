@@ -3,9 +3,9 @@
 // its blocks lqr, kalman"); the title counts what is unmet.
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { needShown, type NeedCheck } from "@paperboatlab/ui/packages";
+import { needShown, refusedWork, type NeedCheck } from "@paperboatlab/ui/packages";
 import type { BlockDef, SubsystemFile, ToolkitStatus } from "../src/protocol.ts";
-import { needRows, needsText, needsTitle, pssNeeds, refusedRows, refusedText, refusedWords } from "../src/needs.ts";
+import { needRows, needsText, needsTitle, pssNeeds, refusedRows, refusedText } from "../src/needs.ts";
 
 const node = (id: string, type: string) => ({ id, type, params: {} });
 const file = (more: Partial<SubsystemFile> = {}): SubsystemFile => ({
@@ -46,9 +46,15 @@ test("the title counts what is unmet, and names it when it is one; the line says
 });
 
 test("a refusal in the resolver's words, as the mockup says it: its reason, not the CLI's own lead-in again", () => {
-  assert.equal(refusedWords("control", "paperboat: control can't be installed: ControlSystems 1.10 needs Polynomials 4\nyou have 3.2 (from mpc)\nmore\n"),
+  // the kit's words (paperboat-ui#221), as Simplicial said them
+  assert.equal(refusedWork("control", "paperboat: control can't be installed: ControlSystems 1.10 needs Polynomials 4\nyou have 3.2 (from mpc)\nmore\n").text,
     "can't be installed · ControlSystems 1.10 needs Polynomials 4; you have 3.2 (from mpc) · nothing was changed");
-  assert.equal(refusedWords("control", "no network"), "can't be installed · no network · nothing was changed");
+  assert.equal(refusedWork("control", "no network").text, "can't be installed · no network · nothing was changed");
+});
+
+test("the CLI's own refusal reads once: its reason, not its lead-in and nothing was changed: again (paperboat-ui#221)", () => {
+  const why = "paperboat: control can't be installed: it conflicts with your packages, or can't be resolved; nothing was changed:\nControlSystems 1.10 needs Polynomials 4\n";
+  assert.equal(refusedWork("control", why).text, "can't be installed · ControlSystems 1.10 needs Polynomials 4 · nothing was changed");
 });
 
 test("a check the CLI refused (one range it can't read refuses the list, #330): every row failed, in its words, nothing offered", () => {

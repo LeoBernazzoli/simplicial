@@ -20,7 +20,7 @@ import {
 } from "@paperboatlab/ui";
 import { useUndo } from "@paperboatlab/ui/canvas";
 import type { FileEntry } from "@paperboatlab/ui/files";
-import { NeedsNotice, needShown, type NeedRow } from "@paperboatlab/ui/packages";
+import { NeedsNotice, useNeeds, type NeedRow } from "@paperboatlab/ui/packages";
 import { ConnectHub, OpenFile, SaveFile, type Hub } from "@paperboatlab/ui/hub";
 import {
   AppSwitcher, AskOpen, HubFiles, Morph, Start, useSettings, TypedPath, Unsaved, WorkspaceWell, baseName, fileMenu, hubCommands, openAnywhere, openElsewhere, recentFor, recentMenu, shell, switchItems, tilde, useOpening,
@@ -48,7 +48,7 @@ import { subsystemCards, type SubsystemCard } from "./flow/librarySearch.ts";
 import { toFlow, toGraph } from "./flow/flowGraph.ts";
 import { MaskDialog } from "./flow/MaskDialog.tsx";
 import { buildPss, neededToolkits, outsideRefs, parsePss, pssFrom, resolveMasks } from "./flow/pss.ts";
-import { needRows, needsText, needsTitle, pssNeeds, refusedRows, refusedText, refusedWords } from "./needs.ts";
+import { needRows, needsText, needsTitle, pssNeeds, refusedRows, refusedText } from "./needs.ts";
 import { MakePackage } from "./MakePackage.tsx";
 import { MAKE_LABEL, MAKE_WHY, makeItem } from "./make.ts";
 import { collapseLinks, expandLink, linkGroup, relinked, resolveLinks, sha256, type LinkNote } from "./flow/pssLinks.ts";
@@ -136,6 +136,9 @@ const READ_ONLY = "An example is read-only: copy it to change it";
 const words = (names: string[]) => names.length < 2 ? names.join("") : `${names.slice(0, -1).join(", ")} and ${names.at(-1)}`;
 const fmt = (v: unknown) => (typeof v === "number" ? formatNumber(v) : String(v));
 
+/** A row of a .pss's NeedsNotice; `refused`: the CLI refused the whole check (#330), so the notice says it couldn't. */
+type FileNeed = NeedRow & { refused?: boolean };
+
 export function App({ settings: loaded }: { settings: LoadedSettings }) {
   const { state, send, log, open: openFlow, replay } = useEngine(URL_);
   const notes = useToasts();
@@ -159,7 +162,6 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
   useEffect(() => writeStored("simplicial.page", page), [page]);
   useEffect(() => writeStored("simplicial.hidden", hidden), [hidden]);
   const [consoleOpen, setConsoleOpen] = useState(false);
-  const [fileNeeds, setFileNeeds] = useState<{ file: string; f: SubsystemFile; rows: NeedRow[]; refused?: boolean }[]>([]);  // NeedsNotice, a .pss each
   const [search, setSearch] = useState<null | { at?: { x: number; y: number } }>(null);
   const [library, setLibrary] = useState(false);  // the block library, from the Flow's Add block
   const [shelf, setShelf] = useState<SubsystemCard[]>([]);  // its Subsystems shelf, read each time it opens
@@ -770,56 +772,30 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
   /** The canvas as `g` (a flow's places on the whole canvas). */
   const show = (g: Graph) => { const r = fromGraph(g, state.blocks); setNodes(r.nodes); setEdges(r.edges); };
   /** What a .pss needs and you haven't (paperboat#259, #282): the kit's NeedsNotice at the top of the bay, a row per
-   *  toolkit from `paperboat package check`, each with the one install known to fit. It replaces #237's toast. A file
-   *  checked again (opened again) shows it again; hiding lasts until then. */
-  const checkFile = async (what: string, f: SubsystemFile) => {
-    const asked = pssNeeds(f);
-    if (!asked.length) return;
-    const checks = await checkNeeds(asked);
-    if (!checks) return;
-    if (!Array.isArray(checks)) {  // the CLI refused the list: every row says so, in its words (#330)
-      const rows = refusedRows(asked, checks.refused);
-      setFileNeeds((all) => [...all.filter((n) => n.file !== what), { file: what, f, rows, refused: true }]);
-      return;
-    }
-    const fresh = needRows(checks, f, state.toolkits, state.blocks);
-    setFileNeeds((all) => {
-      // an install at work stays at work (it goes on in the background: a check meanwhile, the file opened again or the
-      // station's toolkits changing, never wipes its progress); a refusal stays said while the need is still unmet
-      const was = all.find((n) => n.file === what && !n.refused)?.rows ?? [];  // not a refused check's "couldn't be checked"
-      const rows = fresh.map((r) => {
-        const work = was.find((x) => x.name === r.name)?.work;
-        return { ...r, ...(work && (work.state === "working" || (work.state === "failed" && r.state !== "ok")) ? { work } : {}) };
-      });
-      return [...all.filter((n) => n.file !== what), ...(needShown(rows).length ? [{ file: what, f, rows }] : [])];
-    });
-  };
-  const setWork = (file: string, name: string, work: NeedRow["work"]) =>
-    setFileNeeds((all) => all.map((n) => (n.file !== file ? n : { ...n, rows: n.rows.map((r) => (r.name === name ? { ...r, work } : r)) })));
-  /** Install what the rows offer, one after another; a toolkit loads when the station starts, so it restarts once. */
-  const installNeeds = async (file: string, rows: NeedRow[]) => {
-    let any = false;
-    for (const r of rows) {
-      const i = r.install!;
-      setWork(file, r.name, { state: "working", text: `installing ${i.package} ${i.version}…` });
-      try {
-        await installPackage(i.package, i.version, (line) => setWork(file, r.name, { state: "working", text: `installing ${i.package} ${i.version}: ${line}` }));
-        any = true;
-        setWork(file, r.name, { state: "done", text: `installed ${i.version} · restarting the station…` });
-      } catch (e) {
-        const why = e instanceof Error ? e.message : String(e);
-        setWork(file, r.name, { state: "failed", text: refusedWords(i.package, why), why });
-      }
-    }
-    if (any) restartStation();
-  };
+   *  toolkit from `paperboat package check`, each with the one install known to fit. It replaces #237's toast. The kit's
+   *  useNeeds holds the rows per file, runs the installs and keeps their work; a file checked again (opened again) shows
+   *  it again, and hiding lasts until then. */
+  const fileNeeds = useNeeds<FileNeed, SubsystemFile>({
+    check: async (_what, f) => {
+      const asked = pssNeeds(f);
+      if (!asked.length) return null;
+      const checks = await checkNeeds(asked);
+      if (!checks) return null;
+      // the CLI refused the list: every row says so, in its words (#330)
+      if (!Array.isArray(checks)) return refusedRows(asked, checks.refused).map((r) => ({ ...r, refused: true }));
+      return needRows(checks, f, state.toolkits, state.blocks);
+    },
+    // a toolkit loads when the station starts, so it restarts once, after the installs
+    install: async (r, { line }) => {
+      await installPackage(r.install!.package, r.install!.version, line);
+      return `installed ${r.install!.version} · restarting the station…`;
+    },
+    after: () => restartStation(),
+  });
+  const checkFile = (what: string, f: SubsystemFile) => fileNeeds.ask(what, f);
   // the toolkits changed (an install here or anywhere, the station back after its restart): each notice checked again,
   // so a met row ticks and the line goes once all are; not while one of its installs is at work
-  const fileNeedsNow = useRef(fileNeeds);
-  fileNeedsNow.current = fileNeeds;
-  useEffect(() => {
-    for (const n of fileNeedsNow.current) if (!n.rows.some((r) => r.work?.state === "working")) void checkFile(n.file, n.f);
-  }, [state.toolkits]);  // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => fileNeeds.recheck(), [state.toolkits]);  // eslint-disable-line react-hooks/exhaustive-deps
   /** A refusal's Details: all the CLI said, in the Console. */
   const needDetails = (r: NeedRow) => {
     for (const line of (r.work?.why ?? "").split("\n").filter(Boolean)) log("error", line);
@@ -1103,11 +1079,11 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
             {ws && <HubFiles open={fly} onClose={() => setFly(false)} name={ws.name} load={() => listHub(rootOf(ws)!)} active={file?.path} onOpen={openHubFile}
               menu={filesMenu} onSelect={(c) => setChosenFiles(c.filter((e) => e.kind === "file").map((e) => e.path))} />}
             {opened && <ExampleBanner name={opened.name} folder={opened.to && tilde(opened.to, userHome)} onCopy={() => void copyExampleTo()} />}
-            {fileNeeds.map((n) => (
-              <NeedsNotice key={n.file} title={needsTitle(n.file, n.rows)} text={n.refused ? refusedText(n.rows) : needsText(n.rows)} needs={n.rows}
-                onInstall={(r) => void installNeeds(n.file, [r])} onInstallAll={(rs) => void installNeeds(n.file, rs)}
+            {fileNeeds.notices.map((n) => (
+              <NeedsNotice key={n.key} title={needsTitle(n.key, n.rows)} text={n.rows.some((r) => r.refused) ? refusedText(n.rows) : needsText(n.rows)} needs={n.rows}
+                onInstall={(r) => void fileNeeds.install(n.key, [r])} onInstallAll={(rs) => void fileNeeds.install(n.key, rs)}
                 onFind={() => void openPackages().catch((e) => failed("Can't open the Launcher", e))} onDetails={needDetails}
-                onHide={() => setFileNeeds((all) => all.filter((x) => x.file !== n.file))} />
+                onHide={() => fileNeeds.hide(n.key)} />
             ))}
             {showStart && (
               <div className="panel start-card">

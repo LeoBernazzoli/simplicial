@@ -34,15 +34,6 @@ export const needsText = (rows: NeedCheck[]) => (unmet(rows).length === 1
   ? "Its blocks stay as lost blocks until it is installed; installing restarts the station to load them."
   : "Their blocks stay as lost blocks until they are installed; installing restarts the station to load them.");
 
-/** A refused install on its row, as the mockup words it: "can't be installed · <the resolver's reason> · nothing was
- *  changed". The reason is the CLI's first two lines, without its own "paperboat: control can't be installed:" lead-in;
- *  Details has all of it. */
-export function refusedWords(name: string, why: string): string {
-  const lines = why.split("\n").map((l) => l.trim()).filter(Boolean).slice(0, 2)
-    .map((l) => l.replace(/^paperboat:\s*/, "").replace(new RegExp(`^${name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")} can't be installed:\\s*`), ""));
-  return `can't be installed · ${lines.join("; ")} · nothing was changed`;
-}
-
 /** The check refused the whole list (simplicial#330: one range it can't read, `^0.1`, refuses them all): a row per need,
  *  each failed with the CLI's words ("couldn't be checked · meshop: '^0.1' isn't a range Paperboat reads"), nothing
  *  offered, and all it said under Details. Never no notice at all. */

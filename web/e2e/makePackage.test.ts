@@ -90,7 +90,7 @@ else process.exit(1);
 
     // the kit's dialog: each file and what takes it, what it becomes, what it needs; Where is the folder made into last
     await until("the dialog", `document.querySelector(".make-package")?.textContent.includes("Make a package from 2 files")`);
-    await until("what takes each", `[...document.querySelectorAll(".make-package .make-file")].filter((f) => f.textContent.includes("Subsystems")).length === 2`);
+    await until("what takes each", `[...document.querySelectorAll(".make-package .make-files .choice-row")].filter((f) => f.textContent.includes("Subsystems")).length === 2`);
     // a name you have a package of already: warned, from where it came; another name, no warning
     const name = `document.querySelector(".make-package .make-name input")`;
     await run(`${name}.focus()`);
@@ -103,11 +103,11 @@ else process.exit(1);
 
     // Add files…: the folder's other files something takes (fit.jl), unticked; notes.txt nothing takes, so not listed
     await mouse(`[...document.querySelectorAll(".make-package button")].find((b) => b.textContent.includes("Add files…"))`);
-    const fit = `[...document.querySelectorAll(".make-package .make-file")].find((f) => f.textContent.includes("src/fit.jl"))`;
+    const fit = `[...document.querySelectorAll(".make-package .make-files .choice-row")].find((f) => f.textContent.includes("src/fit.jl"))`;
     await until("fit.jl added", fit);
     assert.match(await run<string>(`${fit}.textContent`), /Julia package/);
     assert.equal(await run<boolean>(`${fit}.querySelector("input").checked`), false, "added unticked");
-    assert.equal(await run<number>(`document.querySelectorAll(".make-package .make-file").length`), 3, "notes.txt isn't listed");
+    assert.equal(await run<number>(`document.querySelectorAll(".make-package .make-files .choice-row").length`), 3, "notes.txt isn't listed");
     await until("what it becomes", `document.querySelector(".make-package")?.textContent.includes("mytools/level-controller, mytools/tank")`);
     const text = await run<string>(`document.querySelector(".make-package").textContent`);
     assert.match(text, /Subsystems · Simplicial/);

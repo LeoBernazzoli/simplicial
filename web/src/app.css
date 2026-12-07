@@ -84,9 +84,9 @@ body { background: var(--surface-ground); color: var(--text); font: var(--size-s
 /* narrowest (960 px at 125 %): no time (the key at rest has it), the speed under ⋯ */
 :where(.notch-content[data-drop~="tight"]) .run-player .run-time, :where(.notch-content[data-drop~="tight"]) .run-player > .sep:first-of-type { display: none; }
 :where(.notch-content[data-drop~="tight"]) .run-player .run-speed { display: none; }
-/* a failure keeps its words (16 characters, or all of a shorter one) while the fidelity, the keys' words and the speed drop
-   first; a length, not a percentage, so the content's own width counts it (a percentage of the content is cyclic, counted as 0) */
-.run-player .run-status.status-failed { flex: 1; min-width: 16ch; min-width: calc-size(max-content, min(size, 16ch)); overflow: hidden; text-overflow: ellipsis; font: var(--size-xs) var(--font-mono); color: var(--danger-text); }
+/* a failure is the kit's NotchError: it keeps 16 characters (all of a shorter one) while the fidelity, the keys' words and
+   the speed drop first, and gives way only at tight; here it takes the line's room */
+.run-player .notch-error { flex: 1; }
 .run-player .key[aria-pressed="true"] { color: var(--accent-text); }
 .run-player .select-wrap { flex: none; min-width: 66px; }  /* wider for a custom speed (12.35×): never cut */
 /* the speed a step further from the line than the notch's gap: 16 px (--space-4), its thumb never at the well */

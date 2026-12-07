@@ -605,11 +605,11 @@ test("a failed run keeps its words in a narrow notch: the fidelity and the keys'
   await openNotch(page);
   await page.click(".notch-content .key.primary", "Run");
   // the variable block names a variable the station has none of: it fails, and the run with it
-  await until("the run failed", `document.querySelector(".notch-full .run-status.status-failed")`, 40000);
+  await until("the run failed", `document.querySelector(".notch-full .notch-error")`, 40000);
   await openNotch(page);
   await sleep(600);  // it rises, then widens
   const measure = () => run<{ sw: number; cw: number; drop: string; whole: boolean; fits: boolean; width: number; ch16: number; text: string }>(`(() => {
-    const c = document.querySelector(".notch-content"), f = c.querySelector(".run-status.status-failed");
+    const c = document.querySelector(".notch-content"), f = c.querySelector(".notch-error");
     const probe = document.createElement("span");
     probe.style.cssText = "position: absolute; visibility: hidden; width: 16ch";
     f.append(probe);

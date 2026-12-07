@@ -60,11 +60,16 @@ test("a .pss's needs: the notice, a refused install and its Details, an install 
     const { cmd, run, until, click } = page;
     for (let i = 0; i < 80; i++) { try { await fetch(`http://127.0.0.1:${web}/`); break; } catch { await sleep(250); } }
     await cmd("Page.navigate", { url: `http://127.0.0.1:${web}/?station=ws://localhost:${station}&open=:lift.psf` });
-    // SIMPLICIAL_E2E_SHOTS=<folder>: the notice as the mockup shows it, to compare
+    // SIMPLICIAL_E2E_SHOTS=<folder>: the notice as the mockup shows it, light and dark, to compare
     const shot = async (what: string) => {
       if (!process.env.SIMPLICIAL_E2E_SHOTS) return;
-      const { result } = await cmd("Page.captureScreenshot", { format: "png" }) as { result?: { data?: string } };
-      fs.writeFileSync(path.join(process.env.SIMPLICIAL_E2E_SHOTS, `needs-${what}.png`), Buffer.from(result?.data ?? "", "base64"));
+      for (const scheme of ["light", "dark"]) {
+        await cmd("Emulation.setEmulatedMedia", { features: [{ name: "prefers-color-scheme", value: scheme }] });
+        await sleep(800);  // the theme's cross-fade
+        const { result } = await cmd("Page.captureScreenshot", { format: "png" }) as { result?: { data?: string } };
+        fs.writeFileSync(path.join(process.env.SIMPLICIAL_E2E_SHOTS, `needs-${what}${scheme === "dark" ? "-dark" : ""}.png`), Buffer.from(result?.data ?? "", "base64"));
+      }
+      await cmd("Emulation.setEmulatedMedia", { features: [{ name: "prefers-color-scheme", value: "light" }] });
     };
     const notice = `document.querySelector(".needs-notice")`;
     await until("the notice", notice, 40000);

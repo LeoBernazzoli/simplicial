@@ -5,7 +5,7 @@
 // settings) and ⋯ (the next run's length and ∞, loop, Run settings…). It never covers the Flow's canvas tools; the
 // minimap steps aside when there is no room.
 import { useEffect, useRef, useState, type Ref } from "react";
-import { Key, Notch, NotchChip, NotchSep, NotchTime, Popover, Select, type NotchAvoid, type NotchHandle } from "@paperboatlab/ui";
+import { Key, Notch, NotchChip, NotchError, NotchSep, NotchTime, Popover, Select, type NotchAvoid, type NotchHandle } from "@paperboatlab/ui";
 import type { RunState } from "./engine.ts";
 import type { RunSettings } from "./protocol.ts";
 import { REPLAY_SPEEDS, type Playback, type ReplayState } from "./replay.ts";
@@ -132,7 +132,7 @@ export function RunNotch(p: RunNotchProps) {
           {timeline && <Key kind="quiet" round icon={playing ? "debug-pause" : "play"} label={playing ? "Pause the replay" : "Replay the run"} onClick={() => p.controls.play(!playing)} />}
           {/* Pause and Step for a run in progress go here once paperboat/0 has run.pause and run.step (simplicial#204) */}
           <NotchSep />
-          {failure ? <span className="run-status status-failed" title={p.failed}>{p.failed ?? "failed"}</span> : <>
+          {failure ? <NotchError title={p.failed}>{p.failed ?? "failed"}</NotchError> : <>
             <NotchTime className="run-time" value={time.toFixed(digits)} unit={`/ ${duration > 0 || timeline ? `${+to.toFixed(digits)} s` : "∞"}`} />
             <RunLine from={from} to={to} time={time} playing={playing} controls={timeline ? p.controls : undefined} />
           </>}
