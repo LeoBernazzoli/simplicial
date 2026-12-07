@@ -168,7 +168,7 @@ the discrete state and its names, ``events`` and ``on_event`` (F3,
 The station ABI
 ~~~~~~~~~~~~~~~
 
-``paperboat/system.h`` (``PB_SYSTEM_ABI 1``) is what a station module exports, so Simplicial's station host
+``paperboat/system.h`` (``PB_SYSTEM_ABI 2``) is what a station module exports, so Simplicial's station host
 and JulixBase.jl run a station's systems and flows (`simplicial#256
 <https://github.com/paperboatlab/simplicial/issues/256>`_). It is plain C; the run core implements it in
 ``core/src/system.cpp``, and a native build has it too, for tests and native hosts.
@@ -243,8 +243,37 @@ t = 0 from its start with every input at 0 (a ``NumericModel``'s ``event_count()
 - Only a run on the clock is supported. A Step flow, a run-once or a station's own executor gives
   ``PB_E_UNSUPPORTED``.
 
+**The Station page** (ABI 2, `paperboat#301 <https://github.com/paperboatlab/paperboat/issues/301>`_) is what
+Paperboat's station host serves from a module. The host keeps the protocol (``Session``: the socket, the station and
+variables the page set, the batching of samples, run records); the module computes every answer, with the same
+code as a station's own process (``core::Page``, ``core/page.hpp``). ABI 1's calls are unchanged.
+
+- ``pb_page_new(psf)`` makes a page over the open station, with the flow file it was started with (``--psf``, or
+  nothing), and ``pb_page_free`` drops it.
+- ``pb_page_info`` and ``pb_page_hello`` give what the handshake needs (the engine, domain, run settings and their
+  ``mode``, the starter station and variables; the station view, flows, catalog and starter graph).
+- ``pb_page_show(station, variables, report)`` gives ``{"messages": [...]}``: the scene, after a ``variables.values``
+  when ``report``. ``pb_page_values`` gives the variables' values, ``pb_page_analyse`` an ``analysis.result`` and
+  ``pb_page_flow_start`` a flow file's start. A station or variables that don't resolve give
+  ``{"error", "kind", "at"}`` (``kind``: ``variables`` or ``station``), a flow file that can't be read ``{"error"}``.
+- ``pb_page_run(page, id, graph, station, variables, settings, paced)`` is a whole run in one call, as the
+  station's own ``core::run``: Step flows, run-once and a station's executor too. It returns ``PB_OK`` when it is
+  done, ``PB_CANCELLED`` when the host stopped it and ``PB_E_FAILED`` when it failed. ``paced`` 0 never paces in
+  real time (a headless ``--run``); otherwise the run's settings say, and the module sleeps through WASI's clock.
+- As it runs, the module calls the host's imports with the run's handle: ``paperboat_host.emit(run, text,
+  size)`` with each message as JSON, ``paperboat_host.records(run, count)`` with each batch of samples (read
+  as ``pb_run_records``' are, with ``pb_run_record_data``, ``pb_run_values``, ``pb_run_text`` and
+  ``pb_run_name``), and ``paperboat_host.poll(run)`` between steps or frames, which returns non-zero to stop the
+  run. During a poll the host gives the run what the page sent: ``pb_page_keys(run, keys)`` (a JSON list of key
+  codes held down), ``pb_page_tune(run, variables)`` and ``pb_page_speed(run, speed)``.
+- A record whose ``kind`` has ``PB_RECORD_INDEX`` set has a whole index for ``t`` (a run-once Graph by index); the
+  host writes it as an integer, as the station's own ``signal`` message does.
+- A native host gives the three functions with ``pb_set_page_host``; a module's entry gives its imports.
+  A host that calls only systems and stepped runs (JulixBase.jl) still links the three imports, with functions
+  that do nothing (``poll`` returning 0): the module imports them whether or not a page runs.
+
 ``system_test.cpp`` drives the ABI as a host would. A flow's records and messages are a ``SteppedRun``'s, field
-for field. A system fed a held table gives the bits of a flow with a Number, and ``y`` is ``pb_system_g`` at
+for field; a page's answers and its run's messages and records are those of the station's own page. A system fed a held table gives the bits of a flow with a Number, and ``y`` is ``pb_system_g`` at
 each step. It also covers the callback, every refusal, natively and under Wasmtime.
 
 The station module
@@ -280,7 +309,8 @@ Simplicial's station host and JulixBase.jl both run (`simplicial#256
   ``Station`` for the ABI instead of serving. ``load_descriptor_file`` reads the descriptor text the host handed
   in, so the module reads no file.
 - **What it exports:** ``memory``, ``_initialize`` and the station ABI, nothing else.
-- **What it imports:** ``paperboat_host.input`` (the host's u(t) for a callback input) and WASI. A host gives WASI
+- **What it imports:** ``paperboat_host.input`` (the host's u(t) for a callback input), ``paperboat_host.emit``,
+  ``.records`` and ``.poll`` (a page's run, ABI 2) and WASI. A host gives WASI
   with no files, no environment, no preopened directories and no arguments, and keeps stderr for the station's
   own messages. The C library still imports WASI's file, clock and random functions, but with nothing given
   they find nothing.

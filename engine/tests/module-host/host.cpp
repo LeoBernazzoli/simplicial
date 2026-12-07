@@ -1,7 +1,8 @@
 // The station module's test host (#256): loads a station.wasm in Wasmtime through its C API, as Simplicial's
 // station host (paperboat#301) and JulixBase.jl will, and drives the station ABI (paperboat/system.h): a system's
-// names, f and g, a flow run, a system run fed a table and one fed this host's callback. The module computes
-// every number; this host only compares bits.
+// names, f and g, a flow run, a system run fed a table and one fed this host's callback, and the Station page's
+// calls (ABI 2): a page's run through paperboat_host.emit, .records and .poll, stopped when the host says. The module
+// computes every number; this host only compares bits.
 //
 // usage: module_host <station.wasm> <descriptor.toml>   (the test station: engine/tests/module-station)
 #include <wasi.h>
@@ -70,6 +71,22 @@ wasm_trap_t* host_input(void*, wasmtime_caller_t*, const wasmtime_val_t* args, s
   return nullptr;
 }
 
+class Module;
+
+// The Station page's host (ABI 2): a page run's messages, its scope's records and its polls, as the module gave them.
+struct PageHost {
+  std::vector<std::string> messages;
+  std::vector<double> levels, times;
+  int polls = 0;
+  int stop_after = 0;  // > 0: the poll that stops the run
+  int32_t keys_answer = PB_E_STATE;  // what pb_page_keys said, called back into the module during a poll
+};
+PageHost page_host;
+
+wasm_trap_t* host_emit(void* env, wasmtime_caller_t* caller, const wasmtime_val_t* args, size_t, wasmtime_val_t*, size_t);
+wasm_trap_t* host_records(void* env, wasmtime_caller_t* caller, const wasmtime_val_t* args, size_t, wasmtime_val_t*, size_t);
+wasm_trap_t* host_poll(void* env, wasmtime_caller_t* caller, const wasmtime_val_t* args, size_t, wasmtime_val_t* results, size_t);
+
 // A station module, instantiated: its exports by name, its memory.
 class Module {
  public:
@@ -94,6 +111,16 @@ class Module {
                                                    wasm_valtype_new_f64());
     check(wasmtime_linker_define_func(linker_, "paperboat_host", 14, "input", 5, input, host_input, nullptr, nullptr), "define input");
     wasm_functype_delete(input);
+    // ABI 2: emit(run, text, size), records(run, count), poll(run) -> stop
+    wasm_functype_t* emit = wasm_functype_new_3_0(wasm_valtype_new_i32(), wasm_valtype_new_i32(), wasm_valtype_new_i32());
+    check(wasmtime_linker_define_func(linker_, "paperboat_host", 14, "emit", 4, emit, host_emit, this, nullptr), "define emit");
+    wasm_functype_delete(emit);
+    wasm_functype_t* records = wasm_functype_new_2_0(wasm_valtype_new_i32(), wasm_valtype_new_i32());
+    check(wasmtime_linker_define_func(linker_, "paperboat_host", 14, "records", 7, records, host_records, this, nullptr), "define records");
+    wasm_functype_delete(records);
+    wasm_functype_t* poll = wasm_functype_new_1_1(wasm_valtype_new_i32(), wasm_valtype_new_i32());
+    check(wasmtime_linker_define_func(linker_, "paperboat_host", 14, "poll", 4, poll, host_poll, this, nullptr), "define poll");
+    wasm_functype_delete(poll);
     wasm_trap_t* trap = nullptr;
     check(wasmtime_linker_instantiate(linker_, context_, module_, &instance_, &trap), "instantiate");
     if (trap) throw std::runtime_error("instantiate: " + message_of(nullptr, trap));
@@ -127,6 +154,14 @@ class Module {
     return result;
   }
   int32_t i32(const char* name, std::initializer_list<wasmtime_val_t> args) { return call(name, args)->of.i32; }
+
+  // A host function's caller: calls into the module go through its context while the host function runs.
+  struct Inside {
+    Module& m;
+    wasmtime_context_t* outer;
+    Inside(Module& module, wasmtime_caller_t* caller) : m(module), outer(module.context_) { m.context_ = wasmtime_caller_context(caller); }
+    ~Inside() { m.context_ = outer; }
+  };
 
   uint8_t* data() { return wasmtime_memory_data(context_, &memory_); }
   // Bytes into the module's memory (pb_alloc): their address there.
@@ -177,6 +212,43 @@ class Module {
 };
 
 using M = Module;
+
+wasm_trap_t* host_emit(void* env, wasmtime_caller_t* caller, const wasmtime_val_t* args, size_t, wasmtime_val_t*, size_t) {
+  Module& m = *static_cast<Module*>(env);
+  const Module::Inside inside(m, caller);
+  page_host.messages.emplace_back(reinterpret_cast<const char*>(m.data() + args[1].of.i32), static_cast<size_t>(args[2].of.i32));
+  return nullptr;
+}
+
+wasm_trap_t* host_records(void* env, wasmtime_caller_t* caller, const wasmtime_val_t* args, size_t, wasmtime_val_t*, size_t) {
+  Module& m = *static_cast<Module*>(env);
+  const Module::Inside inside(m, caller);
+  const int32_t run = args[0].of.i32, n = args[1].of.i32;
+  const int32_t records = m.i32("pb_run_record_data", {M::I(run)}), values = m.i32("pb_run_values", {M::I(run)});
+  for (int32_t i = 0; i < n; ++i) {
+    const pb_record rec = m.record(records, static_cast<size_t>(i));
+    EXPECT(m.text(m.i32("pb_run_name", {M::I(run), M::I(static_cast<int32_t>(rec.node))})) == "scope");
+    EXPECT(rec.kind == PB_RECORD_NUMBER);
+    page_host.levels.push_back(m.f64(values, rec.first));
+    page_host.times.push_back(rec.t);
+  }
+  return nullptr;
+}
+
+wasm_trap_t* host_poll(void* env, wasmtime_caller_t* caller, const wasmtime_val_t* args, size_t, wasmtime_val_t* results, size_t) {
+  Module& m = *static_cast<Module*>(env);
+  const Module::Inside inside(m, caller);
+  ++page_host.polls;
+  if (page_host.polls == 1) {  // the keys held down, given back into the module as the run asks
+    const std::string keys = R"(["Space"])";
+    const int32_t at = m.put(keys);
+    page_host.keys_answer = m.i32("pb_page_keys", {M::I(args[0].of.i32), M::I(at), M::I(static_cast<int32_t>(keys.size()))});
+    m.free(at);
+  }
+  results[0].kind = WASMTIME_I32;
+  results[0].of.i32 = page_host.stop_after > 0 && page_host.polls >= page_host.stop_after ? 1 : 0;
+  return nullptr;
+}
 
 int32_t system_new(Module& m, const std::string& type, const std::string& props) {
   const int32_t t = m.put(type), p = m.put(props);
@@ -305,6 +377,41 @@ int main(int argc, char** argv) {
     EXPECT(callbacks > 0);
     EXPECT(fed.size() == 101);
     for (const auto& [at, out] : fed) EXPECT(same_bits(out[2], 2 * at));
+
+    // ABI 2, the Station page: a page over the open station, its handshake, and the same flow as a page's run, its
+    // records through paperboat_host.records: the flow's levels, bit for bit
+    const int32_t page = m.i32("pb_page_new", {M::I(0), M::I(0)});
+    if (page <= 0) throw std::runtime_error("pb_page_new: " + m.error());
+    EXPECT(m.text(m.i32("pb_page_hello", {M::I(page)})).find("\"catalog\"") != std::string::npos);
+    EXPECT(m.text(m.i32("pb_page_info", {M::I(page)})).find("\"mode\":\"clock\"") != std::string::npos);
+    const std::string id = "run-page";
+    const int32_t pid = m.put(id);
+    const auto page_run = [&] {
+      return m.i32("pb_page_run", {M::I(page), M::I(pid), M::I(static_cast<int32_t>(id.size())), M::I(g), M::I(static_cast<int32_t>(graph.size())),
+                                   M::I(st), M::I(static_cast<int32_t>(station.size())), M::I(0), M::I(0), M::I(0), M::I(0), M::I(0)});
+    };
+    const int32_t ran = page_run();
+    if (ran != PB_OK) throw std::runtime_error("pb_page_run: " + std::to_string(ran) + ": " + m.error());
+    EXPECT(page_host.keys_answer == PB_OK);
+    EXPECT(page_host.polls > 10);
+    EXPECT(page_host.levels.size() == levels.size());
+    for (size_t i = 0; i < levels.size() && i < page_host.levels.size(); ++i)
+      if (!same_bits(page_host.levels[i], levels[i]) || !same_bits(page_host.times[i], times[i])) {
+        std::fprintf(stderr, "record %zu: the page run's level %.17g at %.17g, the flow's %.17g at %.17g\n", i, page_host.levels[i],
+                     page_host.times[i], levels[i], times[i]);
+        ++failures;
+        break;
+      }
+    EXPECT(!page_host.messages.empty() && page_host.messages.back().find("\"run.finished\"") != std::string::npos);
+    EXPECT(!page_host.messages.empty() && page_host.messages.back().find("\"done\"") != std::string::npos);
+
+    // the host stops it at its 20th poll: PB_CANCELLED, and the run says so
+    page_host = PageHost{.stop_after = 20};
+    EXPECT(page_run() == PB_CANCELLED);
+    EXPECT(page_host.polls == 20);
+    EXPECT(page_host.levels.size() < levels.size());
+    EXPECT(!page_host.messages.empty() && page_host.messages.back().find("\"cancelled\"") != std::string::npos);
+    EXPECT(m.i32("pb_page_free", {M::I(page)}) == PB_OK);
   } catch (const std::exception& e) {
     std::fprintf(stderr, "module_host: %s\n", e.what());
     return 1;
@@ -313,6 +420,6 @@ int main(int argc, char** argv) {
     std::fprintf(stderr, "module_host: %d check(s) failed\n", failures);
     return 1;
   }
-  std::printf("module_host: the station ABI works as a host sees it\n");
+  std::printf("module_host: the station ABI works as a host sees it, the Station page's calls too\n");
   return 0;
 }

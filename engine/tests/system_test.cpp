@@ -5,13 +5,16 @@
 
 #include <cmath>
 #include <cstring>
+#include <functional>
 #include <span>
 #include <stdexcept>
+#include <stop_token>
 #include <string>
 #include <string_view>
 #include <vector>
 
 #include "paperboat/core/executor.hpp"
+#include "paperboat/core/page.hpp"
 #include "paperboat/core/run.hpp"
 #include "paperboat/core/sample.hpp"
 #include "paperboat/core/system.hpp"
@@ -179,6 +182,7 @@ struct Open {
   ~Open() {
     core::close_system();
     pb_set_host_input(nullptr, nullptr);
+    pb_set_page_host(nullptr, nullptr, nullptr, nullptr);
   }
   tk::Catalog catalog;
   core::Station station;
@@ -615,4 +619,214 @@ TEST_CASE("a run refused: inputs to a flow, a table that doesn't increase, a Ste
 
   const std::string not_json = "{";
   CHECK(pb_run_flow(not_json.data(), not_json.size(), nullptr, 0, nullptr, 0, nullptr, 0) == PB_E_ARGUMENT);
+}
+
+// ---- The Station page (ABI 2, paperboat#301): a host's calls give what the station's own page gives ----
+
+namespace {
+
+// A page's host: what a run emits and records (rebuilt as signal messages, as Paperboat's station host writes them),
+// and what it does when the run polls.
+struct PageHost {
+  std::vector<json> messages, records;
+  int polls = 0;
+  std::function<int32_t(int32_t run)> on_poll;
+
+  static void emit(void* user, int32_t, const char* text, size_t size) {
+    static_cast<PageHost*>(user)->messages.push_back(json::parse(std::string_view(text, size)));
+  }
+  static void take(void* user, int32_t run, int32_t count) {
+    auto& h = *static_cast<PageHost*>(user);
+    const pb_record* rec = pb_run_record_data(run);
+    const double* values = pb_run_values(run);
+    const std::string text_buf = pb_run_text(run);
+    for (int32_t i = 0; i < count; ++i) {
+      const pb_record& one = rec[i];
+      json m = {{"type", "signal"}, {"node", pb_run_name(run, one.node)}};
+      if (one.kind & PB_RECORD_INDEX) m["t"] = static_cast<std::size_t>(one.t);
+      else m["t"] = one.t;
+      const uint32_t kind = one.kind & ~PB_RECORD_INDEX;
+      if (kind == PB_RECORD_NUMBER) m["v"] = values[one.first];
+      else if (kind == PB_RECORD_VECTOR) m["v"] = std::vector<double>(values + one.first, values + one.first + one.count);
+      else m["v"] = text_buf.substr(one.first, one.count);
+      if (one.components != PB_NONE) m["components"] = json::parse(pb_run_name(run, one.components));
+      if (const std::string port = pb_run_name(run, one.port); !port.empty()) m["port"] = port;
+      h.records.push_back(std::move(m));
+    }
+  }
+  static int32_t poll(void* user, int32_t run) {
+    auto& h = *static_cast<PageHost*>(user);
+    ++h.polls;
+    return h.on_poll ? h.on_poll(run) : 0;
+  }
+  void install() { pb_set_page_host(&emit, &take, &poll, this); }
+};
+
+json page_json(const char* out) {
+  REQUIRE(out != nullptr);
+  return json::parse(out);
+}
+
+int32_t page_run(int32_t page, const std::string& id, const json& graph, const json& station, const json& settings, bool paced = false) {
+  const std::string g = graph.dump(), s = station.dump(), set = settings.is_null() ? "" : settings.dump();
+  return pb_page_run(page, id.data(), id.size(), g.data(), g.size(), s.data(), s.size(), nullptr, 0, set.data(), set.size(), paced ? 1 : 0);
+}
+
+const json kSpring = {{"objects", {{{"id", "spring-1"}, {"type", "spring"}, {"props", {{"k", 4}, {"x0", 1}}}}}}};
+
+}  // namespace
+
+TEST_CASE("a page over the open station: its info, handshake, shows, values, analyses and flow files are its own page's (ABI 2)") {
+  Open open;
+  const auto native = core::native_page(open.station);
+  const int32_t page = pb_page_new(nullptr, 0);
+  REQUIRE(page > 0);
+
+  const json info = page_json(pb_page_info(page));
+  CHECK(info["engine"] == "rig");
+  CHECK(info["domain"] == "rig");
+  CHECK(info["run"]["mode"] == "clock");
+  CHECK(info["run"]["dt"] == 0.01);
+  CHECK(info["run"]["duration"] == 1);
+
+  const json hello = page_json(pb_page_hello(page));
+  const core::PageHello want = native->hello();
+  CHECK(hello["station_view"] == want.station_view);
+  CHECK(hello["flows"] == want.flows);
+  CHECK(hello["catalog"] == want.catalog);
+  CHECK(hello["graph"] == want.graph);
+
+  const auto show = [&](const json& station, const json& variables, bool report) {
+    const std::string s = station.dump(), v = variables.dump();
+    return page_json(pb_page_show(page, s.data(), s.size(), v.data(), v.size(), report ? 1 : 0));
+  };
+  const json vars = json::array({{{"name", "gain"}, {"type", "number"}, {"value", 2}}});
+  const json shown = show(kSpring, vars, true);
+  const std::vector<json> want_shown = native->show(kSpring, vars, true);
+  CHECK(shown["messages"] == json(want_shown));
+  CHECK(shown["messages"][0]["type"] == "variables.values");
+  CHECK(shown["messages"][1]["type"] == "scene");
+  // a station or variables that don't resolve: the error the session shows, with its kind and place
+  const json no_type = show({{"objects", {{{"id", "x"}, {"type", "no_such_object"}}}}}, json::array(), false);
+  CHECK(no_type["kind"] == "station");
+  CHECK(no_type["error"].get<std::string>().find("no_such_object") != std::string::npos);
+  const json bad_vars = json::array({{{"name", "gain"}, {"type", "number"}, {"value", "two"}}});
+  const json refused = show(kSpring, bad_vars, true);
+  CHECK(refused["kind"] == "variables");
+  CHECK_FALSE(refused["error"].get<std::string>().empty());
+
+  const std::string v = vars.dump();
+  CHECK(page_json(pb_page_values(page, v.data(), v.size()))["values"] == native->values(vars));
+
+  const json request = {{"type", "analysis.request"}, {"id", "a1"}, {"analysis", "no/such"}, {"graph", {{"nodes", json::array()}}}};
+  const std::string req = request.dump(), st = kSpring.dump();
+  CHECK(page_json(pb_page_analyse(page, req.data(), req.size(), st.data(), st.size(), v.data(), v.size())) ==
+        native->analyse(request, kSpring, vars));
+
+  const json psf = {{"paperboat", 1}, {"flow", {{"nodes", {node("sine", "sine")}}, {"edges", json::array()}}},
+                    {"overrides", {{"variables", {{"nope", 3}}}}}, {"run", {{"duration", 2}}}};
+  const std::string f = psf.dump();
+  const json start = page_json(pb_page_flow_start(page, f.data(), f.size()));
+  const core::FlowStart want_start = native->flow_start(psf);
+  CHECK(start["graph"] == want_start.graph);
+  CHECK(start["station"] == want_start.station);
+  CHECK(start["variables"] == want_start.variables);
+  CHECK(start["run"] == want_start.run);
+  CHECK(start["misfits"] == json(want_start.misfits));
+  CHECK(start["graph"]["nodes"][0]["id"] == "sine");
+  CHECK_FALSE(start["misfits"].empty());  // the variable "nope" the station hasn't
+  CHECK(start["run"] == json({{"duration", 2}}));
+  const std::string newer = R"({"paperboat": 99})";
+  CHECK(page_json(pb_page_flow_start(page, newer.data(), newer.size())).contains("error"));
+
+  // a page started with a flow file (--psf)
+  const int32_t with_psf = pb_page_new(f.data(), f.size());
+  REQUIRE(with_psf > 0);
+  CHECK(pb_page_free(with_psf) == PB_OK);
+  CHECK(pb_page_free(page) == PB_OK);
+  CHECK(pb_page_free(page) == PB_E_NOT_FOUND);
+  CHECK(pb_page_hello(page) == nullptr);
+  CHECK(text(pb_error()).find("no page") != std::string::npos);
+}
+
+TEST_CASE("a page's run gives what the station's own page's run gives: its messages and records, through the host (ABI 2)") {
+  Open open;
+  const json graph = {{"nodes", {node("spring-1", "spring"), node("mux", "mux", {{"names", "x v"}, {"units", "m m/s"}}),
+                                 node("scope", "scope"), node("disp", "display")}},
+                      {"edges", {wire("spring-1", "x", "mux", "x"), wire("spring-1", "v", "mux", "v"), wire("mux", "y", "scope", "a"),
+                                 wire("spring-1", "x", "scope", "b"), wire("mux", "y", "disp", "in")}}};
+  const json settings = {{"solver", "rk45"}};
+
+  std::vector<json> want_messages, want_records;
+  {
+    const auto native = core::native_page(open.station);
+    const core::Records sink = [&](std::span<const core::Sample> samples) {
+      for (const auto& s : samples) want_records.push_back(core::signal_message(s));
+    };
+    std::stop_source stop;
+    CHECK(native->run("run-x", graph, kSpring, nullptr, settings, [&](const json& m) { want_messages.push_back(m); }, sink,
+                      core::LiveRun{.paced = false}, stop.get_token()) == "done");
+  }
+
+  PageHost host;
+  host.install();
+  const int32_t page = pb_page_new(nullptr, 0);
+  REQUIRE(page > 0);
+  CHECK(page_run(page, "run-x", graph, kSpring, settings) == PB_OK);
+  CHECK(host.polls > 10);  // between steps, as a live run asks for its keys
+  REQUIRE(host.records.size() == want_records.size());
+  CHECK(host.records.size() > 10);
+  for (std::size_t i = 0; i < host.records.size(); ++i) {
+    INFO("record " << i);
+    CHECK(host.records[i] == want_records[i]);
+  }
+  REQUIRE(host.messages.size() == want_messages.size());
+  for (std::size_t i = 0; i < host.messages.size(); ++i) {
+    INFO("message " << i);
+    CHECK(host.messages[i] == want_messages[i]);
+  }
+  CHECK(host.messages.back()["type"] == "run.finished");
+
+  // a run that fails: PB_E_FAILED and its error
+  host = {};
+  host.install();
+  CHECK(page_run(page, "run-y", {{"nodes", {node("what", "no_such_block")}}, {"edges", json::array()}}, kSpring, nullptr) == PB_E_FAILED);
+  CHECK(text(pb_error()).find("no_such_block") != std::string::npos);
+  CHECK(host.messages.back()["type"] == "run.finished");
+}
+
+TEST_CASE("a live page run reads keys, variables and speed the host gives as it polls, and stops when the host says (ABI 2)") {
+  Open open;
+  PageHost host;
+  int32_t live_run = 0;
+  host.on_poll = [&](int32_t run) -> int32_t {
+    live_run = run;
+    if (host.polls == 1) {
+      const std::string down = R"(["Space"])";
+      CHECK(pb_page_keys(run, down.data(), down.size()) == PB_OK);
+      CHECK(pb_page_speed(run, 2) == PB_OK);
+      CHECK(pb_page_speed(run, -1) == PB_E_ARGUMENT);
+      const std::string not_keys = R"({"Space": true})";
+      CHECK(pb_page_keys(run, not_keys.data(), not_keys.size()) == PB_E_ARGUMENT);
+      const std::string vars = "[]";
+      CHECK(pb_page_tune(run, vars.data(), vars.size()) == PB_OK);
+    }
+    return host.polls >= 40 ? 1 : 0;
+  };
+  host.install();
+  const int32_t page = pb_page_new(nullptr, 0);
+  REQUIRE(page > 0);
+  const json graph = {{"nodes", {node("k", "key"), node("scope", "scope")}}, {"edges", {wire("k", "pressed", "scope", "a")}}};
+  CHECK(page_run(page, "run-k", graph, kSpring, {{"duration", 10}}) == PB_CANCELLED);
+  CHECK(host.polls >= 40);
+  bool pressed = false;
+  for (const auto& r : host.records)
+    if (r["node"] == "scope" && r["v"] == 1.0) pressed = true;
+  CHECK(pressed);
+  REQUIRE_FALSE(host.messages.empty());
+  CHECK(host.messages.back()["type"] == "run.finished");
+  CHECK(host.messages.back()["status"] == "cancelled");
+  // the run's handle is gone with it
+  const std::string down = "[]";
+  CHECK(pb_page_keys(live_run, down.data(), down.size()) == PB_E_NOT_FOUND);
 }

@@ -9,6 +9,7 @@
 #include <map>
 #include <memory>
 #include <optional>
+#include <stop_token>
 #include <span>
 #include <stdexcept>
 #include <string>
@@ -20,6 +21,7 @@
 #include <paperboat/toolkit/number.hpp>
 
 #include "paperboat/core/executor.hpp"
+#include "paperboat/core/page.hpp"
 #include "paperboat/core/sample.hpp"
 #include "paperboat/core/system.hpp"
 
@@ -266,6 +268,10 @@ struct RunState {
   std::string pending_messages, messages;
   std::vector<Port> outputs;  // a system run's output ports (its own copy: the system may be freed while it runs)
   std::vector<double> y;      // ... and their values at the last pass
+  // a page's run (pb_page_run): what the host gave in its last poll, until the run takes it
+  tk::KeySet keys;
+  std::optional<json> tuned;
+  std::optional<double> speed;
 
   uint32_t name(const std::string& n) {
     if (const auto it = name_index.find(n); it != name_index.end()) return it->second;
@@ -279,6 +285,7 @@ struct RunState {
     for (const auto& s : samples) {
       pb_record r{.node = name(s.node), .port = name(s.port), .kind = PB_RECORD_NUMBER, .components = PB_NONE, .t = s.t, .first = 0,
                   .count = 1};
+      const uint32_t index = s.index ? PB_RECORD_INDEX : 0u;
       if (const double* v = std::get_if<double>(&s.v)) {
         r.first = static_cast<uint32_t>(pending_values.size());
         pending_values.push_back(*v);
@@ -303,8 +310,16 @@ struct RunState {
         }
         r.components = name(components.dump());
       }
+      r.kind |= index;
       pending.push_back(r);
     }
+  }
+  // The records taken since the last call, handed out (pb_run_records): how many.
+  int32_t hand_out() {
+    records = std::exchange(pending, {});
+    values = std::exchange(pending_values, {});
+    text = std::exchange(pending_text, {});
+    return static_cast<int32_t>(records.size());
   }
 
   void emit(const json& m) {
@@ -371,8 +386,43 @@ void build_system_run(RunState& r) {
   r.spec.catalog = r.catalog.get();
 }
 
+// ---- The Station page (ABI 2) ----
+
+struct PageState {
+  Station spec;  // the open station, with the page's flow file (--psf)
+  std::unique_ptr<Page> page;
+  std::string out;  // the text it last returned
+};
+
+std::map<int32_t, std::unique_ptr<PageState>>& pages() {
+  static std::map<int32_t, std::unique_ptr<PageState>> all;
+  return all;
+}
+
+PageState& page_of(int32_t handle) {
+  const auto it = pages().find(handle);
+  if (it == pages().end()) throw Refused{PB_E_NOT_FOUND, "no page " + tk::integer_text(handle)};
+  return *it->second;
+}
+
+// The host's side of a page's run: paperboat_host.emit, .records and .poll in a module (station_module.cpp)
+pb_host_emit_fn page_emit = nullptr;
+pb_host_records_fn page_records = nullptr;
+pb_host_poll_fn page_poll = nullptr;
+void* page_user = nullptr;
+
+// What a page answers, as text: a PageError as {"error", "kind", "at"}
+const char* answer(PageState& p, const json& out) {
+  p.out = out.dump();
+  return p.out.c_str();
+}
+json page_error(const PageError& e) {
+  return {{"error", e.what()}, {"kind", e.kind == PageError::Kind::variables ? "variables" : "station"}, {"at", e.where}};
+}
+
 void forget_all() {
   runs().clear();
+  pages().clear();
   systems().clear();
 }
 
@@ -740,13 +790,7 @@ int32_t pb_run_step(int32_t run, double* y, double* t) {
 }
 
 int32_t pb_run_records(int32_t run) {
-  return guarded([&] {
-    RunState& r = run_of(run);
-    r.records = std::exchange(r.pending, {});
-    r.values = std::exchange(r.pending_values, {});
-    r.text = std::exchange(r.pending_text, {});
-    return static_cast<int32_t>(r.records.size());
-  });
+  return guarded([&] { return run_of(run).hand_out(); });
 }
 
 const pb_record* pb_run_record_data(int32_t run) {
@@ -798,6 +842,182 @@ int32_t pb_run_free(int32_t run) {
 void pb_set_host_input(pb_host_input_fn fn, void* user) {
   host_fn = fn;
   host_user = user;
+}
+
+void pb_set_page_host(pb_host_emit_fn emit, pb_host_records_fn records, pb_host_poll_fn poll, void* user) {
+  page_emit = emit;
+  page_records = records;
+  page_poll = poll;
+  page_user = user;
+}
+
+// ---- The Station page (ABI 2, paperboat#301) ----
+
+int32_t pb_page_new(const char* psf, size_t psf_size) {
+  return guarded([&] {
+    auto p = std::make_unique<PageState>();
+    p->spec = opened();
+    p->spec.initial_psf = parsed(psf, psf_size, "psf");
+    p->page = native_page(p->spec);  // after spec has its place: the page keeps a reference
+    const int32_t handle = next_handle();
+    pages().emplace(handle, std::move(p));
+    return handle;
+  });
+}
+
+int32_t pb_page_free(int32_t page) {
+  return guarded([&] {
+    page_of(page);
+    pages().erase(page);
+    return PB_OK;
+  });
+}
+
+const char* pb_page_info(int32_t page) {
+  return guarded_text([&] {
+    PageState& p = page_of(page);
+    const PageInfo& i = p.page->info();
+    json run = settings_json(i.run);
+    run["mode"] = i.run.mode == RunSettings::Mode::Once ? "once" : "clock";
+    return answer(p, {{"engine", i.engine}, {"domain", i.domain}, {"station_page", i.station_page}, {"run", std::move(run)},
+                      {"missing_imports", i.missing_imports}, {"station", i.station}, {"variables", i.variables}});
+  });
+}
+
+const char* pb_page_hello(int32_t page) {
+  return guarded_text([&] {
+    PageState& p = page_of(page);
+    const PageHello h = p.page->hello();
+    return answer(p, {{"station_view", h.station_view}, {"flows", h.flows}, {"catalog", h.catalog}, {"graph", h.graph}});
+  });
+}
+
+const char* pb_page_show(int32_t page, const char* station, size_t station_size, const char* variables, size_t variables_size,
+                         int32_t report) {
+  return guarded_text([&] {
+    PageState& p = page_of(page);
+    const json st = parsed(station, station_size, "station"), vars = parsed(variables, variables_size, "variables");
+    try {
+      return answer(p, {{"messages", p.page->show(st, vars.is_null() ? json::array() : vars, report != 0)}});
+    } catch (const PageError& e) {
+      return answer(p, page_error(e));
+    }
+  });
+}
+
+const char* pb_page_values(int32_t page, const char* variables, size_t variables_size) {
+  return guarded_text([&] {
+    PageState& p = page_of(page);
+    const json vars = parsed(variables, variables_size, "variables");
+    try {
+      return answer(p, {{"values", p.page->values(vars.is_null() ? json::array() : vars)}});
+    } catch (const PageError& e) {
+      return answer(p, page_error(e));
+    }
+  });
+}
+
+const char* pb_page_analyse(int32_t page, const char* request, size_t request_size, const char* station, size_t station_size,
+                            const char* variables, size_t variables_size) {
+  return guarded_text([&] {
+    PageState& p = page_of(page);
+    return answer(p, p.page->analyse(parsed(request, request_size, "request"), parsed(station, station_size, "station"),
+                                     parsed(variables, variables_size, "variables")));
+  });
+}
+
+const char* pb_page_flow_start(int32_t page, const char* psf, size_t psf_size) {
+  return guarded_text([&] {
+    PageState& p = page_of(page);
+    try {
+      FlowStart f = p.page->flow_start(parsed(psf, psf_size, "psf"));
+      return answer(p, {{"graph", std::move(f.graph)}, {"station", std::move(f.station)}, {"variables", std::move(f.variables)},
+                        {"run", std::move(f.run)}, {"misfits", std::move(f.misfits)}});
+    } catch (const std::invalid_argument& e) {
+      return answer(p, {{"error", e.what()}});
+    }
+  });
+}
+
+int32_t pb_page_run(int32_t page, const char* id, size_t id_size, const char* graph, size_t graph_size, const char* station,
+                    size_t station_size, const char* variables, size_t variables_size, const char* settings, size_t settings_size,
+                    int32_t paced) {
+  return guarded([&] {
+    PageState& p = page_of(page);
+    if (id_size > 0) require(id, "id");
+    const std::string run_id(id ? id : "", id_size);
+    const json g = parsed(graph, graph_size, "graph"), st = parsed(station, station_size, "station"),
+               vars = parsed(variables, variables_size, "variables"), set = parsed(settings, settings_size, "settings");
+    // The run's handle for its host's calls, and its record buffers (pb_run_record_data and the rest read them)
+    auto state = std::make_unique<RunState>();
+    RunState& r = *state;
+    r.handle = next_handle();
+    runs().emplace(r.handle, std::move(state));
+    struct Forget {
+      int32_t handle;
+      ~Forget() { runs().erase(handle); }
+    } forget{r.handle};
+    std::stop_source stop;
+    const auto poll = [&] {
+      if (page_poll && page_poll(page_user, r.handle) != 0) stop.request_stop();
+    };
+    const LiveRun live{.keys = [&] { return poll(), r.keys; },
+                       .tune = [&] { return poll(), std::exchange(r.tuned, std::nullopt); },
+                       .speed = [&] { return poll(), std::exchange(r.speed, std::nullopt); },
+                       .paced = paced != 0};
+    const Emit emit = [&](const json& m) {
+      if (m.value("type", "") == "log" && m.value("level", "") == "error") r.error = m.value("text", "");
+      if (!page_emit) return;
+      const std::string text = m.dump();
+      page_emit(page_user, r.handle, text.data(), text.size());
+    };
+    const Records records = [&](std::span<const Sample> samples) {
+      r.take(samples);
+      const int32_t count = r.hand_out();
+      if (page_records && count > 0) page_records(page_user, r.handle, count);
+    };
+    const std::string status = p.page->run(run_id, g, st, vars, set, emit, records, live, stop.get_token());
+    if (status == "done") return PB_OK;
+    if (status == "cancelled") return PB_CANCELLED;
+    throw Refused{PB_E_FAILED, r.error.empty() ? "the run " + status : r.error};
+  });
+}
+
+int32_t pb_page_keys(int32_t run, const char* keys, size_t keys_size) {
+  return guarded([&] {
+    RunState& r = run_of(run);
+    const json list = parsed(keys, keys_size, "keys");
+    tk::KeySet down;
+    if (!list.is_null()) {
+      if (!list.is_array()) throw Refused{PB_E_ARGUMENT, "keys: a list of key codes"};
+      for (const auto& k : list) {
+        if (!k.is_string()) throw Refused{PB_E_ARGUMENT, "keys: a list of key codes"};
+        down.insert(k.get<std::string>());
+      }
+    }
+    r.keys = std::move(down);
+    return PB_OK;
+  });
+}
+
+int32_t pb_page_tune(int32_t run, const char* variables, size_t variables_size) {
+  return guarded([&] {
+    RunState& r = run_of(run);
+    r.tuned = parsed(variables, variables_size, "variables");
+    return PB_OK;
+  });
+}
+
+int32_t pb_page_speed(int32_t run, double speed) {
+  return guarded([&] {
+    RunState& r = run_of(run);
+    try {
+      r.speed = checked_speed(speed);
+    } catch (const std::invalid_argument& e) {
+      throw Refused{PB_E_ARGUMENT, e.what()};
+    }
+    return PB_OK;
+  });
 }
 
 }  // extern "C"

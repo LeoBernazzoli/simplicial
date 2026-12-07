@@ -55,7 +55,7 @@ page ── paperboat/0 ── simplicial-engine host <station> ── paperboat
   Optional toolkits install into `engine/toolkit/<name>/` and are picked up at configure time.
 - `engine/core/`: `paperboat::run` (run core: `station.cpp`, the graph compiler `graph.cpp`: sort, loops, the run loop
   and executors (the clock's a step at a time in `ClockSteps`, and `SteppedRun` for the station ABI, #256), the cache, `analysis.cpp`, `sample.cpp`: a sample's `signal` message, the host's JSON for the run's
-  flat records, `system.cpp`: the station ABI `paperboat/system.h`, a station's systems and its runs a step at a time,
+  flat records, `system.cpp`: the station ABI `paperboat/system.h`, a station's systems and its runs a step at a time, the Station page's calls (ABI 2, paperboat#301),
   #256; `page.cpp`: the `Page`, what the Station page asks a station to compute (the handshake's catalog and starters,
   a station's scene, its variables' values, analyses, runs), natively from the station's code; `flow_file.cpp`: a
   flow file's start and `--var`) and `paperboat::core` (host: the record, the `paperboat/0` session and server

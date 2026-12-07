@@ -26,7 +26,12 @@
  * double is f64, void returns nothing. For example pb_run_step is (i32 run, i32 y, i32 t) -> i32 and pb_system_f
  * is (i32 system, f64 t, i32 x, i32 u, i32 dx) -> i32. The only struct that crosses is pb_record (below, 32 bytes,
  * 8-aligned): node at offset 0, port 4, kind 8, components 12 (u32 each), t 16 (f64), first 24, count 28 (u32).
- * The module imports paperboat_host.input: (i32 run, i32 input, f64 t) -> f64 (pb_host_input_fn, below).
+ * The module imports paperboat_host.input: (i32 run, i32 input, f64 t) -> f64 (pb_host_input_fn, below), and from
+ * ABI 2 paperboat_host.emit: (i32 run, i32 text, i32 size), paperboat_host.records: (i32 run, i32 count) and
+ * paperboat_host.poll: (i32 run) -> i32 (the Station page's run, below). A host that never runs a page gives them all
+ * the same (emit and records doing nothing, poll returning 0).
+ *
+ * ABI 2 (paperboat#301) adds the Station page (pb_page_*) and PB_RECORD_INDEX; ABI 1's calls are unchanged.
  */
 #ifndef PAPERBOAT_SYSTEM_H
 #define PAPERBOAT_SYSTEM_H
@@ -34,7 +39,7 @@
 #include <stddef.h>
 #include <stdint.h>
 
-#define PB_SYSTEM_ABI 1
+#define PB_SYSTEM_ABI 2
 
 #if defined(__wasm__)
 #define PB_API(name) __attribute__((export_name(#name)))
@@ -55,7 +60,8 @@ extern "C" {
 #define PB_E_STATE (-2)        /* not open yet, opened twice, or a run that has finished */
 #define PB_E_NOT_FOUND (-3)    /* no such handle, type or port */
 #define PB_E_FAILED (-4)       /* the station's code threw, or a run failed: pb_error() and the run's messages say why */
-#define PB_E_UNSUPPORTED (-5)  /* ABI 1 runs on the clock only: not a Step flow, a run-once or a station's own executor */
+#define PB_E_UNSUPPORTED (-5)  /* pb_run_*: on the clock only, not a Step flow, a run-once or a station's own executor */
+#define PB_CANCELLED 2          /* pb_page_run: the host stopped the run (paperboat_host.poll) */
 
 /* What pb_system_count and pb_system_name list. */
 #define PB_STATES 0
@@ -77,6 +83,7 @@ extern "C" {
 #define PB_RECORD_NUMBER 0  /* values[first], count 1 */
 #define PB_RECORD_VECTOR 1  /* values[first .. first + count) */
 #define PB_RECORD_TEXT 2    /* text[first .. first + count): UTF-8, not NUL-terminated */
+#define PB_RECORD_INDEX 0x100u  /* or'ed into kind (ABI 2): t is a whole index, not a time (a run-once Graph by index) */
 
 #define PB_NONE UINT32_MAX
 
@@ -165,15 +172,71 @@ PB_API(pb_run_name) const char* pb_run_name(int32_t run, uint32_t index);
 PB_API(pb_run_messages) const char* pb_run_messages(int32_t run);
 PB_API(pb_run_free) int32_t pb_run_free(int32_t run);
 
+/* The Station page (ABI 2, paperboat#301): what the page's protocol (paperboat/0) asks a station to compute, for a
+   host that serves the page itself (Paperboat's station host): the handshake's catalog and starters, a station's
+   scene, what its variables come to, analyses, a flow file's start, and runs. The host keeps the protocol's state
+   (the station and variables the page set, a live client's variables) and passes it in; the module keeps nothing of
+   it between calls. JSON goes in and comes out in the protocol's shapes. Text that comes out is the page's, valid until
+   the next pb_page_* call on that page.
+   - pb_page_new: a page, one per connection. `psf` is a flow file the host was started with (--psf), or empty.
+   - pb_page_info: {"engine", "domain", "station_page", "run" (hello.run's settings, with "mode"), "missing_imports",
+     "station" (the starter station, or null), "variables" (the defaults)}.
+   - pb_page_hello: {"station_view", "flows", "catalog" (the catalog message), "graph" (the starter graph)}.
+   - pb_page_show: the station as it shows with these variables: {"messages": [variables.values when report != 0,
+     then the scene]}, or {"error", "kind": "variables" | "station", "at" (a variables error's place, or null)}.
+   - pb_page_values: {"values"} (variables.values' values), or {"error", "kind": "variables", "at"}.
+   - pb_page_analyse: analysis.request's answer, the analysis.result message.
+   - pb_page_flow_start: {"graph", "station", "variables", "run" (or null), "misfits"}, or {"error"} for a file it can't
+     read.
+   Each returns null only when the call itself is refused (pb_error). */
+PB_API(pb_page_new) int32_t pb_page_new(const char* psf, size_t psf_size);
+PB_API(pb_page_free) int32_t pb_page_free(int32_t page);
+PB_API(pb_page_info) const char* pb_page_info(int32_t page);
+PB_API(pb_page_hello) const char* pb_page_hello(int32_t page);
+PB_API(pb_page_show) const char* pb_page_show(int32_t page, const char* station, size_t station_size, const char* variables,
+                                              size_t variables_size, int32_t report);
+PB_API(pb_page_values) const char* pb_page_values(int32_t page, const char* variables, size_t variables_size);
+PB_API(pb_page_analyse) const char* pb_page_analyse(int32_t page, const char* request, size_t request_size, const char* station,
+                                                    size_t station_size, const char* variables, size_t variables_size);
+PB_API(pb_page_flow_start) const char* pb_page_flow_start(int32_t page, const char* psf, size_t psf_size);
+/* A run, as the page's graph.run asks (any flow the page runs: Step flows, run-once and a station's own executor too),
+   to its end in this one call: settings (JSON) over the station's; paced in real time when the settings say so and
+   `paced` != 0 (the module sleeps through its clock), never when it is 0 (a headless run). As it goes it calls the
+   host, on the calling thread, with a handle `run` of its own:
+   - paperboat_host.emit(run, text, size): a message that isn't a sample (run.started, scene, scene.patch, logs,
+     run.progress, run.speed, run.finished, ...), JSON.
+   - paperboat_host.records(run, count): `count` samples, before the next message, readable during this call with
+     pb_run_record_data(run), pb_run_values(run), pb_run_text(run) and pb_run_name(run, index).
+   - paperboat_host.poll(run): before it reads its live inputs, at every step and while it waits to keep real time.
+     During it the host may call pb_page_keys, pb_page_tune and pb_page_speed for that run. It returns non-zero to
+     stop the run (run.cancel).
+   Returns PB_OK when the run is done, PB_CANCELLED when the host stopped it, PB_E_FAILED when it failed (pb_error
+   says why), or another status < 0. */
+PB_API(pb_page_run) int32_t pb_page_run(int32_t page, const char* id, size_t id_size, const char* graph, size_t graph_size,
+                                        const char* station, size_t station_size, const char* variables, size_t variables_size,
+                                        const char* settings, size_t settings_size, int32_t paced);
+/* During paperboat_host.poll: the keys held down now and those pressed since the last poll (a JSON list of
+   KeyboardEvent.code values); a changed variables list the run takes its tunable variables from (#75); a new speed
+   (run.speed). */
+PB_API(pb_page_keys) int32_t pb_page_keys(int32_t run, const char* keys, size_t keys_size);
+PB_API(pb_page_tune) int32_t pb_page_tune(int32_t run, const char* variables, size_t variables_size);
+PB_API(pb_page_speed) int32_t pb_page_speed(int32_t run, double speed);
+
 /* The host's input u(t) for pb_run_callback. A station module imports it from its host as module
    "paperboat_host", name "input": double input(int32_t run, int32_t input, double t), and its entry sets it here
    when the module starts (a host that never uses callbacks gives one all the same, returning 0). A native build
    calls the function given here; with none, an input from the callback is 0. */
 typedef double (*pb_host_input_fn)(void* user, int32_t run, int32_t input, double t);
+/* The page run's calls to its host (pb_page_run): paperboat_host.emit, .records and .poll in a module. */
+typedef void (*pb_host_emit_fn)(void* user, int32_t run, const char* text, size_t size);
+typedef void (*pb_host_records_fn)(void* user, int32_t run, int32_t count);
+typedef int32_t (*pb_host_poll_fn)(void* user, int32_t run);
 #if defined(__wasm__)
 void pb_set_host_input(pb_host_input_fn fn, void* user); /* the module's own: not exported */
+void pb_set_page_host(pb_host_emit_fn emit, pb_host_records_fn records, pb_host_poll_fn poll, void* user);
 #else
 PB_API(pb_set_host_input) void pb_set_host_input(pb_host_input_fn fn, void* user);
+PB_API(pb_set_page_host) void pb_set_page_host(pb_host_emit_fn emit, pb_host_records_fn records, pb_host_poll_fn poll, void* user);
 #endif
 
 #ifdef __cplusplus

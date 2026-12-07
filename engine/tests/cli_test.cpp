@@ -701,12 +701,15 @@ TEST_CASE("pack builds a C++ station's missing or stale module through paperboat
                                                {pkg.string()}));
   };
 
-  // the ABI pack rebuilds below: the engine's own
+  // the ABI pack rebuilds below: never newer than the engine's own
   std::ifstream h(tk::find_repo_root() / "engine" / "core" / "include" / "paperboat" / "system.h");
   const std::string header{std::istreambuf_iterator<char>(h), {}};
   const auto at = header.find("#define PB_SYSTEM_ABI ");
   REQUIRE(at != std::string::npos);
-  CHECK(packer_python("print(p.SYSTEM_ABI)", {}) == header.substr(at + 22, header.find('\n', at) - at - 22) + "\n");
+  const int engine_abi = std::stoi(header.substr(at + 22, header.find('\n', at) - at - 22));
+  const int pack_abi = std::stoi(packer_python("print(p.SYSTEM_ABI)", {}));
+  CHECK(pack_abi >= 1);
+  CHECK(pack_abi <= engine_abi);
 
   // no module: built, then packed; what the build says (pulling the image the first time) reaches the user as it comes
   std::string said;
