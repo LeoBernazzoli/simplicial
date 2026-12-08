@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <chrono>
+#include <cstdlib>
 #include <cmath>
 #include <functional>
 #include <filesystem>
@@ -265,6 +266,22 @@ TEST_CASE("hello says the Station is hidden when the descriptor says so") {
     CHECK(sent.front()["station"].value("visible", true) == (catalog != &hidden));
     CHECK(sent.front()["station"].value("orientation", std::string{"cube"}) == (catalog == &axes ? "axes" : "cube"));
   }
+}
+
+TEST_CASE("the hello says who the server is: the same id on every connection of one process (#395)") {
+  const auto catalog = tk::load_descriptor("domain = \"rig\"\n", rig::registry());
+  const core::Station station{.engine = "test", .catalog = &catalog};
+  std::vector<json> first, second;
+  { core::Session session(station, [&](const std::string& text) { receive(first, text); }); }
+  { core::Session session(station, [&](const std::string& text) { receive(second, text); }); }
+  REQUIRE(!first.empty());
+  REQUIRE(!second.empty());
+  const json id = first.front()["server"];
+  REQUIRE(id.is_string());
+  CHECK(id.get<std::string>().size() == 32);
+  CHECK(second.front()["server"] == id);
+  CHECK(id == core::server_id());
+  CHECK(std::getenv(core::kServerIdEnv) == nullptr);  // nothing this process starts inherits it
 }
 
 TEST_CASE("a descriptor with no starter graph, or an empty one, opens an empty canvas without an error") {
