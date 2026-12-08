@@ -1347,6 +1347,48 @@ bool toolkit_outdated(const ToolkitEntry& entry, const fs::path& repo_root) {
 
 namespace {
 
+// `name` as a command a shell would run: an absolute path as it is, else an executable file in a folder of the PATH.
+bool runnable(const std::string& name) {
+  std::error_code ec;
+  const auto exec = [&](const fs::path& f) {
+    return fs::is_regular_file(f, ec) && (fs::status(f, ec).permissions() & fs::perms::owner_exec) != fs::perms::none;
+  };
+  if (fs::path(name).is_absolute()) return exec(name);
+  const char* path = std::getenv("PATH");
+  if (!path) return false;
+  std::istringstream dirs(path);
+#ifdef _WIN32
+  constexpr char sep = ';';
+#else
+  constexpr char sep = ':';
+#endif
+  for (std::string dir; std::getline(dirs, dir, sep);)
+    if (!dir.empty() && exec(fs::path(dir) / name)) return true;
+  return false;
+}
+
+}  // namespace
+
+// Asked before an install writes anything, so a missing tool is named up front and no half-installed toolkit is left
+// listed as installed (paperboat#444). The plugin is still built on the host: the scratchpad and Python and Julia
+// stations load it; a C++ station links the toolkit in its module from Paperboat's build image (paperboat#392) and
+// needs neither tool.
+std::string plugin_build_tools_missing(const std::string& cmake) {
+  std::vector<std::string> missing;
+  if (!runnable(cmake)) missing.emplace_back("CMake (cmake)");
+  const char* cxx = std::getenv("CXX");
+  const bool compiler = cxx && *cxx ? runnable(std::string(cxx).substr(0, std::string(cxx).find(' ')))
+                                    : runnable("c++") || runnable("g++") || runnable("clang++");
+  if (!compiler) missing.emplace_back(cxx && *cxx ? "a C++ compiler (CXX is " + std::string(cxx) + ")" : "a C++ compiler (c++, g++ or clang++)");
+  std::string out;
+  for (const auto& m : missing) out += (out.empty() ? "" : " and ") + m;
+  return out;
+}
+
+namespace {
+
+
+
 // An installed paperboat (no engine sources): build `entry` as a plugin, libpaperboat_plugin_<name> in
 // <toolkit>/lib, against the installed SDK, with the toolkits it requires built in beside it. Also
 // writes <toolkit>/lib/paperboat-toolkit.cmake, which PaperboatConfig.cmake includes so a C++ station
@@ -1527,6 +1569,15 @@ ToolkitResult install_toolkit(std::string_view name,
   };
   add(*entry);
   if (!error.empty()) return {false, error};
+
+  // An installed paperboat builds each one as a plugin with the host's CMake: say what is missing before writing anything
+  if (!checkout && host.source_dir.empty() && !host.skip_rebuild && !order.empty()) {
+    if (const std::string missing = plugin_build_tools_missing(platform::cmake_command(toolkits_dir(root) / ".build" / order.front()->name / "build")); !missing.empty())
+      return {false, "toolkit \"" + std::string(name) + "\" was not installed: it is built here as a plugin, which needs " + missing +
+                         ", not found on this computer. Install " + (missing.find(" and ") != std::string::npos ? "them" : "it") +
+                         ", then install the toolkit again. The plugin gives its blocks to the scratchpad and to Python and Julia "
+                         "stations; a C++ station gets the toolkit from Paperboat's build image and needs neither"};
+  }
 
   std::string names;
   for (const ToolkitEntry* e : order) {

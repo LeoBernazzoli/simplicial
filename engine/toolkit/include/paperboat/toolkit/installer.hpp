@@ -134,6 +134,11 @@ extern const char* const kNoToolkitRegistry;
 std::filesystem::path toolkits_dir(const std::filesystem::path& root);
 std::filesystem::path toolkit_dir(const std::filesystem::path& root, std::string_view name);
 
+// What building a toolkit as a plugin needs that this computer lacks, in words ("CMake (cmake) and a C++ compiler
+// (c++, g++ or clang++)"), or empty: `cmake` (platform::cmake_command's answer) runnable, and a C++ compiler ($CXX, else
+// c++, g++ or clang++ on PATH). install_toolkit asks it before writing anything on an installed Simplicial (paperboat#444).
+std::string plugin_build_tools_missing(const std::string& cmake);
+
 // The installed SDK next to this binary: <prefix>/lib*/cmake/Paperboat, or empty in a build tree (pb#177).
 std::filesystem::path sdk_dir();
 

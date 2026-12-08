@@ -153,6 +153,12 @@ registry says so and lists none. Installing builds the
 toolkit against the engine; the Console shows what it prints. **Restart station** brings its blocks
 in.
 
+An installed Simplicial builds an optional toolkit as a native plugin, with the computer's CMake and a C++ compiler:
+the scratchpad and Python and Julia stations load it, and so does a C++ station that runs natively (an FMU, or a
+toolkit Paperboat's build image doesn't carry). A C++ station that runs from its module gets the toolkit from
+Paperboat's build image and needs neither the plugin nor the tools. When CMake or a compiler is missing, the install
+says which before it changes anything: install it, then install the toolkit again.
+
 Toolkits are also add-ons of Paperboat packages. Simplicial's ``addons.toml`` tells Paperboat that
 add-ons of kind ``toolkit`` are Simplicial's, so ``paperboat addon add toolkit <folder or git URL>``
 and a package that holds a toolkit install it through ``toolkit install <name> --path <dir>``

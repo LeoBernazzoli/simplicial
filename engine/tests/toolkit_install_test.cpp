@@ -564,6 +564,81 @@ TEST_CASE("SIGTERM sent across paperboat's start, over and over: each one reache
   fs::remove_all(tmp, ec);
 }
 
+// Environment variables set for one test, put back after.
+struct Env {
+  std::vector<std::pair<std::string, std::optional<std::string>>> saved;
+  void set(const char* name, const std::optional<std::string>& value) {
+    const char* v = std::getenv(name);
+    saved.emplace_back(name, v ? std::optional<std::string>(v) : std::nullopt);
+    value ? setenv(name, value->c_str(), 1) : unsetenv(name);
+  }
+  ~Env() {
+    for (auto it = saved.rbegin(); it != saved.rend(); ++it) it->second ? setenv(it->first.c_str(), it->second->c_str(), 1) : unsetenv(it->first.c_str());
+  }
+};
+
+TEST_CASE("an installed Simplicial without CMake or a C++ compiler says so before it installs anything (paperboat#444)") {
+  // An app's release folder (an SDK, no engine sources) builds an optional toolkit as a native plugin with the host's
+  // CMake: the scratchpad and Python and Julia stations load it. A C++ station gets the toolkit from Paperboat's build
+  // image instead (paperboat#392). Missing tools are named up front, not "sh: cmake: command not found" from a
+  // half-done install that leaves the toolkit listed as installed.
+  const fs::path tmp = fs::temp_directory_path() / "paperboat_toolkit_no_cmake";
+  std::error_code ec;
+  fs::remove_all(tmp, ec);
+  const fs::path release = tmp / "simplicial";
+  write_file(release / "lib" / "cmake" / "Paperboat" / "PaperboatConfig.cmake", "# an installed SDK\n");
+  const fs::path source = tmp / "source-solo";
+  write_file(source / "toolkit.toml", "name = \"solo\"\noptional = true\nregister = [\"register_solo\"]\n");
+  write_file(source / "CMakeLists.txt", "add_library(paperboat_fixture_solo INTERFACE)\n");
+  write_file(release / "toolkits.toml", "[[toolkits]]\nname = \"solo\"\nkind = \"optional\"\nrepo = \"" + source.generic_string() + "\"\n");
+  const DataDir data(release);
+  const fs::path bin = tmp / "bin";
+  fs::create_directories(bin);
+  const auto tool = [&](const char* name) {
+    write_file(bin / name, "#!/bin/sh\nexit 0\n");
+    fs::permissions(bin / name, fs::perms::owner_all, fs::perm_options::add);
+  };
+  Env env;
+  env.set("PAPERBOAT_HOME", (tmp / "home").string());
+  env.set("PATH", bin.string());
+  env.set("CXX", std::nullopt);
+  REQUIRE(paperboat::toolkit::toolkits_dir(release) == tmp / "home" / "toolkits");
+
+  // The tools, asked as the install asks: CMake by the command a plugin build would run, a compiler on PATH or $CXX.
+  // (The install itself finds this test's own build's cmake through its CMakeCache, beside the test binary, so a
+  // missing CMake is checked here, and the install with a missing compiler below.)
+  CHECK(paperboat::toolkit::plugin_build_tools_missing("cmake") == "CMake (cmake) and a C++ compiler (c++, g++ or clang++)");
+  CHECK(paperboat::toolkit::plugin_build_tools_missing((tmp / "gone" / "cmake").string()).starts_with("CMake (cmake) and"));
+  tool("cmake");
+  CHECK(paperboat::toolkit::plugin_build_tools_missing("cmake") == "a C++ compiler (c++, g++ or clang++)");
+  CHECK(paperboat::toolkit::plugin_build_tools_missing((bin / "cmake").string()) == "a C++ compiler (c++, g++ or clang++)");
+  tool("my-cxx");
+  env.set("CXX", "my-cxx -std=c++20");
+  CHECK(paperboat::toolkit::plugin_build_tools_missing("cmake").empty());
+  fs::remove(bin / "cmake");
+  CHECK(paperboat::toolkit::plugin_build_tools_missing("cmake") == "CMake (cmake)");
+  env.set("CXX", "no-such-cxx");
+  CHECK(paperboat::toolkit::plugin_build_tools_missing((bin / "my-cxx").string()) == "a C++ compiler (CXX is no-such-cxx)");
+
+  // The install with no compiler: it stops before writing anything, naming it and who doesn't need it
+  env.set("CXX", std::nullopt);
+  fs::remove(bin / "my-cxx");
+  const auto r = install_toolkit("solo", "local", release, HostBuild{}, {});
+  CAPTURE(r.message);
+  CHECK_FALSE(r.ok);
+  CHECK(r.message.find("a C++ compiler (c++, g++ or clang++)") != std::string::npos);
+  CHECK(r.message.find("install the toolkit again") != std::string::npos);
+  CHECK(r.message.find("C++ station") != std::string::npos);
+  CHECK(r.message.find("command not found") == std::string::npos);
+  // nothing was written: the toolkit is not listed as installed
+  CHECK_FALSE(fs::exists(tmp / "home" / "toolkits" / "solo"));
+  const auto list = list_toolkits(release, {});
+  const auto solo = std::ranges::find_if(list, [](const auto& t) { return t.name == "solo"; });
+  REQUIRE(solo != list.end());
+  CHECK_FALSE(solo->installed);
+  fs::remove_all(tmp, ec);
+}
+
 TEST_CASE("installs run one at a time: a second waits for the first (#178)") {
   const fs::path tmp = fs::temp_directory_path() / "paperboat_toolkit_one_at_a_time";
   std::error_code ec;
