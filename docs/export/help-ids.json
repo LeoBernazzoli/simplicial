@@ -1,0 +1,692 @@
+{
+  "schema": "paperboat-help-ids/1",
+  "app": "simplicial",
+  "version": "0.3.0",
+  "ids": [
+    {
+      "id": "simplicial.page.start",
+      "kind": "page",
+      "title": "Start"
+    },
+    {
+      "id": "simplicial.panel.pages",
+      "kind": "panel",
+      "title": "Pages (the rail: Station, Flow, Board)"
+    },
+    {
+      "id": "simplicial.panel.station",
+      "kind": "panel",
+      "title": "Station"
+    },
+    {
+      "id": "simplicial.panel.flow",
+      "kind": "panel",
+      "title": "Flow"
+    },
+    {
+      "id": "simplicial.panel.board",
+      "kind": "panel",
+      "title": "Board"
+    },
+    {
+      "id": "simplicial.panel.variables",
+      "kind": "panel",
+      "title": "Variables"
+    },
+    {
+      "id": "simplicial.panel.run-controls",
+      "kind": "panel",
+      "title": "Run controls (the notch)"
+    },
+    {
+      "id": "simplicial.panel.example-banner",
+      "kind": "panel",
+      "title": "Example banner"
+    },
+    {
+      "id": "simplicial.panel.needs",
+      "kind": "panel",
+      "title": "A subsystem's toolkits"
+    },
+    {
+      "id": "simplicial.dialog.search",
+      "kind": "dialog",
+      "title": "Command search (Ctrl K)"
+    },
+    {
+      "id": "simplicial.dialog.settings",
+      "kind": "dialog",
+      "title": "Settings"
+    },
+    {
+      "id": "simplicial.dialog.about",
+      "kind": "dialog",
+      "title": "About Simplicial"
+    },
+    {
+      "id": "simplicial.dialog.console",
+      "kind": "dialog",
+      "title": "Console"
+    },
+    {
+      "id": "simplicial.dialog.choose-station",
+      "kind": "dialog",
+      "title": "Choose a station"
+    },
+    {
+      "id": "simplicial.dialog.toolkits",
+      "kind": "dialog",
+      "title": "Toolkits"
+    },
+    {
+      "id": "simplicial.dialog.run-settings",
+      "kind": "dialog",
+      "title": "Run settings"
+    },
+    {
+      "id": "simplicial.dialog.block-library",
+      "kind": "dialog",
+      "title": "Block library"
+    },
+    {
+      "id": "simplicial.dialog.mask",
+      "kind": "dialog",
+      "title": "A subsystem's parameters (its mask)"
+    },
+    {
+      "id": "simplicial.dialog.open",
+      "kind": "dialog",
+      "title": "Open a flow or a station"
+    },
+    {
+      "id": "simplicial.dialog.open-from-hub",
+      "kind": "dialog",
+      "title": "Open from the hub"
+    },
+    {
+      "id": "simplicial.dialog.save-to-hub",
+      "kind": "dialog",
+      "title": "Save as, in the hub"
+    },
+    {
+      "id": "simplicial.dialog.open-subsystem",
+      "kind": "dialog",
+      "title": "Place or locate a subsystem file"
+    },
+    {
+      "id": "simplicial.dialog.find-station",
+      "kind": "dialog",
+      "title": "Find the station"
+    },
+    {
+      "id": "simplicial.dialog.connect-hub",
+      "kind": "dialog",
+      "title": "Connect to a hub"
+    },
+    {
+      "id": "simplicial.dialog.open-folder",
+      "kind": "dialog",
+      "title": "Open folder"
+    },
+    {
+      "id": "simplicial.dialog.open-file",
+      "kind": "dialog",
+      "title": "Open a local file"
+    },
+    {
+      "id": "simplicial.dialog.choose-folder",
+      "kind": "dialog",
+      "title": "Choose a folder"
+    },
+    {
+      "id": "simplicial.dialog.copy-example",
+      "kind": "dialog",
+      "title": "Copy the example to a folder"
+    },
+    {
+      "id": "simplicial.dialog.example-offer",
+      "kind": "dialog",
+      "title": "Open an example of a package you don't have"
+    },
+    {
+      "id": "simplicial.dialog.make-package",
+      "kind": "dialog",
+      "title": "Make a package"
+    },
+    {
+      "id": "simplicial.dialog.app-switcher",
+      "kind": "dialog",
+      "title": "Switch app"
+    },
+    {
+      "id": "simplicial.dialog.unsaved",
+      "kind": "dialog",
+      "title": "Save changes?"
+    },
+    {
+      "id": "simplicial.dialog.flow-station",
+      "kind": "dialog",
+      "title": "A flow and its station"
+    },
+    {
+      "id": "simplicial.dialog.review",
+      "kind": "dialog",
+      "title": "Changes that don't fit the station"
+    },
+    {
+      "id": "simplicial.dialog.server-gone",
+      "kind": "dialog",
+      "title": "Simplicial stopped"
+    },
+    {
+      "id": "simplicial.msg.station-lost",
+      "kind": "message",
+      "title": "Lost the station"
+    },
+    {
+      "id": "simplicial.msg.station-back",
+      "kind": "message",
+      "title": "Back on {station}"
+    },
+    {
+      "id": "simplicial.msg.run-failed",
+      "kind": "message",
+      "title": "The run failed"
+    },
+    {
+      "id": "simplicial.msg.station-not-started",
+      "kind": "message",
+      "title": "Can't start {station}"
+    },
+    {
+      "id": "simplicial.msg.station-unreadable",
+      "kind": "message",
+      "title": "Can't use {path}"
+    },
+    {
+      "id": "simplicial.msg.toolkits-not-installed",
+      "kind": "message",
+      "title": "Can't install {toolkits}"
+    },
+    {
+      "id": "simplicial.msg.toolkits-changed",
+      "kind": "message",
+      "title": "{count} toolkits changed: {names}"
+    },
+    {
+      "id": "simplicial.msg.toolkit-installed",
+      "kind": "message",
+      "title": "Toolkit {name}{version} installed"
+    },
+    {
+      "id": "simplicial.msg.toolkit-updated",
+      "kind": "message",
+      "title": "Toolkit {name} updated to{version}"
+    },
+    {
+      "id": "simplicial.msg.toolkit-removed",
+      "kind": "message",
+      "title": "Toolkit {name} removed"
+    },
+    {
+      "id": "simplicial.msg.flow-opened",
+      "kind": "message",
+      "title": "Opened {name}"
+    },
+    {
+      "id": "simplicial.msg.flow-opened-old",
+      "kind": "message",
+      "title": "Opened {name}"
+    },
+    {
+      "id": "simplicial.msg.flow-without-station",
+      "kind": "message",
+      "title": "Opened {name} without a station"
+    },
+    {
+      "id": "simplicial.msg.flow-station-moved",
+      "kind": "message",
+      "title": "Opened {file} on {station}"
+    },
+    {
+      "id": "simplicial.msg.flow-other-version",
+      "kind": "message",
+      "title": "{station} is {version}; {file} was made on {made}"
+    },
+    {
+      "id": "simplicial.msg.flow-station-changed",
+      "kind": "message",
+      "title": "{station} changed since {file} was saved"
+    },
+    {
+      "id": "simplicial.msg.flow-misfits",
+      "kind": "message",
+      "title": "{changes} in {file} {verb} fit {station}"
+    },
+    {
+      "id": "simplicial.msg.saved-apart",
+      "kind": "message",
+      "title": "Saved {file} in {to}"
+    },
+    {
+      "id": "simplicial.msg.saved",
+      "kind": "message",
+      "title": "Saved {name}"
+    },
+    {
+      "id": "simplicial.msg.subsystem-saved",
+      "kind": "message",
+      "title": "Saved {name}"
+    },
+    {
+      "id": "simplicial.msg.subsystem-missing",
+      "kind": "message",
+      "title": "Can't find {name}"
+    },
+    {
+      "id": "simplicial.msg.subsystem-moved",
+      "kind": "message",
+      "title": "{name} moved"
+    },
+    {
+      "id": "simplicial.msg.subsystem-changed",
+      "kind": "message",
+      "title": "{name} changed"
+    },
+    {
+      "id": "simplicial.msg.subsystem-placed",
+      "kind": "message",
+      "title": "Placed a copy of {name}"
+    },
+    {
+      "id": "simplicial.msg.subsystems-unreadable",
+      "kind": "message",
+      "title": "Can't read its subsystem files"
+    },
+    {
+      "id": "simplicial.msg.not-placed",
+      "kind": "message",
+      "title": "Can't place {name}"
+    },
+    {
+      "id": "simplicial.msg.not-opened",
+      "kind": "message",
+      "title": "Can't open {name}"
+    },
+    {
+      "id": "simplicial.msg.not-saved",
+      "kind": "message",
+      "title": "Can't save {name}"
+    },
+    {
+      "id": "simplicial.msg.no-app-opens",
+      "kind": "message",
+      "title": "No app opens {name}"
+    },
+    {
+      "id": "simplicial.msg.workspace-changed",
+      "kind": "message",
+      "title": "{name} is Simplicial's workspace"
+    },
+    {
+      "id": "simplicial.msg.workspace-not-changed",
+      "kind": "message",
+      "title": "Can't change the workspace"
+    },
+    {
+      "id": "simplicial.msg.recent-not-cleared",
+      "kind": "message",
+      "title": "Can't clear Open recent"
+    },
+    {
+      "id": "simplicial.msg.example-not-opened",
+      "kind": "message",
+      "title": "Can't open the example"
+    },
+    {
+      "id": "simplicial.msg.package-installing",
+      "kind": "message",
+      "title": "Installing {package}"
+    },
+    {
+      "id": "simplicial.msg.package-installed",
+      "kind": "message",
+      "title": "{package}{version} installed"
+    },
+    {
+      "id": "simplicial.msg.package-not-installed",
+      "kind": "message",
+      "title": "{package} wasn't installed"
+    },
+    {
+      "id": "simplicial.msg.example-copied",
+      "kind": "message",
+      "title": "Copied to {path}"
+    },
+    {
+      "id": "simplicial.msg.example-not-copied",
+      "kind": "message",
+      "title": "Can't copy {name}"
+    },
+    {
+      "id": "simplicial.msg.is-example",
+      "kind": "message",
+      "title": "{name} is an example"
+    },
+    {
+      "id": "simplicial.msg.hubs-in-malachite",
+      "kind": "message",
+      "title": "New hubs are made in Malachite"
+    },
+    {
+      "id": "simplicial.msg.malachite-not-opened",
+      "kind": "message",
+      "title": "Can't open Malachite"
+    },
+    {
+      "id": "simplicial.msg.launcher-not-opened",
+      "kind": "message",
+      "title": "Can't open the Launcher"
+    },
+    {
+      "id": "simplicial.msg.switch-failed",
+      "kind": "message",
+      "title": "Can't switch to {app}"
+    },
+    {
+      "id": "simplicial.msg.show-station-failed",
+      "kind": "message",
+      "title": "cannot show station: {why}"
+    },
+    {
+      "id": "simplicial.msg.missing-toolkits",
+      "kind": "message",
+      "title": "Cannot run: missing required toolkits ({toolkits}). Please install them first."
+    },
+    {
+      "id": "simplicial.msg.run-record-failed",
+      "kind": "message",
+      "title": "cannot write run record: {why}"
+    },
+    {
+      "id": "simplicial.msg.invalid-station",
+      "kind": "message",
+      "title": "invalid station: {why}"
+    },
+    {
+      "id": "simplicial.msg.invalid-variables",
+      "kind": "message",
+      "title": "invalid variables: {why}"
+    },
+    {
+      "id": "simplicial.msg.toolkit-failed",
+      "kind": "message",
+      "title": "{why}"
+    },
+    {
+      "id": "simplicial.msg.bad-message",
+      "kind": "message",
+      "title": "bad message: {why}"
+    },
+    {
+      "id": "simplicial.msg.not-found",
+      "kind": "message",
+      "title": "not found"
+    },
+    {
+      "id": "simplicial.msg.no-hub-or-folder",
+      "kind": "message",
+      "title": "no such hub or folder"
+    },
+    {
+      "id": "simplicial.msg.hub-gone",
+      "kind": "message",
+      "title": "no such hub, or its folder is gone"
+    },
+    {
+      "id": "simplicial.msg.no-folder",
+      "kind": "message",
+      "title": "no such folder"
+    },
+    {
+      "id": "simplicial.msg.hubs-here-only",
+      "kind": "message",
+      "title": "hubs are only for this computer"
+    },
+    {
+      "id": "simplicial.msg.not-here",
+      "kind": "message",
+      "title": "only for this computer: ask by its name (localhost or 127.0.0.1), from its own pages"
+    },
+    {
+      "id": "simplicial.msg.post-from-page",
+      "kind": "message",
+      "title": "POST from the page{what}"
+    },
+    {
+      "id": "simplicial.msg.not-a-station",
+      "kind": "message",
+      "title": "not a .pst or a station folder in the hub"
+    },
+    {
+      "id": "simplicial.msg.no-installed-station",
+      "kind": "message",
+      "title": "no installed station {name}"
+    },
+    {
+      "id": "simplicial.msg.no-station-port",
+      "kind": "message",
+      "title": "no free station port (51301-51399)"
+    },
+    {
+      "id": "simplicial.msg.cant-start",
+      "kind": "message",
+      "title": "can't start {name}"
+    },
+    {
+      "id": "simplicial.msg.install-busy",
+      "kind": "message",
+      "title": "another install is running: wait for it, then try again"
+    },
+    {
+      "id": "simplicial.msg.no-missing-toolkit",
+      "kind": "message",
+      "title": "no start on that port is missing a toolkit"
+    },
+    {
+      "id": "simplicial.msg.package-name",
+      "kind": "message",
+      "title": "a package name: a-z, 0-9 and -"
+    },
+    {
+      "id": "simplicial.msg.licence",
+      "kind": "message",
+      "title": "a licence: an SPDX identifier or expression"
+    },
+    {
+      "id": "simplicial.msg.not-in-folder",
+      "kind": "message",
+      "title": "not a file in the folder: {path}"
+    },
+    {
+      "id": "simplicial.msg.not-made-here",
+      "kind": "message",
+      "title": "not a package made here"
+    },
+    {
+      "id": "simplicial.msg.settings-locked",
+      "kind": "message",
+      "title": "paperboat settings set: no answer in 10 s (another app may hold its lock)"
+    },
+    {
+      "id": "simplicial.msg.paperboat-said",
+      "kind": "message",
+      "title": "{why}"
+    },
+    {
+      "id": "simplicial.msg.not-a-flow-file",
+      "kind": "message",
+      "title": "not a .psf or .pss in the hub or folder"
+    },
+    {
+      "id": "simplicial.msg.example-read-only",
+      "kind": "message",
+      "title": "{name} is in an example, which is read-only: copy the example to change it"
+    },
+    {
+      "id": "simplicial.msg.cant-write",
+      "kind": "message",
+      "title": "can't write {name}"
+    },
+    {
+      "id": "simplicial.msg.bad-request",
+      "kind": "message",
+      "title": "bad request: {why}"
+    },
+    {
+      "id": "simplicial.msg.another-server",
+      "kind": "message",
+      "title": "another server: the one this page came from stopped"
+    },
+    {
+      "id": "simplicial.msg.request",
+      "kind": "message",
+      "title": "{why}"
+    },
+    {
+      "id": "kit.msg.failed",
+      "kind": "message",
+      "title": "Couldn't do that"
+    },
+    {
+      "id": "kit.msg.copied",
+      "kind": "message",
+      "title": "{what} copied"
+    },
+    {
+      "id": "kit.msg.step-done",
+      "kind": "message",
+      "title": "Done: {step}"
+    },
+    {
+      "id": "kit.msg.step-undone",
+      "kind": "message",
+      "title": "Undone: {step}"
+    },
+    {
+      "id": "kit.msg.trashed",
+      "kind": "message",
+      "title": "Moved {what} to the trash"
+    },
+    {
+      "id": "kit.msg.trashed-changed",
+      "kind": "message",
+      "title": "Moved {what} to the trash"
+    },
+    {
+      "id": "kit.msg.trashed-undo",
+      "kind": "message",
+      "title": "Moved {what} to the trash"
+    },
+    {
+      "id": "kit.msg.renamed",
+      "kind": "message",
+      "title": "Renamed {from} to {to}"
+    },
+    {
+      "id": "kit.msg.moved",
+      "kind": "message",
+      "title": "Moved {what} to {where}"
+    },
+    {
+      "id": "kit.msg.duplicated",
+      "kind": "message",
+      "title": "Duplicated {what}"
+    },
+    {
+      "id": "kit.msg.created",
+      "kind": "message",
+      "title": "Created {what}"
+    },
+    {
+      "id": "kit.msg.restored",
+      "kind": "message",
+      "title": "Restored {what}"
+    },
+    {
+      "id": "kit.msg.renamed-back",
+      "kind": "message",
+      "title": "Renamed {to} back to {from}"
+    },
+    {
+      "id": "kit.msg.moved-back",
+      "kind": "message",
+      "title": "Moved {what} back to {where}"
+    },
+    {
+      "id": "kit.msg.step-failed",
+      "kind": "message",
+      "title": "Couldn't {undo} the {step}"
+    },
+    {
+      "id": "kit.msg.make-files-unreadable",
+      "kind": "message",
+      "title": "Can't read the files"
+    },
+    {
+      "id": "kit.msg.package-not-made",
+      "kind": "message",
+      "title": "{name} can't be made"
+    },
+    {
+      "id": "kit.msg.package-made",
+      "kind": "message",
+      "title": "{name} made"
+    },
+    {
+      "id": "kit.msg.package-making",
+      "kind": "message",
+      "title": "Making {name}"
+    },
+    {
+      "id": "kit.msg.package-installing",
+      "kind": "message",
+      "title": "Making {name}"
+    },
+    {
+      "id": "kit.msg.package-installed",
+      "kind": "message",
+      "title": "{name} made"
+    },
+    {
+      "id": "kit.msg.package-no-addon",
+      "kind": "message",
+      "title": "{name} made"
+    },
+    {
+      "id": "kit.msg.package-not-installed",
+      "kind": "message",
+      "title": "{name} made"
+    },
+    {
+      "id": "kit.msg.package-saving",
+      "kind": "message",
+      "title": "Saving {file}"
+    },
+    {
+      "id": "kit.msg.package-saved",
+      "kind": "message",
+      "title": "Saved {file}"
+    },
+    {
+      "id": "kit.msg.package-not-saved",
+      "kind": "message",
+      "title": "Can't save {file}"
+    },
+    {
+      "id": "kit.msg.launcher-not-opened",
+      "kind": "message",
+      "title": "Can't open the Launcher"
+    }
+  ]
+}

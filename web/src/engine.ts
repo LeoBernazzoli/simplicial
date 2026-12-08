@@ -121,7 +121,7 @@ export type EngineState = {
   /** The latest live picture each block drew (frame). */
   frames: Record<string, FrameMsg>;
   /** Console lines; `node` is the block (or station object) that wrote it or failed. */
-  logs: { level: string; text: string; node?: string }[];
+  logs: { level: string; text: string; node?: string; msg?: string }[];
 };
 
 export const initial: EngineState = {
@@ -393,7 +393,7 @@ export function reduce(s: EngineState, m: Action): EngineState {
       return { ...out, traceVersion: s.traceVersion + 1 };
     }
     case "log": {
-      const logs = pushLog(s.logs, { level: m.level, text: m.text, node: m.node });
+      const logs = pushLog(s.logs, { level: m.level, text: m.text, node: m.node, ...(m.msg ? { msg: m.msg } : {}) });
       // an error that names no block, while a run runs: why the run fails, if it does
       const run = m.level === "error" && !m.node && s.run?.status === "running" ? { ...s.run, logged: m.text } : s.run;
       return { ...s, logs, run };

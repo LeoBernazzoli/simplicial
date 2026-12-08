@@ -60,3 +60,14 @@ test("a toolkit the station needs, removed: said missing, and no Restart (it cou
   const [other] = news(cart, { ...cart, toolkitChange: change({ removed: [{ name: "mpc", version: "0.1.2" }] }) });
   assert.deepEqual([other.detail, other.restart], ["a station that used it needs it again to start · from the Launcher", undefined]);
 });
+
+// an error line the engine said with its catalogue id (session.cpp): a toast with Learn more on its page; a run's
+// own failure says it once (the run's toast), and a line without an id stays in the Console
+test("an engine error with its message's id is a toast that links the message; others stay in the Console", () => {
+  const line = { level: "error", text: "invalid variables: level: not a number", msg: "simplicial.msg.invalid-variables" };
+  const [n] = news({ ...open, logs: [] }, { ...open, logs: [line] });
+  assert.deepEqual([n.about, n.title, n.state, n.msg, n.help],
+    ["engine", line.text, "failed", line.msg, "https://paperboatlab.org/docs/simplicial/next/help/simplicial.msg.invalid-variables.html"]);
+  assert.deepEqual(news({ ...open, logs: [] }, { ...open, logs: [{ level: "error", text: "pid: division by zero" }] }), []);
+  assert.deepEqual(news({ ...running, logs: [] }, { ...running, logs: [line] }), []);
+});

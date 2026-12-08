@@ -2,6 +2,7 @@
 // so a label, a key and why an item can't run never drift apart. An item that can't run stays, greyed, and
 // says why. Pure: the app passes what it shows and what it can do.
 import type { Command, Theme } from "@paperboatlab/ui";
+import { F1_DOES } from "./docs.ts";
 
 export type Mode = "navigator" | "commander" | "lookout";
 export type Page = "station" | "flow" | "board";
@@ -65,6 +66,8 @@ export type Do = {
   /** Manage runtimes…: the Launcher's Runtimes page. */
   runtimes: () => void;
   report: () => void;
+  /** Help › Docs: Simplicial's docs. */
+  docs: () => void;
   about: () => void;
   /** Settings on its Shortcuts page. */
   shortcuts: () => void;
@@ -148,7 +151,8 @@ export function registry(v: View, a: Do): Command[] {
     { id: "run.runtimes", label: "Manage runtimes…", menu: "run", group: "station", icon: "a-runtimes", run: a.runtimes },
     later("run.export", "Export station…", "run", "station"),
 
-    later("help.docs", "Docs", "help", "docs", "F1"),
+    // F1 is the window's own key (docs.ts f1Key): the page of the panel or dialog with the focus, else the docs
+    { id: "help.docs", label: "Docs", menu: "help", group: "docs", shortcut: "F1", keyDoes: F1_DOES, run: a.docs },
     { id: "help.keys", label: "Keyboard shortcuts", menu: "help", group: "docs", shortcut: "Ctrl /",
       chord: v.flow.picked ? undefined : { key: "/", ctrl: true }, run: a.shortcuts },
     { id: "help.report", label: "Report an issue…", menu: "help", group: "docs", run: a.report },

@@ -13,6 +13,7 @@ import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react"
 import type { BlockDef, ParamValue, ToolkitStatus } from "../protocol.ts";
 import { BLOCK_DRAG, dragging } from "./cardDrop.ts";
 import { findBlocks, findSubsystems, groupOf, kindWord, libraryToolkits, type SubsystemCard } from "./librarySearch.ts";
+import { HELP } from "../docs.ts";
 
 const ports = (b: BlockDef) => `${b.inputs.map((p) => p.id).join(", ") || "–"} → ${b.outputs.map((p) => p.id).join(", ") || "–"}`;
 
@@ -108,7 +109,7 @@ export function BlockLibrary({ blocks, toolkits, subsystems = [], used, onAdd, o
 
   let i = 0;
   return (
-    <Dialog title="Block library" tags={[`${blocks.length} blocks`]} className="block-library" onClose={onClose}>
+    <Dialog help={HELP["block-library"]} title="Block library" tags={[`${blocks.length} blocks`]} className="block-library" onClose={onClose}>
       <div className="lib-body" onKeyDown={onKey}>
         <nav className="lib-nav" aria-label="Toolkits">
           <ToolkitList dense toolkits={shelves} selected={group} onSelect={(t) => setGroup(t.name)} icon={(t) => (t.group === "Built in" ? "package" : undefined)}

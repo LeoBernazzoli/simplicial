@@ -1,0 +1,1209 @@
+{
+  "schema": "paperboat-messages/1",
+  "app": "simplicial",
+  "version": "0.3.0",
+  "messages": [
+    {
+      "id": "simplicial.msg.station-lost",
+      "level": "info",
+      "from": "page",
+      "title": "Lost the station",
+      "detail": "{station} · reconnecting…",
+      "params": {
+        "station": "the station"
+      },
+      "meaning": "The page lost its line to the station: it stopped, restarted or crashed. The page tries again on its own.",
+      "fix": "Wait; if it doesn't come back, start the station again (Run › Choose a station…)."
+    },
+    {
+      "id": "simplicial.msg.station-back",
+      "level": "done",
+      "from": "page",
+      "title": "Back on {station}",
+      "params": {
+        "station": "the station"
+      },
+      "meaning": "The station is back, and the page with it.",
+      "fix": "Nothing to do."
+    },
+    {
+      "id": "simplicial.msg.run-failed",
+      "level": "error",
+      "from": "page",
+      "title": "The run failed",
+      "detail": "{why} · see the Console",
+      "params": {
+        "why": "what stopped it"
+      },
+      "meaning": "The run ended in a fault: a block failed, or the station stopped it or went away.",
+      "fix": "The Console (Ctrl `) has the block's words; fix it and run again."
+    },
+    {
+      "id": "simplicial.msg.station-not-started",
+      "level": "error",
+      "from": "page",
+      "title": "Can't start {station}",
+      "detail": "{error}",
+      "params": {
+        "station": "the station",
+        "error": "why"
+      },
+      "meaning": "The station didn't start.",
+      "fix": "Read the reason; build it again (simplicial build) if it is yours."
+    },
+    {
+      "id": "simplicial.msg.station-unreadable",
+      "level": "error",
+      "from": "page",
+      "title": "Can't use {path}",
+      "detail": "Simplicial can't read its station.toml",
+      "params": {
+        "path": "the station's folder"
+      },
+      "meaning": "The folder's station.toml is missing or doesn't read.",
+      "fix": "Fix station.toml, or choose another station."
+    },
+    {
+      "id": "simplicial.msg.toolkits-not-installed",
+      "level": "error",
+      "from": "page",
+      "title": "Can't install {toolkits}",
+      "detail": "{error}",
+      "params": {
+        "toolkits": "the toolkits",
+        "error": "why"
+      },
+      "meaning": "The toolkits the station needs couldn't be installed.",
+      "fix": "Read the reason; a toolkit needs a C++ compiler for a native build."
+    },
+    {
+      "id": "simplicial.msg.toolkits-changed",
+      "level": "done",
+      "from": "page",
+      "title": "{count} toolkits changed: {names}",
+      "detail": "{what} · from {from}",
+      "params": {
+        "count": "how many",
+        "names": "the toolkits",
+        "what": "what it means for the station",
+        "from": "where the change started"
+      },
+      "meaning": "Toolkits were installed, updated or removed (from the Launcher, the terminal or another app).",
+      "fix": "Restart the station when it offers, to load the new blocks."
+    },
+    {
+      "id": "simplicial.msg.toolkit-installed",
+      "level": "done",
+      "from": "page",
+      "title": "Toolkit {name}{version} installed",
+      "detail": "{what} · from {from}",
+      "params": {
+        "name": "the toolkit",
+        "version": "its version, after a space",
+        "what": "what it means for the station",
+        "from": "where the change started"
+      },
+      "meaning": "A toolkit was installed; a station that uses it loads it when it starts.",
+      "fix": "Restart the station when it offers."
+    },
+    {
+      "id": "simplicial.msg.toolkit-updated",
+      "level": "done",
+      "from": "page",
+      "title": "Toolkit {name} updated to{version}",
+      "detail": "{what} · from {from}",
+      "params": {
+        "name": "the toolkit",
+        "version": "its new version, after a space",
+        "what": "what it means for the station",
+        "from": "where the change started"
+      },
+      "meaning": "A toolkit was updated; a running station keeps the blocks it loaded until it restarts.",
+      "fix": "Restart the station when it offers."
+    },
+    {
+      "id": "simplicial.msg.toolkit-removed",
+      "level": "done",
+      "from": "page",
+      "title": "Toolkit {name} removed",
+      "detail": "{what} · from {from}",
+      "params": {
+        "name": "the toolkit",
+        "what": "what it means for the station",
+        "from": "where the change started"
+      },
+      "meaning": "A toolkit was removed; a running station keeps what it loaded, but one that needs it can't start again without it.",
+      "fix": "Install it again if the station needs it (Run › Toolkits…)."
+    },
+    {
+      "id": "simplicial.msg.flow-opened",
+      "level": "done",
+      "from": "page",
+      "title": "Opened {name}",
+      "params": {
+        "name": "the flow"
+      },
+      "meaning": "The flow is open on its station.",
+      "fix": "Nothing to do."
+    },
+    {
+      "id": "simplicial.msg.flow-opened-old",
+      "level": "done",
+      "from": "page",
+      "title": "Opened {name}",
+      "detail": "an older flow file: Save writes it in the new format",
+      "params": {
+        "name": "the flow"
+      },
+      "meaning": "The flow was saved by an older Simplicial; it reads, and Save writes it in the format of now.",
+      "fix": "Save it when you are ready."
+    },
+    {
+      "id": "simplicial.msg.flow-without-station",
+      "level": "info",
+      "from": "page",
+      "title": "Opened {name} without a station",
+      "detail": "Its blocks are unknown and nothing runs",
+      "params": {
+        "name": "the flow"
+      },
+      "meaning": "This window has no station, so the flow's blocks are shapes only.",
+      "fix": "Open the flow on its station (Run › Choose a station…)."
+    },
+    {
+      "id": "simplicial.msg.flow-station-moved",
+      "level": "done",
+      "from": "page",
+      "title": "Opened {file} on {station}",
+      "detail": "Found {station} at {where}; the flow pointed to {was}. Save keeps the new place.",
+      "params": {
+        "file": "the flow",
+        "station": "the station",
+        "where": "where it was found",
+        "was": "where the flow said it was"
+      },
+      "meaning": "The flow's station wasn't where the flow said, and was found elsewhere.",
+      "fix": "Save, so the flow points to it there."
+    },
+    {
+      "id": "simplicial.msg.flow-other-version",
+      "level": "warning",
+      "from": "page",
+      "title": "{station} is {version}; {file} was made on {made}",
+      "detail": "{fit}",
+      "params": {
+        "station": "the station",
+        "version": "its version",
+        "file": "the flow",
+        "made": "the version the flow was made on",
+        "fit": "how many of its changes don't fit, if any"
+      },
+      "meaning": "The flow was made on another version of its station; its blocks and variables may differ.",
+      "fix": "Run it and check; Review shows the changes that don't fit."
+    },
+    {
+      "id": "simplicial.msg.flow-station-changed",
+      "level": "warning",
+      "from": "page",
+      "title": "{station} changed since {file} was saved",
+      "detail": "{fit}",
+      "params": {
+        "station": "the station",
+        "file": "the flow",
+        "fit": "how many of its changes don't fit, if any"
+      },
+      "meaning": "The station is the same version, but its files changed (a rebuild, an edit).",
+      "fix": "Run it and check; Review shows the changes that don't fit."
+    },
+    {
+      "id": "simplicial.msg.flow-misfits",
+      "level": "warning",
+      "from": "page",
+      "title": "{changes} in {file} {verb} fit {station}",
+      "detail": "Kept in the file, unused.",
+      "params": {
+        "changes": "how many changes",
+        "file": "the flow",
+        "verb": "doesn't or don't",
+        "station": "the station"
+      },
+      "meaning": "Changes the flow makes (a value, a block) have no place in this station; they stay in the file, unused.",
+      "fix": "Review keeps or removes each."
+    },
+    {
+      "id": "simplicial.msg.saved-apart",
+      "level": "warning",
+      "from": "page",
+      "title": "Saved {file} in {to}",
+      "detail": "{station} stays in {from}, so the flow will find it by name next time.",
+      "params": {
+        "file": "the flow",
+        "to": "where it was saved",
+        "station": "its station",
+        "from": "where the station is"
+      },
+      "meaning": "The flow is saved away from its station's hub; it finds the station by name.",
+      "fix": "Nothing to do; keep the station installed or in its hub."
+    },
+    {
+      "id": "simplicial.msg.saved",
+      "level": "done",
+      "from": "page",
+      "title": "Saved {name}",
+      "params": {
+        "name": "the file"
+      },
+      "meaning": "The flow is saved.",
+      "fix": "Nothing to do."
+    },
+    {
+      "id": "simplicial.msg.subsystem-saved",
+      "level": "done",
+      "from": "page",
+      "title": "Saved {name}",
+      "detail": "The subsystem is linked to it now",
+      "params": {
+        "name": "the subsystem file"
+      },
+      "meaning": "The group is saved as a subsystem file (.pss), and the flow links to it.",
+      "fix": "Nothing to do."
+    },
+    {
+      "id": "simplicial.msg.subsystem-missing",
+      "level": "warning",
+      "from": "page",
+      "title": "Can't find {name}",
+      "detail": "{why}. Its group keeps its ports and wires: Locate it on its card.",
+      "params": {
+        "name": "the subsystem file",
+        "why": "where it looked"
+      },
+      "meaning": "A subsystem the flow links isn't where it was.",
+      "fix": "Locate it on its card, or put the file back."
+    },
+    {
+      "id": "simplicial.msg.subsystem-moved",
+      "level": "done",
+      "from": "page",
+      "title": "{name} moved",
+      "detail": "Found at {path} (was {was}); the next Save keeps it.",
+      "params": {
+        "name": "the subsystem file",
+        "path": "where it is now",
+        "was": "where it was"
+      },
+      "meaning": "A subsystem the flow links was found at another place.",
+      "fix": "Save, so the flow keeps the new place."
+    },
+    {
+      "id": "simplicial.msg.subsystem-changed",
+      "level": "done",
+      "from": "page",
+      "title": "{name} changed",
+      "detail": "Its instance here takes the new inside.{kept}",
+      "params": {
+        "name": "the subsystem file",
+        "kept": "the settings kept that it no longer has, if any"
+      },
+      "meaning": "The subsystem file changed since the flow was saved; its instance here follows it.",
+      "fix": "Nothing to do; check the settings it names."
+    },
+    {
+      "id": "simplicial.msg.subsystem-placed",
+      "level": "done",
+      "from": "page",
+      "title": "Placed a copy of {name}",
+      "detail": "{why}",
+      "params": {
+        "name": "the subsystem",
+        "why": "why a copy, not a link"
+      },
+      "meaning": "The subsystem is placed as a copy: a link can't reach it from here.",
+      "fix": "Nothing to do."
+    },
+    {
+      "id": "simplicial.msg.subsystems-unreadable",
+      "level": "error",
+      "from": "page",
+      "title": "Can't read its subsystem files",
+      "detail": "{error}",
+      "params": {
+        "error": "why"
+      },
+      "meaning": "The subsystem files the flow links couldn't be read.",
+      "fix": "Read the reason; Locate each on its card."
+    },
+    {
+      "id": "simplicial.msg.not-placed",
+      "level": "error",
+      "from": "page",
+      "title": "Can't place {name}",
+      "detail": "{error}",
+      "params": {
+        "name": "the subsystem",
+        "error": "why"
+      },
+      "meaning": "The subsystem couldn't be placed in the flow.",
+      "fix": "Read the reason; the file may not be a subsystem."
+    },
+    {
+      "id": "simplicial.msg.not-opened",
+      "level": "error",
+      "from": "page",
+      "title": "Can't open {name}",
+      "detail": "{error}",
+      "params": {
+        "name": "the file",
+        "error": "why"
+      },
+      "meaning": "The file couldn't be opened.",
+      "fix": "Read the reason, then open it again."
+    },
+    {
+      "id": "simplicial.msg.not-saved",
+      "level": "error",
+      "from": "page",
+      "title": "Can't save {name}",
+      "detail": "{error}",
+      "params": {
+        "name": "the file",
+        "error": "why"
+      },
+      "meaning": "The file wasn't written.",
+      "fix": "Read the reason; what you changed is still here, and Ctrl S tries again."
+    },
+    {
+      "id": "simplicial.msg.no-app-opens",
+      "level": "warning",
+      "from": "page",
+      "title": "No app opens {name}",
+      "detail": "Install the app that does in the Launcher's Apps",
+      "params": {
+        "name": "the file"
+      },
+      "meaning": "No installed app opens files of this kind.",
+      "fix": "Install the app that does, from the Launcher's Apps."
+    },
+    {
+      "id": "simplicial.msg.workspace-changed",
+      "level": "done",
+      "from": "page",
+      "title": "{name} is Simplicial's workspace",
+      "params": {
+        "name": "the folder or hub"
+      },
+      "meaning": "Simplicial works in another folder or hub now.",
+      "fix": "Nothing to do."
+    },
+    {
+      "id": "simplicial.msg.workspace-not-changed",
+      "level": "error",
+      "from": "page",
+      "title": "Can't change the workspace",
+      "detail": "{error}",
+      "params": {
+        "error": "why"
+      },
+      "meaning": "The folder or hub couldn't be opened; the window stays where it was.",
+      "fix": "Read the reason, then try again."
+    },
+    {
+      "id": "simplicial.msg.recent-not-cleared",
+      "level": "error",
+      "from": "page",
+      "title": "Can't clear Open recent",
+      "detail": "{error}",
+      "params": {
+        "error": "why"
+      },
+      "meaning": "The list of recent files couldn't be written.",
+      "fix": "Try again; the reason says what failed."
+    },
+    {
+      "id": "simplicial.msg.example-not-opened",
+      "level": "error",
+      "from": "page",
+      "title": "Can't open the example",
+      "detail": "{error}",
+      "params": {
+        "error": "why"
+      },
+      "meaning": "paperboat couldn't open the example.",
+      "fix": "Read the reason; Ctrl K lists the examples there are."
+    },
+    {
+      "id": "simplicial.msg.package-installing",
+      "level": "info",
+      "from": "page",
+      "title": "Installing {package}",
+      "detail": "{line}",
+      "params": {
+        "package": "the package",
+        "line": "what it is doing"
+      },
+      "meaning": "The example needs a package you don't have; it is being installed.",
+      "fix": "Nothing to do; it opens when the install is done."
+    },
+    {
+      "id": "simplicial.msg.package-installed",
+      "level": "done",
+      "from": "page",
+      "title": "{package}{version} installed",
+      "detail": "opening {example}",
+      "params": {
+        "package": "the package",
+        "version": "its version, after a space",
+        "example": "the example"
+      },
+      "meaning": "The package the example needs is installed, and the example opens.",
+      "fix": "Nothing to do."
+    },
+    {
+      "id": "simplicial.msg.package-not-installed",
+      "level": "error",
+      "from": "page",
+      "title": "{package} wasn't installed",
+      "detail": "{error}",
+      "params": {
+        "package": "the package",
+        "error": "why"
+      },
+      "meaning": "Installing the example's package failed, so the example doesn't open.",
+      "fix": "Read the reason, fix it, then try again from Ctrl K."
+    },
+    {
+      "id": "simplicial.msg.example-copied",
+      "level": "done",
+      "from": "page",
+      "title": "Copied to {path}",
+      "detail": "it opens in a new window",
+      "params": {
+        "path": "where it went"
+      },
+      "meaning": "The example is copied to a folder of yours, where it can change.",
+      "fix": "Nothing to do."
+    },
+    {
+      "id": "simplicial.msg.example-not-copied",
+      "level": "error",
+      "from": "page",
+      "title": "Can't copy {name}",
+      "detail": "{error}",
+      "params": {
+        "name": "the example",
+        "error": "why"
+      },
+      "meaning": "The example couldn't be copied to the folder.",
+      "fix": "Read the reason: a folder in the way, or one you can't write."
+    },
+    {
+      "id": "simplicial.msg.is-example",
+      "level": "warning",
+      "from": "page",
+      "title": "{name} is an example",
+      "detail": "{why}",
+      "params": {
+        "name": "the example",
+        "why": "what to do instead"
+      },
+      "meaning": "An example opens read-only, so everyone's stays as it came.",
+      "fix": "Copy it to a folder of yours (Copy it), where it can change."
+    },
+    {
+      "id": "simplicial.msg.hubs-in-malachite",
+      "level": "info",
+      "from": "page",
+      "title": "New hubs are made in Malachite",
+      "detail": "or with paperboat hub new <name>",
+      "meaning": "Simplicial opens hubs; Malachite makes them.",
+      "fix": "Make the hub in Malachite, or with paperboat hub new <name>, then connect to it."
+    },
+    {
+      "id": "simplicial.msg.malachite-not-opened",
+      "level": "error",
+      "from": "page",
+      "title": "Can't open Malachite",
+      "detail": "{error}",
+      "params": {
+        "error": "why"
+      },
+      "meaning": "Malachite couldn't open the hub.",
+      "fix": "Read the reason; the Launcher installs Malachite."
+    },
+    {
+      "id": "simplicial.msg.launcher-not-opened",
+      "level": "error",
+      "from": "page",
+      "title": "Can't open the Launcher",
+      "detail": "{error}",
+      "params": {
+        "error": "why"
+      },
+      "meaning": "The Paperboat Launcher couldn't be started.",
+      "fix": "Read the reason; start the Launcher from the system's menu."
+    },
+    {
+      "id": "simplicial.msg.switch-failed",
+      "level": "error",
+      "from": "page",
+      "title": "Can't switch to {app}",
+      "detail": "{error}",
+      "params": {
+        "app": "the app",
+        "error": "why"
+      },
+      "meaning": "The other app couldn't open; this window stays.",
+      "fix": "Read the reason, then try again."
+    },
+    {
+      "id": "simplicial.msg.show-station-failed",
+      "level": "error",
+      "from": "server",
+      "title": "cannot show station: {why}",
+      "params": {
+        "why": "why, as the station said it"
+      },
+      "meaning": "The station couldn't describe itself to the page: its descriptor or its scene failed.",
+      "fix": "Read the reason; the station's own log (the Console) has the rest."
+    },
+    {
+      "id": "simplicial.msg.missing-toolkits",
+      "level": "error",
+      "from": "server",
+      "title": "Cannot run: missing required toolkits ({toolkits}). Please install them first.",
+      "params": {
+        "toolkits": "the toolkits the flow needs"
+      },
+      "meaning": "The flow uses blocks of toolkits this engine doesn't have.",
+      "fix": "Run › Toolkits… installs them; then run again."
+    },
+    {
+      "id": "simplicial.msg.run-record-failed",
+      "level": "error",
+      "from": "server",
+      "title": "cannot write run record: {why}",
+      "params": {
+        "why": "the system's reason"
+      },
+      "meaning": "The run went, but its record (what ran, with which values) couldn't be written.",
+      "fix": "Check the space and permissions of the folder runs are kept in."
+    },
+    {
+      "id": "simplicial.msg.invalid-station",
+      "level": "error",
+      "from": "server",
+      "title": "invalid station: {why}",
+      "params": {
+        "why": "what is wrong in it"
+      },
+      "meaning": "The station's descriptor.toml or its objects don't read.",
+      "fix": "Fix what the reason names in the station's folder, then open it again."
+    },
+    {
+      "id": "simplicial.msg.invalid-variables",
+      "level": "error",
+      "from": "server",
+      "title": "invalid variables: {why}",
+      "params": {
+        "why": "what is wrong in them"
+      },
+      "meaning": "The variables (a value, a formula, a unit) don't resolve.",
+      "fix": "Fix the variable the reason names in the Variables panel or the station's variables file."
+    },
+    {
+      "id": "simplicial.msg.toolkit-failed",
+      "level": "error",
+      "from": "server",
+      "title": "{why}",
+      "params": {
+        "why": "what the install said"
+      },
+      "meaning": "A toolkit couldn't be installed, updated or removed.",
+      "fix": "Read the reason; a toolkit needs a C++ compiler for a native build."
+    },
+    {
+      "id": "simplicial.msg.bad-message",
+      "level": "error",
+      "from": "server",
+      "title": "bad message: {why}",
+      "params": {
+        "why": "what the engine couldn't read"
+      },
+      "meaning": "The engine got a message from the page it couldn't read: a page and an engine of different versions, often.",
+      "fix": "Reload the page; if it stays, update Simplicial."
+    },
+    {
+      "id": "simplicial.msg.not-found",
+      "level": "error",
+      "from": "server",
+      "title": "not found",
+      "meaning": "The page asked for a file the engine doesn't have.",
+      "fix": "Reload the page."
+    },
+    {
+      "id": "simplicial.msg.no-hub-or-folder",
+      "level": "error",
+      "from": "server",
+      "title": "no such hub or folder",
+      "meaning": "The hub or folder isn't where it was: moved, or its hub removed from your list.",
+      "fix": "Open it again from Open recent or Connect to a hub."
+    },
+    {
+      "id": "simplicial.msg.hub-gone",
+      "level": "error",
+      "from": "server",
+      "title": "no such hub, or its folder is gone",
+      "meaning": "The hub is in your list, but its folder isn't where it was.",
+      "fix": "Connect to it again from its folder, or remove it from the list."
+    },
+    {
+      "id": "simplicial.msg.no-folder",
+      "level": "error",
+      "from": "server",
+      "title": "no such folder",
+      "meaning": "The folder isn't there now.",
+      "fix": "Check the path, or choose the folder again."
+    },
+    {
+      "id": "simplicial.msg.hubs-here-only",
+      "level": "error",
+      "from": "server",
+      "title": "hubs are only for this computer",
+      "meaning": "Hubs are read only from Simplicial on this computer, not over the network.",
+      "fix": "Open Simplicial on the computer that has the hub."
+    },
+    {
+      "id": "simplicial.msg.not-here",
+      "level": "error",
+      "from": "server",
+      "title": "only for this computer: ask by its name (localhost or 127.0.0.1), from its own pages",
+      "meaning": "The engine answers this only to its own pages on this computer (a guard against other sites).",
+      "fix": "Open Simplicial at localhost or 127.0.0.1, from the Launcher."
+    },
+    {
+      "id": "simplicial.msg.post-from-page",
+      "level": "error",
+      "from": "server",
+      "title": "POST from the page{what}",
+      "params": {
+        "what": "what it does, after a space"
+      },
+      "meaning": "This changes something, so the engine takes it only from its own page.",
+      "fix": "Do it from Simplicial's window."
+    },
+    {
+      "id": "simplicial.msg.not-a-station",
+      "level": "error",
+      "from": "server",
+      "title": "not a .pst or a station folder in the hub",
+      "meaning": "A station starts from a station package (.pst) or a station's folder.",
+      "fix": "Choose a .pst, or the station's folder."
+    },
+    {
+      "id": "simplicial.msg.no-installed-station",
+      "level": "error",
+      "from": "server",
+      "title": "no installed station {name}",
+      "params": {
+        "name": "the station"
+      },
+      "meaning": "No installed station has that name.",
+      "fix": "Choose a station lists the ones there are; paperboat package install adds one."
+    },
+    {
+      "id": "simplicial.msg.no-station-port",
+      "level": "error",
+      "from": "server",
+      "title": "no free station port (51301-51399)",
+      "meaning": "Every port the engine gives a station is taken: many stations are running.",
+      "fix": "Close stations you don't need, then start it again."
+    },
+    {
+      "id": "simplicial.msg.cant-start",
+      "level": "error",
+      "from": "server",
+      "title": "can't start {name}",
+      "params": {
+        "name": "the station"
+      },
+      "meaning": "The station's program didn't start.",
+      "fix": "Build it again (simplicial build), or check its log."
+    },
+    {
+      "id": "simplicial.msg.install-busy",
+      "level": "error",
+      "from": "server",
+      "title": "another install is running: wait for it, then try again",
+      "meaning": "One install at a time.",
+      "fix": "Wait for the one running to finish."
+    },
+    {
+      "id": "simplicial.msg.no-missing-toolkit",
+      "level": "error",
+      "from": "server",
+      "title": "no start on that port is missing a toolkit",
+      "meaning": "The station on that port isn't waiting for a toolkit any more.",
+      "fix": "Nothing to do; reload if the page still asks."
+    },
+    {
+      "id": "simplicial.msg.package-name",
+      "level": "error",
+      "from": "server",
+      "title": "a package name: a-z, 0-9 and -",
+      "meaning": "A Paperboat package's name is lower-case letters, digits and dashes.",
+      "fix": "Change the name."
+    },
+    {
+      "id": "simplicial.msg.licence",
+      "level": "error",
+      "from": "server",
+      "title": "a licence: an SPDX identifier or expression",
+      "meaning": "A package's licence is an SPDX identifier (MIT, BSD-3-Clause) or expression.",
+      "fix": "Choose it from the list, or type its SPDX identifier."
+    },
+    {
+      "id": "simplicial.msg.not-in-folder",
+      "level": "error",
+      "from": "server",
+      "title": "not a file in the folder: {path}",
+      "params": {
+        "path": "the file"
+      },
+      "meaning": "A package is made from the open folder's own files only.",
+      "fix": "Choose files in Show files."
+    },
+    {
+      "id": "simplicial.msg.not-made-here",
+      "level": "error",
+      "from": "server",
+      "title": "not a package made here",
+      "meaning": "Install and Save the package take a package this window has just made.",
+      "fix": "Make the package again."
+    },
+    {
+      "id": "simplicial.msg.settings-locked",
+      "level": "error",
+      "from": "server",
+      "title": "paperboat settings set: no answer in 10 s (another app may hold its lock)",
+      "meaning": "settings.json is written by one app at a time, and another held it too long.",
+      "fix": "Try again; if it stays, restart the app that hangs."
+    },
+    {
+      "id": "simplicial.msg.paperboat-said",
+      "level": "error",
+      "from": "server",
+      "title": "{why}",
+      "params": {
+        "why": "what paperboat said"
+      },
+      "meaning": "The paperboat command refused or failed; its words say why.",
+      "fix": "Read them: they name what to change."
+    },
+    {
+      "id": "simplicial.msg.not-a-flow-file",
+      "level": "error",
+      "from": "server",
+      "title": "not a .psf or .pss in the hub or folder",
+      "meaning": "Simplicial reads and writes flows (.psf) and subsystems (.pss) only.",
+      "fix": "Choose a .psf or .pss file."
+    },
+    {
+      "id": "simplicial.msg.example-read-only",
+      "level": "error",
+      "from": "server",
+      "title": "{name} is in an example, which is read-only: copy the example to change it",
+      "params": {
+        "name": "the file"
+      },
+      "meaning": "An example opens in place, read-only, so everyone's stays as it came.",
+      "fix": "File › Copy example… copies it to a folder of yours, where it can change."
+    },
+    {
+      "id": "simplicial.msg.cant-write",
+      "level": "error",
+      "from": "server",
+      "title": "can't write {name}",
+      "params": {
+        "name": "the file"
+      },
+      "meaning": "The file couldn't be written: no room, no permission, or a read-only folder.",
+      "fix": "Check the folder's permissions and free space."
+    },
+    {
+      "id": "simplicial.msg.bad-request",
+      "level": "error",
+      "from": "server",
+      "title": "bad request: {why}",
+      "params": {
+        "why": "what failed in it"
+      },
+      "meaning": "The engine couldn't answer a request of the page's.",
+      "fix": "Reload the page. If it comes again, report it with what you did."
+    },
+    {
+      "id": "simplicial.msg.another-server",
+      "level": "error",
+      "from": "server",
+      "title": "another server: the one this page came from stopped",
+      "meaning": "The server this window came from stopped, and another one now has its port: it takes nothing from this window (the window says so).",
+      "fix": "Open Simplicial again from the Launcher or with `simplicial web start`."
+    },
+    {
+      "id": "simplicial.msg.request",
+      "level": "error",
+      "from": "server",
+      "title": "{why}",
+      "params": {
+        "why": "what the request lacked, in the engine's words"
+      },
+      "meaning": "The engine refused a request its page or a script made: a field missing or of the wrong kind. The page never sends one.",
+      "fix": "Reload the page. If it comes again, report it with what you did."
+    },
+    {
+      "id": "kit.msg.failed",
+      "level": "error",
+      "from": "kit",
+      "title": "Couldn't do that",
+      "detail": "{error}",
+      "params": {
+        "error": "why, in the words of what failed"
+      },
+      "meaning": "Something you asked for didn't happen; the words under the title say why.",
+      "fix": "Read the reason: it usually names what to change (a name that is taken, a folder that is gone). Then try again."
+    },
+    {
+      "id": "kit.msg.copied",
+      "level": "done",
+      "from": "kit",
+      "title": "{what} copied",
+      "detail": "{text}",
+      "params": {
+        "what": "what was copied (Path)",
+        "text": "the text, cut at 80 characters"
+      },
+      "meaning": "The text is on the clipboard.",
+      "fix": "Nothing to do: paste it where you need it."
+    },
+    {
+      "id": "kit.msg.step-done",
+      "level": "done",
+      "from": "kit",
+      "title": "Done: {step}",
+      "params": {
+        "step": "the step, in the app's words"
+      },
+      "meaning": "A step the app keeps in Files' history was redone.",
+      "fix": "Nothing to do; Undo on the toast or Ctrl Z in Files takes it back."
+    },
+    {
+      "id": "kit.msg.step-undone",
+      "level": "done",
+      "from": "kit",
+      "title": "Undone: {step}",
+      "params": {
+        "step": "the step, in the app's words"
+      },
+      "meaning": "A step the app keeps in Files' history was undone.",
+      "fix": "Nothing to do; Redo on the toast or Ctrl Shift Z in Files does it again."
+    },
+    {
+      "id": "kit.msg.trashed",
+      "level": "done",
+      "from": "kit",
+      "title": "Moved {what} to the trash",
+      "detail": "from {where}",
+      "params": {
+        "what": "the file or folder, or how many",
+        "where": "the folder it was in (none for several)"
+      },
+      "meaning": "The file or folder is in the trash, not deleted: it can come back.",
+      "fix": "Undo on the toast, Ctrl Z in Files, or the trash in Files puts it back."
+    },
+    {
+      "id": "kit.msg.trashed-changed",
+      "level": "warning",
+      "from": "kit",
+      "title": "Moved {what} to the trash",
+      "detail": "changed since {since} · in the trash",
+      "params": {
+        "what": "the file or folder, or how many",
+        "since": "the undo, the copy, or it was made"
+      },
+      "meaning": "Undoing a new file or a duplicate, or redoing a move to the trash, met a file changed since: it went to the trash with the change, so nothing is lost.",
+      "fix": "Restore it from the trash in Files if you want the change back."
+    },
+    {
+      "id": "kit.msg.trashed-undo",
+      "level": "done",
+      "from": "kit",
+      "title": "Moved {what} to the trash",
+      "detail": "in the trash",
+      "params": {
+        "what": "the new file or duplicate, or how many"
+      },
+      "meaning": "Undoing a new file or a duplicate moved it to the trash, not away for good.",
+      "fix": "Redo on the toast or Ctrl Shift Z in Files brings it back."
+    },
+    {
+      "id": "kit.msg.renamed",
+      "level": "done",
+      "from": "kit",
+      "title": "Renamed {from} to {to}",
+      "params": {
+        "from": "the old name",
+        "to": "the new name"
+      },
+      "meaning": "The file or folder has its new name.",
+      "fix": "Undo on the toast or Ctrl Z in Files names it back."
+    },
+    {
+      "id": "kit.msg.moved",
+      "level": "done",
+      "from": "kit",
+      "title": "Moved {what} to {where}",
+      "detail": "was {from}",
+      "params": {
+        "what": "the file or folder, or how many",
+        "where": "the folder it is in now",
+        "from": "where it was (none for several)"
+      },
+      "meaning": "The file or folder is in its new folder.",
+      "fix": "Undo on the toast or Ctrl Z in Files moves it back."
+    },
+    {
+      "id": "kit.msg.duplicated",
+      "level": "done",
+      "from": "kit",
+      "title": "Duplicated {what}",
+      "detail": "as {name}",
+      "params": {
+        "what": "what was copied",
+        "name": "the copy's name (none for several)"
+      },
+      "meaning": "A copy is beside the original.",
+      "fix": "Undo on the toast or Ctrl Z in Files moves the copy to the trash."
+    },
+    {
+      "id": "kit.msg.created",
+      "level": "done",
+      "from": "kit",
+      "title": "Created {what}",
+      "detail": "in {where}",
+      "params": {
+        "what": "the new file or folder",
+        "where": "the folder it is in (none for several)"
+      },
+      "meaning": "The new file or folder is there.",
+      "fix": "Undo on the toast or Ctrl Z in Files moves it to the trash."
+    },
+    {
+      "id": "kit.msg.restored",
+      "level": "done",
+      "from": "kit",
+      "title": "Restored {what}",
+      "detail": "to {where}",
+      "params": {
+        "what": "the file or folder, or how many",
+        "where": "its folder (none for several)"
+      },
+      "meaning": "Undoing a move to the trash put it back where it was.",
+      "fix": "Nothing to do."
+    },
+    {
+      "id": "kit.msg.renamed-back",
+      "level": "done",
+      "from": "kit",
+      "title": "Renamed {to} back to {from}",
+      "params": {
+        "to": "the name it had",
+        "from": "its first name"
+      },
+      "meaning": "Undoing a rename gave it its first name back.",
+      "fix": "Nothing to do; Redo renames it again."
+    },
+    {
+      "id": "kit.msg.moved-back",
+      "level": "done",
+      "from": "kit",
+      "title": "Moved {what} back to {where}",
+      "params": {
+        "what": "the file or folder, or how many",
+        "where": "the folder it came from"
+      },
+      "meaning": "Undoing a move put it back in its folder.",
+      "fix": "Nothing to do; Redo moves it again."
+    },
+    {
+      "id": "kit.msg.step-failed",
+      "level": "error",
+      "from": "kit",
+      "title": "Couldn't {undo} the {step}",
+      "detail": "{error}{after}",
+      "params": {
+        "undo": "undo or redo",
+        "step": "the step (rename, move, duplicate…)",
+        "error": "why, as the app's server said",
+        "after": "\" · nothing changed\", \" · part of it was done\", or nothing"
+      },
+      "meaning": "The files changed since the step (one is gone, a name is taken), so it can't be undone or redone as it was.",
+      "fix": "Read the reason. If part of it was done, look at the files in Files; the step leaves the history."
+    },
+    {
+      "id": "kit.msg.make-files-unreadable",
+      "level": "error",
+      "from": "kit",
+      "title": "Can't read the files",
+      "detail": "{error}",
+      "params": {
+        "error": "why"
+      },
+      "meaning": "Make a package from these… couldn't read the chosen files.",
+      "fix": "Check they are still there, then try again."
+    },
+    {
+      "id": "kit.msg.package-not-made",
+      "level": "error",
+      "from": "kit",
+      "title": "{name} can't be made",
+      "detail": "{error} · nothing was written",
+      "params": {
+        "name": "the package's name",
+        "error": "why, as paperboat package make said"
+      },
+      "meaning": "paperboat package make refused; nothing was written.",
+      "fix": "Read the reason (a name taken, a file nothing takes), change it, and make it again."
+    },
+    {
+      "id": "kit.msg.package-made",
+      "level": "done",
+      "from": "kit",
+      "title": "{name} made",
+      "detail": "in {place} · {count}",
+      "params": {
+        "name": "the package and its version",
+        "place": "its folder",
+        "count": "how many add-ons"
+      },
+      "meaning": "The package is made, not installed (Install it now was off).",
+      "fix": "Show in Packages installs it; Save as .pbpkg… makes a file to share."
+    },
+    {
+      "id": "kit.msg.package-making",
+      "level": "info",
+      "from": "kit",
+      "title": "Making {name}",
+      "detail": "made in {place} · installing it for you…",
+      "params": {
+        "name": "the package's name",
+        "place": "its folder"
+      },
+      "meaning": "The package is made and is being installed.",
+      "fix": "Nothing to do; wait for it."
+    },
+    {
+      "id": "kit.msg.package-installing",
+      "level": "info",
+      "from": "kit",
+      "title": "Making {name}",
+      "detail": "made in {place} · installing: {line}",
+      "params": {
+        "name": "the package's name",
+        "place": "its folder",
+        "line": "the install's latest line"
+      },
+      "meaning": "The package is being installed: the line follows the install.",
+      "fix": "Nothing to do; wait for it."
+    },
+    {
+      "id": "kit.msg.package-installed",
+      "level": "done",
+      "from": "kit",
+      "title": "{name} made",
+      "detail": "in {place} · installed for you · {count}",
+      "params": {
+        "name": "the package and its version",
+        "place": "its folder",
+        "count": "how many add-ons went in"
+      },
+      "meaning": "The package is made and installed: its add-ons are in every app that takes them.",
+      "fix": "Nothing to do."
+    },
+    {
+      "id": "kit.msg.package-no-addon",
+      "level": "warning",
+      "from": "kit",
+      "title": "{name} made",
+      "detail": "in {place} · installed, but no add-on went in · paperboat package status {package}",
+      "params": {
+        "name": "the package and its version",
+        "place": "its folder",
+        "package": "the package's name"
+      },
+      "meaning": "The package installed, but none of its add-ons went in: they were skipped or wait for something.",
+      "fix": "Run paperboat package status with its name to see why."
+    },
+    {
+      "id": "kit.msg.package-not-installed",
+      "level": "warning",
+      "from": "kit",
+      "title": "{name} made",
+      "detail": "in {place} · not installed: {error}",
+      "params": {
+        "name": "the package and its version",
+        "place": "its folder",
+        "error": "why, as paperboat package install said"
+      },
+      "meaning": "The package is made, but installing it failed.",
+      "fix": "Read the reason, then Show in Packages to install it from the Launcher."
+    },
+    {
+      "id": "kit.msg.package-saving",
+      "level": "info",
+      "from": "kit",
+      "title": "Saving {file}",
+      "params": {
+        "file": "the .pbpkg file"
+      },
+      "meaning": "The package is being packed into one .pbpkg file.",
+      "fix": "Nothing to do; wait for it."
+    },
+    {
+      "id": "kit.msg.package-saved",
+      "level": "done",
+      "from": "kit",
+      "title": "Saved {file}",
+      "detail": "{line}",
+      "params": {
+        "file": "the .pbpkg file",
+        "line": "where it was written"
+      },
+      "meaning": "The package is one .pbpkg file you can share: anyone with Paperboat installs it from the Launcher.",
+      "fix": "Nothing to do."
+    },
+    {
+      "id": "kit.msg.package-not-saved",
+      "level": "error",
+      "from": "kit",
+      "title": "Can't save {file}",
+      "detail": "{error}",
+      "params": {
+        "file": "the .pbpkg file",
+        "error": "why"
+      },
+      "meaning": "Packing the package into a .pbpkg file failed.",
+      "fix": "Read the reason (a folder that isn't writable), then Save as .pbpkg… again."
+    },
+    {
+      "id": "kit.msg.launcher-not-opened",
+      "level": "error",
+      "from": "kit",
+      "title": "Can't open the Launcher",
+      "detail": "{error}",
+      "params": {
+        "error": "why"
+      },
+      "meaning": "Show in Packages couldn't open Paperboat Launcher.",
+      "fix": "Check Paperboat is installed, then open the Launcher yourself."
+    }
+  ]
+}

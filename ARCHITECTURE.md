@@ -250,6 +250,22 @@ page ── paperboat/0 ── simplicial-engine host <station> ── paperboat
     station, then on a station started later (`julix.test.ts`); Choose a station with no file, a station picked from it
     and Open .pst… on a package, and none for a .psf (`picker.test.ts`). `PAPERBOAT_NO_SCRATCHPAD` keeps the page server from
     starting a scratchpad that outlives the test (#71). Skipped without an engine build, a page build or a browser.
+  - Help ids, messages and the docs export (paperboat-ui `docs/export.md`): `docs.ts` names every panel, page and
+    dialog (`INTERFACE`, `HELP.<name>`, in window order): the kit's `Panel`, `Notch` and `Dialog` take it as `data-help`
+    (a kit dialog and the Console through `HelpScope`; the notices through a `display: contents` wrapper). F1 is the
+    window's (`f1Key`): the docs' page (`https://paperboatlab.org/docs/simplicial/<docs>/help/<id>.html`) of the one
+    around the focus (the kit's `helpAtFocus`), else Simplicial's docs (Help › Docs). `<docs>` is `__DOCS__`
+    (`scripts/build.ts`, the kit's `docsVersion`): a release's version when the commit is its tag, else `next`. `messages.ts` is the message
+    catalogue: every toast the page shows (`toast(id, values)`, `failed(id, e)`, or `news(said)` for a note
+    `stationLink.ts` said) and every error the engine sends, each with what it means and what to do. The engine is
+    C++: `npm run docs:export` writes the catalogue's `server` messages to `engine/core/include/paperboat/core/
+    said.hpp` (the kit's `cppMessages`), whose `say` fills one in (`refuse(404, say("simplicial.msg.no-folder"))`); a refusal carries the id
+    in `X-Paperboat-Msg` (`hubs.ts` gives the Error its `help`, so the toast's Learn more opens the engine's
+    message), and a session's error line carries it as `msg` (`news.ts` toasts it, with Learn more, when no run is
+    running). Simplicial declares the ids and messages; the behaviour (`HELP`, `toast`, `failed`, `f1Key`, `say`) is the
+    kit's `appDocs` and `catalogue`. The window is in the kit's `DocsScope`, so the kit's own toasts link to Simplicial's docs too.
+    `web/scripts/docs-export.ts` writes the keys (`menus.ts`), the Ctrl K commands, the settings, the messages and the
+    help ids to `docs/export/` (committed; CI fails when it or the header is stale), where the docs build reads them.
 
 ## 3. Invariants
 

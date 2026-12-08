@@ -5,6 +5,7 @@
 import { Dialog, formatNumber, Key, NumberField, Select, SettingRow, SettingsSection } from "@paperboatlab/ui";
 import type { RunSettings } from "./protocol.ts";
 import { changed, ENGINE, OPTION, READS, settingHint as hint, SOLVERS, solverOf, solversOf, type SolverOption } from "./runSettings.ts";
+import { HELP } from "./docs.ts";
 
 /** A run's pacing, times real time: 0 is as fast as it can (the default: then replay it on the timeline), 1 real time. */
 export const SPEEDS = [0, 0.1, 0.5, 1, 2, 10];
@@ -34,7 +35,7 @@ export function RunSettingsDialog({ defaults, value, onChange, onClose, name, in
   // an adaptive solver held to the clock (discrete blocks): a max step above the clock step changes nothing
   const held = integrated === "clock" && READS[solver].includes("max_step");
   return (
-    <Dialog title="Run settings" tags={[name]} className="run-settings" wide onClose={onClose}
+    <Dialog help={HELP["run-settings"]} title="Run settings" tags={[name]} className="run-settings" wide onClose={onClose}
       actions={<>
         <span title={own ? "Back to the station's defaults" : "Nothing differs from the station's"}>
           <Key kind="quiet" disabled={!own} onClick={() => onChange({})}>Reset to the station's</Key>

@@ -8,6 +8,7 @@
 #include <optional>
 #include <thread>
 
+#include "paperboat/core/said.hpp"
 #include "paperboat/core/server.hpp"
 #include "paperboat/core/station_manager.hpp"
 #include "paperboat/core/cache.hpp"
@@ -163,6 +164,11 @@ struct Session::State {
   void log(const std::string& level, const std::string& text) {
     emit({{"type", "log"}, {"level", level}, {"text", text}});
   }
+  // An error of the catalogue's (web/src/messages.ts): its words, and its id as `msg`, which the page toasts with
+  // Learn more on its page
+  void log(const Said& said) {
+    emit({{"type", "log"}, {"level", "error"}, {"text", said.what()}, {"msg", said.id}});
+  }
   // The build this station runs from: the nearest folder above its executable with a CMakeCache.txt,
   // found at run time (no build-machine path is compiled in, pb#177).
   toolkit::HostBuild host_build() const {
@@ -219,7 +225,7 @@ Session::Session(std::unique_ptr<Page> page, Send send, Remote remote, Live live
     s.show(s.station, s.variables, !s.variables.empty());  // checked at load: the starters resolve against the defaults
   } catch (const std::exception& err) {
     if (s.info.missing_imports.empty()) {
-      s.log("error", std::string("cannot show station: ") + err.what());
+      s.log(say("simplicial.msg.show-station-failed", {{"why", err.what()}}));
     }
   }
   if (!s.variables.empty()) s.emit({{"type", "variables.load"}, {"variables", s.variables}});
@@ -258,7 +264,7 @@ void Session::on_message(const std::string& text) try {
     if (!s.info.missing_imports.empty()) {
       std::string missing;
       for (const auto& m : s.info.missing_imports) missing += (missing.empty() ? "" : ", ") + m;
-      s.log("error", "Cannot run: missing required toolkits (" + missing + "). Please install them first.");
+      s.log(say("simplicial.msg.missing-toolkits", {{"toolkits", missing}}));
       s.emit({{"type", "run.finished"}, {"run", "run-" + std::to_string(s.runs + 1)}, {"status", "failed"}});
       return;
     }
@@ -338,7 +344,7 @@ void Session::on_message(const std::string& text) try {
           try {
             record->add(m);
           } catch (const std::exception& err) {
-            s.log("error", std::string("cannot write run record: ") + err.what());
+            s.log(say("simplicial.msg.run-record-failed", {{"why", err.what()}}));
             record.reset();  // one error, not one per message
           }
         }
@@ -363,7 +369,7 @@ void Session::on_message(const std::string& text) try {
       std::lock_guard lock(s.mutex);
       s.station = station;
     } catch (const std::exception& err) {
-      s.log("error", std::string("invalid station: ") + err.what());
+      s.log(say("simplicial.msg.invalid-station", {{"why", err.what()}}));
     }
   } else if (type == "variables.set") {
     // Another client's live variables (Julix; Squero MX before it): share them through the server, not
@@ -395,9 +401,9 @@ void Session::on_message(const std::string& text) try {
     } catch (const PageError& err) {
       if (err.kind == PageError::Kind::variables)
         s.emit({{"type", "variables.values"}, {"values", json::object()}, {"error", err.what()}, {"at", err.where}});
-      s.log("error", std::string("invalid variables: ") + err.what());
+      s.log(say("simplicial.msg.invalid-variables", {{"why", err.what()}}));
     } catch (const std::exception& err) {
-      s.log("error", std::string("invalid variables: ") + err.what());
+      s.log(say("simplicial.msg.invalid-variables", {{"why", err.what()}}));
     }
   } else if (type == "analysis.request") {
     // Linear algebra on a handful of blocks: answered here, between socket messages.
@@ -419,7 +425,7 @@ void Session::on_message(const std::string& text) try {
     try {
       speed = checked_speed(msg.contains("speed") ? msg.at("speed") : json());
     } catch (const std::invalid_argument& err) {
-      s.log("error", std::string("run.speed: ") + err.what());
+      s.log(say("simplicial.msg.request", {{"why", std::string("run.speed: ") + err.what()}}));
       return;
     }
     if (s.live_run == 0) return;
@@ -449,7 +455,7 @@ void Session::on_message(const std::string& text) try {
     const std::string name = msg.value("name", "");
     const std::string version = msg.value("version", "");
     if (name.empty()) {
-      s.log("error", type + ": toolkit name is required");
+      s.log(say("simplicial.msg.request", {{"why", type + ": toolkit name is required"}}));
       return;
     }
     const std::string busy = type == "toolkit.install" ? "installing" : "uninstalling";
@@ -466,7 +472,7 @@ void Session::on_message(const std::string& text) try {
       toolkit::ToolkitResult res;
       if (type == "toolkit.install") res = toolkit::install_toolkit(name, version, s.repo_root(), s.host_build(), logger);
       else res = toolkit::uninstall_toolkit(name, s.repo_root(), s.host_build(), logger);
-      if (!res.ok) s.log("error", res.message);
+      if (!res.ok) s.log(say("simplicial.msg.toolkit-failed", {{"why", res.message}}));
       {
         std::lock_guard lock(s.toolkit_mutex);
         s.busy_toolkit.clear();
@@ -482,7 +488,7 @@ void Session::on_message(const std::string& text) try {
     s.log("warn", "unknown message: " + type);
   }
 } catch (const std::exception& err) {
-  state_->log("error", std::string("bad message: ") + err.what());
+  state_->log(say("simplicial.msg.bad-message", {{"why", err.what()}}));
 }
 
 json load_json(const std::filesystem::path& path) {

@@ -198,5 +198,7 @@ jobs:
         with: { node-version: 22, cache: npm }
       - run: npm ci
       - run: npm run typecheck
+      # docs/export and the engine's said.hpp as the code makes them (paperboat-ui docs/export.md)
+      - run: npm run docs:export -- --check
       - run: npm test
       - run: npm run build

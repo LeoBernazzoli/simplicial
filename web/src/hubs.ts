@@ -14,6 +14,8 @@ import type { NeedCheck } from "@paperboatlab/ui/packages";
 import type { Need } from "./needs.ts";
 import type { MakeDry as Dry } from "@paperboatlab/ui/packages";
 import type { ShelfPss } from "./flow/librarySearch.ts";
+import { docsUrl } from "./docs.ts";
+import { messageSpec } from "./messages.ts";
 
 export { parseFlow };
 
@@ -68,9 +70,18 @@ export const stem = (path: string) => path.slice(path.lastIndexOf("/") + 1).repl
 export const PAGE_SERVER = "/";
 const served = (url: string, init?: RequestInit) => serverFetch(url, { cache: "no-store", ...init }, PAGE_SERVER);
 
+/** A refusal of the engine's as an Error: its words, and its message's id (X-Paperboat-Msg, serve.cpp's refuse) with
+ *  Learn more on its page, which the toast that says it (docs.ts failed) takes. */
+export async function refusal(r: Response): Promise<Error & { msg?: string; help?: string }> {
+  const e: Error & { msg?: string; help?: string } = new Error((await r.text()).trim() || `${r.status}`);
+  const id = r.headers.get("x-paperboat-msg");
+  if (id && messageSpec(id)) Object.assign(e, { msg: id, help: docsUrl(id) });
+  return e;
+}
+
 async function ask(url: string, init?: RequestInit): Promise<Response> {
   const r = await served(url, init);
-  if (!r.ok) throw new Error((await r.text()).trim() || `${r.status}`);
+  if (!r.ok) throw await refusal(r);
   return r;
 }
 const q = (r: Root, path?: string) => `?${new URLSearchParams({ ...(r.hub ? { hub: r.hub } : { folder: r.folder! }), ...(path === undefined ? {} : { path }) })}`;
@@ -210,7 +221,7 @@ export async function openExample(id: string, to?: string): Promise<void> {
     const j = (await r.json()) as { error?: string; install?: unknown };
     throw Object.assign(new Error(j.error ?? `${id} is in a package you don't have`), { install: j.install });
   }
-  if (!r.ok) throw new Error((await r.text()).trim() || `${r.status}`);
+  if (!r.ok) throw await refusal(r);
 }
 /** What installing an example's package would add (`paperboat package install <name> --dry-run`), for the offer. */
 export const packagePlan = async (name: string): Promise<unknown> =>

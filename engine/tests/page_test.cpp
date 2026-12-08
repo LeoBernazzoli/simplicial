@@ -136,6 +136,7 @@ TEST_CASE("a session over another page: the handshake, a station's show, analyse
   CHECK(of_type("variables.values").back()["error"] == "level: not a number");
   CHECK(of_type("variables.values").back()["at"] == "level");
   CHECK_THAT(of_type("log").back()["text"].get<std::string>(), ContainsSubstring("invalid variables: level: not a number"));
+  CHECK(of_type("log").back()["msg"] == "simplicial.msg.invalid-variables");  // its entry in the catalogue
 
   // analysis.request: the page's answer
   session.on_message(json({{"type", "analysis.request"}, {"id", "r1"}, {"analysis", "x"}}).dump());

@@ -9,6 +9,7 @@ import { badName, emptyOf } from "@paperboatlab/ui/canvas";
 import { useState } from "react";
 import type { Variable, Variables as List } from "./protocol.ts";
 import { liveRows, newVariable, sourceLabel, withVariable } from "./variableEdits.ts";
+import { HELP } from "./docs.ts";
 
 const TYPES: Variable["type"][] = ["number", "boolean", "text", "enum", "matrix"];
 
@@ -51,7 +52,7 @@ export function Variables({ hidden, overlay, onFold, onHidden, list, values, err
     setOpen(v.name);
   };
   return (
-    <Panel name="Variables" side="right" width={312} icon="a-variables" count={list.length} hidden={hidden} overlay={overlay} onFold={onFold} onHidden={onHidden}
+    <Panel help={HELP.variables} name="Variables" side="right" width={312} icon="a-variables" count={list.length} hidden={hidden} overlay={overlay} onFold={onFold} onHidden={onHidden}
       tools={<>
         <Key size="sm" kind="quiet" icon="add" disabled={locked || !!readOnly} title={readOnly || (locked ? "Wait for the run to end" : "A new variable, to bind to blocks' params")} onClick={add}>Variable</Key>
       </>}>

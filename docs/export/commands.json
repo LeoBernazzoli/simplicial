@@ -1,0 +1,452 @@
+{
+  "schema": "paperboat-commands/1",
+  "app": "simplicial",
+  "version": "0.3.0",
+  "commands": [
+    {
+      "id": "file.new",
+      "label": "New flow",
+      "menu": [
+        "File"
+      ],
+      "keys": [
+        "Ctrl N"
+      ],
+      "from": "kit"
+    },
+    {
+      "id": "file.open",
+      "label": "Open file…",
+      "menu": [
+        "File"
+      ],
+      "keys": [
+        "Ctrl O"
+      ],
+      "from": "kit"
+    },
+    {
+      "id": "file.openFolder",
+      "label": "Open folder…",
+      "menu": [
+        "File"
+      ],
+      "keys": [
+        "Ctrl Shift O"
+      ],
+      "from": "kit"
+    },
+    {
+      "id": "file.connect",
+      "label": "Connect to a hub…",
+      "menu": [
+        "File"
+      ],
+      "keys": [],
+      "when": "Malachite is installed",
+      "from": "kit"
+    },
+    {
+      "id": "file.save",
+      "label": "Save",
+      "menu": [
+        "File"
+      ],
+      "keys": [
+        "Ctrl S"
+      ],
+      "when": "a file is open",
+      "from": "kit"
+    },
+    {
+      "id": "file.saveAs",
+      "label": "Save as…",
+      "menu": [
+        "File"
+      ],
+      "keys": [
+        "Ctrl Shift S"
+      ],
+      "when": "a file is open",
+      "from": "kit"
+    },
+    {
+      "id": "file.close",
+      "label": "Close file",
+      "menu": [
+        "File"
+      ],
+      "keys": [
+        "Ctrl W"
+      ],
+      "when": "a file is open",
+      "from": "kit"
+    },
+    {
+      "id": "file.closeWorkspace",
+      "label": "Close folder",
+      "menu": [
+        "File"
+      ],
+      "keys": [],
+      "from": "kit"
+    },
+    {
+      "id": "file.settings",
+      "label": "Settings…",
+      "menu": [
+        "File"
+      ],
+      "keys": [
+        "Ctrl ,"
+      ],
+      "from": "kit"
+    },
+    {
+      "id": "edit.undo",
+      "label": "Undo",
+      "menu": [
+        "Edit"
+      ],
+      "keys": [
+        "Ctrl Z"
+      ]
+    },
+    {
+      "id": "edit.redo",
+      "label": "Redo",
+      "menu": [
+        "Edit"
+      ],
+      "keys": [
+        "Ctrl Shift Z"
+      ]
+    },
+    {
+      "id": "edit.cut",
+      "label": "Cut",
+      "menu": [
+        "Edit"
+      ],
+      "keys": [
+        "Ctrl X"
+      ]
+    },
+    {
+      "id": "edit.copy",
+      "label": "Copy",
+      "menu": [
+        "Edit"
+      ],
+      "keys": [
+        "Ctrl C"
+      ]
+    },
+    {
+      "id": "edit.paste",
+      "label": "Paste",
+      "menu": [
+        "Edit"
+      ],
+      "keys": [
+        "Ctrl V"
+      ]
+    },
+    {
+      "id": "edit.all",
+      "label": "Select all",
+      "menu": [
+        "Edit"
+      ],
+      "keys": [
+        "Ctrl A"
+      ]
+    },
+    {
+      "id": "edit.find",
+      "label": "Find…",
+      "menu": [
+        "Edit"
+      ],
+      "keys": [
+        "Ctrl F"
+      ]
+    },
+    {
+      "id": "edit.placePss",
+      "label": "Place a subsystem file…",
+      "menu": [
+        "Edit"
+      ],
+      "keys": []
+    },
+    {
+      "id": "view.navigator",
+      "label": "Navigator",
+      "menu": [
+        "View"
+      ],
+      "keys": []
+    },
+    {
+      "id": "view.commander",
+      "label": "Commander",
+      "menu": [
+        "View"
+      ],
+      "keys": []
+    },
+    {
+      "id": "view.lookout",
+      "label": "Lookout",
+      "menu": [
+        "View"
+      ],
+      "keys": []
+    },
+    {
+      "id": "view.next",
+      "label": "Next view mode",
+      "menu": [],
+      "keys": [
+        "Alt M"
+      ]
+    },
+    {
+      "id": "view.station",
+      "label": "Station",
+      "menu": [
+        "View"
+      ],
+      "keys": [
+        "Alt 1"
+      ]
+    },
+    {
+      "id": "view.flow",
+      "label": "Flow",
+      "menu": [
+        "View"
+      ],
+      "keys": [
+        "Alt 2"
+      ]
+    },
+    {
+      "id": "view.board",
+      "label": "Board",
+      "menu": [
+        "View"
+      ],
+      "keys": [
+        "Alt 3"
+      ]
+    },
+    {
+      "id": "view.r",
+      "label": "Variables",
+      "menu": [
+        "View"
+      ],
+      "keys": [
+        "Ctrl Alt B"
+      ]
+    },
+    {
+      "id": "view.console",
+      "label": "Console",
+      "menu": [
+        "View"
+      ],
+      "keys": [
+        "Ctrl `"
+      ]
+    },
+    {
+      "id": "view.focus",
+      "label": "Focus mode",
+      "menu": [
+        "View"
+      ],
+      "keys": [
+        "Ctrl Shift F"
+      ]
+    },
+    {
+      "id": "view.theme.light",
+      "label": "Light",
+      "menu": [
+        "View"
+      ],
+      "keys": []
+    },
+    {
+      "id": "view.theme.dark",
+      "label": "Dark",
+      "menu": [
+        "View"
+      ],
+      "keys": []
+    },
+    {
+      "id": "view.theme.system",
+      "label": "System",
+      "menu": [
+        "View"
+      ],
+      "keys": []
+    },
+    {
+      "id": "view.arrange",
+      "label": "Arrange blocks",
+      "menu": [
+        "View"
+      ],
+      "keys": []
+    },
+    {
+      "id": "view.sampleTimes",
+      "label": "Sample times",
+      "menu": [
+        "View"
+      ],
+      "keys": []
+    },
+    {
+      "id": "view.board.arrange",
+      "label": "Arrange the Board",
+      "menu": [
+        "View"
+      ],
+      "keys": []
+    },
+    {
+      "id": "run.run",
+      "label": "Run",
+      "menu": [
+        "Run"
+      ],
+      "keys": [
+        "Ctrl R"
+      ]
+    },
+    {
+      "id": "run.cancel",
+      "label": "Cancel",
+      "menu": [
+        "Run"
+      ],
+      "keys": [
+        "Esc"
+      ]
+    },
+    {
+      "id": "run.player",
+      "label": "Run controls",
+      "menu": [
+        "Run"
+      ],
+      "keys": [
+        "Ctrl ."
+      ]
+    },
+    {
+      "id": "run.settings",
+      "label": "Run settings…",
+      "menu": [
+        "Run"
+      ],
+      "keys": []
+    },
+    {
+      "id": "run.station",
+      "label": "Choose a station…",
+      "menu": [
+        "Run"
+      ],
+      "keys": []
+    },
+    {
+      "id": "run.toolkits",
+      "label": "Toolkits…",
+      "menu": [
+        "Run"
+      ],
+      "keys": []
+    },
+    {
+      "id": "run.runtimes",
+      "label": "Manage runtimes…",
+      "menu": [
+        "Run"
+      ],
+      "keys": []
+    },
+    {
+      "id": "run.export",
+      "label": "Export station…",
+      "menu": [
+        "Run"
+      ],
+      "keys": []
+    },
+    {
+      "id": "help.docs",
+      "label": "Docs",
+      "menu": [
+        "Help"
+      ],
+      "keys": [
+        "F1"
+      ]
+    },
+    {
+      "id": "help.keys",
+      "label": "Keyboard shortcuts",
+      "menu": [
+        "Help"
+      ],
+      "keys": [
+        "Ctrl /"
+      ]
+    },
+    {
+      "id": "help.report",
+      "label": "Report an issue…",
+      "menu": [
+        "Help"
+      ],
+      "keys": []
+    },
+    {
+      "id": "help.about",
+      "label": "About Simplicial",
+      "menu": [
+        "Help"
+      ],
+      "keys": []
+    },
+    {
+      "id": "hub.files",
+      "label": "Show files",
+      "menu": [
+        "View"
+      ],
+      "keys": [
+        "Ctrl Shift E"
+      ],
+      "from": "kit"
+    },
+    {
+      "id": "hub.switch",
+      "label": "Switch app…",
+      "menu": [
+        "View"
+      ],
+      "keys": [
+        "Alt A"
+      ],
+      "from": "kit"
+    }
+  ]
+}
