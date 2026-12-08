@@ -92,6 +92,14 @@ test("a narrow window: the flow keeps its width, and the page rail goes under th
     await mouse(`document.querySelector(".pg-flow .panel-head > b")`);   // the flow's name, beside the card
     await sleep(900);
     assert.equal(await run<number>(`document.querySelectorAll(".panel.overlay").length`), 0, "a click in the flow folds them again");
+    // Esc folds them too, the flow's canvas on screen (its keys took every Esc: QA K2), and the next Esc is the canvas's
+    await mouse(`document.querySelector('.main > .panel[aria-label="Variables"] .panel-slim')`);
+    await sleep(900);
+    assert.equal(await run<number>(`document.querySelectorAll(".panel.overlay").length`), 1, "the Variables over the flow again");
+    await key("Escape", "Escape", 27);
+    await sleep(900);
+    await shot("overlay-esc-480");
+    assert.equal(await run<number>(`document.querySelectorAll(".panel.overlay").length`), 0, "Esc folds them, the canvas on screen");
 
     // focus mode at 480: the rail stays, a bar at the bottom
     await mouse(`document.querySelector(".react-flow__pane")`);
@@ -120,6 +128,18 @@ test("a narrow window: the flow keeps its width, and the page rail goes under th
       assert.deepEqual(overlaps([st, board, fl]), [], `Lookout at ${width}: no drawer covers the Board`);
       assert.deepEqual(overlaps([await box(".pages.bay"), vars]), [], `Lookout at ${width}: the Variables beside the bay`);
     }
+    // 480: the Flow drawer (not at the window's edge: the Variables' slim bar is to its right) opened over the Board
+    // stays inside the window and leaves some of the Board showing (QA K1: it started 25 px left of the window)
+    await mouse(`document.querySelector('.panel[aria-label="Flow"] .panel-slim')`);
+    await sleep(900);
+    const drawer = (await box('.panel[aria-label="Flow"] > .panel-inner'))!, board = (await box(".pg-board > .panel"))!;
+    await shot("lookout-flow-480");
+    assert.equal(await run<number>(`document.querySelectorAll(".panel.overlay").length`), 1, "Lookout at 480: the Flow over the Board");
+    assert.ok(drawer.x >= 0, `Lookout at 480: the Flow's card inside the window (${JSON.stringify(drawer)})`);
+    assert.ok(drawer.x >= board.x + 40, `Lookout at 480: some of the Board still shows (${JSON.stringify({ drawer, board })})`);
+    await key("Escape", "Escape", 27);
+    await sleep(900);
+    assert.equal(await run<number>(`document.querySelectorAll(".panel.overlay").length`), 0, "Lookout at 480: Esc folds the Flow");
     await key("m", "KeyM", 77, ALT);
     await until("Navigator", `document.querySelector(".win").dataset.mode === "navigator"`);
 

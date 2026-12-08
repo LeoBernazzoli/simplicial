@@ -1196,7 +1196,7 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
                   </div>
                 </Panel>
               </div>
-              <div className="pg pg-board" inert={inert("board")}>
+              <div className="pg pg-board" inert={inert("board")} data-main={mode === "lookout" || undefined}>
                 <Panel name="Board" side="bottom" focus={shownPage === "board"} {...drawer("bd", mode === "commander")}
                   head={<>
                     {tabs.length > 1 && !(mode === "commander" && hid("bd")) && <Tabs label="Board tabs" value={tab || tabs[0]} onChange={setTab} tabs={tabs.map((t) => ({ value: t, label: t }))} />}
