@@ -19,5 +19,8 @@ test("every monitor block is an instrument, with its kind, its toolkit's size an
   assert.deepEqual(Object.keys(m), ["theta", "plot"]);
   assert.deepEqual(m.theta, { kind: "display", params: {}, size: "compact", order: 0, x: 300, y: 0, inputs: ["in"], sources: { in: { label: "cart.theta", unit: "rad" } } });
   assert.equal(m.plot.kind, "graph", "a monitor that names no instrument is a graph");
+  // its palette group, the toolkit package it comes from: the Board names that toolkit when its face is missing (paperboat#452)
+  const view: BlockDef = { ...display, type: "view", instrument: "image", group: "opencv" };
+  assert.equal(monitorsOf([makeNode(view, "cam", 0, 0)], []).cam.group, "opencv");
   assert.deepEqual(tapsOf(nodes).map((t) => t.label), ["cart.theta"], "a tap offers outputs that carry numbers, not step ports");
 });

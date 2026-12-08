@@ -852,17 +852,17 @@ int serve_files(const fs::path& dir, int port, const std::string& host, const fs
     // What each station is doing, starting ones included (pb#332), as `paperboat status --json` gives it:
     // the wait screen polls it while its station builds.
     if (path == "/__paperboat/status") return respond(200, "application/json", StationManager::status_json());
-    // Toolkits installed into a release (pb#353): the web parts `toolkit install` bundled, which the
-    // app imports at startup, and their files.
+    // The toolkits' web parts (pb#353, simplicial#400), which the page loads at startup (board/toolkits.ts), and their
+    // files: an installed toolkit's, which `toolkit install` bundled, else the one a station module's build put in the
+    // paperboat home for a toolkit it links from the build image (paperboat#452; toolkit::web_parts).
     const std::string tk_prefix = "/__paperboat/toolkits";
     if (path == tk_prefix) {
       nlohmann::json out = nlohmann::json::array();
       std::error_code te;
-      for (const auto& d : fs::directory_iterator(toolkit::toolkits_dir(toolkit::find_repo_root()), te)) {
-        const std::string name = d.path().filename().string();
-        if (name.starts_with(".") || !fs::is_regular_file(d.path() / "web-dist" / "index.js", te)) continue;
-        nlohmann::json t = {{"name", name}, {"js", tk_prefix + "/" + name + "/index.js"}};
-        if (fs::is_regular_file(d.path() / "web-dist" / "index.css", te)) t["css"] = tk_prefix + "/" + name + "/index.css";
+      for (const auto& part : toolkit::web_parts(toolkit::find_repo_root())) {
+        nlohmann::json t = {{"name", part.name}, {"js", tk_prefix + "/" + part.name + "/index.js"}};
+        if (!part.version.empty()) t["version"] = part.version;
+        if (fs::is_regular_file(part.dir / "index.css", te)) t["css"] = tk_prefix + "/" + part.name + "/index.css";
         out.push_back(t);
       }
       return respond(200, "application/json", out.dump());
@@ -870,12 +870,11 @@ int serve_files(const fs::path& dir, int port, const std::string& host, const fs
     if (path.starts_with(tk_prefix + "/")) {
       const std::string rest = path.substr(tk_prefix.size() + 1);  // <name>/<file>
       const auto slash = rest.find('/');
-      std::error_code te;
       if (slash != std::string::npos) {
-        const fs::path dist = fs::weakly_canonical(toolkit::toolkits_dir(toolkit::find_repo_root()) / rest.substr(0, slash) / "web-dist", te);
-        const fs::path file = fs::weakly_canonical(dist / rest.substr(slash + 1), te);
-        const auto in_dist = file.lexically_relative(dist);
-        if (!te && !in_dist.empty() && *in_dist.begin() != ".." && fs::is_regular_file(file, te)) {
+        // web_part_file takes only a toolkit's name (no "..", no "/") and its index.js or index.css, really inside the
+        // toolkits folder or the paperboat home's web-parts/ (no link out of them)
+        const fs::path file = toolkit::web_part_file(toolkit::find_repo_root(), rest.substr(0, slash), rest.substr(slash + 1));
+        if (!file.empty()) {
           std::ifstream in(file, std::ios::binary);
           std::stringstream body;
           body << in.rdbuf();

@@ -335,8 +335,12 @@ Simplicial's station host and JulixBase.jl both run (`simplicial#256
   control's ``nmpc`` to an SQP on OSQP (paperboat#392); Ipopt stays an option natively where it is installed. Each
   toolkit installs as ``<prefix>/toolkits/<name>/``: its library, headers, ``toolkit.toml`` and
   ``paperboat-toolkit.cmake``, which defines ``paperboat::toolkit_<name>`` and gives its version and the hash of
-  its sources (its ``CMakeLists.txt``, ``toolkit.toml``, ``include/`` and ``src/``). Paperboat's build image
-  carries the three at their releases. ``scripts/test_wasm_toolkits.sh`` builds them all and runs the cart-pole's
+  its sources (its ``CMakeLists.txt``, ``toolkit.toml``, ``include/`` and ``src/``), and its web part,
+  ``web-dist/`` (``scripts/bundle_web_part.sh``, the bundle ``toolkit install`` makes; with ``ESBUILD`` or
+  ``esbuild`` on ``PATH``). Paperboat's build image carries the three at their releases. ``paperboat module
+  build`` puts the web parts of the toolkits a module links in ``$PAPERBOAT_HOME/web-parts/<name>@<version>/``,
+  and the page server lists and serves them like an installed toolkit's (an installed one first, else the newest;
+  paperboat#452), so the page shows the toolkit's own faces. ``scripts/test_wasm_toolkits.sh`` builds them all and runs the cart-pole's
   and the parts counter's starters from their modules.
 - **The entry.** The module is a WASI reactor. A host instantiates it, calls ``_initialize``, then the station
   ABI. At ``pb_open`` the entry runs the station's ``main()`` once. Inside a module, ``paperboat::main`` keeps the

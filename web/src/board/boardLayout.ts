@@ -24,6 +24,8 @@ export function defaultSize(m: Pick<Monitor, "size">): Size {
 /** A monitor on the Flow canvas: what the grid needs to place its instrument. */
 export type Monitor = {
   kind: string;
+  /** Its block's palette group: the toolkit package it comes from, named when its face isn't loaded (paperboat#452). */
+  group?: string;
   x: number;
   y: number;
   params?: Record<string, ParamValue>;

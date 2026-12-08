@@ -11,6 +11,7 @@
 #include <fstream>
 #include <functional>
 #include <iostream>
+#include <map>
 #include <regex>
 #include <atomic>
 #include <condition_variable>
@@ -971,6 +972,80 @@ fs::path toolkits_dir(const fs::path& root) {
 }
 
 fs::path toolkit_dir(const fs::path& root, std::string_view name) { return toolkits_dir(root) / std::string(name); }
+
+namespace {
+bool web_part_name(std::string_view n) {
+  return !n.empty() && std::isalnum(static_cast<unsigned char>(n.front())) &&
+         std::ranges::all_of(n, [](char c) { return std::isalnum(static_cast<unsigned char>(c)) || c == '-' || c == '_'; });
+}
+// "0.10.0" after "0.3.0": numbers by number, the rest as text
+bool version_before(const std::string& a, const std::string& b) {
+  std::size_t i = 0, j = 0;
+  while (i < a.size() && j < b.size()) {
+    if (std::isdigit(static_cast<unsigned char>(a[i])) && std::isdigit(static_cast<unsigned char>(b[j]))) {
+      std::size_t ei = i, ej = j;
+      while (ei < a.size() && std::isdigit(static_cast<unsigned char>(a[ei]))) ++ei;
+      while (ej < b.size() && std::isdigit(static_cast<unsigned char>(b[ej]))) ++ej;
+      const std::string_view x = std::string_view(a).substr(i, ei - i), y = std::string_view(b).substr(j, ej - j);
+      const auto xs = x.find_first_not_of('0'), ys = y.find_first_not_of('0');
+      const std::string_view xt = xs == std::string_view::npos ? "" : x.substr(xs), yt = ys == std::string_view::npos ? "" : y.substr(ys);
+      if (xt.size() != yt.size()) return xt.size() < yt.size();
+      if (xt != yt) return xt < yt;
+      i = ei, j = ej;
+    } else {
+      if (a[i] != b[j]) return a[i] < b[j];
+      ++i, ++j;
+    }
+  }
+  return a.size() - i < b.size() - j;
+}
+}  // namespace
+
+std::vector<WebPart> web_parts(const fs::path& root) {
+  std::map<std::string, WebPart> found;
+  std::error_code ec;
+  for (const auto& d : fs::directory_iterator(toolkits_dir(root), ec)) {
+    const std::string name = d.path().filename().string();
+    if (web_part_name(name) && fs::is_regular_file(d.path() / "web-dist" / "index.js", ec)) found[name] = {name, d.path() / "web-dist", ""};
+  }
+  std::map<std::string, WebPart> built;  // module builds' (paperboat#452), for names not installed
+  for (const auto& d : fs::directory_iterator(paperboat_home() / "web-parts", ec)) {
+    const std::string folder = d.path().filename().string();
+    const auto at = folder.find('@');
+    if (at == std::string::npos) continue;
+    const std::string name = folder.substr(0, at), version = folder.substr(at + 1);
+    if (!web_part_name(name) || version.empty() || found.contains(name) || !fs::is_regular_file(d.path() / "index.js", ec)) continue;
+    if (auto it = built.find(name); it == built.end() || version_before(it->second.version, version)) built[name] = {name, d.path(), version};
+  }
+  found.merge(built);
+  std::vector<WebPart> out;
+  for (auto& [name, part] : found) out.push_back(std::move(part));
+  return out;
+}
+
+fs::path web_part_dir(const fs::path& root, std::string_view name) {
+  if (!web_part_name(name)) return {};
+  for (const auto& p : web_parts(root))
+    if (p.name == name) return p.dir;
+  return {};
+}
+
+fs::path web_part_file(const fs::path& root, std::string_view name, std::string_view file) {
+  if (file != "index.js" && file != "index.css") return {};
+  const fs::path dir = web_part_dir(root, name);
+  if (dir.empty()) return {};
+  std::error_code ec;
+  const fs::path at = fs::canonical(dir / std::string(file), ec);
+  if (ec || !fs::is_regular_file(at, ec)) return {};
+  for (const fs::path& base : {toolkits_dir(root), paperboat_home() / "web-parts"}) {
+    std::error_code bec;
+    const fs::path b = fs::canonical(base, bec);
+    if (bec) continue;
+    const fs::path rel = at.lexically_relative(b);
+    if (!rel.empty() && *rel.begin() != ".." && rel.is_relative()) return at;
+  }
+  return {};
+}
 
 fs::path sdk_dir() {
   const fs::path exe = platform::exe_path();

@@ -1184,7 +1184,8 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
                     {arranging ? "Done" : "Arrange"}
                   </Key>}>
                   <Board state={state} send={send} monitors={monitors} layout={layout} custom={!!saved} onSave={saveBoard} arrange={arranging}
-                    tab={tab} onTab={setTab} onBlock={(id) => { go("flow"); pick(id); }} taps={taps} onTap={tap} />
+                    tab={tab} onTab={setTab} onBlock={(id) => { go("flow"); pick(id); }} taps={taps} onTap={tap}
+                    onToolkits={WITHOUT ? undefined : () => setToolkits(true)} />
                 </Panel>
               </div>
             </div>

@@ -24,7 +24,7 @@ export function monitorsOf(nodes: FlowNode[], edges: Wire[]): Record<string, Mon
       .filter((n) => n.data.def.kind === "monitor" || !!n.data.def.instrument)
       .map((n) => {
         const kind = n.data.def.instrument ?? "graph";
-        return [n.id, { kind, params: n.data.params, ...instrumentMeta(kind), ...absolute(n, nodes), inputs: portsOf(n).inputs.map((p) => p.id), sources: sources(n) }];
+        return [n.id, { kind, ...(n.data.def.group ? { group: n.data.def.group } : {}), params: n.data.params, ...instrumentMeta(kind), ...absolute(n, nodes), inputs: portsOf(n).inputs.map((p) => p.id), sources: sources(n) }];
       }),
   );
 }

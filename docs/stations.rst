@@ -287,10 +287,12 @@ The definition
    A block's ``"function"`` (the default), ``"source"``, ``"probe"`` or ``"monitor"`` (with
    ``instrument``, the Board face that shows it: ``"graph"``, ``"display"`` …). An optional
    toolkit's face (opencv's ``"image"``) comes with the toolkit: ``simplicial toolkit install``
-   bundles its web part, and the page loads it at start, before the Board draws. A face the page
-   doesn't have (a toolkit not installed here, or one whose web part failed to load, named in the
-   browser's console) shows the monitor's value as text, and a picture, an image's ``data:image/…``
-   URL such as the opencv ``view`` block sends, as a picture.
+   bundles its web part, and the page loads it at start, before the Board draws. A station whose
+   module links the toolkit from Paperboat's build image has its web part too: ``paperboat module
+   build`` puts it in the paperboat home. A face the page doesn't have shows the monitor's value as
+   text, and a picture, an image's ``data:image/…`` URL such as the opencv ``view`` block sends, as a
+   picture; the Board names the toolkit whose face it is, with Install when the toolkit isn't
+   installed here (a web part that failed to load is named in the browser's console).
 
    A toolkit's web part (``web/index.tsx`` beside a block) exports ``register(host)``. Its bundle
    keeps React and ``@paperboatlab/ui`` external, and the page gives it its own copies of

@@ -134,6 +134,24 @@ extern const char* const kNoToolkitRegistry;
 std::filesystem::path toolkits_dir(const std::filesystem::path& root);
 std::filesystem::path toolkit_dir(const std::filesystem::path& root, std::string_view name);
 
+// A toolkit's web part as the page loads it (simplicial#400): the folder with its bundle (index.js, and index.css when
+// it has styles). An installed toolkit's is its web-dist/ (`toolkit install` bundles it there); a toolkit a station
+// module links from Paperboat's build image (paperboat#452) has one only where `paperboat module build` put it,
+// $PAPERBOAT_HOME/web-parts/<name>@<version>/ (`version` then says which; the newest of each name). An installed
+// toolkit's comes first. Sorted by name; a name is letters, digits, - and _.
+struct WebPart {
+  std::string name;
+  std::filesystem::path dir;
+  std::string version;
+};
+std::vector<WebPart> web_parts(const std::filesystem::path& root);
+// The folder of `name`'s web part, as web_parts finds it, or empty.
+std::filesystem::path web_part_dir(const std::filesystem::path& root, std::string_view name);
+// The file the page server serves for `<name>/<file>`: only index.js or index.css of `name`'s web part, resolved, and
+// only when it is really inside the toolkits folder or the paperboat home's web-parts/ (a link out of them is
+// refused); else empty.
+std::filesystem::path web_part_file(const std::filesystem::path& root, std::string_view name, std::string_view file);
+
 // What building a toolkit as a plugin needs that this computer lacks, in words ("CMake (cmake) and a C++ compiler
 // (c++, g++ or clang++)"), or empty: `cmake` (platform::cmake_command's answer) runnable, and a C++ compiler ($CXX, else
 // c++, g++ or clang++ on PATH). install_toolkit asks it before writing anything on an installed Simplicial (paperboat#444).

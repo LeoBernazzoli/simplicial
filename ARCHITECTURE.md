@@ -233,12 +233,17 @@ page ── paperboat/0 ── simplicial-engine host <station> ── paperboat
     gathers every built-in one into the bundle (`toolkit-web` in `scripts/build.ts`), `tsc` checks them with the page,
     and their `*.test.ts` run with `npm test`; the page names no instrument kind. An installed toolkit's part (#400):
     `toolkit install` bundles it into `<toolkits>/<name>/web-dist/` (`bundle_web`, React and `@paperboatlab/ui` kept
-    external), the page server lists and serves it (`/__paperboat/toolkits`), and `toolkits.ts` loads it with the kit's
+    external); a toolkit a station module links from the build image has the one `paperboat module build` put in
+    `$PAPERBOAT_HOME/web-parts/<name>@<version>/` (the image bundles it, `scripts/bundle_web_part.sh`; paperboat#452).
+    The page server lists and serves them (`/__paperboat/toolkits`, `toolkit::web_parts`: an installed one first; it
+    serves only a part's `index.js` and `index.css`, never through a link out of those folders, `web_part_file`), and `toolkits.ts` loads it with the kit's
     `loadWebParts` after the built-in ones (an installed kind replaces a built-in one of its name); `main.tsx` waits for
     it before the first draw. The kit's loader takes only the page server's own files under that path. The page shares
     its React and kit with the parts through an import map in `index.html` and an entry per shared module,
     `dist/shared/<specifier>.js` (the kit's `sharedModules`, `WEB_PART_SHARED`), so the build splits (`dist/chunks/`).
-    A toolkit that fails to load is named in the console and its kinds draw as the fallback (`webParts.test.ts`).
+    A toolkit that fails to load is named in the console and its kinds draw as the fallback (`webParts.test.ts`), as
+    does a face that throws while it draws, alone (`Face` in `Board.tsx`, an error boundary); on
+    the Board a fallback monitor of an optional toolkit names it, with Install when it isn't installed (`missingPart`).
   - `e2e/`: end to end (`npm run e2e`): the scratchpad station and the page server from `engine/build`, the built page in a
     headless Chromium over CDP (`harness.ts`): open a flow from a folder, edit it, save it, reopen it; bind params to a flow
     variable and to Julix's from the variable list, and run with them (`variables.test.ts`); Julix's variables with no

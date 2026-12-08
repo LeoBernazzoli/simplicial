@@ -723,3 +723,59 @@ TEST_CASE("an install waits for one in another process: the toolkits folder's lo
   CHECK(fs::is_regular_file(root / "engine" / "toolkit" / "solo" / "toolkit.toml"));
   fs::remove_all(tmp, ec);
 }
+
+// The web parts the page loads (simplicial#400, paperboat#452): an installed toolkit's (`toolkit install` bundles it into
+// its folder's web-dist/), else the one a station module's build put in $PAPERBOAT_HOME/web-parts/<name>@<version>/ for
+// a toolkit it links from the build image (the newest version of each); nothing else, and only a folder with index.js.
+TEST_CASE("web parts: an installed toolkit's, else the newest a module build put in the paperboat home") {
+  const fs::path tmp = fs::temp_directory_path() / ("paperboat_web_parts_" + std::to_string(::getpid()));
+  std::error_code ec;
+  fs::remove_all(tmp, ec);
+  const fs::path release = tmp / "simplicial", home = tmp / "home";
+  write_file(release / "lib" / "cmake" / "Paperboat" / "PaperboatConfig.cmake", "# an installed SDK\n");
+  Env env;
+  env.set("PAPERBOAT_HOME", home.string());
+  REQUIRE(paperboat::toolkit::toolkits_dir(release) == home / "toolkits");
+  CHECK(paperboat::toolkit::web_parts(release).empty());
+
+  write_file(home / "toolkits" / "opencv" / "web-dist" / "index.js", "export function register() {}\n");
+  write_file(home / "toolkits" / "meshop" / "toolkit.toml", "name = \"meshop\"\n");  // installed, no web part
+  write_file(home / "web-parts" / "opencv@0.2.2" / "index.js", "// the module's: the installed one comes first\n");
+  write_file(home / "web-parts" / "control@0.3.0" / "index.js", "// older\n");
+  write_file(home / "web-parts" / "control@0.10.0" / "index.js", "// newest\n");
+  write_file(home / "web-parts" / "control@0.10.0" / "index.css", ".x {}\n");
+  write_file(home / "web-parts" / "optimization@0.1.1" / "index.css", "/* no bundle */\n");
+  write_file(home / "web-parts" / "noversion" / "index.js", "\n");
+  write_file(home / "web-parts" / ".hidden@1.0.0" / "index.js", "\n");
+  write_file(home / "web-parts" / "bad name@1.0.0" / "index.js", "\n");
+  write_file(home / "web-parts" / "stray.js", "\n");
+
+  const auto parts = paperboat::toolkit::web_parts(release);
+  REQUIRE(parts.size() == 2);
+  CHECK(parts[0].name == "control");
+  CHECK(parts[0].dir == home / "web-parts" / "control@0.10.0");
+  CHECK(parts[0].version == "0.10.0");
+  CHECK(parts[1].name == "opencv");
+  CHECK(parts[1].dir == home / "toolkits" / "opencv" / "web-dist");
+  CHECK(parts[1].version.empty());
+  CHECK(paperboat::toolkit::web_part_dir(release, "control") == home / "web-parts" / "control@0.10.0");
+  CHECK(paperboat::toolkit::web_part_dir(release, "opencv") == home / "toolkits" / "opencv" / "web-dist");
+  for (const char* none : {"meshop", "optimization", "noversion", ".hidden", "..", "bad name", ""})
+    CHECK(paperboat::toolkit::web_part_dir(release, none).empty());
+
+  // what the page server serves of them: index.js and index.css only, and never through a link out of their folders
+  using paperboat::toolkit::web_part_file;
+  CHECK(web_part_file(release, "opencv", "index.js") == fs::canonical(home / "toolkits" / "opencv" / "web-dist" / "index.js"));
+  CHECK(web_part_file(release, "control", "index.css") == fs::canonical(home / "web-parts" / "control@0.10.0" / "index.css"));
+  CHECK(web_part_file(release, "opencv", "index.css").empty());  // it has none
+  for (const char* other : {"toolkit.toml", "../toolkit.toml", "../../toolkits/meshop/toolkit.toml", "", "index.js/"})
+    CHECK(web_part_file(release, "opencv", other).empty());
+  write_file(tmp / "outside" / "index.js", "// not a toolkit's\n");
+  fs::create_directories(home / "toolkits" / "linked");
+  fs::create_directory_symlink(tmp / "outside", home / "toolkits" / "linked" / "web-dist");
+  fs::create_directories(home / "toolkits" / "filelink" / "web-dist");
+  fs::create_symlink(tmp / "outside" / "index.js", home / "toolkits" / "filelink" / "web-dist" / "index.js");
+  CHECK(web_part_file(release, "linked", "index.js").empty());
+  CHECK(web_part_file(release, "filelink", "index.js").empty());
+  fs::remove_all(tmp, ec);
+}

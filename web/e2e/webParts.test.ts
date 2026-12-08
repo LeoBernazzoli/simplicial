@@ -2,7 +2,9 @@
 // runs as a release's (no engine sources: toolkits live in PAPERBOAT_HOME/toolkits), and a stand-in toolkit is
 // installed there as `toolkit install` leaves one: its bundle in web-dist/, React and the kit kept external. Its
 // `display` face draws the flow's Display with the page's own React (a hook) and the kit's frame (through the import
-// map), its CSS applies, and a second toolkit whose bundle fails is named in the console while the page goes on.
+// map), its CSS applies, and a second toolkit whose bundle fails is named in the console while the page goes on; a
+// third's face that throws while it draws falls back alone, and the Board goes on. A toolkit a module links from the
+// build image has its part where `paperboat module build` put it (paperboat#452).
 import assert from "node:assert/strict";
 import { spawn, type ChildProcess } from "node:child_process";
 import fs from "node:fs";
@@ -43,9 +45,18 @@ test("an installed toolkit's web part registers its face before the Board draws,
   };
   part("standin", STANDIN, ".standin-face { outline: 3px solid rgb(1, 2, 3); }\n");
   part("broken", 'import { Nothing } from "@paperboatlab/ui/no-such-face";\nexport function register() {}\n');
+  // a face that throws while it draws: only its instrument falls back, the Board goes on
+  part("crashy", 'export function register(host) { host.registerInstrument("lamp", () => { throw new Error("crashy face"); }); }\n');
+  // a toolkit a station module links from Paperboat's build image, not installed here: its part as `paperboat module
+  // build` leaves it in the paperboat home (paperboat#452), the newest version of it loaded
+  for (const [version, mark] of [["0.2.0", "old"], ["0.10.0", "new"]]) {
+    const dir = path.join(home, "web-parts", `fromimage@${version}`);
+    fs.mkdirSync(dir, { recursive: true });
+    fs.writeFileSync(path.join(dir, "index.js"), `export function register(host) { window.fromImage = "${mark}"; host.registerInstrument("fromimage", () => null); }\n`);
+  }
   fs.mkdirSync(folder);
   fs.writeFileSync(path.join(folder, "flow.psf"), JSON.stringify({ paperboat: 1, station: { name: "scratchpad" },
-    flow: { nodes: [{ id: "k", type: "constant", pos: [0, 0] }, { id: "readout", type: "display", pos: [300, 0] }], edges: [{ from: ["k", "y"], to: ["readout", "in"] }] } }));
+    flow: { nodes: [{ id: "k", type: "constant", pos: [0, 0] }, { id: "readout", type: "display", pos: [300, 0] }, { id: "light", type: "lamp", pos: [300, 200] }], edges: [{ from: ["k", "y"], to: ["readout", "in"] }] } }));
   const env = { ...process.env, PAPERBOAT_HOME: home, PAPERBOAT_ROOT: ROOT, PAPERBOAT_BIN: "/bin/false" };
   const [station, web, debug] = [port(), port(), port()];
   const kids: ChildProcess[] = [
@@ -59,8 +70,9 @@ test("an installed toolkit's web part registers its face before the Board draws,
   let page: Awaited<ReturnType<typeof connect>> | undefined;
   try {
     for (let i = 0; i < 80; i++) { try { await fetch(`http://127.0.0.1:${web}/`); break; } catch { await sleep(250); } }
-    const listed = await (await fetch(`http://127.0.0.1:${web}/__paperboat/toolkits`)).json() as { name: string }[];
-    assert.deepEqual(listed.map((t) => t.name).sort(), ["broken", "standin"], "the server lists the toolkits installed in PAPERBOAT_HOME");
+    const listed = await (await fetch(`http://127.0.0.1:${web}/__paperboat/toolkits`)).json() as { name: string; version?: string }[];
+    assert.deepEqual(listed.map((t) => t.name).sort(), ["broken", "crashy", "fromimage", "standin"], "the server lists the toolkits installed in PAPERBOAT_HOME, and a module build's");
+    assert.equal(listed.find((t) => t.name === "fromimage")?.version, "0.10.0");
     page = await connect(debug);
     const { cmd, run, until, key } = page;
     // what the page tells the console, kept for the test; and the Board's first draw of the Display, whatever drew it
@@ -74,6 +86,9 @@ test("an installed toolkit's web part registers its face before the Board draws,
     assert.equal(await run<string>(`getComputedStyle(document.querySelector(".pg-board .standin-face")).outlineColor`), "rgb(1, 2, 3)", "its CSS is linked");
     assert.deepEqual(await run<string[]>(`[...document.querySelectorAll("link[data-web-part]")].map((l) => l.dataset.webPart)`), ["standin"]);
     assert.ok((await run<string[]>(`window.warned`)).some((w) => w.includes('"broken"')), "the toolkit that failed is named");
+    assert.equal(await run<string>(`window.fromImage`), "new", "a module build's part, its newest version");
+    assert.ok(await run<boolean>(`!!document.querySelector(".pg-board .instrument.fallback")`), "the face that threw draws as the fallback");
+    assert.ok((await run<string[]>(`window.warned`)).some((w) => w.includes('"lamp" face failed: crashy face')), "and is named");
     assert.deepEqual(page.errors, []);
   } finally {
     await Promise.race([page?.cmd("Browser.close"), sleep(2000)]);
