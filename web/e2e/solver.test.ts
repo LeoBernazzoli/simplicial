@@ -94,8 +94,15 @@ async function openNotch(page: Page) {
     await page.until("the run notch open", held, 3000).catch(() => {});
   }
   await page.until("the run notch open, its focus in", held);
-  // and still: it rises, then widens, and its content slides in; a click aimed before then lands where a key was
-  await page.until("the run notch still", `!document.getAnimations().some((a) => a.playState === "running" && a.effect?.target?.closest?.(".notch"))`, 5000);
+  // and still: it rises, then widens, and its content slides in; a click aimed before then lands where a key was. A
+  // page that slides (Alt 1, Alt 3) moves it too, after: the slide's end tells the notch to measure its room again
+  // (pb:avoid, RunNotch), and its content glides there. Still while the page slides is not still: a click in the
+  // few ms between the slide's end and the glide's start lands where a key was (the Replay speed's well, the
+  // fidelity chip there now)
+  const moving = `document.getAnimations().some((a) => a.playState === "running" && a.effect?.target?.closest?.(".notch, .pcol"))`;
+  await page.until("the pages and the run notch still", `!(${moving})`, 5000);
+  await page.run(`new Promise((r) => setTimeout(() => requestAnimationFrame(() => requestAnimationFrame(r)), 50))`);  // pb:avoid's glide begun
+  await page.until("the run notch still", `!(${moving})`, 5000);
 }
 /** Runs, and gives how long the run took on the wall clock, s: from Run to done. */
 async function timedRun(page: Page, ms = 60000) {
