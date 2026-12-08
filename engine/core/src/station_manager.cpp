@@ -2559,7 +2559,7 @@ StationManager::HostCommand StationManager::host_command(const fs::path& dir, co
   return out;
 }
 
-std::string StationManager::native_reason(const fs::path& dir, const StationManifest& manifest) {
+std::string StationManager::native_reason(const fs::path& dir, const StationManifest& /*manifest*/) {
   fs::path root = toolkit::find_repo_root(dir);
   if (root.empty()) root = toolkit::find_repo_root();
   std::vector<std::string> needs;  // the optional toolkits it needs
