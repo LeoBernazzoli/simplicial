@@ -34,8 +34,9 @@ test("F1: the docs' page of the focused panel or dialog, else the docs; Learn mo
     // where the page sends a new window: written down, nothing opened
     await cmd("Page.addScriptToEvaluateOnNewDocument", { source: "window.open = (url) => { window.__opened = String(url); return null; };" });
     for (let i = 0; i < 80; i++) { try { await fetch(`http://127.0.0.1:${web}/`); break; } catch { await sleep(250); } }
-    await cmd("Page.navigate", { url: `http://127.0.0.1:${web}/?station=ws://localhost:${station}` });
-    await until("the page on its station", `document.querySelector('[data-help="simplicial.page.start"]')`, 40000);
+    // a flow on its station (as file.test.ts opens one): its panels; then closed (Ctrl W), the Start page
+    await cmd("Page.navigate", { url: `http://127.0.0.1:${web}/?station=ws://localhost:${station}&open=:loop.psf` });
+    await until("the flow on its station", `!document.querySelector(".pcol")?.hidden && (document.querySelector(".pg-flow .sum")?.textContent ?? "").startsWith("loop.psf")`, 40000);
     await sleep(500);
 
     /** F1 with the focus on `focus` (an expression for an element, or null: nothing focused): where it sent the window. */
@@ -47,16 +48,14 @@ test("F1: the docs' page of the focused panel or dialog, else the docs; Learn mo
     };
     const inside = (id: string) => `document.querySelector('[data-help="${id}"] button, [data-help="${id}"] input, [data-help="${id}"] [tabindex]')`;
 
-    assert.equal(await f1("null"), DOCS, "nothing focused: the docs");
-    // the Start page (no flow open yet), then a new flow: its panels
-    await until("Start", inside("simplicial.page.start"));
-    assert.equal(await f1(inside("simplicial.page.start")), `${DOCS}help/simplicial.page.start.html`);
-    await key("n", "KeyN", 78, 2);
-    await until("a new flow", `!document.querySelector(".pcol")?.hidden && document.querySelector(".pg-flow")`);
     for (const id of ["simplicial.panel.flow", "simplicial.panel.variables"]) {
       assert.ok(await run<boolean>(`!!${inside(id)}`), `${id} has something to focus`);
       assert.equal(await f1(inside(id)), `${DOCS}help/${id}.html`);
     }
+    await key("w", "KeyW", 87, 2);
+    await until("Start", inside("simplicial.page.start"));
+    assert.equal(await f1("null"), DOCS, "nothing focused: the docs");
+    assert.equal(await f1(inside("simplicial.page.start")), `${DOCS}help/simplicial.page.start.html`);
     // Settings (Ctrl ,): a kit dialog, its id from the HelpScope
     await key(",", "Comma", 188, 2);
     await until("Settings", `document.querySelector('[data-help="simplicial.dialog.settings"]')`);
