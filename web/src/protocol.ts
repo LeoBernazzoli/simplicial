@@ -814,6 +814,8 @@ export type ServerMsg =
     run?: RunSettings;
     /** Available optional toolkits and their installed status on this machine. */
     toolkits?: ToolkitStatus[];
+    /** Why this C++ station runs natively rather than from its module in Paperboat's station host, for the run notch to show: an optional toolkit Paperboat's build image doesn't carry yet (named), or its station.toml's native. Absent when it runs from its module, or isn't C++. */
+    native?: string;
     /** The binary frame layout this station sends to this connection (1), present only when the client asked with ?binary=1 in its WebSocket URL: typed arrays come as binary frames and BinaryRef references. Absent: every array is JSON numbers. */
     binary?: number;
     /** The flow types this station offers (#9): what a sheet may be. Absent (an older station): a Signal flow, and a Step flow if a block has step ports. */

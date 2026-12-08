@@ -1246,6 +1246,10 @@
           },
           "description": "Available optional toolkits and their installed status on this machine."
         },
+        "native": {
+          "type": "string",
+          "description": "Why this C++ station runs natively rather than from its module in Paperboat's station host, for the run notch to show: an optional toolkit Paperboat's build image doesn't carry yet (named), or its station.toml's native. Absent when it runs from its module, or isn't C++."
+        },
         "binary": {
           "type": "number",
           "description": "The binary frame layout this station sends to this connection (1), present only when the client asked with ?binary=1 in its WebSocket URL: typed arrays come as binary frames and BinaryRef references. Absent: every array is JSON numbers."

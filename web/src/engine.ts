@@ -36,6 +36,8 @@ export type EngineState = {
   engine: string;
   /** The Paperboat build serving the station (hello.version); absent: an older station. */
   version?: string;
+  /** Why this C++ station runs natively, not from its module (hello.native, paperboat#392): the run notch says it. */
+  native?: string;
   /** How the Station page shows the station (from hello). */
   stationView: StationView;
   /** The station's run defaults (from hello); empty if it didn't say. */
@@ -272,6 +274,7 @@ export function reduce(s: EngineState, m: Action): EngineState {
         ...(s.engine && !same ? { starter: initial.starter } : {}),
         engine: m.engine,
         version: m.version,
+        native: m.native,
         stationView: m.station ?? { view: "scene" },
         runDefaults: m.run ?? {},
         toolkits: m.toolkits ?? s.toolkits,

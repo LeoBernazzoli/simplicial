@@ -108,6 +108,11 @@ bool restart_process();
 inline constexpr int kRestartExit = 75;
 inline constexpr const char* kSupervisedEnv = "PAPERBOAT_STATION_SUPERVISED";
 
+// Why a C++ station runs natively, not from its module in Paperboat's station host (StationManager::native_reason):
+// an optional toolkit the build image doesn't carry, or its station.toml's `native`. The launcher sets it, the
+// station says it in its hello (`native`), and the page's run notch shows it.
+inline constexpr const char* kNativeEnv = "PAPERBOAT_STATION_NATIVE";
+
 // `--port N` from the command line, or `fallback` (parse_options reads every option).
 int port_arg(int argc, char** argv, int fallback);
 

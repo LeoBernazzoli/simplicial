@@ -76,6 +76,9 @@ export type RunNotchProps = Next & {
   controls: ReplayControls;
   /** Under ⋯ on the timeline: how much of the run the Station's replay keeps, once it thinned (`thinNote`, #289). */
   note?: string;
+  /** Why the station runs natively, not from its module (hello.native, paperboat#392): a toolkit Paperboat's build image
+   *  doesn't carry yet, named. A "native" chip says so; under ⋯, the line in full. */
+  native?: string;
   /** What failed, in words: the run's host's reason (run.finished.error), else "pid1 failed", else the run's own
    *  error when no block failed it. */
   failed?: string;
@@ -139,6 +142,7 @@ export function RunNotch(p: RunNotchProps) {
           </>}
           <span className="run-speed">{speed}</span>
           <NotchSep className="before-fidelity" />
+          {p.native && <NotchChip className="run-native" title={p.native} onClick={toggleMore}>native</NotchChip>}
           <NotchChip className="run-fidelity" disabled={!p.onSettings} title="Run settings: the solver and the clock step" onClick={p.onSettings}>{fidelity(p.value, p.defaults)}</NotchChip>
           <span ref={moreRef} className="run-more">
             <Key kind="quiet" round icon="kebab-vertical" label="More: the run's length, loop, run settings" aria-expanded={more} onClick={toggleMore} />
@@ -149,6 +153,7 @@ export function RunNotch(p: RunNotchProps) {
                 {timeline && <Key size="sm" kind="quiet" className="run-loop" icon="debug-restart" aria-pressed={p.playback.loop} onClick={() => p.controls.loop(!p.playback.loop)}>Loop the replay</Key>}
                 {p.onSettings && <Key size="sm" kind="quiet" onClick={() => { setMore(false); p.onSettings!(); }}>Run settings…</Key>}
                 {timeline && p.note && <p className="run-note">{p.note}</p>}
+                {p.native && <p className="run-note run-native-note">{p.native}</p>}
               </Popover>
             )}
           </span>

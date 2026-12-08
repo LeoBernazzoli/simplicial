@@ -206,6 +206,29 @@ def module_toolkits(station_dir: Path, built: dict) -> list[dict] | str:
     return error
 
 
+def cmd_toolkits(station_dir: Path) -> dict:
+    """Whether a C++ station's module can link the optional toolkits it needs (paperboat#392): {"ok": true, "missing":
+    [names]}, the toolkits Paperboat's build image doesn't carry (`paperboat module toolkits <station> --json`); with
+    "unknown": true when this Paperboat can't say (no such command, or no paperboat here): its image links none. A
+    station missing one starts natively, and its page says why (the start, StationManager)."""
+    try:
+        proc = subprocess.run([paperboat_cli(), "module", "toolkits", str(station_dir), "--json"], capture_output=True,
+                              text=True, errors="replace", timeout=60)
+    except (OSError, subprocess.TimeoutExpired):
+        return {"ok": True, "missing": [], "unknown": True}
+    try:
+        said = json.loads(proc.stdout)
+    except ValueError:
+        said = None
+    if isinstance(said, dict) and proc.returncode == 0 and isinstance(said.get("missing", []), list):
+        return {"ok": True, "missing": [m for m in said.get("missing", []) if isinstance(m, str)],
+                "toolkits": [t["name"] for t in said.get("toolkits", []) if isinstance(t, dict) and isinstance(t.get("name"), str)]}
+    error = said.get("error") if isinstance(said, dict) else None
+    if not isinstance(error, str) or error.startswith("no command"):
+        return {"ok": True, "missing": [], "unknown": True}
+    return {"ok": False, "error": error}
+
+
 def find_module(station_dir: Path, min_abi: int | None = None) -> tuple[Path, dict] | str | None:
     """The station's module and its PACKAGE.json entry (without sha256), an error, or None when it has none. The first
     good one of MODULE_PLACES: a stale one at the root (from an unpacked .pst) never hides the one a build just wrote
@@ -638,6 +661,9 @@ def main():
     module_p.add_argument("--dir", type=Path, required=True, help="Station directory")
     module_p.add_argument("--build", action="store_true", help="Build a missing or stale module (paperboat module build)")
 
+    toolkits_p = subparsers.add_parser("toolkits")
+    toolkits_p.add_argument("--dir", type=Path, required=True, help="Station directory")
+
     info_p = subparsers.add_parser("info")
     info_p.add_argument("pkgs", nargs="*", type=Path, help="Package paths (.pst)")
 
@@ -658,6 +684,8 @@ def main():
         res = cmd_unpack(pkg_file.resolve(), args.dir.resolve(), args.verify)
     elif args.subcommand == "module":
         res = cmd_module(args.dir.resolve(), args.build)
+    elif args.subcommand == "toolkits":
+        res = cmd_toolkits(args.dir.resolve())
     elif args.subcommand == "info":
         res = cmd_info(args.pkgs)
     else:

@@ -1302,20 +1302,6 @@ std::vector<fs::path> StationManager::toolkit_examples(const fs::path& repo_root
   return out;
 }
 
-namespace {
-
-// Whether a station needs an optional toolkit (toolkit_requirements.toml, its descriptor's imports): a native plugin
-// today, not yet linked into a module (paperboat#392), so such a C++ station still builds and starts natively.
-bool needs_optional_toolkit(const fs::path& dir) {
-  fs::path root = toolkit::find_repo_root(dir);
-  if (root.empty()) root = toolkit::find_repo_root();
-  for (const auto& t : toolkit::list_toolkits(root, dir))
-    if (t.required && !t.builtin) return true;
-  return false;
-}
-
-}  // namespace
-
 int StationManager::run_station(const fs::path& path_or_domain, const StationRunOptions& opts) {
   fs::path target = fix_pkk_typo(path_or_domain.empty() ? fs::current_path() : path_or_domain);
 
@@ -1441,8 +1427,10 @@ int StationManager::run_station(const fs::path& path_or_domain, const StationRun
   };
 
   // The optional toolkits it declares (toolkit_requirements.toml, its descriptor's imports): one not installed
-  // fails here, named, before a build fails on it in CMake's output, and the page offers to install it.
-  bool needs_toolkit = false;  // an optional one: a native plugin, not yet linked into a module (paperboat#301)
+  // fails here, named, before a build fails on it in CMake's output, and the page offers to install it. A C++ station
+  // whose module links them from Paperboat's build image (paperboat#392) needs none installed: it starts from its module.
+  bool needs_toolkit = false;  // an optional one
+  std::string native_why;      // why a C++ station runs natively, not from its module (native_reason): its page says so
   if (!is_prebuilt_wb) {
     fs::path root = toolkit::find_repo_root(dir);
     if (root.empty()) root = toolkit::find_repo_root();
@@ -1450,6 +1438,9 @@ int StationManager::run_station(const fs::path& path_or_domain, const StationRun
       if (t.required && !t.builtin) needs_toolkit = true;
       if (t.required && !t.installed) start.missing.push_back(t.name);
     }
+    if (kind == StationKind::Cpp && (needs_toolkit || !manifest.native.empty())) native_why = native_reason(dir, manifest);
+    const bool from_image = kind == StationKind::Cpp && native_why.empty() && dir.filename() != "scratchpad";
+    if (from_image) start.missing.clear();
     if (!start.missing.empty()) {
       std::string names, commands;
       for (const auto& n : start.missing) {
@@ -1462,10 +1453,11 @@ int StationManager::run_station(const fs::path& path_or_domain, const StationRun
 
   if (kind == StationKind::Cpp) {
     // A C++ station runs in Paperboat's station host from its module (paperboat#301): nothing is compiled here, and
-    // only a missing or stale module needs the build image. The engine's own scratchpad (a checkout's) stays native,
-    // and so does a station that needs an optional toolkit (toolkits are native plugins, not yet linked into a module) or
-    // one whose station.toml says why it has no module (`native`: Articula's FMU path, until articula#186).
-    const bool native = is_prebuilt_wb || dir.filename() == "scratchpad" || needs_toolkit || !manifest.native.empty();
+    // only a missing or stale module needs the build image, which links the optional toolkits it needs (paperboat#392).
+    // The engine's own scratchpad (a checkout's) stays native, and so does a station with a reason (native_reason): an
+    // optional toolkit the build image doesn't carry, or its station.toml's `native` (Articula's FMU path, until
+    // articula#186). It gets that reason (kNativeEnv), says it in its hello, and the run notch shows it.
+    const bool native = is_prebuilt_wb || dir.filename() == "scratchpad" || !native_why.empty();
     std::vector<std::string> args;
     fs::path run_cwd = dir;
     std::string shown;
@@ -1523,6 +1515,10 @@ int StationManager::run_station(const fs::path& path_or_domain, const StationRun
     // spawning a replacement that our kill-on-close job would take down with us.
     std::vector<std::pair<std::string, std::string>> env = run_env(manifest, opts);
     env.emplace_back(core::kSupervisedEnv, "1");
+    if (native && !native_why.empty()) {
+      env.emplace_back(core::kNativeEnv, native_why);
+      std::cout << native_why << std::endl;
+    }
     now_at("starting", "waiting");
     for (;;) {
       const int code = ProcessRunner::run_stream(args, run_cwd, env, log_cb);
@@ -2107,11 +2103,11 @@ CheckResult StationManager::check_station(const fs::path& path, bool fast, const
         // static load cannot see: ask the built station what it offers.
         bool counted = false;
         const bool remote = manifest.language == "julia" || manifest.language == "python";
-        // a C++ station's in the station host, from its module (paperboat#301); natively when it needs a toolkit, or
-        // when no station host is installed (check is a developer's: it may build where run doesn't)
+        // a C++ station's in the station host, from its module (paperboat#301); natively when it has a reason
+        // (native_reason), or when no station host is installed (check is a developer's: it may build where run doesn't)
         HostCommand host;
         if (!fast && manifest.language == "cpp") {
-          if (!needs_optional_toolkit(dir) && manifest.native.empty() && !station_host().empty()) host = host_command(dir, manifest, true);
+          if (!station_host().empty() && native_reason(dir, manifest).empty()) host = host_command(dir, manifest, true);
           else if (ensure_built(dir, false, false, nullptr) && fs::is_regular_file(dir / manifest.run))
             host.command = {(dir / manifest.run).string()};
         }
@@ -2236,8 +2232,8 @@ CheckResult StationManager::check_station(const fs::path& path, bool fast, const
 
   auto py_env = prepare_python_env(repo_root, dir);
   HostCommand host;  // a C++ station runs in the station host, from its module (paperboat#301)
-  // natively when it needs a toolkit (not linked into modules yet) or no station host is installed, as above
-  if (manifest.language == "cpp" && (needs_optional_toolkit(dir) || !manifest.native.empty() || station_host().empty())) {
+  // natively when it has a reason (native_reason) or no station host is installed, as above
+  if (manifest.language == "cpp" && (station_host().empty() || !native_reason(dir, manifest).empty())) {
     std::string build_err;
     if (!ensure_built(dir, false, false, &build_err)) return fail(step_smoke, "build failed: " + build_err);
     const fs::path bin = dir / manifest.run;
@@ -2472,6 +2468,43 @@ StationManager::HostCommand StationManager::host_command(const fs::path& dir, co
     out.error = "can't find the station's module: " + (r.stderr_text.empty() ? std::string(e.what()) : headline(r.stderr_text));
   }
   return out;
+}
+
+std::string StationManager::native_reason(const fs::path& dir, const StationManifest& manifest) {
+  if (!manifest.native.empty()) return manifest.native;
+  fs::path root = toolkit::find_repo_root(dir);
+  if (root.empty()) root = toolkit::find_repo_root();
+  std::vector<std::string> needs;  // the optional toolkits it needs
+  for (const auto& t : toolkit::list_toolkits(root, dir))
+    if (t.required && !t.builtin) needs.push_back(t.name);
+  if (needs.empty()) return {};
+  const auto list = [](const std::vector<std::string>& names) {
+    std::string out;
+    for (const auto& n : names) out += (out.empty() ? "" : n == names.back() ? " and " : ", ") + n;
+    return out + (names.size() > 1 ? " toolkits" : " toolkit");
+  };
+  const fs::path repo_root = toolkit::find_repo_root(dir);
+  auto py_env = prepare_python_env(repo_root, dir);
+  const auto r = run_packer({py_env.python_bin.string(), (repo_root / "scripts" / "package_station.py").string(), "toolkits", "--dir",
+                             dir.string()},
+                            repo_root, py_env.env, {}, {});
+  try {
+    const auto j = json::parse(r.stdout_text);
+    if (!j.value("ok", false))
+      return "It runs natively, not from its module: it needs the " + list(needs) + ", and Paperboat can't say whether its build "
+             "image carries " + (needs.size() > 1 ? "them" : "it") + " (" + j.value("error", std::string("no answer")) + ")";
+    if (j.value("unknown", false))
+      return "It runs natively, not from its module: it needs the " + list(needs) + ", and this Paperboat's build image links "
+             "no toolkits (from the release after Paperboat 0.4.0)";
+    const auto missing = j.value("missing", std::vector<std::string>{});
+    if (!missing.empty())
+      return "It runs natively, not from its module: it needs the " + list(missing) + ", which Paperboat's build image doesn't "
+             "carry yet";
+    return {};
+  } catch (const std::exception&) {
+    return "It runs natively, not from its module: it needs the " + list(needs) + ", and Paperboat can't say whether its build "
+           "image carries " + (needs.size() > 1 ? "them" : "it");
+  }
 }
 
 PackResult StationManager::pack_station(const fs::path& path, const fs::path& out_path, bool /*fast*/,

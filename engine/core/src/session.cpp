@@ -1,5 +1,6 @@
 #include <atomic>
 #include <chrono>
+#include <cstdlib>
 #include <condition_variable>
 #include <fstream>
 #include <map>
@@ -210,6 +211,7 @@ Session::Session(std::unique_ptr<Page> page, Send send, Remote remote, Live live
                 {"flows", parts.flows}};  // the flow types a sheet may be (#9)
   const json toolkits = s.current_toolkits(/*busy_name=*/{}, /*busy_state=*/{}, /*fetch_versions=*/true);
   if (!toolkits.empty()) hello["toolkits"] = toolkits;
+  if (const char* why = std::getenv(kNativeEnv); why && *why) hello["native"] = why;  // the run notch says it
   s.emit(hello);
   s.emit(parts.catalog);
   try {

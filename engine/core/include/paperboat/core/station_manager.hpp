@@ -209,6 +209,12 @@ class StationManager {
   static HostCommand host_command(const std::filesystem::path& dir, const StationManifest& manifest, bool build,
                                   const std::function<void(std::string_view line)>& said = {});
 
+  // Why a C++ station runs natively, not from its module in the station host (paperboat#392), or "" when it runs from
+  // its module: its station.toml's `native` (Articula's FMU path), or an optional toolkit it needs that Paperboat's build
+  // image doesn't carry (`paperboat module toolkits --json`'s `missing`; all of them with a Paperboat whose image links
+  // none). The start passes it to the station (kNativeEnv), whose hello says it, and the run notch shows it.
+  static std::string native_reason(const std::filesystem::path& dir, const StationManifest& manifest);
+
   // Python environment resolution & C++ binding builder
   struct PythonEnv {
     std::filesystem::path python_bin;

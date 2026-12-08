@@ -59,7 +59,8 @@ WebAssembly builds compile C++ exceptions in the new encoding
 no multiply-add, and without threads or relaxed SIMD. Native builds keep their flags, so their results
 don't change. Simplicial's numbers change once, when it runs stations as WebAssembly modules (W4 of
 `paperboat#298 <https://github.com/paperboatlab/paperboat/issues/298>`_), and that release's notes will say
-so. Optional toolkits stay native plugins until the station module links its toolkits in.
+so. A station whose optional toolkit the build image doesn't carry runs natively, with the native toolkit plugin,
+until the image carries it (``StationManager::native_reason``; its hello's ``native`` says why).
 
 Samples as flat records
 ~~~~~~~~~~~~~~~~~~~~~~~

@@ -937,42 +937,91 @@ TEST_CASE("a C++ station starts in paperboat-station from its module: a current 
   fs::remove_all(root, ec);
 }
 
-TEST_CASE("a C++ station that needs an optional toolkit still starts natively: toolkits aren't linked into modules yet (paperboat#301)") {
+TEST_CASE("a C++ station that needs an optional toolkit starts from its module when the build image carries it, else natively, saying why (paperboat#392)") {
   const fs::path root = fs::temp_directory_path() / ("pb_start_toolkit_native_" + std::to_string(::getpid()));
   std::error_code ec;
   fs::remove_all(root, ec);
   // a checkout with the opencv toolkit installed, and paperboat's registry naming it optional
   fs::create_directories(root / "engine" / "toolkit" / "opencv");
   std::ofstream(root / "commands.toml") << "";
+  fs::create_directory_symlink(tk::find_repo_root() / "scripts", root / "scripts");  // its package_station.py asks paperboat
   std::ofstream(root / "engine" / "toolkit" / "opencv" / "toolkit.toml") << "name = \"opencv\"\noptional = true\n";
   fs::create_directories(root / "registry");
   std::ofstream(root / "registry" / "toolkits.toml") << "[[toolkits]]\nname = \"opencv\"\nkind = \"optional\"\ndescription = \"OpenCV\"\n";
-  // a station that needs it, already built natively (build/vision)
+  // a station that needs it, already built natively (build/vision): it writes down its arguments and its reason
   const fs::path src = root / "vision";
   fs::create_directories(src / "build");
   std::ofstream(src / "station.toml") << "[station]\nformat = 0\nname = \"vision\"\nversion = \"0.1.0\"\n"
                                          "language = \"cpp\"\nrun = \"build/vision\"\ndescriptor = \"descriptor.toml\"\n";
   std::ofstream(src / "descriptor.toml") << "domain = \"vision\"\n";
   std::ofstream(src / "toolkit_requirements.toml") << "toolkits = [\"opencv\"]\n";
-  std::ofstream(src / "build" / "vision") << "#!/bin/sh\necho \"$@\" > " << (root / "native.txt").string() << "\n";
+  std::ofstream(src / "main.cpp") << "int main() {}\n";  // its module's sources
+  fs::create_directories(src / "domain");
+  std::ofstream(src / "domain" / "vision.cpp") << "// vision\n";
+  std::ofstream(src / "build" / "vision") << "#!/bin/sh\necho \"$@\" > " << (root / "native.txt").string() << "\n"
+                                          << "printf '%s' \"$PAPERBOAT_STATION_NATIVE\" > " << (root / "why.txt").string() << "\n";
   fs::permissions(src / "build" / "vision", fs::perms::owner_all);
   const fs::path host = fake_station_host(root / "host");
+  // a paperboat whose `module toolkits --json` says `answer` (exiting with `code`), and builds nothing
+  const auto paperboat = [&](const std::string& name, const nlohmann::json& answer, int code) {
+    fs::create_directories(root / name);
+    const fs::path bin = root / name / "paperboat";
+    std::ofstream(bin) << "#!/bin/sh\ncat <<'EOF'\n" << answer.dump() << "\nEOF\nexit " << code << "\n";
+    fs::permissions(bin, fs::perms::owner_all);
+    return bin;
+  };
   const auto kept = [](const char* name) -> std::optional<std::string> {
     const char* v = std::getenv(name);
     return v ? std::optional<std::string>(v) : std::nullopt;
   };
-  const auto had = kept("PAPERBOAT_DATA_DIR"), repo = kept("PAPERBOAT_ROOT"), runtime = kept("PAPERBOAT_RUNTIME_DIR");
+  const auto had = kept("PAPERBOAT_DATA_DIR"), repo = kept("PAPERBOAT_ROOT"), runtime = kept("PAPERBOAT_RUNTIME_DIR"),
+             bin = kept("PAPERBOAT_BIN");
   ::setenv("PAPERBOAT_DATA_DIR", (root / "registry").c_str(), 1);
   ::setenv("PAPERBOAT_ROOT", root.c_str(), 1);  // this checkout, with its toolkit installed
   ::setenv("PAPERBOAT_STATION", host.c_str(), 1);
   ::setenv("PAPERBOAT_RUNTIME_DIR", (root / "run").c_str(), 1);
+  const auto start = [&](const fs::path& with, bool build = false) {  // natively, it's built already
+    ::setenv("PAPERBOAT_BIN", with.c_str(), 1);
+    for (const char* f : {"native.txt", "why.txt"}) fs::remove(root / f, ec);
+    fs::remove(root / "host" / "args.txt", ec);
+    core::StationRunOptions opts;
+    opts.port = 18732;
+    opts.build = build;
+    return core::StationManager::run_station(src, opts);
+  };
+  const auto why = [&] {
+    std::ifstream in(root / "why.txt");
+    return std::string(std::istreambuf_iterator<char>(in), {});
+  };
 
-  core::StationRunOptions opts;
-  opts.port = 18732;
-  opts.build = false;  // built already
-  CHECK(core::StationManager::run_station(src, opts) == 0);
-  CHECK(lines_of(root / "native.txt") == std::vector<std::string>{"--port 18732"});  // its own binary
-  CHECK_FALSE(fs::exists(root / "host" / "args.txt"));                                // not the station host
+  SECTION("a Paperboat without `module toolkits` (0.4.0): its build image links none") {
+    CHECK(start(paperboat("old", {{"error", "no command 'module toolkits' · module has build: paperboat help lists them"}}, 2)) == 0);
+    CHECK(lines_of(root / "native.txt") == std::vector<std::string>{"--port 18732"});  // its own binary
+    CHECK_FALSE(fs::exists(root / "host" / "args.txt"));                                // not the station host
+    CHECK_THAT(why(), ContainsSubstring("it needs the opencv toolkit"));
+    CHECK_THAT(why(), ContainsSubstring("links no toolkits"));
+  }
+  SECTION("a build image that doesn't carry it: the reason names it") {
+    CHECK(start(paperboat("lacks", {{"toolkits", nlohmann::json::array()}, {"missing", {"opencv"}}}, 0)) == 0);
+    CHECK(lines_of(root / "native.txt") == std::vector<std::string>{"--port 18732"});
+    CHECK_FALSE(fs::exists(root / "host" / "args.txt"));
+    CHECK(why() == "It runs natively, not from its module: it needs the opencv toolkit, which Paperboat's build image "
+                   "doesn't carry yet");
+  }
+  SECTION("Paperboat can't say: natively, with its error") {
+    CHECK(start(paperboat("broken", {{"error", "registry unreadable"}}, 1)) == 0);
+    CHECK(lines_of(root / "native.txt") == std::vector<std::string>{"--port 18732"});
+    CHECK_THAT(why(), ContainsSubstring("registry unreadable"));
+  }
+  SECTION("a build image that carries it: from its module, with the toolkit not installed here") {
+    fs::remove_all(root / "engine" / "toolkit" / "opencv");
+    const fs::path builds = fake_paperboat(root / "carries", "build", 2);  // its `module toolkits`: none missing
+    CHECK(start(builds, /*build=*/true) == 0);  // its module, built once in the image
+    CHECK_FALSE(fs::exists(root / "native.txt"));
+    const auto args = lines_of(root / "host" / "args.txt");
+    REQUIRE(args.size() >= 2);
+    CHECK(args[1] == (src / "build-wasm" / "station.wasm").string());
+  }
 
   ::unsetenv("PAPERBOAT_STATION");
   const auto put_back = [](const char* name, const std::optional<std::string>& v) {
@@ -981,6 +1030,7 @@ TEST_CASE("a C++ station that needs an optional toolkit still starts natively: t
   put_back("PAPERBOAT_DATA_DIR", had);
   put_back("PAPERBOAT_ROOT", repo);
   put_back("PAPERBOAT_RUNTIME_DIR", runtime);
+  put_back("PAPERBOAT_BIN", bin);
   fs::remove_all(root, ec);
 }
 

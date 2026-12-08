@@ -1037,6 +1037,7 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
     <RunNotch run={state.run ?? null} running={running} whyNot={whyNot} onRun={run} onCancel={cancel} clock={state.runDefaults.mode === "clock"}
       defaults={state.runDefaults} value={runSettings} onChange={setRun} replay={state.replay} playback={state.playback} span={span} controls={replay}
       note={span ? thinNote(state.sceneHistory.thinned, state.sceneHistory.span(), state.sceneHistory.frames.length) : undefined}
+      native={state.native}
       failed={state.run?.error ?? (state.failed.length ? `${state.failed[0]} failed` : state.run?.logged)} onSettings={WITHOUT ? undefined : () => setRunDialog(true)}
       handle={player} />
   );
