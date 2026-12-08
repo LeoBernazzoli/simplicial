@@ -64,7 +64,9 @@ module once (`scripts/parity_modules.sh`), runs them headless in Paperboat's sta
 (`scripts/build_station_host.sh` builds it against this engine), on Linux and macOS, x86_64 and arm64
 (`scripts/parity_run.py`), and fails on any bit of difference between any two platforms or with `identity.txt`
 (`scripts/parity_compare.py`). It runs on every release, before anything is published, and on a pull request that
-changes the bench or the proof. Windows waits for [paperboat#3](https://github.com/paperboatlab/paperboat/issues/3).
+changes the bench or the proof. Windows waits for [paperboat#3](https://github.com/paperboatlab/paperboat/issues/3):
+`paperboat-station` links this engine's native core, whose paperboatd client (`PackageWatch` in
+`core/src/remote.cpp`) has no Windows build yet, so the core doesn't link there.
 A new fixture that is a station goes into `parity_run.py`'s `FIXTURES` too.
 
 Regenerating QA's stations with a newer Articula is a new fixture. That changes the numbers, so rewrite
