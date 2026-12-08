@@ -1,0 +1,88 @@
+// End to end: F1 in the page (paperboat-ui docs/export.md), as App has it (docs.ts f1Key). With the focus in a panel or
+// a dialog it opens that one's page in the docs (help/<id>.html, at "next" for a checkout); with nothing that has one,
+// Simplicial's docs. A refusal of the engine's (its id in X-Paperboat-Msg) is a toast whose Learn more opens the
+// engine's message's page. window.open is a stand-in that writes down where it was sent.
+import assert from "node:assert/strict";
+import { spawn, type ChildProcess } from "node:child_process";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { test } from "node:test";
+import { browser, connect, ENGINE, missing, port, ROOT, sleep, STATION } from "./harness.ts";
+
+const DOCS = "https://paperboatlab.org/docs/simplicial/next/";
+
+test("F1: the docs' page of the focused panel or dialog, else the docs; Learn more on an engine's refusal", { skip: missing, timeout: 180_000 }, async () => {
+  const tmp = fs.mkdtempSync(path.join(process.env.SIMPLICIAL_E2E_TMP ?? os.tmpdir(), "simplicial-e2e-f1-"));
+  const folder = path.join(tmp, "flows"), profile = path.join(tmp, "profile"), home = path.join(tmp, "home");
+  fs.mkdirSync(folder);
+  fs.mkdirSync(home);
+  const env = { ...process.env, HOME: home, PAPERBOAT_HOME: home, PAPERBOAT_ROOT: ROOT, PAPERBOAT_BIN: "/bin/false" };
+  const [station, web, debug] = [port(), port(), port()];
+  const kids: ChildProcess[] = [
+    spawn(STATION, ["--port", String(station)], { cwd: folder, env, stdio: "ignore" }),
+    spawn(ENGINE, ["web", "start", "--port", String(web), "--host", "127.0.0.1", "--folder", folder], { cwd: folder, env, stdio: "ignore" }),
+  ];
+  const [bin, pre] = browser()!;
+  const flatpak = bin === "flatpak" ? [`--filesystem=${tmp}`] : [];
+  kids.push(spawn(bin, [...pre.slice(0, 1), ...flatpak, ...pre.slice(1), "--headless=new", "--disable-gpu", ...(process.env.CI ? ["--no-sandbox"] : []), `--remote-debugging-port=${debug}`,
+    `--user-data-dir=${profile}`, "--no-first-run", "about:blank"], { stdio: "ignore" }));
+  let page: Awaited<ReturnType<typeof connect>> | undefined;
+  try {
+    page = await connect(debug);
+    const { cmd, run, until, key } = page;
+    // where the page sends a new window: written down, nothing opened
+    await cmd("Page.addScriptToEvaluateOnNewDocument", { source: "window.open = (url) => { window.__opened = String(url); return null; };" });
+    for (let i = 0; i < 80; i++) { try { await fetch(`http://127.0.0.1:${web}/`); break; } catch { await sleep(250); } }
+    await cmd("Page.navigate", { url: `http://127.0.0.1:${web}/?station=ws://localhost:${station}` });
+    await until("the page on its station", `document.querySelector('[data-help="simplicial.page.start"]')`, 40000);
+    await sleep(500);
+
+    /** F1 with the focus on `focus` (an expression for an element, or null: nothing focused): where it sent the window. */
+    const f1 = async (focus: string) => {
+      await run(`(() => { window.__opened = ""; document.activeElement?.blur?.(); const e = ${focus}; e?.focus(); return !!e; })()`);
+      await key("F1", "F1", 112);
+      await until("F1's window", "window.__opened");
+      return run<string>("window.__opened");
+    };
+    const inside = (id: string) => `document.querySelector('[data-help="${id}"] button, [data-help="${id}"] input, [data-help="${id}"] [tabindex]')`;
+
+    assert.equal(await f1("null"), DOCS, "nothing focused: the docs");
+    // the Start page (no flow open yet), then a new flow: its panels
+    await until("Start", inside("simplicial.page.start"));
+    assert.equal(await f1(inside("simplicial.page.start")), `${DOCS}help/simplicial.page.start.html`);
+    await key("n", "KeyN", 78, 2);
+    await until("a new flow", `!document.querySelector(".pcol")?.hidden && document.querySelector(".pg-flow")`);
+    for (const id of ["simplicial.panel.flow", "simplicial.panel.variables"]) {
+      assert.ok(await run<boolean>(`!!${inside(id)}`), `${id} has something to focus`);
+      assert.equal(await f1(inside(id)), `${DOCS}help/${id}.html`);
+    }
+    // Settings (Ctrl ,): a kit dialog, its id from the HelpScope
+    await key(",", "Comma", 188, 2);
+    await until("Settings", `document.querySelector('[data-help="simplicial.dialog.settings"]')`);
+    assert.equal(await f1(inside("simplicial.dialog.settings")), `${DOCS}help/simplicial.dialog.settings.html`);
+    await key("Escape", "Escape", 27);
+    await until("Settings closed", `!document.querySelector('[data-help="simplicial.dialog.settings"]')`);
+
+    // Open folder… (Ctrl Shift O; a browser has no system dialog, so the path typed): F1 there, then a folder that
+    // isn't, which the engine refuses with its message's id
+    await key("O", "KeyO", 79, 2 | 8);
+    await until("Open folder", `document.querySelector('[data-help="simplicial.dialog.open-folder"] input')`);
+    assert.equal(await f1(inside("simplicial.dialog.open-folder")), `${DOCS}help/simplicial.dialog.open-folder.html`);
+    await run(`document.querySelector('[data-help="simplicial.dialog.open-folder"] input').focus()`);
+    await cmd("Input.insertText", { text: path.join(tmp, "no such folder") });
+    await key("Enter", "Enter", 13);
+    await until("the refusal's toast", `[...document.querySelectorAll(".toast")].some((t) => t.textContent.includes("Can't change the workspace"))`);
+    const toast = await run<{ text: string; more: string }>(`(() => { const t = [...document.querySelectorAll(".toast")].find((t) => t.textContent.includes("Can't change the workspace"));
+      return { text: t.textContent, more: t.querySelector("a.toast-more")?.getAttribute("href") ?? "" }; })()`);
+    assert.match(toast.text, /no such folder/, "the engine's words");
+    assert.equal(toast.more, `${DOCS}help/simplicial.msg.no-folder.html`, "Learn more: the engine's message");
+    assert.deepEqual(page.errors, []);
+  } finally {
+    await Promise.race([page?.cmd("Browser.close"), sleep(2000)]);
+    page?.close();
+    for (const k of kids) k.kill();
+    await sleep(500);
+    fs.rmSync(tmp, { recursive: true, force: true });
+  }
+});

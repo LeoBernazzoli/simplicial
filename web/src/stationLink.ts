@@ -1,6 +1,7 @@
 // A flow and its station (plans/2026-11-26_12-55_psf_pst_rework.md): what the page says when it opens a flow on its
 // station (E2, E3, E4, E8, the places E1 looked), and the page's address across a station switch (`?open=`). Pure, so
 // it is tested; App.tsx does the asking, opening and saving.
+import { say, type Said } from "./messages.ts";
 import type { Misfit } from "./project.ts";
 import type { Finding, Place, Root, Which } from "./hubs.ts";
 import type { StationRef } from "./protocol.ts";
@@ -9,8 +10,9 @@ import type { StationRef } from "./protocol.ts";
 export const named = (s: { name: string; version?: string }) => (s.version ? `${s.name} ${s.version}` : s.name);
 const many = (n: number, one: string) => `${n} ${one}${n === 1 ? "" : "s"}`;
 
-/** A toast's words, and the key it offers (`act`: E2's Save, E3/E4's Review), which App.tsx wires. */
-export type Note = { title: string; detail?: string; state?: "done" | "warning"; act?: "save" | "review" };
+/** A toast's words (the catalogue's, messages.ts), and the key it offers (`act`: E2's Save, E3/E4's Review), which
+ *  App.tsx wires. */
+export type Note = Said & { state?: "done" | "warning"; act?: "save" | "review" };
 
 /** Where E1 looked, as its list: [where, what that is]. */
 export function lookedList(f: Extract<Finding, { missing: unknown }>, hub?: string): [string, string][] {
@@ -25,21 +27,24 @@ const whereText = (p: Place) => (p.where === "path" || p.where === "workspace" ?
 /** E2: the flow opened on its station found elsewhere than its path (null when it was at its path, or it had none). */
 export function movedNote(file: string, made: StationRef, at: Place): Note | null {
   if (at.where === "path" || !made.path) return null;
-  return { title: `Opened ${file} on ${at.name}`, detail: `Found ${at.name} at ${whereText(at)}; the flow pointed to ${made.path}. Save keeps the new place.`, state: "done", act: "save" };
+  return { ...say("simplicial.msg.flow-station-moved", { file, station: at.name, where: whereText(at), was: made.path }), state: "done", act: "save" };
 }
 
 /** E3 and E4: another version, or the same one changed (its sha256), and the changes that don't fit; null when all is well. */
 export function versionNote(file: string, made: StationRef, at: { name: string; version?: string; sha256?: string }, misfits: readonly Misfit[]): Note | null {
   const n = misfits.length;
-  const fit: Partial<Note> = n ? { detail: `${n === 1 ? "1 of its changes doesn't" : `${n} of its changes don't`} fit.`, act: "review" } : {};
-  if (made.version && at.version && made.version !== at.version) return { title: `${at.name} is ${at.version}; ${file} was made on ${made.version}`, state: "warning", ...fit };
-  if (made.sha256 && at.sha256 && made.sha256 !== at.sha256) return { title: `${named(at)} changed since ${file} was saved`, state: "warning", ...fit };
-  return n ? { title: `${many(n, "change")} in ${file} ${n === 1 ? "doesn't" : "don't"} fit ${named(at)}`, detail: "Kept in the file, unused.", state: "warning", act: "review" } : null;
+  const fit = n ? `${n === 1 ? "1 of its changes doesn't" : `${n} of its changes don't`} fit.` : null;
+  const act: Partial<Note> = n ? { act: "review" } : {};
+  if (made.version && at.version && made.version !== at.version)
+    return { ...say("simplicial.msg.flow-other-version", { station: at.name, version: at.version, file, made: made.version, fit }), state: "warning", ...act };
+  if (made.sha256 && at.sha256 && made.sha256 !== at.sha256)
+    return { ...say("simplicial.msg.flow-station-changed", { station: named(at), file, fit }), state: "warning", ...act };
+  return n ? { ...say("simplicial.msg.flow-misfits", { changes: many(n, "change"), file, verb: n === 1 ? "doesn't" : "don't", station: named(at) }), state: "warning", act: "review" } : null;
 }
 
 /** E8: saved in another hub than its station's. */
 export const apartNote = (file: string, station: string, from: string, to: string): Note =>
-  ({ title: `Saved ${file} in ${to}`, detail: `${station} stays in ${from}, so the flow will find it by name next time.`, state: "warning" });
+  ({ ...say("simplicial.msg.saved-apart", { file, to, station, from }), state: "warning" });
 
 /**
  * What opening a flow does when its station isn't this window's (#263). The window that opened on the file (`auto`,

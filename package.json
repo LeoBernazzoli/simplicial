@@ -16,11 +16,12 @@
     "build": "node web/scripts/build.ts",
     "dev": "node web/scripts/build.ts --watch",
     "typecheck": "tsc --noEmit",
+    "docs:export": "node web/scripts/docs-export.ts",
     "test": "scripts/sandbox.sh -- nice -n 15 node --test-concurrency=2 --import ./web/scripts/kit.ts --test web/test/*.test.ts engine/toolkit/src/*/*/web/*.test.ts",
     "e2e": "scripts/sandbox.sh -- nice -n 15 node --test --test-concurrency=2 --test-timeout=300000 --test-force-exit web/e2e/*.test.ts"
   },
   "devDependencies": {
-    "@paperboatlab/ui": "github:paperboatlab/paperboat-ui#96f031214c229a2b6b6dbc93f51e7f101ae9de52",
+    "@paperboatlab/ui": "github:paperboatlab/paperboat-ui#02c1e3f388fa116b72a7092a5d04813f9badcb22",
     "@types/node": "^22.19.0",
     "@types/react": "^19.3.0",
     "@types/react-dom": "^19.3.0",

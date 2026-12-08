@@ -227,7 +227,11 @@ TEST_CASE("the page server lists the CLI's apps and sessions, and opens a file o
   CHECK(answer_of(port, "GET", "/__paperboat/hub/open?" + folder + "&path=notes%2Fstep%201.md&app=malachite").starts_with("HTTP/1.1 405"));
   CHECK(answer_of(port, "POST", "/__paperboat/hub/open?" + folder + "&path=notes%2Fstep%201.md&app=..%2Fx").starts_with("HTTP/1.1 400"));
   CHECK(answer_of(port, "POST", "/__paperboat/hub/open?" + folder + "&path=..%2Fcommands.toml&app=malachite").starts_with("HTTP/1.1 400"));
-  CHECK(answer_of(port, "POST", "/__paperboat/hub/open?" + folder + "&path=gone.md&app=malachite").starts_with("HTTP/1.1 400"));
+  const std::string gone = answer_of(port, "POST", "/__paperboat/hub/open?" + folder + "&path=gone.md&app=malachite");
+  CHECK(gone.starts_with("HTTP/1.1 400"));
+  // the refusal's id in the catalogue (web/src/messages.ts) beside its words: the page's toast links its docs
+  CHECK(gone.find("X-Paperboat-Msg: simplicial.msg.request") != std::string::npos);
+  CHECK(gone.find("an app and a file in the hub or folder") != std::string::npos);
   std::ifstream in(said);
   std::string line;
   int opens = 0;

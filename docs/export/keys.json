@@ -1,0 +1,249 @@
+{
+  "schema": "paperboat-keys/1",
+  "app": "simplicial",
+  "version": "0.3.0",
+  "keys": [
+    {
+      "keys": "Ctrl N",
+      "mac": "⌘ N",
+      "command": "file.new",
+      "label": "New flow",
+      "menu": "File",
+      "where": "window",
+      "from": "kit"
+    },
+    {
+      "keys": "Ctrl O",
+      "mac": "⌘ O",
+      "command": "file.open",
+      "label": "Open file…",
+      "menu": "File",
+      "where": "window",
+      "from": "kit"
+    },
+    {
+      "keys": "Ctrl Shift O",
+      "mac": "⌘ Shift O",
+      "command": "file.openFolder",
+      "label": "Open folder…",
+      "menu": "File",
+      "where": "window",
+      "from": "kit"
+    },
+    {
+      "keys": "Ctrl S",
+      "mac": "⌘ S",
+      "command": "file.save",
+      "label": "Save",
+      "menu": "File",
+      "where": "window",
+      "from": "kit"
+    },
+    {
+      "keys": "Ctrl Shift S",
+      "mac": "⌘ Shift S",
+      "command": "file.saveAs",
+      "label": "Save as…",
+      "menu": "File",
+      "where": "window",
+      "from": "kit"
+    },
+    {
+      "keys": "Ctrl W",
+      "mac": "⌘ W",
+      "command": "file.close",
+      "label": "Close file",
+      "menu": "File",
+      "where": "window",
+      "from": "kit"
+    },
+    {
+      "keys": "Ctrl ,",
+      "mac": "⌘ ,",
+      "command": "file.settings",
+      "label": "Settings…",
+      "menu": "File",
+      "where": "window",
+      "from": "kit"
+    },
+    {
+      "keys": "Ctrl Z",
+      "mac": "⌘ Z",
+      "command": "edit.undo",
+      "label": "Undo",
+      "menu": "Edit",
+      "where": "window"
+    },
+    {
+      "keys": "Ctrl Shift Z",
+      "mac": "⌘ Shift Z",
+      "command": "edit.redo",
+      "label": "Redo",
+      "menu": "Edit",
+      "where": "window"
+    },
+    {
+      "keys": "Ctrl X",
+      "mac": "⌘ X",
+      "command": "edit.cut",
+      "label": "Cut",
+      "menu": "Edit",
+      "where": "window"
+    },
+    {
+      "keys": "Ctrl C",
+      "mac": "⌘ C",
+      "command": "edit.copy",
+      "label": "Copy",
+      "menu": "Edit",
+      "where": "window"
+    },
+    {
+      "keys": "Ctrl V",
+      "mac": "⌘ V",
+      "command": "edit.paste",
+      "label": "Paste",
+      "menu": "Edit",
+      "where": "window"
+    },
+    {
+      "keys": "Ctrl A",
+      "mac": "⌘ A",
+      "command": "edit.all",
+      "label": "Select all",
+      "menu": "Edit",
+      "where": "window"
+    },
+    {
+      "keys": "Ctrl F",
+      "mac": "⌘ F",
+      "command": "edit.find",
+      "label": "Find…",
+      "menu": "Edit",
+      "where": "window"
+    },
+    {
+      "keys": "Alt M",
+      "mac": "Option M",
+      "command": "view.next",
+      "label": "Next view mode",
+      "menu": null,
+      "where": "window"
+    },
+    {
+      "keys": "Alt 1",
+      "mac": "Option 1",
+      "command": "view.station",
+      "label": "Station",
+      "menu": "View",
+      "where": "window"
+    },
+    {
+      "keys": "Alt 2",
+      "mac": "Option 2",
+      "command": "view.flow",
+      "label": "Flow",
+      "menu": "View",
+      "where": "window"
+    },
+    {
+      "keys": "Alt 3",
+      "mac": "Option 3",
+      "command": "view.board",
+      "label": "Board",
+      "menu": "View",
+      "where": "window"
+    },
+    {
+      "keys": "Ctrl Alt B",
+      "mac": "⌘ Option B",
+      "command": "view.r",
+      "label": "Variables",
+      "menu": "View",
+      "where": "window"
+    },
+    {
+      "keys": "Ctrl `",
+      "mac": "⌘ `",
+      "command": "view.console",
+      "label": "Console",
+      "menu": "View",
+      "where": "window"
+    },
+    {
+      "keys": "Ctrl Shift F",
+      "mac": "⌘ Shift F",
+      "command": "view.focus",
+      "label": "Focus mode",
+      "menu": "View",
+      "where": "window"
+    },
+    {
+      "keys": "Ctrl K",
+      "mac": "⌘ K",
+      "command": "view.search",
+      "label": "Command search…",
+      "menu": "View",
+      "where": "window"
+    },
+    {
+      "keys": "Ctrl R",
+      "mac": "⌘ R",
+      "command": "run.run",
+      "label": "Run",
+      "menu": "Run",
+      "where": "window"
+    },
+    {
+      "keys": "Esc",
+      "mac": "Esc",
+      "command": "run.cancel",
+      "label": "Cancel",
+      "menu": "Run",
+      "where": "window"
+    },
+    {
+      "keys": "Ctrl .",
+      "mac": "⌘ .",
+      "command": "run.player",
+      "label": "Run controls",
+      "menu": "Run",
+      "where": "window"
+    },
+    {
+      "keys": "F1",
+      "mac": "F1",
+      "command": "help.docs",
+      "label": "Docs",
+      "does": "On a panel or dialog: its page in the Interface reference. Elsewhere: Simplicial's docs",
+      "menu": "Help",
+      "where": "window"
+    },
+    {
+      "keys": "Ctrl /",
+      "mac": "⌘ /",
+      "command": "help.keys",
+      "label": "Keyboard shortcuts",
+      "menu": "Help",
+      "where": "window"
+    },
+    {
+      "keys": "Ctrl Shift E",
+      "mac": "⌘ Shift E",
+      "command": "hub.files",
+      "label": "Show files",
+      "menu": "View",
+      "where": "window",
+      "from": "kit"
+    },
+    {
+      "keys": "Alt A",
+      "mac": "Option A",
+      "command": "hub.switch",
+      "label": "Switch app…",
+      "menu": "View",
+      "where": "window",
+      "from": "kit"
+    }
+  ]
+}

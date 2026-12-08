@@ -11,6 +11,7 @@ import { isBlock, type BlockNode, type FlowNode } from "./flowModel.ts";
 import { descendants, isFrame, type GroupNode } from "./groups.ts";
 import { isPortBlock } from "./portBlocks.ts";
 import { exposeAs, inlineDefault, type Outside } from "./pss.ts";
+import { HELP } from "../docs.ts";
 
 type Props = {
   id: string;
@@ -98,7 +99,7 @@ export function MaskDialog({ id, nodes, known, setNodes, onSave, lock, onClose }
   };
 
   return (
-    <Dialog title={`Parameters of ${group.data.label}`} tags={[group.data.kind]} wide className="mask-dialog" onClose={onClose}
+    <Dialog help={HELP.mask} title={`Parameters of ${group.data.label}`} tags={[group.data.kind]} wide className="mask-dialog" onClose={onClose}
       actions={<>
         {onSave && <>
           <input className="mask-path" aria-label=".pss file, beside the flow" value={path} onChange={(e) => setPath(e.target.value)} />

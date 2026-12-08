@@ -44,10 +44,15 @@ const toolkitWeb: esbuild.Plugin = {
 const version = JSON.parse(fs.readFileSync(path.join(web, "../package.json"), "utf8")).version as string;
 let commit = "";
 try { commit = execSync("git rev-parse --short HEAD", { cwd: web, stdio: ["ignore", "pipe", "ignore"] }).toString().trim(); } catch { /* not a checkout */ }
+// the docs F1 and Learn more open (src/docs.ts): this release's, when the commit is its tag (a release's build); else
+// next, main's docs
+let tag = process.env.GITHUB_REF_TYPE === "tag" ? process.env.GITHUB_REF_NAME ?? "" : "";
+if (!tag) try { tag = execSync("git describe --exact-match --tags HEAD", { cwd: web, stdio: ["ignore", "pipe", "ignore"] }).toString().trim(); } catch { /* no tag here */ }
+const docs = tag.replace(/-.*$/, "") === `v${version}` ? version : "next";
 const options: esbuild.BuildOptions = {
   entryPoints: [path.join(web, "src/main.tsx")],
   bundle: true, format: "esm", outdir: dist, jsx: "automatic", target: "es2022", minify: !process.argv.includes("--watch"),
-  sourcemap: true, define: { __VERSION__: JSON.stringify(version), __COMMIT__: JSON.stringify(commit) }, plugins: [toolkitWeb], alias: { "@paperboat/host": path.join(web, "src/board/host.ts") }, loader: { ".woff2": "file", ".woff": "file", ".ttf": "file" }, assetNames: "fonts/[name]-[hash]", logLevel: "warning",
+  sourcemap: true, define: { __VERSION__: JSON.stringify(version), __COMMIT__: JSON.stringify(commit), __DOCS__: JSON.stringify(docs) }, plugins: [toolkitWeb], alias: { "@paperboat/host": path.join(web, "src/board/host.ts") }, loader: { ".woff2": "file", ".woff": "file", ".ttf": "file" }, assetNames: "fonts/[name]-[hash]", logLevel: "warning",
 };
 if (process.argv.includes("--watch")) { await (await esbuild.context(options)).watch(); console.log("watching web/src/ → web/dist/"); }
 else await esbuild.build(options);

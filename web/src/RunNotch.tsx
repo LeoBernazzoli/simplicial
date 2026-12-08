@@ -14,6 +14,7 @@ import { SPEEDS } from "./RunSettingsDialog.tsx";
 import { lengthText, parseLength } from "./runLength.ts";
 import { failureShown, fidelity, peekOf } from "./runNotch.ts";
 import { changed } from "./runSettings.ts";
+import { HELP } from "./docs.ts";
 
 // Lookout's drawers folded to their slim bars in the bay (by hand, or for want of room: the kit's usePanelFit) reach
 // its foot: the notch fits between them
@@ -129,7 +130,7 @@ export function RunNotch(p: RunNotchProps) {
   return (
     <>
       <span ref={stateRef} className={`vh run-state run-status${p.run ? ` status-${p.run.status}` : ""}`} data-status={p.run?.status ?? ""} aria-live="polite" aria-atomic="true">{status}</span>
-      <Notch label="Run controls" shortcut={null} keys="Ctrl ." handle={p.handle} openOn={p.run?.id} avoid={AVOID}
+      <Notch help={HELP["run-controls"]} label="Run controls" shortcut={null} keys="Ctrl ." handle={p.handle} openOn={p.run?.id} avoid={AVOID}
         peek={peek} drops={DROPS}>
         {/* Esc closes the notch while it is open (the kit handles it); only a closed notch leaves Esc to stop a run */}
         <span className="run-player" data-own-keys>

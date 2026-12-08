@@ -14,7 +14,7 @@
 // Start page fills the bay. In a hub, Open and Save as are our picker over it; outside one, the system's dialogs in a
 // Paperboat window (`shell()`), else a typed path and a download. Recent and the theme are the store every app shares.
 import {
-  About, AppMark, ConsoleWindow, Dialog, ExampleBanner, Icon, Key, MenuBar, Notifications, PageRail, Panel, PanelsKey, Search, Segmented, Splash, Tabs,
+  About, AppMark, ConsoleWindow, Dialog, DocsScope, HelpScope, ExampleBanner, Icon, Key, MenuBar, Notifications, PageRail, Panel, PanelsKey, Search, Segmented, Splash, Tabs,
   Toasts, WindowKeys, ExampleOffer, EXAMPLES_TO_INSTALL, EXAMPLES_TO_INSTALL_LABEL, exampleCommands, exampleFromUrl, exampleLine, examplePackage, installOffer, offeredAddons, type OfferedAddon, formatNumber, isEnabled, readStored, typeLine, typing, ownKeys, useFocusMode, usePanelFit, useScale, useShortcuts, useTheme, useToasts, useBarFit, valueText, writeStored,
   type Credit, type Example, type NotchHandle, type PaneRect, type PanelsHidden, type SearchItem, type Theme, type Toast,
 } from "@paperboatlab/ui";
@@ -34,6 +34,8 @@ import { useBoardWiring } from "./board/boardWiring.ts";
 import { sceneOf, useEngine } from "./engine.ts";
 import { runSpan, thinNote } from "./replay.ts";
 import { useNews } from "./news.ts";
+import { HELP, docsAt, f1Key, failed as failure, news, openDocs, toast } from "./docs.ts";
+import type { MessageId, Values } from "./messages.ts";
 import { StationPicker, useStations } from "./StationPicker.tsx";
 import { bindable, liveOf, renameRef, sourceLabel } from "./variableEdits.ts";
 import { Variables } from "./Variables.tsx";
@@ -309,7 +311,8 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
   // (its station by name only: where the station is found is not an edit; a move is marked changed on open, E2)
   const project = useProject(state.engine, () => flowFile({ name: state.engine }), [nodes, edges, state.loaded, changes, kept, saved, runSettings], file?.path ?? "Untitled",
     (s) => { load(s.project, s.name === "Untitled" ? null : { path: s.name }); setUntitled(s.name === "Untitled"); });
-  const failed = (title: string, err: unknown) => notes.show({ title, detail: err instanceof Error ? err.message : String(err), state: "failed" });
+  /** A failure as a toast: the catalogue's message (its `{error}`: what failed said), Learn more on its page. */
+  const failed = (id: MessageId, err: unknown, params: Values = {}) => notes.show(failure(id, err, params));
   /** Before the open flow is replaced or closed: Save, Don't save, Cancel (the kit's Unsaved), when it has changes. */
   // (through a ref: a step after Save or Don't save runs in the closure of the render that asked)
   const dirty = useRef(false);
@@ -317,8 +320,8 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
   const guard = (then: () => void, closing?: string) => (dirty.current ? setUnsaved({ closing, then }) : then());
   // A note's key (E2's Save, E3's Review), wired here; Save through a ref: the note outlives the render that made it.
   const saveNow = useRef<() => void>(() => {});
-  const shown = ({ act, ...n }: Note): Omit<Toast, "id"> => ({
-    ...n, ...(act === "save" ? { actions: [{ label: "Save", run: () => saveNow.current() }] } : act === "review" ? { actions: [{ label: "Review", primary: true, run: () => setReview(true) }] } : {}),
+  const shown = ({ act, state, ...n }: Note): Omit<Toast, "id"> => ({
+    ...news(n), ...(state ? { state } : {}), ...(act === "save" ? { actions: [{ label: "Save", run: () => saveNow.current() }] } : act === "review" ? { actions: [{ label: "Review", primary: true, run: () => setReview(true) }] } : {}),
   });
   // The flow file the station was started with (`paperboat open f.psf`, psf.load; #261), opened on its starter as File ›
   // Open opens one: its overrides applied, what doesn't fit kept. The page doesn't know where it is: Save asks where.
@@ -341,7 +344,7 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
       const misfits = load(served.psf, null);
       project.opened(false);
       const v = versionNote(name, stationOf(served.psf), { name: state.engine }, misfits);
-      notes.show(v ? shown(v) : { title: `Opened ${name}`, detail: served.psf.paperboat === 0 ? "an older flow file: Save writes it in the new format" : undefined, state: "done" });
+      notes.show(v ? shown(v) : toast(served.psf.paperboat === 0 ? "simplicial.msg.flow-opened-old" : "simplicial.msg.flow-opened", { name }));
     });
   }, [state.served]); // eslint-disable-line react-hooks/exhaustive-deps -- once per file the station sends
   // The window's station, found once it says hello (by name; in the hub or folder it was started from, if any): its version for the file.
@@ -364,7 +367,7 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
     const name = baseName(at.path);
     const root = rootOf(at);
     if (root) doc = { ...doc, flow: await openLinks(doc.flow, root, at.path) };
-    if (WITHOUT) return void (load(doc, at), notes.show({ title: `Opened ${name} without a station`, detail: "Its blocks are unknown and nothing runs" }));
+    if (WITHOUT) return void (load(doc, at), notes.show(toast("simplicial.msg.flow-without-station", { name })));
     const mine = use || made.name === state.engine;
     let f: Finding | null = null;
     try {
@@ -389,7 +392,7 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
       const moved = place ? movedNote(stem(at.path), made, place) : null;
       project.opened(!!moved || use);
       const v = place && versionNote(stem(at.path), made, place, misfits);
-      if (moved || !v) notes.show(moved ? shown(moved) : { title: `Opened ${name}`, detail: doc.paperboat === 0 ? "an older flow file: Save writes it in the new format" : undefined, state: "done" });
+      if (moved || !v) notes.show(moved ? shown(moved) : toast(doc.paperboat === 0 ? "simplicial.msg.flow-opened-old" : "simplicial.msg.flow-opened", { name }));
       if (v) notes.show(shown(v));  // E3 says it opened, and what to look at
     });
   };
@@ -404,7 +407,7 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
       return true;
     } catch (e) {
       o.tab?.close();
-      failed(`Can't start ${"name" in to && to.name ? to.name : "the station"}`, e);
+      failed("simplicial.msg.station-not-started", e, { station: "name" in to && to.name ? to.name : "the station" });
       return false;
     }
   };
@@ -457,7 +460,7 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
     setFilePick(null);
     const it = finding.current;
     const st = listedAt(root, path)?.station;
-    if (!it || !st) return void notes.show({ title: `Can't use ${path}`, detail: "Simplicial can't read its station.toml", state: "failed" });
+    if (!it || !st) return void notes.show(toast("simplicial.msg.station-unreadable", { path }));
     const go = () => (st.name === state.engine ? void take(it.doc, it.at, true) : void switchTo({ ...root, path }, it.at, { use: true }));
     const made = stationOf(it.doc);
     if (st.name === made.name) return go();
@@ -487,13 +490,13 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
       loadRecent();
       fresh();
       setUntitled(false);
-      if (said) notes.show({ title: said(r.workspace), state: "done" });
+      if (said) notes.show(toast("simplicial.msg.workspace-changed", { name: said(r.workspace) }));
       then?.();
     });
-    void (what ? opener.open(what, work) : work()).catch((e) => failed("Can't change the workspace", e));
+    void (what ? opener.open(what, work) : work()).catch((e) => failed("simplicial.msg.workspace-not-changed", e));
   }, closingWs);
-  const workInFolder = (path: string) => switchWs({ folder: path }, (w) => `${w?.name ?? baseName(path)} is Simplicial's workspace`, undefined, { name: baseName(path), path });
-  const connect = (id: string, thenOpen = false) => switchWs({ hub: id }, (w) => `${w?.name ?? id} is Simplicial's workspace`, thenOpen ? () => setFilePick("open") : undefined,
+  const workInFolder = (path: string) => switchWs({ folder: path }, (w) => w?.name ?? baseName(path), undefined, { name: baseName(path), path });
+  const connect = (id: string, thenOpen = false) => switchWs({ hub: id }, (w) => w?.name ?? id, thenOpen ? () => setFilePick("open") : undefined,
     { name: hubs.find((h) => h.id === id)?.name ?? id, hub: id });
   const closeWorkspace = () => switchWs({});
   /** Open folder…: the system's dialog in a Paperboat window, else the path typed. */
@@ -514,22 +517,22 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
   };
   const openAnExample = (id: string) => openExample(id, example ? opened?.to : ws?.root).catch((e) => {
     const i = installOffer(e);
-    if (!i) return failed("Can't open the example", e);
+    if (!i) return failed("simplicial.msg.example-not-opened", e);
     offerExample({ id, name: examples.find((x) => x.id === id)?.name ?? id.split("/").pop()!, pkg: i.package, version: i.version || undefined });
   });
   const installAndOpen = (o: Offer) => {
-    const t = notes.show({ title: `Installing ${o.pkg}`, detail: `for the example ${o.name}`, state: "working" });
+    const t = notes.show({ ...toast("simplicial.msg.package-installing", { package: o.pkg, line: `for the example ${o.name}` }), state: "working" });
     const version = o.version ?? examples.find((x) => x.id === o.id)?.version ?? "";
-    installPackage(o.pkg, version, (line) => notes.show({ id: t, title: `Installing ${o.pkg}`, detail: line, state: "working" })).then(async () => {
+    installPackage(o.pkg, version, (line) => notes.show({ id: t, ...toast("simplicial.msg.package-installing", { package: o.pkg, line }), state: "working" })).then(async () => {
       setExamples(await listExamples());
-      notes.show({ id: t, title: `${o.pkg}${version ? ` ${version}` : ""} installed`, detail: `opening ${o.name}`, state: "done" });
+      notes.show({ id: t, ...toast("simplicial.msg.package-installed", { package: o.pkg, version: version ? ` ${version}` : "", example: o.name }) });
       await openAnExample(o.id);
-    }, (e) => notes.show({ id: t, title: `${o.pkg} wasn't installed`, detail: e instanceof Error ? e.message : String(e), state: "failed" }));
+    }, (e) => notes.show({ id: t, ...failure("simplicial.msg.package-not-installed", e, { package: o.pkg }) }));
   };
   /** The example banner's Copy: into the folder it was opened from, else one picked as Open folder… picks it. */
   const copyTo = (to: string) => void copyExample(opened!.id, to).then(
-    (path) => notes.show({ title: `Copied to ${tilde(path, userHome)}`, detail: "it opens in a new window", state: "done" }),
-    (e) => failed(`Can't copy ${opened!.name}`, e));
+    (path) => notes.show(toast("simplicial.msg.example-copied", { path: tilde(path, userHome) })),
+    (e) => failed("simplicial.msg.example-not-copied", e, { name: opened!.name }));
   const copyExampleTo = async () => {
     if (opened!.to) return copyTo(opened!.to);
     const sh = shell();
@@ -538,9 +541,9 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
     if (p) copyTo(p);
   };
   /** A save in an example's window: refused, its Copy offered (the server refuses one too). */
-  const refuse = () => notes.show({ title: `${opened?.name ?? ws?.name ?? "This"} is an example`, detail: READ_ONLY, state: "warning",
+  const refuse = () => notes.show({ ...toast("simplicial.msg.is-example", { name: opened?.name ?? ws?.name ?? "This", why: READ_ONLY }),
     ...(opened ? { actions: [{ label: "Copy it", primary: true, run: () => void copyExampleTo() }] } : {}) });
-  const newHub = () => notes.show({ title: "New hubs are made in Malachite", detail: "or with paperboat hub new <name>" });
+  const newHub = () => notes.show(toast("simplicial.msg.hubs-in-malachite"));
   const askConnect = async (thenOpen = false) => { setHubs(await listHubs()); setAsk(thenOpen ? "connect-open" : "connect"); };
   /** Open file…: in a hub, our picker over it; outside one, a local file or a hub (Malachite installed), else a local file. */
   const openFile = async (types: readonly string[] = TYPES) => {
@@ -566,7 +569,7 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
       const root = rootOf(r.workspace);
       if (!root || !r.path) throw new Error("not in a folder");
       await openIn(root, r.path);
-    } catch (e) { failed(`Can't open ${baseName(path)}`, e); }
+    } catch (e) { failed("simplicial.msg.not-opened", e, { name: baseName(path) }); }
   })(), path.startsWith(`${ws?.root ?? "\0"}/`) ? undefined : closingWs);
   /** Picking a .pst opens its station on its starter (a new flow); a .psf opens on its station. */
   const openIn = async (root: Root, path: string) => {
@@ -585,12 +588,12 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
         ],
       });
     }
-    try { await take(await readFlow(root, path), { ...root, path }); } catch (e) { failed(`Can't open ${path}`, e); }
+    try { await take(await readFlow(root, path), { ...root, path }); } catch (e) { failed("simplicial.msg.not-opened", e, { name: path }); }
   };
   /** File › Open recent and the Start page's Recent: a folder, a hub, or a file (its folder or hub comes with it). */
   const openRecent = (e: RecentEntry) => (e.kind === "folder" ? workInFolder(e.path) : e.kind === "hub" && e.hub ? connect(e.hub) : openPath(e.path));
   const recentItems = recentMenu(recentFor({ version: 1, recent }, "simplicial", { hubs: hubs.length > 0 }), openRecent,
-    () => void clearRecent().then((r) => setRecent(r.recent ?? []), (e) => failed("Can't clear Open recent", e)));
+    () => void clearRecent().then((r) => setRecent(r.recent ?? []), (e) => failed("simplicial.msg.recent-not-cleared", e)));
   /** Save as… in a browser: a download, named after the file; its station by name only (no path). */
   const download = () => {
     const a = document.createElement("a");
@@ -620,7 +623,7 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
       const root = rootOf(r.workspace);
       if (!root || !r.path) throw new Error("not in a folder");
       await saveIn(root, r.path);
-    } catch (e) { failed(`Can't save ${baseName(p)}`, e); }
+    } catch (e) { failed("simplicial.msg.not-saved", e, { name: baseName(p) }); }
   };
   /** Write the flow to `path` in a hub or folder: its station's path from there (that place's station of its name), else by name (E8). */
   const writeIn = async (root: Root, path: string): Promise<Note | null> => {
@@ -648,8 +651,8 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
       const apart = await writeIn(root, path);
       setFile({ ...root, path });
       setUntitled(false);
-      notes.show(apart ? shown(apart) : { title: `Saved ${baseName(path)}`, state: "done" });
-    } catch (e) { failed(`Can't save ${baseName(path)}`, e); }
+      notes.show(apart ? shown(apart) : toast("simplicial.msg.saved", { name: baseName(path) }));
+    } catch (e) { failed("simplicial.msg.not-saved", e, { name: baseName(path) }); }
   };
   /** Save: back where it came from; a new flow, or a download, asks where (Save as…). */
   const saveFile = () => {
@@ -682,7 +685,7 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
         }
         // auto once: after the switch (?start=) the flow is on its station; a mismatch then asks, it doesn't loop
         await take(await readFlow(root, o.path), { ...root, path: o.path }, OPENING.use, !OPENING.start, !!OPENING.start);
-      } catch (e) { failed(`Can't open ${o.path}`, e); }
+      } catch (e) { failed("simplicial.msg.not-opened", e, { name: o.path }); }
       setPending(false);
       // asked once: a reload doesn't ask again (unsaved work comes back as Restore)
       window.history.replaceState(window.history.state, "", `?${toSearch({ station: OPENING.station, nostation: WITHOUT, ...(WITHOUT ? { open: o } : {}) }, location.search)}`);
@@ -791,7 +794,7 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
     const linked = linkGroup(toFlow(nodes, edges, state.loaded?.flow), id, pss, { path: relPath(file.path, at), name: pss.name, sha256: await sha256(text) });
     // read back as an opened flow reads it, so a link it holds shows its inside again
     show((await resolveLinks(linked, file.path, pssFiles(root)).catch(() => ({ graph: linked }))).graph);
-    notes.show({ title: `Saved ${baseName(at)}`, detail: "The subsystem is linked to it now", state: "done" });
+    notes.show(toast("simplicial.msg.subsystem-saved", { name: baseName(at) }));
     return [];
   };
   /** The canvas as `g` (a flow's places on the whole canvas). */
@@ -828,19 +831,19 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
   };
   /** A flow's links read from the workspace: what opening found, said; the toolkits each file needs, checked. */
   const openLinks = async (g: Graph, root: Root, at: string) => {
-    const r = await resolveLinks(g, at, pssFiles(root)).catch((e) => { failed("Can't read its subsystem files", e); return null; });
+    const r = await resolveLinks(g, at, pssFiles(root)).catch((e) => { failed("simplicial.msg.subsystems-unreadable", e); return null; });
     if (!r) return g;
     for (const n of r.notes) say(n, r.graph);
     return r.graph;
   };
   const say = (n: LinkNote, g: Graph) => {
     const name = baseName(n.path);
-    if (n.kind === "missing") return notes.show({ title: `Can't find ${name}`, detail: `${n.why}. Its group keeps its ports and wires: Locate it on its card.`, state: "warning" });
-    if (n.kind === "moved") notes.show({ title: `${name} moved`, detail: `Found at ${n.path} (was ${n.from}); the next Save keeps it.`, state: "done" });
+    if (n.kind === "missing") return notes.show(toast("simplicial.msg.subsystem-missing", { name, why: n.why }));
+    if (n.kind === "moved") notes.show(toast("simplicial.msg.subsystem-moved", { name, path: n.path, was: n.from }));
     if (n.kind === "changed") {
       const names = new Set((n.file.params ?? []).map((p) => p.name));
       const stale = Object.keys(g.groups?.find((x) => x.id === n.group)?.values ?? {}).filter((k) => !names.has(k));
-      notes.show({ title: `${name} changed`, detail: `Its instance here takes the new inside.${stale.length ? ` Kept, though it no longer has them: ${stale.join(", ")}.` : ""}`, state: "done" });
+      notes.show(toast("simplicial.msg.subsystem-changed", { name, kept: stale.length ? ` Kept, though it no longer has them: ${stale.join(", ")}.` : "" }));
     }
     void checkFile(name, n.file);
   };
@@ -874,7 +877,7 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
       r.notes.filter((n) => n.group !== gid || n.kind !== "ok").forEach((n) => say(n, r.graph));
       void checkFile(baseName(path), f);
       show(r.graph);
-    } catch (e) { failed(`Can't place ${baseName(path)}`, e); }
+    } catch (e) { failed("simplicial.msg.not-placed", e, { name: baseName(path) }); }
   };
   /** A .pss placed as a copy, its inside in a new group in the middle of the view (nothing to link it to). */
   const placeCopy = (f: SubsystemFile, name: string, why: string) => {
@@ -883,13 +886,13 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
     const g = toFlow(nodes, edges, state.loaded?.flow);
     show(expandLink({ ...g, groups: [...(g.groups ?? []), { id: gid, kind: f.kind, nodes: [], pos: [Math.round(at.x), Math.round(at.y)], ...(level ? { parent: level } : {}) }] }, gid, f));
     void checkFile(name, f);
-    notes.show({ title: `Placed a copy of ${name}`, detail: why, state: "done" });
+    notes.show(toast("simplicial.msg.subsystem-placed", { name, why }));
   };
   /** A .pss from outside any hub or folder. */
   const copyPss = async (picked: File) => {
     try {
       placeCopy(parsePss(await picked.text()), picked.name, "It isn't in a hub or folder with this flow, so it isn't linked");
-    } catch (e) { failed(`Can't place ${picked.name}`, e); }
+    } catch (e) { failed("simplicial.msg.not-placed", e, { name: picked.name }); }
   };
   const cancel = () => send({ type: "run.cancel" });
   /** The next run's settings (the run notch's, Run settings…): a new speed reaches the run in progress at once. */
@@ -912,9 +915,9 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
     void openAnywhere(p, {
       apps, self: "simplicial", mode: shared.open, openIn: (app, path) => openInApp(root, app, path),
       here: (path) => (TYPES.some((t) => path.toLowerCase().endsWith(`.${t}`)) ? guard(() => void openIn(root, path))
-        : notes.show({ title: `No app opens ${baseName(path)}`, detail: "Install the app that does in the Launcher's Apps", state: "warning" })),
+        : notes.show(toast("simplicial.msg.no-app-opens", { name: baseName(path) }))),
       before: settled,
-    }).catch((e) => failed(`Can't open ${baseName(p)}`, e));
+    }).catch((e) => failed("simplicial.msg.not-opened", e, { name: baseName(p) }));
   };
   const pickFolder = (title: string): Promise<string | null> => {
     const sh = shell();
@@ -950,7 +953,7 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
     {
       setMode, go, toggle: fit.toggle, focus: focusMode.toggle, console: () => setConsoleOpen((o) => !o), setTheme: pickTheme, search: () => setSearch((s) => (s ? null : {})),
       run, cancel, player: () => player.current?.toggle(),
-      station: () => setPicker(true), runSettings: WITHOUT ? undefined : () => setRunDialog(true), toolkits: WITHOUT ? undefined : () => setToolkits(true), runtimes: () => void manageRuntimes().catch((e) => failed("Can't open the Launcher", e)), report: () => window.open(ISSUES, "_blank", "noopener"), about: () => setAbout(true), shortcuts: () => setSettings("shortcuts"),
+      station: () => setPicker(true), runSettings: WITHOUT ? undefined : () => setRunDialog(true), toolkits: WITHOUT ? undefined : () => setToolkits(true), runtimes: () => void manageRuntimes().catch((e) => failed("simplicial.msg.launcher-not-opened", e)), report: () => window.open(ISSUES, "_blank", "noopener"), docs: openDocs, about: () => setAbout(true), shortcuts: () => setSettings("shortcuts"),
       undo: history.undo, redo: history.redo, cut: () => flow.current?.cut(), copy: () => flow.current?.copy(), paste: () => flow.current?.paste(),
       all: () => { go("flow"); flow.current?.selectAll(); }, arrange: () => void flow.current?.arrange(), arrangeBoard,
       sampleTimes: () => setSampleOverlay((on) => !on), placePss,
@@ -981,6 +984,11 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
     else if (e.key === "Escape" && state.replay) { e.preventDefault(); replay.exit(); }
     else if (e.key === "/" && !search) { e.preventDefault(); quickAdd(); }
   };
+  // F1: the docs' page of the panel or dialog with the focus, else Simplicial's docs (docs.ts)
+  useEffect(() => {
+    addEventListener("keydown", f1Key);
+    return () => removeEventListener("keydown", f1Key);
+  }, []);
   useEffect(() => {
     const on = (e: KeyboardEvent) => onPageKey.current(e);
     addEventListener("keydown", on);
@@ -1056,6 +1064,7 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
   const gridOn = floor ?? (state.view.mode !== "3d" || state.view.grid !== false);
 
   return (
+    <DocsScope docs={docsAt()}>
     <div className={`win frame${still ? " still" : ""}${station ? "" : " nost"}${(["st", "fl", "bd"] as Pane[]).map((p) => (shut(p) ? ` hide-${p}` : "")).join("")}`} data-mode={mode}>
       <Morph app="simplicial" label="Simplicial" ready={booted} failed={!!startFailed && !installing} say="Starting the station" before={settled} />
       <header ref={bar} className="bar">
@@ -1064,7 +1073,7 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
           <MenuBar commands={commands} menus={MENUS} groupTitles={{ theme: "Theme" }} />
           {ws && <WorkspaceWell workspace={ws} home={userHome} recent={recentItems} hubs={hubs} opening={opener.opening} onOpenFolder={() => void openFolder()}
             onConnect={hubs.length ? () => void askConnect() : undefined} onClose={closeWorkspace} onSwitchHub={(id) => connect(id)} onNewHub={newHub} onFiles={showFiles} filesOpen={fly} barFold={1}
-            onOpenInMalachite={ws.hub ? () => void openInMalachite(ws.hub!).catch((e) => failed("Can't open Malachite", e)) : undefined}
+            onOpenInMalachite={ws.hub ? () => void openInMalachite(ws.hub!).catch((e) => failed("simplicial.msg.malachite-not-opened", e)) : undefined}
             onUseFolder={() => void openFolder()} />}
           <span className="bend">
             <span className="modes" title="View mode (Alt M steps through them)" data-bar-fold="2">
@@ -1093,7 +1102,7 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
           {needs && !installing && (
             <div className="splash-more"><Key kind="primary" onClick={() => {
               setAsked(needs);  // the install answers at once and goes on in the background: its status says how it goes
-              void installMissing(PORT!).then(() => setStartFailed(null), (e) => failed(`Can't install ${words(needs)}`, e)).finally(() => setAsked(null));
+              void installMissing(PORT!).then(() => setStartFailed(null), (e) => failed("simplicial.msg.toolkits-not-installed", e, { toolkits: words(needs) })).finally(() => setAsked(null));
             }}>Install {words(needs)}</Key></div>
           )}
           {startFailed && !needs && OPENING.open && (
@@ -1101,7 +1110,7 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
           )}
         </>
       ) : <>
-        <PageRail label="Pages" page={shownPage} onPage={(p) => go(p as Page)} aside={mode !== "navigator"} pages={[
+        <PageRail help={HELP.pages} label="Pages" page={shownPage} onPage={(p) => go(p as Page)} aside={mode !== "navigator"} pages={[
           { id: "station", label: "Station", icon: "a-station", keys: "Alt 1", why: station ? undefined : NO_STATION },
           { id: "flow", label: "Flow", icon: "a-flow", keys: "Alt 2" },
           { id: "board", label: "Board", icon: "a-board", keys: "Alt 3", count: running ? "live" : undefined },
@@ -1110,15 +1119,15 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
           <div className="pages bay">
             {ws && <HubFiles open={fly} onClose={() => setFly(false)} name={ws.name} load={() => listHub(rootOf(ws)!)} active={file?.path} onOpen={openHubFile}
               menu={filesMenu} onSelect={(c) => setChosenFiles(c.filter((e) => e.kind === "file").map((e) => e.path))} />}
-            {opened && <ExampleBanner name={opened.name} pkg={examplePackage(examples.find((x) => x.id === opened.id && x.source !== "index") ?? { package: null, version: null })} folder={opened.to && tilde(opened.to, userHome)} onCopy={() => void copyExampleTo()} />}
+            {opened && <div style={{ display: "contents" }} data-help={HELP["example-banner"]}><ExampleBanner name={opened.name} pkg={examplePackage(examples.find((x) => x.id === opened.id && x.source !== "index") ?? { package: null, version: null })} folder={opened.to && tilde(opened.to, userHome)} onCopy={() => void copyExampleTo()} /></div>}
             {fileNeeds.notices.map((n) => (
-              <NeedsNotice key={n.key} title={needsTitle(n.key, n.rows)} text={n.rows.some((r) => r.refused) ? refusedText(n.rows) : needsText(n.rows)} needs={n.rows}
+              <div key={n.key} style={{ display: "contents" }} data-help={HELP.needs}><NeedsNotice title={needsTitle(n.key, n.rows)} text={n.rows.some((r) => r.refused) ? refusedText(n.rows) : needsText(n.rows)} needs={n.rows}
                 onInstall={(r) => void fileNeeds.install(n.key, [r])} onInstallAll={(rs) => void fileNeeds.install(n.key, rs)}
-                onFind={() => void openPackages().catch((e) => failed("Can't open the Launcher", e))} onDetails={needDetails}
-                onHide={() => fileNeeds.hide(n.key)} />
+                onFind={() => void openPackages().catch((e) => failed("simplicial.msg.launcher-not-opened", e))} onDetails={needDetails}
+                onHide={() => fileNeeds.hide(n.key)} /></div>
             ))}
             {showStart && (
-              <div className="panel start-card">
+              <div className="panel start-card" data-help={HELP.start}>
                 <Start app="Simplicial" noun="flow" nouns="flows and stations" hubs={hubs.length > 0} recent={recent} home={userHome} opening={opener.opening}
                   onOpenFolder={() => void openFolder()} onOpenFile={() => void openFile()} onNew={newProject} onConnect={() => void askConnect()} onRecent={openRecent} />
               </div>
@@ -1126,7 +1135,7 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
             <div className="pcol" hidden={showStart} style={{ "--i": pages.indexOf(shownPage) } as CSSProperties}>
               {station && (
                 <div className="pg pg-station" inert={inert("station")}>
-                  <Panel name="Station" side="left" width={380} icon="a-station" focus={shownPage === "station"} count={objects} {...drawer("st", mode === "lookout")}
+                  <Panel help={HELP.station} name="Station" side="left" width={380} icon="a-station" focus={shownPage === "station"} count={objects} {...drawer("st", mode === "lookout")}
                     head={<small className="sum">{`${state.engine} · ${objects} ${objects === 1 ? "object" : "objects"}`}</small>}
                     tools={<>
                       {sview === "3d" && <Key size="sm" kind="quiet" aria-pressed={gridOn} title="The floor grid" onClick={() => setFloor(!gridOn)}>Grid</Key>}
@@ -1141,7 +1150,7 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
                 </div>
               )}
               <div className="pg pg-flow" inert={inert("flow")}>
-                <Panel name="Flow" side="right" width={480} icon="a-flow" focus={shownPage === "flow"} count={blockCount} {...drawer("fl", mode === "lookout")}
+                <Panel help={HELP.flow} name="Flow" side="right" width={480} icon="a-flow" focus={shownPage === "flow"} count={blockCount} {...drawer("fl", mode === "lookout")}
                   head={<small className="sum" title={file ? [ws?.name, file.path].filter(Boolean).join(" · ") : "Not saved yet"}>
                     <b className="fname">{file ? fileName : "untitled.psf"}{project.dirty && <i className="dirty" aria-label="changes not saved" />}</b>
                     {` · ${blockCount} ${blockCount === 1 ? "block" : "blocks"} · ${edges.length} ${edges.length === 1 ? "wire" : "wires"}`}
@@ -1171,7 +1180,7 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
                 </Panel>
               </div>
               <div className="pg pg-board" inert={inert("board")} data-main={mode === "lookout" || undefined}>
-                <Panel name="Board" side="bottom" focus={shownPage === "board"} {...drawer("bd", mode === "commander")}
+                <Panel help={HELP.board} name="Board" side="bottom" focus={shownPage === "board"} {...drawer("bd", mode === "commander")}
                   head={<>
                     {tabs.length > 1 && !(mode === "commander" && hid("bd")) && <Tabs label="Board tabs" value={tab || tabs[0]} onChange={setTab} tabs={tabs.map((t) => ({ value: t, label: t }))} />}
                     {mode === "commander" && hid("bd") && readouts.length > 0 && (
@@ -1199,19 +1208,19 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
 
       {(picker || (!booted && retrying && !startFailed && !OPENING.start && !pending)) && <StationPicker current={URL_} wait={!booted} onClose={() => setPicker(false)}
         onOpenPst={() => void openFile(["pst"])} recentPst={recent.filter((e) => e.kind === "file" && e.path.endsWith(".pst")).map((e) => e.path)} onRecent={openPath} />}
-      {about && <About app="simplicial" role="Visual flow, station and block-diagram simulation" version={__VERSION__}
+      {about && <HelpScope id={HELP.about}><About app="simplicial" role="Visual flow, station and block-diagram simulation" version={__VERSION__}
         info={[state.engine ? `engine ${state.version ?? "?"} · protocol paperboat/0 · station ${state.engine}` : "no station", __COMMIT__ && `commit ${__COMMIT__}`].filter(Boolean).join(" · ")}
-        repo="paperboatlab/simplicial" credits={CREDITS} onClose={() => setAbout(false)} />}
+        repo="paperboatlab/simplicial" credits={CREDITS} onClose={() => setAbout(false)} /></HelpScope>}
       {runDialog && <RunSettingsDialog defaults={state.runDefaults} value={runSettings} onChange={setRun} onClose={() => setRunDialog(false)} name={state.engine || undefined} integrated={state.run?.integrated} />}
-      {settings && <SettingsWindow key={settings} page={settings} onClose={() => setSettings(null)} settings={shared} set={set}
+      {settings && <HelpScope id={HELP.settings}><SettingsWindow key={settings} page={settings} onClose={() => setSettings(null)} settings={shared} set={set}
         station={state.engine || undefined} address={URL_} runDefaults={state.runDefaults} workspace={ws} home={userHome}
-        onMalachite={ws?.hub ? () => void openInMalachite(ws.hub!).catch((e) => failed("Can't open Malachite", e)) : undefined} commands={commands} />}
-      {consoleOpen && <ConsoleWindow logs={state.logs} errors={errors} onClose={() => setConsoleOpen(false)} triggerRef={conKey}
-        onBlock={booted ? (id) => { setConsoleOpen(false); go("flow"); pick(id); } : undefined} />}
-      {toolkits && <Toolkits toolkits={state.toolkits} connected={state.connection === "open"} version={state.version} station={state.engine || undefined}
-        send={send} onClose={() => setToolkits(false)} />}
+        onMalachite={ws?.hub ? () => void openInMalachite(ws.hub!).catch((e) => failed("simplicial.msg.malachite-not-opened", e)) : undefined} commands={commands} /></HelpScope>}
+      {consoleOpen && <HelpScope id={HELP.console}><ConsoleWindow logs={state.logs} errors={errors} onClose={() => setConsoleOpen(false)} triggerRef={conKey}
+        onBlock={booted ? (id) => { setConsoleOpen(false); go("flow"); pick(id); } : undefined} /></HelpScope>}
+      {toolkits && <HelpScope id={HELP.toolkits}><Toolkits toolkits={state.toolkits} connected={state.connection === "open"} version={state.version} station={state.engine || undefined}
+        send={send} onClose={() => setToolkits(false)} /></HelpScope>}
       {maskOf && <MaskDialog id={maskOf} nodes={nodes} known={boundable} setNodes={setNodes} lock={lock} onClose={() => setMaskOf(null)}
-        onSave={(path) => savePss(maskOf, path).catch((e) => { failed(`Can't save ${path}`, e); return null; })} />}
+        onSave={(path) => savePss(maskOf, path).catch((e) => { failed("simplicial.msg.not-saved", e, { name: path }); return null; })} />}
       {library && !lock && <BlockLibrary blocks={blocks} toolkits={state.toolkits} subsystems={shelf} onClose={() => setLibrary(false)} onToolkits={() => { setLibrary(false); setToolkits(true); }}
         used={nodes.filter(isBlock).reduce<Record<string, number>>((m, n) => ({ ...m, [n.data.def.type]: (m[n.data.def.type] ?? 0) + 1 }), {})}
         onAdd={(b) => {  // in the middle of the Flow in view, as quick add does at the cursor
@@ -1223,47 +1232,47 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
           setLibrary(false);
           placeCopy(c.pss, c.id, `From the package ${c.package}: a copy, so it stays as it is when the package changes`);
         }} />}
-      {switcher && <AppSwitcher items={switcher} labels={appLabels} onClose={() => setSwitcher(null)} onFile={(p) => { setSwitcher(null); openHubFile(p); }}
-        onApp={(it) => { setSwitcher(null); guard(() => void openElsewhere(it.url, { app: it.app, label: appLabels[it.app] ?? it.app, file: it.file }, shared.open).catch((e) => failed(`Can't switch to ${appLabels[it.app] ?? it.app}`, e))); }} />}
-      {search && <Search items={searchItems} footer={search.at ? undefined : exampleFooter} at={search.at} action={search.at ? "add here" : "run"} onClose={() => setSearch(null)}
+      {switcher && <HelpScope id={HELP["app-switcher"]}><AppSwitcher items={switcher} labels={appLabels} onClose={() => setSwitcher(null)} onFile={(p) => { setSwitcher(null); openHubFile(p); }}
+        onApp={(it) => { setSwitcher(null); guard(() => void openElsewhere(it.url, { app: it.app, label: appLabels[it.app] ?? it.app, file: it.file }, shared.open).catch((e) => failed("simplicial.msg.switch-failed", e, { app: appLabels[it.app] ?? it.app }))); }} /></HelpScope>}
+      {search && <HelpScope id={HELP.search}><Search items={searchItems} footer={search.at ? undefined : exampleFooter} at={search.at} action={search.at ? "add here" : "run"} onClose={() => setSearch(null)}
         scopes={search.at ? [] : ["All", "Commands", "Blocks", "Variables", "Stations"]}
-        placeholder={search.at ? "Add a block here" : "Search commands, blocks, variables and stations"} />}
-      {filePick === "pss" && pickRoot && <OpenFile what={locating.current ? "its subsystem file" : "a subsystem file"} types={["pss"]} hub={pickRoot.hub} list={() => listHub(pickRoot.root)}
-        onOpen={(p) => void pickedPss(p)} onClose={() => { locating.current = null; setFilePick(null); }} />}
+        placeholder={search.at ? "Add a block here" : "Search commands, blocks, variables and stations"} /></HelpScope>}
+      {filePick === "pss" && pickRoot && <HelpScope id={HELP["open-subsystem"]}><OpenFile what={locating.current ? "its subsystem file" : "a subsystem file"} types={["pss"]} hub={pickRoot.hub} list={() => listHub(pickRoot.root)}
+        onOpen={(p) => void pickedPss(p)} onClose={() => { locating.current = null; setFilePick(null); }} /></HelpScope>}
       <input ref={pssInput} type="file" accept=".pss" hidden onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ""; if (f) void copyPss(f); }} />
-      {filePick === "find" && finding.current?.at.hub && <OpenFile what="its station" types={["pst"]} hub={hubOf(finding.current.at.hub)} list={() => listHub({ hub: finding.current!.at.hub! })}
-        onOpen={(p) => foundIt({ hub: finding.current!.at.hub! }, p)} onClose={() => setFilePick(null)} />}
-      {filePick === "open" && wsHub && <OpenFile what={openTypes.includes("psf") ? "a flow or a station" : "a station"} types={openTypes} hub={wsHub} list={() => listHub({ hub: wsHub.id })} describe={describe}
-        byParent={{ label: "By station", orphans: "No station" }} onOpen={(p) => void openIn({ hub: wsHub.id }, p)} onClose={() => setFilePick(null)} />}
-      {filePick === "save" && wsHub && <SaveFile what="the flow" types={["psf"]} hub={wsHub} list={() => listHub({ hub: wsHub.id })} name={file ? stem(file.path) : state.engine}
-        onSave={(p) => void saveIn({ hub: wsHub.id }, p)} onClose={() => setFilePick(null)} />}
-      {ask === "open" && <AskOpen what={openTypes.includes("psf") ? "a flow or a station" : "a station"} types={openTypes} hubs={hubs.length} onLocal={() => { setAsk(null); void openLocal(); }}
-        onConnect={() => setAsk("connect-open")} onClose={() => setAsk(null)} />}
-      {(ask === "connect" || ask === "connect-open") && <ConnectHub app="Simplicial" hubs={hubs} opening={opener.opening} onNew={newHub} onClose={() => setAsk(null)}
-        onConnect={(id) => { setAsk(null); connect(id, ask === "connect-open"); }} />}
-      {ask === "folder" && <TypedPath title="Open folder" initial={ws?.kind === "folder" ? ws.root : ""} onClose={() => setAsk(null)}
-        onOpen={(p) => { setAsk(null); workInFolder(p); }} />}
-      {making && ws && rootOf(ws) && <MakePackage paths={making} root={rootOf(ws)!} rootPath={ws.root} hub={ws.kind === "hub" ? ws.name : undefined} apps={appLabels}
-        show={notes.show} pickFolder={pickFolder} onClose={() => setMaking(null)} />}
-      {askFolder && <TypedPath title={askFolder.title} onClose={() => { askFolder.done(null); setAskFolder(null); }}
-        onOpen={(p) => { askFolder.done(p); setAskFolder(null); }} />}
-      {offer && <ExampleOffer name={offer.name} pkg={offer.pkg} version={offer.version} index={offer.index} adds={offer.adds}
-        onInstall={() => installAndOpen(offer)} onClose={() => setOffer(null)} />}
-      {ask === "copy-to" && <TypedPath title="Copy the example to" onClose={() => setAsk(null)} onOpen={(p) => { setAsk(null); copyTo(p); }} />}
-      {ask === "file" && <TypedPath title="Open a local file" what="file" initial={ws?.kind === "folder" ? `${ws.root}/` : ""} onClose={() => setAsk(null)}
-        onOpen={(p) => { setAsk(null); openPath(p); }} />}
-      {unsaved && <Unsaved name={file ? fileName : "untitled.psf"} closing={unsaved.closing} onClose={() => setUnsaved(null)}
+      {filePick === "find" && finding.current?.at.hub && <HelpScope id={HELP["find-station"]}><OpenFile what="its station" types={["pst"]} hub={hubOf(finding.current.at.hub)} list={() => listHub({ hub: finding.current!.at.hub! })}
+        onOpen={(p) => foundIt({ hub: finding.current!.at.hub! }, p)} onClose={() => setFilePick(null)} /></HelpScope>}
+      {filePick === "open" && wsHub && <HelpScope id={HELP["open-from-hub"]}><OpenFile what={openTypes.includes("psf") ? "a flow or a station" : "a station"} types={openTypes} hub={wsHub} list={() => listHub({ hub: wsHub.id })} describe={describe}
+        byParent={{ label: "By station", orphans: "No station" }} onOpen={(p) => void openIn({ hub: wsHub.id }, p)} onClose={() => setFilePick(null)} /></HelpScope>}
+      {filePick === "save" && wsHub && <HelpScope id={HELP["save-to-hub"]}><SaveFile what="the flow" types={["psf"]} hub={wsHub} list={() => listHub({ hub: wsHub.id })} name={file ? stem(file.path) : state.engine}
+        onSave={(p) => void saveIn({ hub: wsHub.id }, p)} onClose={() => setFilePick(null)} /></HelpScope>}
+      {ask === "open" && <HelpScope id={HELP.open}><AskOpen what={openTypes.includes("psf") ? "a flow or a station" : "a station"} types={openTypes} hubs={hubs.length} onLocal={() => { setAsk(null); void openLocal(); }}
+        onConnect={() => setAsk("connect-open")} onClose={() => setAsk(null)} /></HelpScope>}
+      {(ask === "connect" || ask === "connect-open") && <HelpScope id={HELP["connect-hub"]}><ConnectHub app="Simplicial" hubs={hubs} opening={opener.opening} onNew={newHub} onClose={() => setAsk(null)}
+        onConnect={(id) => { setAsk(null); connect(id, ask === "connect-open"); }} /></HelpScope>}
+      {ask === "folder" && <HelpScope id={HELP["open-folder"]}><TypedPath title="Open folder" initial={ws?.kind === "folder" ? ws.root : ""} onClose={() => setAsk(null)}
+        onOpen={(p) => { setAsk(null); workInFolder(p); }} /></HelpScope>}
+      {making && ws && rootOf(ws) && <HelpScope id={HELP["make-package"]}><MakePackage paths={making} root={rootOf(ws)!} rootPath={ws.root} hub={ws.kind === "hub" ? ws.name : undefined} apps={appLabels}
+        show={notes.show} pickFolder={pickFolder} onClose={() => setMaking(null)} /></HelpScope>}
+      {askFolder && <HelpScope id={HELP["choose-folder"]}><TypedPath title={askFolder.title} onClose={() => { askFolder.done(null); setAskFolder(null); }}
+        onOpen={(p) => { askFolder.done(p); setAskFolder(null); }} /></HelpScope>}
+      {offer && <HelpScope id={HELP["example-offer"]}><ExampleOffer name={offer.name} pkg={offer.pkg} version={offer.version} index={offer.index} adds={offer.adds}
+        onInstall={() => installAndOpen(offer)} onClose={() => setOffer(null)} /></HelpScope>}
+      {ask === "copy-to" && <HelpScope id={HELP["copy-example"]}><TypedPath title="Copy the example to" onClose={() => setAsk(null)} onOpen={(p) => { setAsk(null); copyTo(p); }} /></HelpScope>}
+      {ask === "file" && <HelpScope id={HELP["open-file"]}><TypedPath title="Open a local file" what="file" initial={ws?.kind === "folder" ? `${ws.root}/` : ""} onClose={() => setAsk(null)}
+        onOpen={(p) => { setAsk(null); openPath(p); }} /></HelpScope>}
+      {unsaved && <HelpScope id={HELP.unsaved}><Unsaved name={file ? fileName : "untitled.psf"} closing={unsaved.closing} onClose={() => setUnsaved(null)}
         onSave={() => {
           const u = unsaved, root = rootOf(file);
           setUnsaved(null);
           if (!root || !file) return void saveFileAs();  // a new flow: Save as… asks where; closing waits for another go
-          writeIn(root, file.path).then(() => { dirty.current = false; u.then(); }, (e) => failed(`Can't save ${fileName}`, e));
+          writeIn(root, file.path).then(() => { dirty.current = false; u.then(); }, (e) => failed("simplicial.msg.not-saved", e, { name: fileName }));
         }}
-        onDiscard={() => { const u = unsaved; setUnsaved(null); project.opened(); dirty.current = false; u.then(); }} />}
+        onDiscard={() => { const u = unsaved; setUnsaved(null); project.opened(); dirty.current = false; u.then(); }} /></HelpScope>}
       {project.notice && (() => {
         const n = project.notice, choose = (run?: () => void) => { project.close(); run?.(); };
         return (
-          <Dialog title={n.title} wait wide={!!n.looked} onClose={() => choose(n.actions.at(-1)?.run)}
+          <Dialog help={HELP["flow-station"]} title={n.title} wait wide={!!n.looked} onClose={() => choose(n.actions.at(-1)?.run)}
             actions={n.actions.map((a) => <Key key={a.label} kind={a.primary ? "primary" : undefined} onClick={() => choose(a.run)}>{a.label}</Key>)}>
             {n.text.map((t) => <p key={t}>{t}</p>)}
             {n.looked && <ul className="looked">{n.looked.map(([w, what]) => <li key={w}><Icon name="error" /><code>{w}</code><span>{what}</span></li>)}</ul>}
@@ -1274,6 +1283,7 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
         onApply={(keep) => { setKept(keep); setReview(false); }} onClose={() => setReview(false)} />}
       <Toasts toasts={notes.toasts} onDismiss={notes.dismiss} />
     </div>
+    </DocsScope>
   );
 }
 
@@ -1287,7 +1297,7 @@ function Review({ misfits, station, file, onApply, onClose }: {
   const [gone, setGone] = useState<Set<string>>(new Set());
   const n = misfits.length;
   return (
-    <Dialog title={`${n} ${n === 1 ? "change doesn't" : "changes don't"} fit ${station}`} onClose={onClose}
+    <Dialog help={HELP.review} title={`${n} ${n === 1 ? "change doesn't" : "changes don't"} fit ${station}`} onClose={onClose}
       actions={<><span className="grow" /><Key kind="primary" onClick={() => onApply(misfits.filter((m) => !gone.has(m.key)))}>Apply</Key><Key onClick={onClose}>Cancel</Key></>}>
       <p>These changes in {file} have no place in {station}: a kept one stays in the file, unused, until a version has it again.</p>
       <div>

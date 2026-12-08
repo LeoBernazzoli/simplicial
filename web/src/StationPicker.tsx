@@ -5,6 +5,7 @@ import { useEffect, useState } from "react";
 import { Dialog, Key } from "@paperboatlab/ui";
 import { baseName } from "@paperboatlab/ui/workspace";
 import { candidates, openStation, probe, recent, toAddress, type Found } from "./stations.ts";
+import { HELP } from "./docs.ts";
 
 export function StationPicker({ current, wait, onClose, onOpenPst, recentPst = [], onRecent }: {
   /** The station this page is on, or trying. */
@@ -24,7 +25,7 @@ export function StationPicker({ current, wait, onClose, onOpenPst, recentPst = [
   const address = toAddress(typed);
 
   return (
-    <Dialog title="Choose a station" wait={wait} className="stations-window" onClose={() => { if (!wait) onClose(); }}
+    <Dialog help={HELP["choose-station"]} title="Choose a station" wait={wait} className="stations-window" onClose={() => { if (!wait) onClose(); }}
       actions={<>
         <Key kind="quiet" busy={looking} disabled={looking} onClick={() => setRound((r) => r + 1)}>Look again</Key>
         {onOpenPst && <Key kind="quiet" onClick={onOpenPst}>Open .pst…</Key>}

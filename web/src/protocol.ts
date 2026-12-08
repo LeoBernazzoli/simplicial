@@ -976,6 +976,8 @@ export type ServerMsg =
     level: "info" | "warn" | "error";
     text: string;
     node?: string;
+    /** The message's id in Simplicial's catalogue (web/src/messages.ts), when the engine said one of its own: the page's toast of it links its page in the docs. */
+    msg?: string;
   }
   | {
     type: "toolkits.status";

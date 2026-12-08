@@ -38,6 +38,7 @@
 #include "paperboat/core/subsystems.hpp"
 #include "paperboat/core/process.hpp"
 #include "paperboat/core/remote.hpp"
+#include "paperboat/core/said.hpp"
 #include "paperboat/core/server.hpp"
 #include "paperboat/core/station_manager.hpp"
 #include "paperboat/core/workspace.hpp"
@@ -59,6 +60,16 @@ std::string content_type(const fs::path& file) {
       {".woff2", "font/woff2"}, {".wasm", "application/wasm"}, {".txt", "text/plain; charset=utf-8"}};
   auto it = types.find(file.extension().string());
   return it == types.end() ? "application/octet-stream" : it->second;
+}
+
+ix::HttpResponsePtr respond(int status, const std::string& type, std::string body);
+
+// A refusal of the catalogue's (web/src/messages.ts): its words as the body, its id in X-Paperboat-Msg, which the
+// page reads for the toast's Learn more.
+ix::HttpResponsePtr refuse(int status, const Said& said) {
+  auto r = respond(status, "text/plain", std::string(said.what()) + "\n");
+  r->headers["X-Paperboat-Msg"] = said.id;
+  return r;
 }
 
 ix::HttpResponsePtr respond(int status, const std::string& type, std::string body) {
@@ -92,13 +103,13 @@ std::string decode(const std::string& uri) {
 ix::HttpResponsePtr http(const PageInfo& station, const ix::HttpRequestPtr& request) {
   const std::string path = decode(request->uri.substr(0, request->uri.find('?')));
   if (path == "/paperboat/station.js") return respond(200, "text/javascript; charset=utf-8", kStationJs);
-  if (station.station_page.empty() || path.size() < 2) return respond(404, "text/plain", "not found\n");
+  if (station.station_page.empty() || path.size() < 2) return refuse(404, say("simplicial.msg.not-found"));
   std::error_code ec;
   const fs::path root = fs::weakly_canonical(station.dir / fs::path(station.station_page).parent_path(), ec);
   const fs::path file = fs::weakly_canonical(station.dir / path.substr(1), ec);
   const auto inside = file.lexically_relative(root);
   if (ec || inside.empty() || *inside.begin() == ".." || !fs::is_regular_file(file))
-    return respond(404, "text/plain", "not found\n");
+    return refuse(404, say("simplicial.msg.not-found"));
   std::ifstream in(file, std::ios::binary);
   std::stringstream body;
   body << in.rdbuf();
@@ -113,7 +124,7 @@ auto guarded_http(F f) {
     try {
       return f(request, conn);
     } catch (const std::exception& err) {
-      return respond(400, "text/plain", std::string("bad request: ") + err.what() + "\n");
+      return refuse(400, say("simplicial.msg.bad-request", {{"why", err.what()}}));
     }
   };
 }
@@ -179,7 +190,6 @@ bool local_origin(const ix::WebSocketHttpHeaders& headers) {
 // not from another site's page (#136, #173, #175). A server here is for this computer only: a station listens on
 // 127.0.0.1, the page server there by default.
 bool this_computer(const ix::WebSocketHttpHeaders& headers) { return local_host(headers) && local_origin(headers); }
-const char* const kNotHere = "only for this computer: ask by its name (localhost or 127.0.0.1), from its own pages\n";
 bool from_page(const ix::HttpRequestPtr& request) { return request->headers.find("X-Paperboat-Page") != request->headers.end(); }
 
 // The hub `id` as Malachite's `hub list` names it: its folder, or empty.
@@ -214,14 +224,14 @@ ix::HttpResponsePtr station_route(const std::string& path, const ix::HttpRequest
   std::error_code ec;
   const fs::path root = root_of(cli, request->uri);
   if ((!id.empty() || !query(request->uri, "folder").empty()) && (root.empty() || !fs::is_directory(root, ec)))
-    return respond(404, "text/plain", "no such hub or folder\n");
+    return refuse(404, say("simplicial.msg.no-hub-or-folder"));
   if (path == "/__paperboat/station/find") {
-    if (rel.empty() && name.empty()) return respond(400, "text/plain", "a flow's path or a station's name\n");
+    if (rel.empty() && name.empty()) return refuse(400, say("simplicial.msg.request", {{"why", "a flow's path or a station's name"}}));
     return respond(200, "application/json", hubs::find(root, rel, name, version, hubs::elsewhere()).dump());
   }
   if (path == "/__paperboat/station/log") {
     const std::string port = query(request->uri, "port");
-    if (port.empty() || port.find_first_not_of("0123456789") != std::string::npos || port.size() > 5) return respond(400, "text/plain", "a port\n");
+    if (port.empty() || port.find_first_not_of("0123456789") != std::string::npos || port.size() > 5) return refuse(400, say("simplicial.msg.request", {{"why", "a port"}}));
     std::ifstream in(start_log(std::stoi(port)), std::ios::binary);
     std::stringstream body;
     body << in.rdbuf();
@@ -234,19 +244,19 @@ ix::HttpResponsePtr station_route(const std::string& path, const ix::HttpRequest
   // `installing`, the toolkit at hand as its stage, a failure kept with its message. The page waits on
   // /__paperboat/status as for any start, and Show log reads the start's log, which gets the install's lines.
   if (path == "/__paperboat/station/install") {
-    if (request->method != "POST" || !from_page(request)) return respond(405, "text/plain", "POST from the page installs a toolkit\n");
+    if (request->method != "POST" || !from_page(request)) return refuse(405, say("simplicial.msg.post-from-page", {{"what", " installs a toolkit"}}));
     const std::string port = query(request->uri, "port");
-    if (port.empty() || port.find_first_not_of("0123456789") != std::string::npos || port.size() > 5) return respond(400, "text/plain", "a port\n");
+    if (port.empty() || port.find_first_not_of("0123456789") != std::string::npos || port.size() > 5) return refuse(400, say("simplicial.msg.request", {{"why", "a port"}}));
     // one install at a time: two windows waiting on the same station would clone into the same stage folder; the
     // second then finds the install the first one began in place of the failure, and nothing to install
     static std::mutex taking;
     static std::atomic<bool> busy = false;
     const std::lock_guard one(taking);
-    if (busy) return respond(409, "text/plain", "another install is running: wait for it, then try again\n");
+    if (busy) return refuse(409, say("simplicial.msg.install-busy"));
     std::optional<StartingStation> failed;
     for (const auto& b : StationManager::list_starting_stations())
       if (b.port == std::stoi(port)) failed = b;  // the latest on the port
-    if (!failed || failed->state != "failed" || failed->missing.empty()) return respond(404, "text/plain", "no start on that port is missing a toolkit\n");
+    if (!failed || failed->state != "failed" || failed->missing.empty()) return refuse(404, say("simplicial.msg.no-missing-toolkit"));
     // the failure is answered: an install of this server's in its place (alive while this server is), now, so
     // nothing reads the failure in between
     StartingStation installing = *failed;
@@ -292,25 +302,25 @@ ix::HttpResponsePtr station_route(const std::string& path, const ix::HttpRequest
     }).detach();
     return respond(202, "application/json", json{{"port", std::stoi(port)}}.dump());
   }
-  if (path != "/__paperboat/station/start") return respond(404, "text/plain", "not found\n");
-  if (request->method != "POST" || !from_page(request)) return respond(405, "text/plain", "POST from the page starts a station\n");
+  if (path != "/__paperboat/station/start") return refuse(404, say("simplicial.msg.not-found"));
+  if (request->method != "POST" || !from_page(request)) return refuse(405, say("simplicial.msg.post-from-page", {{"what", " starts a station"}}));
   fs::path target;
   if (!root.empty()) {
     const auto at = hubs::inside(root, rel);
     if (!at || !(at->extension() == ".pst" ? fs::is_regular_file(*at, ec) : fs::is_regular_file(*at / "station.toml", ec)))
-      return respond(400, "text/plain", "not a .pst or a station folder in the hub\n");
+      return refuse(400, say("simplicial.msg.not-a-station"));
     target = *at;
     if (target.extension() == ".pst") workspace::remember("file", target, id);
   } else {
     const json f = hubs::find({}, "", name, version, hubs::elsewhere());
-    if (!f.contains("found") || f["found"]["where"] != "installed") return respond(404, "text/plain", "no installed station " + name + "\n");
+    if (!f.contains("found") || f["found"]["where"] != "installed") return refuse(404, say("simplicial.msg.no-installed-station", {{"name", name}}));
     target = f["found"].value("path", "");
   }
   const int port = StationManager::find_free_port(51301, 51399);
-  if (port <= 0) return respond(503, "text/plain", "no free station port (51301-51399)\n");
+  if (port <= 0) return refuse(503, say("simplicial.msg.no-station-port"));
   const int pid = ProcessRunner::run_detached({platform::exe_path().string(), "start", target.string(), "--port", std::to_string(port)},
                                               {}, {}, start_log(port));
-  if (pid <= 0) return respond(500, "text/plain", "can't start " + target.filename().string() + "\n");
+  if (pid <= 0) return refuse(500, say("simplicial.msg.cant-start", {{"name", target.filename().string()}}));
   return respond(200, "application/json", json{{"port", port}, {"url", "ws://localhost:" + std::to_string(port)}}.dump());
 }
 
@@ -440,13 +450,13 @@ int start_package_install(const std::string& cli, const std::string& name, const
 ix::HttpResponsePtr package_route(const std::string& path, const ix::HttpRequestPtr& request, const std::string& cli) {
   if (path == "/__paperboat/package/install" && request->method == "GET") {
     const std::string id = query(request->uri, "id");
-    if (id.empty() || id.size() > 9 || id.find_first_not_of("0123456789") != std::string::npos) return respond(400, "text/plain", "which install? ?id=\n");
+    if (id.empty() || id.size() > 9 || id.find_first_not_of("0123456789") != std::string::npos) return refuse(400, say("simplicial.msg.request", {{"why", "which install? ?id="}}));
     std::lock_guard lock(package_jobs_lock);
     const auto it = package_jobs.find(std::stoi(id));
-    if (it == package_jobs.end()) return respond(404, "text/plain", "no such install\n");
+    if (it == package_jobs.end()) return refuse(404, say("simplicial.msg.request", {{"why", "no such install"}}));
     return respond(200, "application/json", job_json(it->second).dump());
   }
-  if (request->method != "POST" || !from_page(request)) return respond(405, "text/plain", "POST from the page\n");
+  if (request->method != "POST" || !from_page(request)) return refuse(405, say("simplicial.msg.post-from-page", {{"what", ""}}));
   std::error_code ec;
   const auto workspace = [] {  // the folder or hub the page works in: {root, hub (its folder when it is a hub's)}
     std::lock_guard lock(workspace_lock);
@@ -468,36 +478,36 @@ ix::HttpResponsePtr package_route(const std::string& path, const ix::HttpRequest
     return made_folders.contains(key) && fs::is_regular_file(key / "paperboat-package.toml", ec) ? std::optional(key) : std::nullopt;
   };
   const auto cli_said = [&](const ProcessResult& r) {
-    return respond(502, "text/plain", r.stderr_text.empty() ? "can't run " + cli + "\n" : r.stderr_text);
+    return refuse(502, say("simplicial.msg.paperboat-said", {{"why", r.stderr_text.empty() ? "can't run " + cli : r.stderr_text}}));
   };
   if (path == "/__paperboat/package/make") {
     // {name, files: [paths in the folder or hub], dry?, to? (the folder it goes in; none in a hub: its packages/), license?}
     // A dry run also says `installed`: the package named so that you have already (`package list`'s row), or null.
     const json b = json::parse(request->body, nullptr, false);
-    if (!b.is_object()) return respond(400, "text/plain", "a JSON object\n");
+    if (!b.is_object()) return refuse(400, say("simplicial.msg.request", {{"why", "a JSON object"}}));
     const std::string name = b.value("name", ""), license = b.value("license", ""), to = b.value("to", "");
     const bool dry = b.value("dry", false);
     static const std::regex kName("[a-z0-9][a-z0-9-]{0,63}"), kLicense("[A-Za-z0-9(][A-Za-z0-9.+() -]{0,127}");
-    if (!std::regex_match(name, kName)) return respond(400, "text/plain", "a package name: a-z, 0-9 and -\n");
-    if (!license.empty() && !std::regex_match(license, kLicense)) return respond(400, "text/plain", "a licence: an SPDX identifier or expression\n");
+    if (!std::regex_match(name, kName)) return refuse(400, say("simplicial.msg.package-name"));
+    if (!license.empty() && !std::regex_match(license, kLicense)) return refuse(400, say("simplicial.msg.licence"));
     const auto [root, hub] = workspace();
     const json files = b.value("files", json::array());
-    if (root.empty() || !files.is_array() || files.empty() || files.size() > 500) return respond(400, "text/plain", "which files of the folder?\n");
+    if (root.empty() || !files.is_array() || files.empty() || files.size() > 500) return refuse(400, say("simplicial.msg.request", {{"why", "which files of the folder?"}}));
     std::vector<std::string> argv = {cli, "package", "make", name};
     for (const auto& f : files) {
       const auto at = f.is_string() ? hubs::inside(root, f.get<std::string>()) : std::nullopt;
-      if (!at || !fs::is_regular_file(*at, ec)) return respond(400, "text/plain", "not a file in the folder: " + (f.is_string() ? f.get<std::string>() : f.dump()) + "\n");
+      if (!at || !fs::is_regular_file(*at, ec)) return refuse(400, say("simplicial.msg.not-in-folder", {{"path", f.is_string() ? f.get<std::string>() : f.dump()}}));
       argv.push_back(at->string());
     }
     if (dry) argv.push_back("--dry-run");
     if (!to.empty()) {
       const auto out = folder(to);
-      if (!out) return respond(400, "text/plain", "where: a folder's full path\n");
+      if (!out) return refuse(400, say("simplicial.msg.request", {{"why", "where: a folder's full path"}}));
       argv.insert(argv.end(), {"--to", out->string()});
     } else if (!hub.empty()) {
       argv.insert(argv.end(), {"--hub", hub});
     } else if (!dry) {
-      return respond(400, "text/plain", "where: the folder to make it in\n");
+      return refuse(400, say("simplicial.msg.request", {{"why", "where: the folder to make it in"}}));
     }
     if (!dry && !license.empty()) argv.insert(argv.end(), {"--license", license});
     argv.push_back("--json");
@@ -521,34 +531,34 @@ ix::HttpResponsePtr package_route(const std::string& path, const ix::HttpRequest
   if (path == "/__paperboat/package/pack") {  // Save as .pbpkg…: {folder (the made package), to}
     const json b = json::parse(request->body, nullptr, false);
     const auto from = made(b.is_object() ? folder(b.value("folder", "")) : std::nullopt), to = b.is_object() ? folder(b.value("to", "")) : std::nullopt;
-    if (!from || !to) return respond(400, "text/plain", "which package made here, and where to?\n");
+    if (!from || !to) return refuse(400, say("simplicial.msg.request", {{"why", "which package made here, and where to?"}}));
     const auto r = ProcessRunner::run_sync({cli, "package", "pack", from->string(), "--to", to->string()}, {}, {}, std::chrono::seconds(120));
     return r.ok() ? respond(200, "text/plain", r.stdout_text) : cli_said(r);
   }
   if (path == "/__paperboat/package/install" && !query(request->uri, "from").empty()) {  // a package just made: from its folder
     const auto from = made(folder(query(request->uri, "from")));
-    if (!from) return respond(400, "text/plain", "not a package made here\n");
+    if (!from) return refuse(400, say("simplicial.msg.not-made-here"));
     const auto [root, hub] = workspace();
     const bool in_hub = !hub.empty() && from->string().starts_with((canonical_or_normal(hub) / "packages").string() + "/");
     return respond(202, "application/json", json{{"id", start_package_install(cli, from->string(), "", in_hub ? hub : "")}}.dump());
   }
   if (path == "/__paperboat/package/plan") {  // the offer to install an example's package: what it adds (paperboat#296)
     const json r = hubs::package_plan(cli, query(request->uri, "package"));
-    return r.contains("error") ? respond(502, "text/plain", r["error"].get<std::string>() + "\n") : respond(200, "application/json", r.dump());
+    return r.contains("error") ? refuse(502, say("simplicial.msg.paperboat-said", {{"why", r["error"].get<std::string>()}})) : respond(200, "application/json", r.dump());
   }
   if (path == "/__paperboat/package/check") {
     const json needs = json::parse(request->body, nullptr, false);
-    if (!needs.is_array()) return respond(400, "text/plain", "the needs: a JSON array\n");
+    if (!needs.is_array()) return refuse(400, say("simplicial.msg.request", {{"why", "the needs: a JSON array"}}));
     const auto r = ProcessRunner::run_sync({cli, "package", "check", "--needs", needs.dump(), "--json"}, {}, {}, std::chrono::seconds(60));
     const json rows = r.ok() ? json::parse(r.stdout_text, nullptr, false) : json();
     if (rows.is_array()) return respond(200, "application/json", rows.dump());
-    return respond(502, "text/plain", r.stderr_text.empty() ? "can't run " + cli + "\n" : r.stderr_text);
+    return refuse(502, say("simplicial.msg.paperboat-said", {{"why", r.stderr_text.empty() ? "can't run " + cli : r.stderr_text}}));
   }
   const std::string name = query(request->uri, "package"), version = query(request->uri, "version");
   const auto word = [](const std::string& w, const char* also) {
     return !w.empty() && w.front() != '-' && std::all_of(w.begin(), w.end(), [&](char c) { return std::isalnum(static_cast<unsigned char>(c)) || std::strchr(also, c); });
   };
-  if (!word(name, "-_") || !word(version, ".-+")) return respond(400, "text/plain", "which package, at which version?\n");
+  if (!word(name, "-_") || !word(version, ".-+")) return refuse(400, say("simplicial.msg.request", {{"why", "which package, at which version?"}}));
   return respond(202, "application/json", json{{"id", start_package_install(cli, name, version)}}.dump());
 }
 
@@ -558,9 +568,9 @@ ix::HttpResponsePtr package_route(const std::string& path, const ix::HttpRequest
 // GET /__paperboat/recent and /__paperboat/settings; POST {clear: true} and {theme} (from the page).
 ix::HttpResponsePtr workspace_route(const std::string& path, const ix::HttpRequestPtr& request, const std::string& cli) {
   const bool post = request->method == "POST";
-  if (post && !from_page(request)) return respond(405, "text/plain", "POST from the page\n");
+  if (post && !from_page(request)) return refuse(405, say("simplicial.msg.post-from-page", {{"what", ""}}));
   const json body = post ? json::parse(request->body, nullptr, /*allow_exceptions=*/false) : json::object();
-  if (post && !body.is_object()) return respond(400, "text/plain", "a JSON object\n");
+  if (post && !body.is_object()) return refuse(400, say("simplicial.msg.request", {{"why", "a JSON object"}}));
   if (path == "/__paperboat/recent") {
     if (post && body.value("clear", false)) workspace::forget();
     return respond(200, "application/json", workspace::recent().dump());
@@ -569,11 +579,11 @@ ix::HttpResponsePtr workspace_route(const std::string& path, const ix::HttpReque
     if (post) {  // a patch: `paperboat settings set` writes it, under the lock every app's writes share
       // on its stdin, piped: a patch of any size (an argument stops at 128 KiB, 32 K on Windows), no file of its own
       const auto r = ProcessRunner::run_sync({cli, "settings", "set", "--json"}, {}, {}, std::chrono::seconds(10), body.dump());
-      if (r.timed_out) return respond(504, "text/plain", "paperboat settings set: no answer in 10 s (another app may hold its lock)\n");
+      if (r.timed_out) return refuse(504, say("simplicial.msg.settings-locked"));
       if (!r.ok()) {
         const json said = json::parse(r.stdout_text, nullptr, false);
-        return respond(502, "text/plain", (said.is_object() && said.contains("error") ? said["error"].get<std::string>()
-                                           : r.stderr_text.empty() ? "can't run " + cli : r.stderr_text) + "\n");
+        return refuse(502, say("simplicial.msg.paperboat-said", {{"why", said.is_object() && said.contains("error") ? said["error"].get<std::string>()
+                                                                    : r.stderr_text.empty() ? "can't run " + cli : r.stderr_text}}));
       }
       return respond(200, "application/json", workspace::settings(cli).dump());
     }
@@ -603,13 +613,13 @@ ix::HttpResponsePtr workspace_route(const std::string& path, const ix::HttpReque
         if (k.value("id", "") == id) h = k;
       }
       const fs::path root = h.is_object() ? fs::path(h.value("path", "")) : fs::path{};
-      if (root.empty() || !fs::is_directory(root, ec)) return respond(404, "text/plain", "no such hub, or its folder is gone\n");
+      if (root.empty() || !fs::is_directory(root, ec)) return refuse(404, say("simplicial.msg.hub-gone"));
       current_workspace = {{"kind", "hub"}, {"root", root.string()}, {"name", h.value("name", root.filename().string())}, {"hub", id}};
     } else if (body.contains("folder") || body.contains("file")) {
       const bool file = body.contains("file");
       const fs::path at = workspace::typed(body.value(file ? "file" : "folder", ""));
       const fs::path dir = file ? at.parent_path() : at;
-      if (at.empty() || !fs::is_directory(dir, ec)) return respond(404, "text/plain", "no such folder\n");
+      if (at.empty() || !fs::is_directory(dir, ec)) return refuse(404, say("simplicial.msg.no-folder"));
       current_workspace = workspace::place_of(dir, hubs::known(cli));
       if (file) out["path"] = fs::weakly_canonical(at, ec).lexically_relative(current_workspace["root"].get<std::string>()).generic_string();
     } else {
@@ -640,21 +650,21 @@ ix::HttpResponsePtr hub_route(const std::string& path, const ix::HttpRequestPtr&
   const bool package = path.starts_with("/__paperboat/package/");
   const bool shelf = path == "/__paperboat/subsystems";
   if (!path.starts_with("/__paperboat/hub") && !station && !store && !launcher && !example && !package && !shelf) return nullptr;
-  if (!from_here(remote)) return respond(403, "text/plain", "hubs are only for this computer\n");
+  if (!from_here(remote)) return refuse(403, say("simplicial.msg.hubs-here-only"));
   const std::string cli = paperboat_cli();
   if (launcher) {  // Run › Manage runtimes…: the Launcher on its Runtimes page (paperboat#69); ?page=packages: Find in Packages…
-    if (request->method != "POST" || !from_page(request)) return respond(405, "text/plain", "POST from the page\n");
+    if (request->method != "POST" || !from_page(request)) return refuse(405, say("simplicial.msg.post-from-page", {{"what", ""}}));
     const std::string on = query(request->uri, "page") == "packages" ? "toolkits" : "runtimes";  // the Launcher's Packages page
     const auto r = ProcessRunner::run_sync({cli, "launcher", "--page", on}, {}, {}, std::chrono::seconds(10));
-    return r.ok() ? respond(200, "application/json", "{}") : respond(502, "text/plain", r.stderr_text.empty() ? "can't run " + cli + "\n" : r.stderr_text);
+    return r.ok() ? respond(200, "application/json", "{}") : refuse(502, say("simplicial.msg.paperboat-said", {{"why", r.stderr_text.empty() ? "can't run " + cli : r.stderr_text}}));
   }
   if (path == "/__paperboat/examples") return respond(200, "application/json", hubs::examples(cli).dump());
   if (path == "/__paperboat/example/open" || path == "/__paperboat/example/copy") {
-    if (request->method != "POST" || !from_page(request)) return respond(405, "text/plain", "POST from the page\n");
+    if (request->method != "POST" || !from_page(request)) return refuse(405, say("simplicial.msg.post-from-page", {{"what", ""}}));
     const std::string id = query(request->uri, "id"), to = query(request->uri, "to");
     const json r = path.ends_with("/open") ? hubs::open_example(cli, id, to) : hubs::copy_example(cli, id, to);
     if (r.contains("install")) return respond(409, "application/json", r.dump());  // a package you don't have: the page offers it
-    return r.contains("error") ? respond(502, "text/plain", r["error"].get<std::string>() + "\n") : respond(200, "application/json", r.dump());
+    return r.contains("error") ? refuse(502, say("simplicial.msg.paperboat-said", {{"why", r["error"].get<std::string>()}})) : respond(200, "application/json", r.dump());
   }
   if (station) return station_route(path, request, cli);
   if (package) return package_route(path, request, cli);
@@ -671,25 +681,25 @@ ix::HttpResponsePtr hub_route(const std::string& path, const ix::HttpRequestPtr&
   }
   const fs::path root = root_of(cli, request->uri);
   std::error_code ec;
-  if (root.empty() || !fs::is_directory(root, ec)) return respond(404, "text/plain", "no such hub or folder\n");
+  if (root.empty() || !fs::is_directory(root, ec)) return refuse(404, say("simplicial.msg.no-hub-or-folder"));
   if (path == "/__paperboat/hub/files") return respond(200, "application/json", hubs::entries(root, hubs::elsewhere()).dump());
   if (path == "/__paperboat/hub/malachite") {  // Open in Malachite
-    if (request->method != "POST" || !from_page(request)) return respond(405, "text/plain", "POST from the page\n");
+    if (request->method != "POST" || !from_page(request)) return refuse(405, say("simplicial.msg.post-from-page", {{"what", ""}}));
     const int pid = ProcessRunner::run_detached({cli, "app", "open", "malachite", root.string()}, {}, {}, {});
-    return pid > 0 ? respond(200, "application/json", "{}") : respond(500, "text/plain", "can't run " + cli + "\n");
+    return pid > 0 ? respond(200, "application/json", "{}") : refuse(500, say("simplicial.msg.paperboat-said", {{"why", "can't run " + cli}}));
   }
   // POST /__paperboat/hub/open?hub=|folder=&path=<in it>&app=<name>: another app's page on this hub or folder, at that
   // file (`paperboat app open <app> <root> --no-open`, `?open=<path>`): a file the hub tree picks that the app opens
   if (path == "/__paperboat/hub/open") {
-    if (request->method != "POST" || !from_page(request)) return respond(405, "text/plain", "POST from the page\n");
+    if (request->method != "POST" || !from_page(request)) return refuse(405, say("simplicial.msg.post-from-page", {{"what", ""}}));
     const std::string app = query(request->uri, "app"), rel = query(request->uri, "path");
     const bool named = !app.empty() && std::all_of(app.begin(), app.end(), [](char c) { return (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || c == '-'; });
     const auto at = hubs::inside(root, rel);
-    if (!named || !at || !fs::is_regular_file(*at, ec)) return respond(400, "text/plain", "an app and a file in the hub or folder\n");
+    if (!named || !at || !fs::is_regular_file(*at, ec)) return refuse(400, say("simplicial.msg.request", {{"why", "an app and a file in the hub or folder"}}));
     const auto r = ProcessRunner::run_sync({cli, "app", "open", app, root.string(), "--no-open", "--json"}, {}, {}, std::chrono::seconds(60));
     const json said = json::parse(r.stdout_text, nullptr, false);
     if (!r.ok() || !said.is_object() || !said.contains("url") || !said["url"].is_string())
-      return respond(502, "text/plain", (said.is_object() && said.contains("error") ? said["error"].get<std::string>() : "can't open " + app) + "\n");
+      return refuse(502, say("simplicial.msg.paperboat-said", {{"why", said.is_object() && said.contains("error") ? said["error"].get<std::string>() : "can't open " + app}}));
     std::string url = said["url"].get<std::string>();
     if (url.empty() || url.back() != '/') url += '/';
     std::string open;  // the path, percent-encoded but for what a path keeps
@@ -699,35 +709,35 @@ ix::HttpResponsePtr hub_route(const std::string& path, const ix::HttpRequestPtr&
     }
     return respond(200, "application/json", json{{"url", url + "?open=" + open}}.dump());
   }
-  if (path != "/__paperboat/hub/file") return respond(404, "text/plain", "not found\n");
+  if (path != "/__paperboat/hub/file") return refuse(404, say("simplicial.msg.not-found"));
   const auto file = hubs::inside(root, query(request->uri, "path"));
   if (!file || (file->extension() != ".psf" && file->extension() != ".pss"))  // a flow, or a subsystem file (#235)
-    return respond(400, "text/plain", "not a .psf or .pss in the hub or folder\n");
+    return refuse(400, say("simplicial.msg.not-a-flow-file"));
   const std::string hub = query(request->uri, "folder").empty() ? query(request->uri, "hub") : "";
   if (request->method == "GET") {
     std::ifstream in(*file, std::ios::binary);
-    if (!in) return respond(404, "text/plain", "not found\n");
+    if (!in) return refuse(404, say("simplicial.msg.not-found"));
     std::stringstream body;
     body << in.rdbuf();
     workspace::remember("file", *file, hub);
     return respond(200, "application/json", body.str());
   }
   if (request->method != "POST" || !from_page(request))
-    return respond(405, "text/plain", "POST from the page writes a file\n");
+    return refuse(405, say("simplicial.msg.post-from-page", {{"what", " writes a file"}}));
   if (examples::inside(*file))  // read-only (paperboat#75): the banner's Copy makes one to change
-    return respond(403, "text/plain", file->filename().string() + " is in an example, which is read-only: copy the example to change it\n");
+    return refuse(403, say("simplicial.msg.example-read-only", {{"name", file->filename().string()}}));
   // to a temp file, then renamed: a sync client never sees half a file
   fs::create_directories(file->parent_path(), ec);
   const fs::path tmp = file->string() + ".saving";
   {
     std::ofstream out(tmp, std::ios::binary | std::ios::trunc);
     out << request->body;
-    if (!out) return respond(500, "text/plain", "can't write " + file->filename().string() + "\n");
+    if (!out) return refuse(500, say("simplicial.msg.cant-write", {{"name", file->filename().string()}}));
   }
   fs::rename(tmp, *file, ec);
   if (ec) {
     fs::remove(tmp, ec);
-    return respond(500, "text/plain", "can't write " + file->filename().string() + "\n");
+    return refuse(500, say("simplicial.msg.cant-write", {{"name", file->filename().string()}}));
   }
   workspace::remember("file", *file, hub);
   return respond(200, "application/json", "{}");
@@ -819,7 +829,7 @@ int serve_files(const fs::path& dir, int port, const std::string& host, const fs
     }
   }));
   server.setOnConnectionCallback(guarded_http([&root, &live_mutex, &live](const ix::HttpRequestPtr& request, const std::shared_ptr<ix::ConnectionState>& conn) {
-    if (!this_computer(request->headers)) return respond(403, "text/plain", kNotHere);
+    if (!this_computer(request->headers)) return refuse(403, say("simplicial.msg.not-here"));
     std::string path = decode(request->uri.substr(0, request->uri.find('?')));
     if (path == "/__paperboat/variables.remote") {
       std::lock_guard lock(live_mutex);
@@ -871,15 +881,15 @@ int serve_files(const fs::path& dir, int port, const std::string& host, const fs
           return respond(200, content_type(file), body.str());
         }
       }
-      return respond(404, "text/plain", "not found\n");
+      return refuse(404, say("simplicial.msg.not-found"));
     }
     std::error_code e;
     fs::path file = fs::weakly_canonical(root / (path.size() > 1 ? path.substr(1) : "index.html"), e);
     const auto inside = file.lexically_relative(root);
-    if (e || inside.empty() || *inside.begin() == "..") return respond(404, "text/plain", "not found\n");
+    if (e || inside.empty() || *inside.begin() == "..") return refuse(404, say("simplicial.msg.not-found"));
     if (!fs::is_regular_file(file)) file = root / "index.html";  // the app's own routes
     std::ifstream in(file, std::ios::binary);
-    if (!in) return respond(404, "text/plain", "not found\n");
+    if (!in) return refuse(404, say("simplicial.msg.not-found"));
     std::stringstream body;
     body << in.rdbuf();
     std::string text = body.str();
@@ -978,7 +988,7 @@ Server::Server(Pages pages, int port) : state_(std::make_unique<State>(std::move
   auto& s = *state_;
   s.server.setOnConnectionCallback(guarded_http(
       [&s](const ix::HttpRequestPtr& request, const std::shared_ptr<ix::ConnectionState>&) {
-        if (!this_computer(request->headers)) return respond(403, "text/plain", kNotHere);
+        if (!this_computer(request->headers)) return refuse(403, say("simplicial.msg.not-here"));
         const std::string path = decode(request->uri.substr(0, request->uri.find('?')));
         if (path == "/variables.remote") {
           json variables;
