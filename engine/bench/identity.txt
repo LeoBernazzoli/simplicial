@@ -8,9 +8,17 @@ modelica-pid rk45 c5f79e3acd1aca13 332
 modelica-pid-numbers cvode d86f038e75d74e51 498
 modelica-pid-numbers rk4 873a63b473688b9f 6002
 modelica-pid-numbers rk45 c5f79e3acd1aca13 332
+motor-msd cvode 5a6c9622c9d32a22 1052
+motor-msd rk4 8b24cfe58b1bdb95 12004
+motor-msd rk45 57881b5f06d6fb29 668
+parity-models cvode ee6dfca5bd75a386 1776
+parity-models rk4 3ff143de8830b6ff 12028
+parity-models rk45 e66674f2990a3676 544
 pid-position cvode 64af72096785f056 1044
 pid-position rk4 f42846bd961d6791 12004
 pid-position rk45 841dac9a8a4edc49 672
 pid-position-numbers cvode 64af72096785f056 1044
 pid-position-numbers rk4 f42846bd961d6791 12004
 pid-position-numbers rk45 841dac9a8a4edc49 672
+special-functions rk4 5054f1f0240dd0fc 42014
+special-functions rk45 18b16d47b96ece4c 756
