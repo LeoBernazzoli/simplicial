@@ -8,6 +8,7 @@ Julia; optional toolkits add blocks.
 Simplicial is being rebuilt on the new platform, and this manual grows with it.
 
 .. toctree::
+   :hidden:
    :maxdepth: 1
 
    getting_started
