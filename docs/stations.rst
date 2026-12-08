@@ -285,10 +285,18 @@ The definition
 
 ``kind``
    A block's ``"function"`` (the default), ``"source"``, ``"probe"`` or ``"monitor"`` (with
-   ``instrument``, the Board face that shows it: ``"graph"``, ``"display"`` …). A face the page
-   doesn't have (an optional toolkit's, such as opencv's ``"image"``) shows the monitor's value as
-   text, and a picture, an image's ``data:image/…`` URL such as the opencv ``view`` block sends, as a
-   picture.
+   ``instrument``, the Board face that shows it: ``"graph"``, ``"display"`` …). An optional
+   toolkit's face (opencv's ``"image"``) comes with the toolkit: ``simplicial toolkit install``
+   bundles its web part, and the page loads it at start, before the Board draws. A face the page
+   doesn't have (a toolkit not installed here, or one whose web part failed to load, named in the
+   browser's console) shows the monitor's value as text, and a picture, an image's ``data:image/…``
+   URL such as the opencv ``view`` block sends, as a picture.
+
+   A toolkit's web part (``web/index.tsx`` beside a block) exports ``register(host)``. Its bundle
+   keeps React and ``@paperboatlab/ui`` external, and the page gives it its own copies of
+   ``react``, ``react/jsx-runtime``, ``react-dom``, ``react-dom/client``, ``@paperboatlab/ui`` and
+   its ``/plot``, ``/scope`` and ``/stage``; a part that imports any other module of the kit
+   doesn't load.
 
 ``inputs``, ``outputs``
    Ports: a name (``"u"``), or ``{"id", "type", "unit", "dimension", "components"}``.

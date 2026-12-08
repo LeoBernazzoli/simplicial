@@ -224,14 +224,21 @@ page ── paperboat/0 ── simplicial-engine host <station> ── paperboat
     S/M/L/XL or, for an instrument its toolkit marks `resizable`, a custom span up to the grid's columns each way, tabs, decorations, `{block}` values in text, the automatic order), `boardWiring.ts` (the monitor blocks
     on the Flow are the instruments: kind, what feeds them, + tap), `Board.tsx` (the grid, Arrange: drag or arrow
     keys, sizes, a resizable instrument's corner grip, decorations, tabs), `host.ts` (the instrument registry and `InstrumentProps`, imported by the
-    toolkits as `@paperboat/host`), `toolkits.ts` (calls each toolkit web part's `register(host)`). The user's layout
+    toolkits as `@paperboat/host`), `toolkits.ts` (calls each toolkit web part's `register(host)`, the built-in ones and the installed ones). The user's layout
     is kept per station in the browser, else the station's (`catalog.board`). Every instrument's face is the kit's
     (`@paperboatlab/ui/plot`: graph, display, lamp, switch, choice, speaker in its `Instrument` frame; `/scope`: the
     Scope); only view3d draws its own until the Station's 3D view lands.
   - Toolkit web parts: `engine/toolkit/src/<package>/<block>/web/index.tsx` exports `register(host)` and adapts its
     block to a kit face (reads the block's params and the run, hands the face plain values). The build
     gathers every built-in one into the bundle (`toolkit-web` in `scripts/build.ts`), `tsc` checks them with the page,
-    and their `*.test.ts` run with `npm test`; the page names no instrument kind.
+    and their `*.test.ts` run with `npm test`; the page names no instrument kind. An installed toolkit's part (#400):
+    `toolkit install` bundles it into `<toolkits>/<name>/web-dist/` (`bundle_web`, React and `@paperboatlab/ui` kept
+    external), the page server lists and serves it (`/__paperboat/toolkits`), and `toolkits.ts` loads it with the kit's
+    `loadWebParts` after the built-in ones (an installed kind replaces a built-in one of its name); `main.tsx` waits for
+    it before the first draw. The kit's loader takes only the page server's own files under that path. The page shares
+    its React and kit with the parts through an import map in `index.html` and an entry per shared module,
+    `dist/shared/<specifier>.js` (the kit's `sharedModules`, `WEB_PART_SHARED`), so the build splits (`dist/chunks/`).
+    A toolkit that fails to load is named in the console and its kinds draw as the fallback (`webParts.test.ts`).
   - `e2e/`: end to end (`npm run e2e`): the scratchpad station and the page server from `engine/build`, the built page in a
     headless Chromium over CDP (`harness.ts`): open a flow from a folder, edit it, save it, reopen it; bind params to a flow
     variable and to Julix's from the variable list, and run with them (`variables.test.ts`); Julix's variables with no
