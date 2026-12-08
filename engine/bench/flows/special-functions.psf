@@ -1,0 +1,723 @@
+{
+ "paperboat": 1,
+ "flow": {
+  "flow": "signal",
+  "nodes": [
+   {
+    "id": "sweep",
+    "type": "sine",
+    "pos": [
+     0,
+     0
+    ],
+    "params": {
+     "amplitude": 1.5,
+     "frequency": 0.4,
+     "offset": 1.6
+    }
+   },
+   {
+    "id": "bessel-j",
+    "type": "bessel",
+    "pos": [
+     0,
+     0
+    ],
+    "params": {
+     "order": 1.5,
+     "kind": "J"
+    }
+   },
+   {
+    "id": "bessel-y",
+    "type": "bessel",
+    "pos": [
+     0,
+     0
+    ],
+    "params": {
+     "order": 0,
+     "kind": "Y"
+    }
+   },
+   {
+    "id": "bessel-i",
+    "type": "bessel",
+    "pos": [
+     0,
+     0
+    ],
+    "params": {
+     "order": 2,
+     "kind": "I"
+    }
+   },
+   {
+    "id": "bessel-k",
+    "type": "bessel",
+    "pos": [
+     0,
+     0
+    ],
+    "params": {
+     "order": 1,
+     "kind": "K"
+    }
+   },
+   {
+    "id": "gamma",
+    "type": "gamma",
+    "pos": [
+     0,
+     0
+    ],
+    "params": {
+     "mode": "gamma"
+    }
+   },
+   {
+    "id": "lgamma",
+    "type": "gamma",
+    "pos": [
+     0,
+     0
+    ],
+    "params": {
+     "mode": "log"
+    }
+   },
+   {
+    "id": "digamma",
+    "type": "gamma",
+    "pos": [
+     0,
+     0
+    ],
+    "params": {
+     "mode": "digamma"
+    }
+   },
+   {
+    "id": "erf",
+    "type": "erf",
+    "pos": [
+     0,
+     0
+    ],
+    "params": {}
+   },
+   {
+    "id": "quantile",
+    "type": "distribution",
+    "pos": [
+     0,
+     0
+    ],
+    "params": {
+     "family": "normal",
+     "function": "quantile"
+    }
+   },
+   {
+    "id": "uniform",
+    "type": "distribution",
+    "pos": [
+     0,
+     0
+    ],
+    "params": {
+     "family": "uniform",
+     "function": "cdf",
+     "a": 0,
+     "b": 4
+    }
+   },
+   {
+    "id": "integrator",
+    "type": "integrator",
+    "pos": [
+     0,
+     0
+    ],
+    "params": {}
+   },
+   {
+    "id": "a",
+    "type": "matrix_constant",
+    "pos": [
+     0,
+     0
+    ],
+    "params": {
+     "values": "4 1 2; 1 5 3; 2 3 6"
+    }
+   },
+   {
+    "id": "b",
+    "type": "matrix_constant",
+    "pos": [
+     0,
+     0
+    ],
+    "params": {
+     "values": "1 0 2; 0 1 1; 3 2 1"
+    }
+   },
+   {
+    "id": "inverse",
+    "type": "inverse",
+    "pos": [
+     0,
+     0
+    ],
+    "params": {}
+   },
+   {
+    "id": "transpose",
+    "type": "transpose",
+    "pos": [
+     0,
+     0
+    ],
+    "params": {}
+   },
+   {
+    "id": "ata",
+    "type": "multiply",
+    "pos": [
+     0,
+     0
+    ],
+    "params": {}
+   },
+   {
+    "id": "solve",
+    "type": "solve",
+    "pos": [
+     0,
+     0
+    ],
+    "params": {}
+   },
+   {
+    "id": "det-a",
+    "type": "determinant",
+    "pos": [
+     0,
+     0
+    ],
+    "params": {}
+   },
+   {
+    "id": "det-inverse",
+    "type": "determinant",
+    "pos": [
+     0,
+     0
+    ],
+    "params": {}
+   },
+   {
+    "id": "det-ata",
+    "type": "determinant",
+    "pos": [
+     0,
+     0
+    ],
+    "params": {}
+   },
+   {
+    "id": "det-x",
+    "type": "determinant",
+    "pos": [
+     0,
+     0
+    ],
+    "params": {}
+   },
+   {
+    "id": "graph-bessel-j",
+    "type": "graph",
+    "pos": [
+     0,
+     0
+    ],
+    "params": {}
+   },
+   {
+    "id": "graph-bessel-y",
+    "type": "graph",
+    "pos": [
+     0,
+     0
+    ],
+    "params": {}
+   },
+   {
+    "id": "graph-bessel-i",
+    "type": "graph",
+    "pos": [
+     0,
+     0
+    ],
+    "params": {}
+   },
+   {
+    "id": "graph-bessel-k",
+    "type": "graph",
+    "pos": [
+     0,
+     0
+    ],
+    "params": {}
+   },
+   {
+    "id": "graph-gamma",
+    "type": "graph",
+    "pos": [
+     0,
+     0
+    ],
+    "params": {}
+   },
+   {
+    "id": "graph-lgamma",
+    "type": "graph",
+    "pos": [
+     0,
+     0
+    ],
+    "params": {}
+   },
+   {
+    "id": "graph-digamma",
+    "type": "graph",
+    "pos": [
+     0,
+     0
+    ],
+    "params": {}
+   },
+   {
+    "id": "graph-quantile",
+    "type": "graph",
+    "pos": [
+     0,
+     0
+    ],
+    "params": {}
+   },
+   {
+    "id": "graph-uniform",
+    "type": "graph",
+    "pos": [
+     0,
+     0
+    ],
+    "params": {}
+   },
+   {
+    "id": "graph-integrator",
+    "type": "graph",
+    "pos": [
+     0,
+     0
+    ],
+    "params": {}
+   },
+   {
+    "id": "graph-det-a",
+    "type": "graph",
+    "pos": [
+     0,
+     0
+    ],
+    "params": {}
+   },
+   {
+    "id": "graph-det-inverse",
+    "type": "graph",
+    "pos": [
+     0,
+     0
+    ],
+    "params": {}
+   },
+   {
+    "id": "graph-det-ata",
+    "type": "graph",
+    "pos": [
+     0,
+     0
+    ],
+    "params": {}
+   },
+   {
+    "id": "graph-det-x",
+    "type": "graph",
+    "pos": [
+     0,
+     0
+    ],
+    "params": {}
+   }
+  ],
+  "edges": [
+   {
+    "from": [
+     "sweep",
+     "y"
+    ],
+    "to": [
+     "bessel-j",
+     "u"
+    ]
+   },
+   {
+    "from": [
+     "sweep",
+     "y"
+    ],
+    "to": [
+     "bessel-y",
+     "u"
+    ]
+   },
+   {
+    "from": [
+     "sweep",
+     "y"
+    ],
+    "to": [
+     "bessel-i",
+     "u"
+    ]
+   },
+   {
+    "from": [
+     "sweep",
+     "y"
+    ],
+    "to": [
+     "bessel-k",
+     "u"
+    ]
+   },
+   {
+    "from": [
+     "sweep",
+     "y"
+    ],
+    "to": [
+     "gamma",
+     "u"
+    ]
+   },
+   {
+    "from": [
+     "sweep",
+     "y"
+    ],
+    "to": [
+     "lgamma",
+     "u"
+    ]
+   },
+   {
+    "from": [
+     "sweep",
+     "y"
+    ],
+    "to": [
+     "digamma",
+     "u"
+    ]
+   },
+   {
+    "from": [
+     "sweep",
+     "y"
+    ],
+    "to": [
+     "erf",
+     "u"
+    ]
+   },
+   {
+    "from": [
+     "sweep",
+     "y"
+    ],
+    "to": [
+     "uniform",
+     "u"
+    ]
+   },
+   {
+    "from": [
+     "erf",
+     "y"
+    ],
+    "to": [
+     "quantile",
+     "u"
+    ]
+   },
+   {
+    "from": [
+     "bessel-j",
+     "y"
+    ],
+    "to": [
+     "integrator",
+     "u"
+    ]
+   },
+   {
+    "from": [
+     "a",
+     "y"
+    ],
+    "to": [
+     "inverse",
+     "a"
+    ]
+   },
+   {
+    "from": [
+     "a",
+     "y"
+    ],
+    "to": [
+     "transpose",
+     "a"
+    ]
+   },
+   {
+    "from": [
+     "transpose",
+     "y"
+    ],
+    "to": [
+     "ata",
+     "a"
+    ]
+   },
+   {
+    "from": [
+     "a",
+     "y"
+    ],
+    "to": [
+     "ata",
+     "b"
+    ]
+   },
+   {
+    "from": [
+     "a",
+     "y"
+    ],
+    "to": [
+     "solve",
+     "a"
+    ]
+   },
+   {
+    "from": [
+     "b",
+     "y"
+    ],
+    "to": [
+     "solve",
+     "b"
+    ]
+   },
+   {
+    "from": [
+     "a",
+     "y"
+    ],
+    "to": [
+     "det-a",
+     "a"
+    ]
+   },
+   {
+    "from": [
+     "inverse",
+     "y"
+    ],
+    "to": [
+     "det-inverse",
+     "a"
+    ]
+   },
+   {
+    "from": [
+     "ata",
+     "y"
+    ],
+    "to": [
+     "det-ata",
+     "a"
+    ]
+   },
+   {
+    "from": [
+     "solve",
+     "x"
+    ],
+    "to": [
+     "det-x",
+     "a"
+    ]
+   },
+   {
+    "from": [
+     "bessel-j",
+     "y"
+    ],
+    "to": [
+     "graph-bessel-j",
+     "in"
+    ]
+   },
+   {
+    "from": [
+     "bessel-y",
+     "y"
+    ],
+    "to": [
+     "graph-bessel-y",
+     "in"
+    ]
+   },
+   {
+    "from": [
+     "bessel-i",
+     "y"
+    ],
+    "to": [
+     "graph-bessel-i",
+     "in"
+    ]
+   },
+   {
+    "from": [
+     "bessel-k",
+     "y"
+    ],
+    "to": [
+     "graph-bessel-k",
+     "in"
+    ]
+   },
+   {
+    "from": [
+     "gamma",
+     "y"
+    ],
+    "to": [
+     "graph-gamma",
+     "in"
+    ]
+   },
+   {
+    "from": [
+     "lgamma",
+     "y"
+    ],
+    "to": [
+     "graph-lgamma",
+     "in"
+    ]
+   },
+   {
+    "from": [
+     "digamma",
+     "y"
+    ],
+    "to": [
+     "graph-digamma",
+     "in"
+    ]
+   },
+   {
+    "from": [
+     "quantile",
+     "y"
+    ],
+    "to": [
+     "graph-quantile",
+     "in"
+    ]
+   },
+   {
+    "from": [
+     "uniform",
+     "y"
+    ],
+    "to": [
+     "graph-uniform",
+     "in"
+    ]
+   },
+   {
+    "from": [
+     "integrator",
+     "y"
+    ],
+    "to": [
+     "graph-integrator",
+     "in"
+    ]
+   },
+   {
+    "from": [
+     "det-a",
+     "det"
+    ],
+    "to": [
+     "graph-det-a",
+     "in"
+    ]
+   },
+   {
+    "from": [
+     "det-inverse",
+     "det"
+    ],
+    "to": [
+     "graph-det-inverse",
+     "in"
+    ]
+   },
+   {
+    "from": [
+     "det-ata",
+     "det"
+    ],
+    "to": [
+     "graph-det-ata",
+     "in"
+    ]
+   },
+   {
+    "from": [
+     "det-x",
+     "det"
+    ],
+    "to": [
+     "graph-det-x",
+     "in"
+    ]
+   }
+  ]
+ },
+ "run": {
+  "duration": 3.0,
+  "dt": 0.001,
+  "solver": "rk4"
+ }
+}

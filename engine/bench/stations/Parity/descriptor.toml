@@ -1,0 +1,10 @@
+# The parity fixtures' own station (#257): a linear plant and a model of maths-library calls (domain/parity.cpp).
+domain = "parity"
+import = ["signal", "math", "board"]
+
+[station]
+view = "graph"
+objects = [
+  { id = "plant-1", type = "linear-plant" },
+  { id = "maths-1", type = "maths-model" },
+]

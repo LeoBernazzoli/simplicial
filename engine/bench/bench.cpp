@@ -34,8 +34,10 @@
 #include "paperboat/toolkit/descriptor.hpp"
 #include "paperboat/toolkit/registry.hpp"
 
+#include "stations/MotorMSD/domain/motor_msd.hpp"
 #include "stations/MotorMSDLumped/domain/motor_msd_lumped.hpp"
 #include "stations/MotorMSDPID/domain/motor_msdpid.hpp"
+#include "stations/Parity/domain/parity.hpp"
 #include "numbers/numbers.hpp"
 
 namespace core = paperboat::core;
@@ -61,6 +63,9 @@ const std::vector<Fixture>& fixtures() {
       {"modelica-pid-numbers", "MotorMSDPID", "modelica-pid.psf", {"rk4", "rk45", "cvode"}, true},
       {"block-chain", "Blocks", "block-chain.psf", {"rk4", "rk45"}},
       {"discrete", "Blocks", "discrete.psf", {"rk4"}},
+      {"motor-msd", "MotorMSD", "motor-msd.psf", {"rk4", "rk45", "cvode"}},
+      {"parity-models", "Parity", "parity-models.psf", {"rk4", "rk45", "cvode"}},
+      {"special-functions", "Blocks", "special-functions.psf", {"rk4", "rk45"}},
   };
   return all;
 }
@@ -70,12 +75,16 @@ const tk::Registry& registry(bool numbers) {
     tk::Registry out = tk::builtins();
     motor_msd_lumped::register_motor_msd_lumped(out);
     motor_msdpid::register_motor_msdpid(out);
+    motor_msd::register_motor_msd(out);
+    parity::register_parity(out);
     return out;
   }();
   static const tk::Registry on_numbers = [] {
     tk::Registry out = tk::builtins();
     motor_msd_lumped_numbers::register_motor_msd_lumped(out);
     motor_msdpid_numbers::register_motor_msdpid(out);
+    motor_msd::register_motor_msd(out);
+    parity::register_parity(out);
     return out;
   }();
   return numbers ? on_numbers : values;
