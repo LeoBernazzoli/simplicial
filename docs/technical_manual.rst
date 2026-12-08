@@ -492,7 +492,8 @@ keeping the benchmark's WebAssembly digests. What it has done so far:
   arrays of doubles. The run fills a node's input array from its wires and writes its outputs into the node's
   output map in place, so a block further on, a monitor or a Values block reads them as before. Its derivatives and
   zero crossings go straight into the solver's and the event finder's arrays. Converted so far:
-  - Gain, Sum, Saturation, Absolute, Deadband, Arithmetic, Hypot and Wrap angle;
+  - Gain, Sum, Saturation, Absolute, Deadband, Arithmetic, Hypot, Wrap angle and Map range (its range inputs, when
+    wired, over its params: ``NumericStateless::on_ports`` reads which are);
   - every generator (``Generator``, the expression generators Step, Sine, Pulse…, and Clock);
   - the transfer-function family (Transfer function, Zero-pole-gain, Derivative: ``Lti`` and ``Designed``);
   - Integrator and PID;

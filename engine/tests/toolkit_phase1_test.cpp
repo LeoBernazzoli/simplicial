@@ -345,6 +345,10 @@ TEST_CASE("Math Toolkit: Additions") {
     CHECK(get_or(b->step(ctx, {{"u", 5.0}}), "y") == 50.0);
     CHECK(get_or(b->step(ctx, {{"u", 15.0}}), "y") == 100.0); // clamped
     CHECK(get_or(b->step(ctx, {{"u", -5.0}}), "y") == 0.0);   // clamped
+    // on numbers (#258): a wired range input over its param, an unwired one its param
+    CHECK(dynamic_cast<const NumericBlock*>(b.get()) != nullptr);
+    CHECK(get_or(b->step(ctx, {{"u", 5.0}, {"in_max", 20.0}}), "y") == 25.0);
+    CHECK(get_or(b->step(ctx, {{"u", 5.0}, {"in_min", 5.0}, {"in_max", 5.0}, {"out_min", 7.0}}), "y") == 7.0);
   }
 
   SECTION("math/lerp") {

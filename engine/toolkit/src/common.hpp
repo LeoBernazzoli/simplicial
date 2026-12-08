@@ -41,7 +41,17 @@ class NumericStateless : public NumericBlock {
   using Crossings = std::function<void(const Context&, std::span<const double> in, std::span<double> g)>;
   explicit NumericStateless(Fn fn, std::size_t count = 0, Crossings crossings = {})
       : fn_(std::move(fn)), count_(count), crossings_(std::move(crossings)) {}
-  void step_into(const Context& ctx, Ports ports) override { fn_(ctx, ports.in, ports.out); }
+  // One that reads which inputs are wired (an unwired one taking a param instead): `fn` on its Ports.
+  using PortsFn = std::function<void(const Context&, Ports ports)>;
+  static std::unique_ptr<NumericStateless> on_ports(PortsFn fn) {
+    auto block = std::make_unique<NumericStateless>(Fn{});
+    block->ports_fn_ = std::move(fn);
+    return block;
+  }
+  void step_into(const Context& ctx, Ports ports) override {
+    if (ports_fn_) ports_fn_(ctx, ports);
+    else fn_(ctx, ports.in, ports.out);
+  }
   bool stateless() const override { return true; }
   std::size_t zero_crossing_count() const override { return count_; }
   void zero_crossings_into(const Context& ctx, std::span<const double> in, std::span<double> g) const override {
@@ -50,6 +60,7 @@ class NumericStateless : public NumericBlock {
 
  private:
   Fn fn_;
+  PortsFn ports_fn_;
   std::size_t count_;
   Crossings crossings_;
 };

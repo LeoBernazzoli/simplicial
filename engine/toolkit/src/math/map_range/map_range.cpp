@@ -24,16 +24,21 @@ void add_map_range(Registry& registry) {
         double p_in_min = get_or(p, "in_min", 0.0), p_in_max = get_or(p, "in_max", 1.0);
         double p_out_min = get_or(p, "out_min", 0.0), p_out_max = get_or(p, "out_max", 100.0);
         bool clamp_val = get_or(p, "clamp", 0.0) != 0.0;
-        return std::make_unique<Stateless>([=](const Context&, const Values& in) {
-          double u = get_or(in, "u");
-          double in_lo = in.contains("in_min") ? get_or(in, "in_min") : p_in_min;
-          double in_hi = in.contains("in_max") ? get_or(in, "in_max") : p_in_max;
-          double out_lo = in.contains("out_min") ? get_or(in, "out_min") : p_out_min;
-          double out_hi = in.contains("out_max") ? get_or(in, "out_max") : p_out_max;
-          if (in_lo == in_hi) return Values{{"y", out_lo}};
+        // on numbers (#258): an unwired range input takes its param, as a Values block finds it absent
+        return NumericStateless::on_ports([=](const Context&, Ports ports) {
+          const auto in = ports.in;
+          const double u = in[0];
+          const double in_lo = ports.wired(1) ? in[1] : p_in_min;
+          const double in_hi = ports.wired(2) ? in[2] : p_in_max;
+          const double out_lo = ports.wired(3) ? in[3] : p_out_min;
+          const double out_hi = ports.wired(4) ? in[4] : p_out_max;
+          if (in_lo == in_hi) {
+            ports.out[0] = out_lo;
+            return;
+          }
           double t = (u - in_lo) / (in_hi - in_lo);
           if (clamp_val) t = std::clamp(t, 0.0, 1.0);
-          return Values{{"y", out_lo + t * (out_hi - out_lo)}};
+          ports.out[0] = out_lo + t * (out_hi - out_lo);
         });
       },
       "Maps u linearly from [in_min, in_max] to [out_min, out_max].",
