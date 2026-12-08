@@ -397,7 +397,7 @@ def deps_kind(station_dir: Path) -> str:
 
 def cmd_pack(station_dir: Path, out_path: Path, bundle: bool = False, native: str | None = None) -> dict:
     """Pack a station into a .pst. A C++ station carries its module, built now if it is missing or stale; with `native`
-    (why it runs natively: StationManager::native_reason, an FMU or a toolkit the build image lacks) it carries none,
+    (why it runs natively: StationManager::native_reason, a toolkit the build image lacks) it carries none,
     and PACKAGE.json says why."""
     if not station_dir.is_dir():
         return {"ok": False, "error": f"directory not found: {station_dir}"}

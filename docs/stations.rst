@@ -31,7 +31,7 @@ Paperboat (0.5.0 or newer, whose build image builds ABI 2), then try again*. Whe
 stop``; the new one starts when needed). Simplicial 0.2.0's ``pack`` builds no module: it packs a station without one
 as it is, and refuses a stale one, saying to rebuild it with ``scripts/build_station_module.sh``. A Python or Julia
 station packs as before. A C++ station that runs natively, for the same reasons its start does (below: a toolkit the
-build image doesn't carry, ``native`` in its ``station.toml``), packs with no module and builds none: ``PACKAGE.json``
+build image doesn't carry), packs with no module and builds none: ``PACKAGE.json``
 says why (``native``), and ``pack`` prints it (*no module: …*).
 
 **Starting a C++ station.** From Simplicial 0.3.0, ``paperboat run`` and ``open`` (and ``check``) run a C++ station in
@@ -56,11 +56,22 @@ installed. A station names its toolkits in ``station.toml`` (``toolkits = ["cont
 ``toolkit_requirements.toml`` or by its descriptor's imports; Simplicial and ``paperboat module toolkits`` read all
 three the same way, and ``paperboat module build`` refuses a name it doesn't know, listing those it does. ``check``
 and ``pack`` take the toolkits from the build image too: neither needs them installed unless the station runs
-natively. So does a station whose ``station.toml`` says why it has no module, ``native = "<why>"`` under
-``[station]``: Articula writes it for a station on its FMU path, whose FMU is native code (until that path goes,
-articula#186). A station that runs an FMU without that line (Articula 0.1.1's exports: an ``fmu/<name>.fmu``, or
-sources that load it from ``PAPERBOAT_FMU_DIR``) starts natively too. Either way the start says why, the station's hello carries it (``native``), and the page's run notch
+natively. The start says why, the station's hello carries it (``native``), and the page's run notch
 shows a *native* chip with the reason, naming the toolkit, in full under ⋯.
+
+A station that runs an FMU, from Articula's FMU path (an ``fmu/<name>.fmu``, or sources that load it from
+``PAPERBOAT_FMU_DIR``), doesn't start, check or pack: a station runs from its WebAssembly module, and an FMU is
+native code, which a module can't load. The FMU path is gone (articula#186), and Simplicial 0.3.0's native start
+for such a station with it. The refusal names the command that exports it again on the equations path, from the
+``.pst`` it came from::
+
+   it runs an FMU (fmu/MotorViz.fmu), which Simplicial doesn't run: a station runs from its WebAssembly module, and
+   an FMU is native code (articula#186). Export it again on the equations path, with Articula 0.4.0 or newer:
+   articula export --from-pst /home/me/stations/MotorViz.pst
+
+``articula export --from-pst`` reads the model from the package and writes the new ``.pst`` in its place, keeping
+the old one beside it. A ``native = "<why>"`` line in a ``station.toml`` (Articula 0.2.0 and 0.3.0 wrote it on that
+path) is read no more.
 
 **A station's numbers change once in 0.3.0.** A C++ station's runs now come from its module, built with wasi-libc's
 maths and without floating-point contraction (W1), where they came from the host's compiler and C library: the last
