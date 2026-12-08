@@ -744,7 +744,7 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
   const pages = station ? PAGES : PAGES.filter((p) => p !== "station");
   const hid = (p: Pane) => hidden[mode].includes(p);
   const toggle = (p: Pane, show = hid(p)) => setHidden((h) => ({ ...h, [mode]: show ? h[mode].filter((x) => x !== p) : [...h[mode], p] }));
-  // Focus mode (Ctrl Shift Enter, View › Focus mode; paperboat-ui#67): every drawer of every view mode collapses (the
+  // Focus mode (Ctrl Shift F, View › Focus mode; paperboat-ui#67): every drawer of every view mode collapses (the
   // Variables, Navigator's; Commander's Board drawer; Lookout's Station and Flow drawers), so a mode switched to is
   // focused too; the same key opens them again as they were. The rail and the bar stay.
   const drawers: PanelsHidden = Object.fromEntries(MODES.flatMap((m) => PANES[m].filter((p) => station || p !== "st").map((p) => [`${m}.${p}`, hidden[m].includes(p)])));

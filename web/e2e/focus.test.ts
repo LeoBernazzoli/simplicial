@@ -1,6 +1,7 @@
-// End to end: focus mode (paperboat-ui#67). With the focus on the Flow's canvas, Ctrl Shift Enter collapses every drawer
+// End to end: focus mode (paperboat-ui#67). With the focus on the Flow's canvas, Ctrl Shift F collapses every drawer
 // of every view mode (Navigator's Variables, Commander's Board drawer) while the page rail and the bar stay, View ›
-// Focus mode is checked, and the canvas never gets the key (no block added, none removed); a mode switched to is
+// Focus mode is checked, and the key does nothing else: the canvas never gets it (no block added, none removed), no
+// command sends the station or the page server anything, no menu, dialog or search opens; a mode switched to is
 // focused too. The same key opens them all again as they were, every panel at the same place and size.
 import assert from "node:assert/strict";
 import { spawn, type ChildProcess } from "node:child_process";
@@ -15,7 +16,7 @@ const BOXES = `[...document.querySelectorAll(".panel, .page-rail, .bay")].filter
   return { name: e.getAttribute("aria-label") ?? e.className, cls: e.className, x: r.x, y: r.y, w: r.width, h: r.height }; })`;
 const CTRL = 2, SHIFT = 8, ALT = 1;
 
-test("Ctrl Shift Enter on the canvas: every drawer collapses, in every view mode, and comes back as it was", { skip: missing, timeout: 180_000 }, async () => {
+test("Ctrl Shift F on the canvas: every drawer collapses, in every view mode, and comes back as it was", { skip: missing, timeout: 180_000 }, async () => {
   const tmp = fs.mkdtempSync(path.join(process.env.SIMPLICIAL_E2E_TMP ?? os.tmpdir(), "simplicial-e2e-focus-"));
   const folder = path.join(tmp, "work"), profile = path.join(tmp, "profile"), home = path.join(tmp, "home");
   fs.mkdirSync(home);
@@ -57,10 +58,18 @@ test("Ctrl Shift Enter on the canvas: every drawer collapses, in every view mode
     assert.ok(!hidden(before, "Variables"), "the Variables open to start");
     assert.ok(!(await focusChecked()));
 
+    // every command the page sends, whatever sent it: the station's messages and the page server's writes
+    await run(`(() => { window.sent = []; const send = WebSocket.prototype.send;
+      WebSocket.prototype.send = function (d) { window.sent.push("ws " + (String(d).match(/"type":"([^"]*)"/)?.[1] ?? String(d).slice(0, 60))); return send.call(this, d); };
+      const f = window.fetch; window.fetch = (u, o) => { if (o?.method && o.method !== "GET") window.sent.push(o.method + " " + u); return f(u, o); }; })()`);
     // on the canvas, as a person: its pane pressed, then the key
     await mouse(`document.querySelector(".react-flow__pane")`);
-    await key("Enter", "Enter", 13, CTRL | SHIFT);
+    await sleep(300);
+    await run(`window.sent.length = 0`);
+    await key("F", "KeyF", 70, CTRL | SHIFT);
     await sleep(900);
+    assert.deepEqual(await run<string[]>(`window.sent`), [], "no command sent anything");
+    assert.equal(await run<number>(`document.querySelectorAll('[role="dialog"], [role="menu"], .cm-search').length`), 0, "no dialog, menu or search");
     const on = await boxes();
     assert.ok(hidden(on, "Variables") && at(on, "Variables").w <= 40, "the Variables collapsed to their slim bar");
     assert.ok(await run<boolean>(`document.querySelector(".page-rail:not(.aside)")?.getBoundingClientRect().width > 40 && !!document.querySelector(".frame > .bar .menu-title")`), "the page rail and the bar stay");
@@ -79,7 +88,7 @@ test("Ctrl Shift Enter on the canvas: every drawer collapses, in every view mode
 
     // the same key: as it was, in Navigator and in Commander
     await mouse(`document.querySelector(".react-flow__pane")`);
-    await key("Enter", "Enter", 13, CTRL | SHIFT);
+    await key("F", "KeyF", 70, CTRL | SHIFT);
     await sleep(900);
     const after = await boxes();
     assert.deepEqual(after.map((b) => [b.name, b.cls]), before.map((b) => [b.name, b.cls]));

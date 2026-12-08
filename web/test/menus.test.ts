@@ -122,7 +122,7 @@ test("View › Sample times toggles the Flow's overlay, checked while it is on (
 
 test("View › Focus mode: checked while on, the key shown, no chord (the kit hears it ahead of the canvas)", () => {
   const off = find(registry(view, act), "view.focus");
-  assert.deepEqual([off.label, off.menu, off.shortcut, off.checked, off.chord], ["Focus mode", "view", "Ctrl Shift Enter", false, undefined]);
+  assert.deepEqual([off.label, off.menu, off.shortcut, off.checked, off.chord], ["Focus mode", "view", "Ctrl Shift F", false, undefined]);
   assert.equal(find(registry({ ...view, focus: true }, act), "view.focus").checked, true);
   calls.length = 0;
   off.run();

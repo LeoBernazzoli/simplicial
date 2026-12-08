@@ -129,8 +129,8 @@ export function registry(v: View, a: Do): Command[] {
     ] : []),
     { id: "view.console", label: "Console", menu: "view", group: "panels", shortcut: "Ctrl `", chord: { key: "`", ctrl: true }, checked: v.console, run: a.console },
     // the kit's focusCommand (paperboat-ui#67), spelt out: this file stays free of the kit's components. No chord: the kit's
-    // useFocusMode hears Ctrl Shift Enter itself, ahead of the canvas and the editors
-    { id: "view.focus", label: "Focus mode", menu: "view", group: "focus-mode", shortcut: "Ctrl Shift Enter", checked: v.focus, run: a.focus },
+    // useFocusMode hears Ctrl Shift F itself, ahead of the canvas and the editors
+    { id: "view.focus", label: "Focus mode", menu: "view", group: "focus-mode", shortcut: "Ctrl Shift F", checked: v.focus, run: a.focus },
     ...(["light", "dark", "system"] as Theme[]).map((t): Command => ({
       id: `view.theme.${t}`, label: t[0].toUpperCase() + t.slice(1), menu: "view", group: "theme", checked: v.theme === t, run: () => a.setTheme(t),
     })),

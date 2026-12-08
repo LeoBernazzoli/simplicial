@@ -240,7 +240,7 @@ on the Flow, Ctrl / comments it out instead. The ones you use most:
   mouse's back button): back to the app a morph came from.
 - Alt 1, Alt 2, Alt 3: the Station, Flow and Board pages; Alt M: the next view mode.
 - Ctrl Alt B: the Variables card; Ctrl J: the Board drawer (Commander); Ctrl \`: the Console.
-- Ctrl Shift Enter (Cmd Shift Enter on a Mac, View › Focus mode): **focus mode**, every drawer of every view mode
+- Ctrl Shift F (Cmd Shift F on a Mac, View › Focus mode): **focus mode**, every drawer of every view mode
   collapsed (the Variables; Commander's Board drawer; Lookout's Station and Flow drawers), the page rail and the bar as
   they are; the same key opens them again as they were. It works on the canvas too; Esc doesn't leave it.
 - On the Flow canvas, ``?`` lists what the pointer and the keys do there.
