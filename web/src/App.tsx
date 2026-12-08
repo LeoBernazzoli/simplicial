@@ -23,7 +23,7 @@ import type { FileEntry } from "@paperboatlab/ui/files";
 import { NeedsNotice, useNeeds, type NeedRow } from "@paperboatlab/ui/packages";
 import { ConnectHub, OpenFile, SaveFile, type Hub } from "@paperboatlab/ui/hub";
 import {
-  AppSwitcher, AskOpen, HubFiles, Morph, Start, useSettings, TypedPath, Unsaved, WorkspaceWell, baseName, fileMenu, hubCommands, openAnywhere, openElsewhere, recentFor, recentMenu, shell, switchItems, tilde, useOpening,
+  AppSwitcher, AskOpen, HubFiles, Morph, ServerGone, Start, useSettings, TypedPath, Unsaved, WorkspaceWell, baseName, fileMenu, hubCommands, openAnywhere, openElsewhere, recentFor, recentMenu, shell, switchItems, tilde, useOpening,
   type AppEntry, type Opening, type RecentEntry, type LoadedSettings, type SwitchItem, type Workspace,
 } from "@paperboatlab/ui/workspace";
 import { useEdgesState, useNodesState, useReactFlow, type FitViewOptions } from "@xyflow/react";
@@ -66,7 +66,7 @@ import { RunSettingsDialog } from "./RunSettingsDialog.tsx";
 import { Toolkits } from "./Toolkits.tsx";
 import {
   checkNeeds, clearRecent, listSubsystems, findStation, installPackage, openPackages, getRecent, getWorkspace, listedAt, listApps, listExamples, listHub, listHubs, listSessions, openInApp, copyExample, manageRuntimes, openExample, openInMalachite, packagePlan, readFlow, rootOf, writePss, pssFiles, settingsIO, type Served, setWorkspace,
-  installMissing, startStation, stationLog, stationStatus, stem, TYPES, writeFlow, type Finding, type HubEntry, type OpenedFile, type Place, type Root, type Status, type Which,
+  installMissing, PAGE_SERVER, startStation, stationLog, stationStatus, stem, TYPES, writeFlow, type Finding, type HubEntry, type OpenedFile, type Place, type Root, type Status, type Which,
 } from "./hubs.ts";
 import { apartNote, fromSearch, lookedList, movedNote, named, otherWay, startOf, startedNote, toSearch, versionNote, type Note } from "./stationLink.ts";
 import type { BoardLayout, Graph, RunSettings, StationFlow, StationFlow0, StationRef, SubsystemFile } from "./protocol.ts";
@@ -1058,6 +1058,8 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
   return (
     <div className={`win frame${still ? " still" : ""}${station ? "" : " nost"}${(["st", "fl", "bd"] as Pane[]).map((p) => (shut(p) ? ` hide-${p}` : "")).join("")}`} data-mode={mode}>
       <Morph app="simplicial" label="Simplicial" ready={booted} failed={!!startFailed && !installing} say="Starting the station" before={settled} />
+      {/* its server or its station another's now (their session stopped, another took the port): it says so (#395) */}
+      <ServerGone app="Simplicial" url={URL_ ? [PAGE_SERVER, URL_] : PAGE_SERVER} />
       <header ref={bar} className="bar">
         <span className="lk"><AppMark app="simplicial" size={26} idle paused={!booted} label="Simplicial" /><span className="wm">Simplicial</span></span>
         {booted && <>

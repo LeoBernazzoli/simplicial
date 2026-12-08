@@ -7,6 +7,7 @@
 #include <iostream>
 #include <mutex>
 #include <optional>
+#include <random>
 #include <stdexcept>
 #include <string>
 #include <string_view>
@@ -91,6 +92,28 @@ std::function<void()> g_restart_handler;
 
 }  // namespace
 
+const std::string& server_id() {
+  static const std::string id = [] {
+    // a restart's: taken, and out of the environment, so nothing this process starts (a station, a build) has it
+    if (const char* kept = std::getenv(kServerIdEnv); kept && *kept) {
+      std::string was = kept;
+#if defined(_WIN32)
+      _putenv_s(kServerIdEnv, "");
+#else
+      unsetenv(kServerIdEnv);
+#endif
+      return was;
+    }
+    std::random_device random;
+    std::string made;
+    static constexpr char kHex[] = "0123456789abcdef";
+    for (int i = 0; i < 4; ++i)
+      for (unsigned v = random(), b = 0; b < 8; ++b, v >>= 4) made += kHex[v & 15];
+    return made;
+  }();
+  return id;
+}
+
 void remember_args(int argc, char** argv) {
   std::vector<std::string> args;
   args.reserve(static_cast<std::size_t>(std::max(argc, 0)));
@@ -117,6 +140,12 @@ void exec_remembered_args() {
     args = g_restart_args;
   }
   if (args.empty()) return;
+  // the same server, started again: it keeps its id (server_id), so its pages carry on with it
+#if defined(_WIN32)
+  _putenv_s(kServerIdEnv, server_id().c_str());
+#else
+  setenv(kServerIdEnv, server_id().c_str(), 1);
+#endif
 #if defined(_WIN32)
   // The CLI keeps its station in a kill-on-close job: a process started here would die with the
   // CLI when it sees us exit. Ask it to start us again instead, so the rebuilt binary runs.
@@ -280,6 +309,7 @@ namespace {
 // What both main()s read before they start: the options, station.toml's [run] and the flow file. An exit code when
 // they can't be read.
 std::optional<int> start_up(int argc, char** argv, int default_port, Options& options, PageStart& start) {
+  server_id();  // before anything is started: a restart's id leaves the environment
   {
     std::lock_guard lock(g_restart_mutex);
     if (g_restart_args.empty()) {  // a host (remote.cpp) may have remembered its own command line first

@@ -206,6 +206,7 @@ Session::Session(std::unique_ptr<Page> page, Send send, Remote remote, Live live
                 {"protocol", "paperboat/0"},
                 {"engine", s.info.engine},
                 {"version", PAPERBOAT_VERSION},
+                {"server", server_id()},  // who it is, new each start: a page on another start's stops (simplicial#395)
                 {"station", parts.station_view},
                 {"run", settings_json(s.info.run)},
                 {"flows", parts.flows}};  // the flow types a sheet may be (#9)

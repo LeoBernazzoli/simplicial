@@ -52,7 +52,7 @@ test("Open example: the server's list (none when it fails), and open posts the i
     await assert.rejects(openExample(ex.id), /simplicial is not installed/);
     assert.equal(asked[1][0], "/__paperboat/example/open?id=simplicial%2F09-modular-synth-cpp");
     assert.equal(asked[1][1]?.method, "POST");
-    assert.equal((asked[1][1]?.headers as Record<string, string>)["X-Paperboat-Page"], "1");
+    assert.equal(new Headers(asked[1][1]?.headers).get("X-Paperboat-Page"), "1");
     globalThis.fetch = (async () => { throw new Error("no server"); }) as typeof fetch;
     assert.deepEqual(await listExamples(), []);
   } finally {
@@ -72,6 +72,6 @@ test("settings: the flush sends the picks not yet written as a keepalive POST th
   assert.equal(sent[0].url, "/__paperboat/settings");
   assert.equal(sent[0].init.method, "POST");
   assert.equal(sent[0].init.keepalive, true, "outlives the page");
-  assert.equal((sent[0].init.headers as Record<string, string>)["X-Paperboat-Page"], "1");
+  assert.equal(new Headers(sent[0].init.headers).get("X-Paperboat-Page"), "1");
   assert.equal(sent[0].init.body, '{"theme":"dark"}');
 });

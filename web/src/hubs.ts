@@ -3,7 +3,7 @@
 // `paperboat hub list --json` (Malachite's command: no Malachite, no hub); a workspace's tree and its .psf files from
 // /__paperboat/hub/files and /hub/file, by `hub=<id>` or `folder=<absolute path>` (engine/core/src/serve.cpp). The
 // store every Paperboat app shares (recent.json, settings.json under $PAPERBOAT_HOME) is read and written there too.
-import type { AppEntry, AppSession, RecentStore, SettingsIO, Workspace } from "@paperboatlab/ui/workspace";
+import { serverFetch, type AppEntry, type AppSession, type RecentStore, type SettingsIO, type Workspace } from "@paperboatlab/ui/workspace";
 import type { FileEntry } from "@paperboatlab/ui/files";
 import { PLACE_NAMES, type Hub, type HubPlace } from "@paperboatlab/ui/hub";
 import type { Example } from "@paperboatlab/ui";
@@ -63,8 +63,13 @@ export const toEntries = (rows: readonly Row[]): HubEntry[] =>
 /** The file's name in the bar and Save as: "a/b/pendulum.psf" → "pendulum". */
 export const stem = (path: string) => path.slice(path.lastIndexOf("/") + 1).replace(/\.psf$/i, "");
 
+/** What the page asks of its own server: that server only (the kit's serverFetch). One that took its port after it
+ *  stopped (another session's, another Paperboat home's) is asked nothing, and the window says so (ServerGone, #395). */
+export const PAGE_SERVER = "/";
+const served = (url: string, init?: RequestInit) => serverFetch(url, { cache: "no-store", ...init }, PAGE_SERVER);
+
 async function ask(url: string, init?: RequestInit): Promise<Response> {
-  const r = await fetch(url, { cache: "no-store", ...init });
+  const r = await served(url, init);
   if (!r.ok) throw new Error((await r.text()).trim() || `${r.status}`);
   return r;
 }
@@ -135,7 +140,7 @@ export const openPackages = async () => void (await ask("/__paperboat/launcher?p
  *  says so on every row. Null when it can't be asked (the page has no server of its own), and the page says nothing. */
 export async function checkNeeds(needs: Need[]): Promise<NeedCheck[] | { refused: string } | null> {
   try {
-    const r = await fetch("/__paperboat/package/check", { cache: "no-store", ...page(needs) });
+    const r = await served("/__paperboat/package/check", page(needs));
     if (r.status === 502) return { refused: (await r.text()).trim() || "paperboat package check failed" };
     if (!r.ok) return null;
     const rows = (await r.json()) as NeedCheck[];
@@ -200,7 +205,7 @@ export async function listExamples(): Promise<Example[]> {
  *  One of a package you don't have (paperboat#296): it throws the CLI's words with `install` ({package, version,
  *  command}), which the kit's installOffer reads. */
 export async function openExample(id: string, to?: string): Promise<void> {
-  const r = await fetch(`/__paperboat/example/open?${new URLSearchParams({ id, ...(to ? { to } : {}) })}`, { cache: "no-store", ...page() });
+  const r = await served(`/__paperboat/example/open?${new URLSearchParams({ id, ...(to ? { to } : {}) })}`, page());
   if (r.status === 409) {
     const j = (await r.json()) as { error?: string; install?: unknown };
     throw Object.assign(new Error(j.error ?? `${id} is in a package you don't have`), { install: j.install });
@@ -233,7 +238,7 @@ export const settingsIO: SettingsIO = {
   get: async () => (await ask("/__paperboat/settings")).json(),
   put: async (patch) => (await ask("/__paperboat/settings", page(patch))).json(),
   // the page going (a morph, a close): what is picked and not yet written, in a request that outlives the page
-  flush: (patch) => void fetch("/__paperboat/settings", { ...page(patch), keepalive: true }).catch(() => {}),
+  flush: (patch) => void served("/__paperboat/settings", { ...page(patch), keepalive: true }).catch(() => {}),
   watch: (on) => {
     let live = true, rev = -1;
     void (async () => {

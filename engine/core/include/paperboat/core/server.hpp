@@ -94,6 +94,14 @@ using PageMaker = std::function<std::unique_ptr<Page>(const PageStart&)>;
 // (from the page's catalog) and restart, serving `pages`' pages.
 int main(const PageMaker& pages, int argc, char** argv, int default_port);
 
+// Who this server is (simplicial#395, the kit's ServerHello): a new id each time the process starts, the same after a
+// restart (`station.restart` starts the same command again with it in kServerIdEnv). A station says it in its hello
+// (`server`), and every HTTP answer carries it (kServerHeader); a request that names another id is refused (409), so a
+// page whose server stopped never reaches the one that took its port (another session's, another Paperboat home's).
+const std::string& server_id();
+inline constexpr const char* kServerIdEnv = "PAPERBOAT_SERVER_ID";
+inline constexpr const char* kServerHeader = "X-Paperboat-Server";
+
 // Remember the process command line so `station.restart` can relaunch the same command.
 void remember_args(int argc, char** argv);
 void remember_args(std::vector<std::string> args);
