@@ -335,10 +335,36 @@ def built_too_old(station_dir: Path, found: tuple[Path, dict] | str | None, min_
         return found
     abi, image = built.get("abi"), built.get("build_image")
     if isinstance(abi, int) and not isinstance(abi, bool) and 1 <= abi < min_abi:  # 0: not a module, as check_module says
-        return (f"Paperboat's build image ({image or 'unnamed'}) built {station_dir.name}'s module for ABI {abi}, older "
-                f"than this engine's {min_abi}, and builds it so each time: this Paperboat is too old for this Simplicial. "
-                f"Install a newer Paperboat (one whose build image builds ABI {min_abi}), then try again")
+        said = (f"Paperboat's build image ({image or 'unnamed'}) built {station_dir.name}'s module for ABI {abi}, older "
+                f"than this engine's {min_abi}")
+        cli, daemon = paperboat_versions()
+        if cli and daemon and daemon != cli:
+            # the daemon builds it, with its own image: one left running by an upgrade (paperboat's QA 0.5.0, B1) is old
+            return (f"{said}: paperboatd {daemon} still runs, not the Paperboat {cli} installed, and builds with its own "
+                    f"image. Stop it with: paperboat daemon stop (the new one starts when needed), then try again")
+        return (f"{said}, and builds it so each time: this Paperboat is too old for this "
+                f"Simplicial. Install a newer Paperboat ({MIN_PAPERBOAT} or newer, whose build image builds ABI {min_abi}), "
+                f"then try again")
     return found
+
+
+# The oldest Paperboat this Simplicial runs C++ stations with (StationManager::kMinPaperboat)
+MIN_PAPERBOAT = "0.5.0"
+
+
+def paperboat_versions() -> tuple[str, str]:
+    """The paperboat CLI's version and its running daemon's (`paperboat about --json`, which starts no daemon), each
+    empty when unknown: no CLI, or no daemon running. The daemon builds a station's module, with its build image."""
+    try:
+        proc = subprocess.run([paperboat_cli(), "about", "--json"], capture_output=True, text=True, timeout=30)
+        about = json.loads(proc.stdout) if proc.returncode == 0 else {}
+    except (OSError, ValueError, subprocess.SubprocessError):
+        return "", ""
+    if not isinstance(about, dict):
+        return "", ""
+    daemon = about.get("daemon") if isinstance(about.get("daemon"), dict) else {}
+    cli, version = about.get("paperboat"), daemon.get("version")
+    return (cli if isinstance(cli, str) else ""), (version if isinstance(version, str) else "")
 
 
 def cmd_module(station_dir: Path, build: bool) -> dict:

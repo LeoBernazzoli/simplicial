@@ -1429,16 +1429,14 @@ int StationManager::run_station(const fs::path& path_or_domain, const StationRun
   // The optional toolkits it declares (toolkit_requirements.toml, its descriptor's imports): one not installed
   // fails here, named, before a build fails on it in CMake's output, and the page offers to install it. A C++ station
   // whose module links them from Paperboat's build image (paperboat#392) needs none installed: it starts from its module.
-  bool needs_toolkit = false;  // an optional one
   std::string native_why;      // why a C++ station runs natively, not from its module (native_reason): its page says so
   if (!is_prebuilt_wb) {
     fs::path root = toolkit::find_repo_root(dir);
     if (root.empty()) root = toolkit::find_repo_root();
     for (const auto& t : toolkit::list_toolkits(root, dir)) {
-      if (t.required && !t.builtin) needs_toolkit = true;
       if (t.required && !t.installed) start.missing.push_back(t.name);
     }
-    if (kind == StationKind::Cpp && (needs_toolkit || !manifest.native.empty())) native_why = native_reason(dir, manifest);
+    if (kind == StationKind::Cpp) native_why = native_reason(dir, manifest);
     const bool from_image = kind == StationKind::Cpp && native_why.empty() && dir.filename() != "scratchpad";
     if (from_image) start.missing.clear();
     if (!start.missing.empty()) {
@@ -1455,8 +1453,8 @@ int StationManager::run_station(const fs::path& path_or_domain, const StationRun
     // A C++ station runs in Paperboat's station host from its module (paperboat#301): nothing is compiled here, and
     // only a missing or stale module needs the build image, which links the optional toolkits it needs (paperboat#392).
     // The engine's own scratchpad (a checkout's) stays native, and so does a station with a reason (native_reason): an
-    // optional toolkit the build image doesn't carry, or its station.toml's `native` (Articula's FMU path, until
-    // articula#186). It gets that reason (kNativeEnv), says it in its hello, and the run notch shows it.
+    // optional toolkit the build image doesn't carry, its station.toml's `native` (Articula's FMU path, until
+    // articula#186), or an FMU it runs with no such marker (Articula 0.1.1's exports). It gets that reason (kNativeEnv), says it in its hello, and the run notch shows it.
     const bool native = is_prebuilt_wb || dir.filename() == "scratchpad" || !native_why.empty();
     std::vector<std::string> args;
     fs::path run_cwd = dir;
@@ -1983,14 +1981,16 @@ CheckResult StationManager::check_station(const fs::path& path, bool fast, const
     return fail(step_manifest, "declared golden file missing: " + (dir / manifest.golden).string());
   }
 
-  // Check required toolkits
+  // Check required toolkits (load_toolkit_requirements: station.toml's, toolkit_requirements.toml's, the descriptor's).
+  // A C++ station that runs from its module takes them from Paperboat's build image (paperboat#392), as its start does:
+  // none need be installed here. Natively (native_reason, or no station host for a full check), they must be.
   std::vector<std::string> required_toolkits;
-  for (const auto& tk : manifest.toolkits) {
-    if (tk != "__all__") add_unique(required_toolkits, tk);
-  }
   const auto known = toolkit::list_toolkits(repo_root);
   for (const auto& r : toolkit::load_toolkit_requirements(dir, known)) add_unique(required_toolkits, r);
+  const bool from_image = manifest.language == "cpp" && !required_toolkits.empty() && fs::is_regular_file(dir / "main.cpp") &&
+                          (fast || !station_host().empty()) && native_reason(dir, manifest).empty();
   for (const auto& tk : required_toolkits) {
+    if (from_image) break;
     const fs::path tk_dir = toolkit::toolkit_dir(repo_root, tk);
     if (!fs::is_regular_file(tk_dir / "toolkit.toml")) {
       res.missing_toolkits.push_back(tk);
@@ -2351,9 +2351,10 @@ CheckResult StationManager::check_station(const fs::path& path, bool fast, const
     res.golden_ok = true;
   } else {
     fs::path golden_script = repo_root / "protocol" / "golden.py";
-    auto golden_res = ProcessRunner::run_sync(
-        {py_env.python_bin.string(), golden_script.string(), dir.string()},
-        repo_root, py_env.env, std::chrono::milliseconds(30000));
+    std::vector<std::string> golden_cmd = {py_env.python_bin.string(), golden_script.string(), dir.string()};
+    // what the smoke test ran: a C++ station's module in the station host, or its native build
+    if (manifest.language == "cpp") golden_cmd.insert(golden_cmd.end(), {"--command", nlohmann::json(host.command).dump()});
+    auto golden_res = ProcessRunner::run_sync(golden_cmd, repo_root, py_env.env, std::chrono::milliseconds(30000));
 
     step_golden.duration_seconds = seconds_since(t_start);
 
@@ -2437,11 +2438,70 @@ fs::path StationManager::station_host() {
   return {};
 }
 
+// The FMU a station runs, named for a person ("fmu/<name>.fmu"), or empty: one in its fmu/ folder, or the one its
+// sources load from PAPERBOAT_FMU_DIR (what Articula's export builds natively with)
+std::string StationManager::fmu_of(const fs::path& dir) {
+  std::error_code ec;
+  if (fs::is_directory(dir / "fmu", ec))
+    for (const auto& e : fs::directory_iterator(dir / "fmu", ec))
+      if (e.path().extension() == ".fmu") return "fmu/" + e.path().filename().string();
+  std::vector<fs::path> sources = {dir / "main.cpp"};
+  if (fs::is_directory(dir / "domain", ec))
+    for (const auto& e : fs::recursive_directory_iterator(dir / "domain", ec))
+      if (e.is_regular_file(ec)) sources.push_back(e.path());
+  for (const auto& f : sources) {
+    std::ifstream in(f);
+    const std::string text((std::istreambuf_iterator<char>(in)), {});
+    if (text.find("PAPERBOAT_FMU_DIR") != std::string::npos) return "the one its sources load from PAPERBOAT_FMU_DIR";
+  }
+  return {};
+}
+
+std::string StationManager::paperboat_version() {
+  fs::path cli;
+  if (const char* bin = std::getenv("PAPERBOAT_BIN"); bin && *bin) cli = fs::path(bin).has_parent_path() ? fs::path(bin) : on_path(bin);
+  else cli = on_path(kPaperboat);
+  std::error_code ec;
+  if (cli.empty() || !fs::is_regular_file(cli, ec)) return {};
+  const auto r = ProcessRunner::run_sync({cli.string(), "--version"}, {}, {}, std::chrono::seconds(20));
+  if (!r.ok()) return {};
+  // "paperboat 0.4.0" or "paperboat 0.5.0-dev": its last word
+  std::string line = r.stdout_text.substr(0, r.stdout_text.find('\n'));
+  while (!line.empty() && std::isspace(static_cast<unsigned char>(line.back()))) line.pop_back();
+  const auto space = line.rfind(' ');
+  return space == std::string::npos ? line : line.substr(space + 1);
+}
+
+bool StationManager::at_least(std::string_view version, std::string_view minimum) {
+  // x.y.z against x.y.z: a pre-release (0.5.0-dev, a build of what becomes 0.5.0) counts as its release
+  const auto numbers = [](std::string_view v) {
+    std::array<long, 3> n{0, 0, 0};
+    for (std::size_t i = 0; i < n.size() && !v.empty(); ++i) {
+      std::size_t used = 0;
+      while (used < v.size() && std::isdigit(static_cast<unsigned char>(v[used]))) ++used;
+      if (used == 0) break;
+      n[i] = std::stol(std::string(v.substr(0, used)));
+      v.remove_prefix(used);
+      if (v.empty() || v.front() != '.') break;
+      v.remove_prefix(1);
+    }
+    return n;
+  };
+  return numbers(version) >= numbers(minimum);
+}
+
 StationManager::HostCommand StationManager::host_command(const fs::path& dir, const StationManifest& manifest, bool build,
                                                          const std::function<void(std::string_view line)>& said) {
   HostCommand out;
   const fs::path host = station_host();
   if (host.empty()) {
+    // a Paperboat older than this Simplicial's minimum has none (0.4.0): too old, not missing
+    const std::string version = paperboat_version();
+    if (!version.empty() && !at_least(version, kMinPaperboat)) {
+      out.error = "Paperboat " + version + " is too old for this Simplicial, which runs a C++ station in Paperboat's station host "
+                  "(paperboat-station): install Paperboat " + std::string(kMinPaperboat) + " or newer";
+      return out;
+    }
     out.error = "a C++ station runs in Paperboat's station host (paperboat-station), and it isn't installed: install Paperboat "
                 "(or set PAPERBOAT_STATION to it)";
     return out;
@@ -2472,6 +2532,10 @@ StationManager::HostCommand StationManager::host_command(const fs::path& dir, co
 
 std::string StationManager::native_reason(const fs::path& dir, const StationManifest& manifest) {
   if (!manifest.native.empty()) return manifest.native;
+  // An FMU it runs (Articula 0.1.1's exports, which have no `native`): its binary is native code, which no module can load
+  if (const auto fmu = fmu_of(dir); !fmu.empty())
+    return "It runs natively, not from its module: it runs an FMU (" + fmu + "), whose binary is native code that a module "
+           "can't load";
   fs::path root = toolkit::find_repo_root(dir);
   if (root.empty()) root = toolkit::find_repo_root();
   std::vector<std::string> needs;  // the optional toolkits it needs

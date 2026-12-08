@@ -113,9 +113,11 @@ jobs:
           repository: paperboatlab/paperboat-examples
           ref: 45c6fb92b07c12c88bafd79f5e8beb62be27e7fd  # dev with the cart-pole's expected.json, as paperboat's images.yml
           path: examples
-          sparse-checkout: simplicial/02-cart-pole-cpp
+          sparse-checkout: |
+            simplicial/02-cart-pole-cpp
+            simplicial/08-air-hockey-tracker-cpp
       - name: Toolkits in a station's module
-        run: scripts/test_wasm_toolkits.sh examples/simplicial/02-cart-pole-cpp
+        run: scripts/test_wasm_toolkits.sh examples/simplicial/02-cart-pole-cpp examples/simplicial/08-air-hockey-tracker-cpp
 
   # QA's stations (engine/bench/stations) in Paperboat's station host (paperboat#301), started by simplicial-engine run
   # as a user starts them, headless and live, with the module's own results (identity.txt) bit for bit: this engine as

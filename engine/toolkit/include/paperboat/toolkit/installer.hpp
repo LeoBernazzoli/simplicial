@@ -142,8 +142,9 @@ std::filesystem::path sdk_dir();
 std::vector<ToolkitEntry> parse_toolkits_manifest(std::string_view toml_text);
 std::vector<ToolkitEntry> load_toolkits_manifest(const std::filesystem::path& manifest_path);
 
-// Toolkit names required by a station folder (from toolkit_requirements.toml, toolkits.toml,
-// or descriptor.toml imports/templates matching known external toolkits).
+// Toolkit names required by a station folder: its station.toml's `toolkits` (or `toolkit`), toolkit_requirements.toml
+// (`toolkits`, `required`) and descriptor.toml's imports and templates, those of the `known` external toolkits (any,
+// when `known` is empty). The one reader of a station's toolkits, as paperboat's `module toolkits` reads them.
 std::vector<std::string> load_toolkit_requirements(const std::filesystem::path& station_dir,
                                                    const std::vector<ToolkitEntry>& known = {});
 

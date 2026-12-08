@@ -314,7 +314,9 @@ Simplicial's station host and JulixBase.jl both run (`simplicial#256
   is loaded at run time. ``STATION_TOOLKITS`` names them (``control;opencv``), and the module build finds each in
   ``STATION_TOOLKIT_DIRS``, then the SDK's ``toolkits/``, with the toolkits it needs (control brings
   optimization); an entry that isn't a name is a library, linked as it is. The station's ``main.cpp`` registers
-  them as a native station does (``control::register_control(r)``). They are built against an installed SDK, the
+  them as a native station does (``control::register_control(r)``), and sees ``PAPERBOAT_HAS_<TOOLKIT>`` (``=1``)
+  for each one linked by name, as its native ``CMakeLists.txt`` defines it (example 08 takes its OpenCV path by
+  ``PAPERBOAT_HAS_OPENCV``). They are built against an installed SDK, the
   way an installed Simplicial builds a toolkit as a plugin, but static, by ``engine/cmake/toolkit_module/``
   (installed with the SDK):
 

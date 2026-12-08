@@ -8,6 +8,9 @@ example's result fails here. Every message is also checked against the protocol 
     python3 protocol/golden.py parts-cpp       # some of them
     python3 protocol/golden.py --examples DIR  # default: $PAPERBOAT_EXAMPLES_DIR, else ../paperboat-examples
                                                # (a checkout of it means its simplicial/ folder)
+    python3 protocol/golden.py DIR --command '["paperboat-station", "--module", …]'
+                                               # a C++ station run as given (simplicial check: its module in
+                                               # the station host, as it starts), not its build/<run>
 
 expected.json: {"run": "build/paperboat-parts" | "station.py" | "station.jl", "status": "done",
                 "signals": {"node": value | [value, tolerance]},   # the node's last number
@@ -40,7 +43,7 @@ SCHEMA = json.loads((ROOT / "protocol" / "schema" / "paperboat-0.schema.json").r
 TO_UI = Validator(SCHEMA)
 
 
-def run(example: Path, expected: dict) -> list[str]:
+def run(example: Path, expected: dict, command: list[str] | None = None) -> list[str]:
     target = expected.get("run")
     if not target and (example / "station.toml").exists():
         try:
@@ -52,9 +55,13 @@ def run(example: Path, expected: dict) -> list[str]:
             target = data.get("station", {}).get("run")
         except Exception:
             pass
-    if not target:
+    if command:
+        cmd, env = [*command, "--run"], os.environ
+        if "duration" in expected:
+            cmd += ["--duration", str(expected["duration"])]
+    elif not target:
         return ["no run target specified in expected.json or station.toml"]
-    if target.endswith((".py", ".jl")):
+    elif target.endswith((".py", ".jl")):
         # A Julia or Python station: the engine serves it, its code in a runtime from paperboatd.
         engine = os.environ.get("PAPERBOAT_ENGINE") or next(
             (str(p) for p in (ROOT / "engine" / "build" / "tools" / "simplicial-engine", ROOT / "bin" / "simplicial-engine") if p.exists()),
@@ -106,6 +113,13 @@ def run(example: Path, expected: dict) -> list[str]:
 def main() -> None:
     global EXAMPLES
     args = sys.argv[1:]
+    command = None
+    if "--command" in args:
+        i = args.index("--command")
+        command = json.loads(args[i + 1])
+        if not isinstance(command, list) or not command or not all(isinstance(a, str) for a in command):
+            sys.exit("--command takes a JSON list of strings: the program and its arguments")
+        args = args[:i] + args[i + 2:]
     if "--examples" in args:
         i = args.index("--examples")
         EXAMPLES = Path(args[i + 1]).resolve()
@@ -128,7 +142,7 @@ def main() -> None:
             failed += 1
             continue
         expected = json.loads((example / "expected.json").read_text())
-        problems = run(example, expected)
+        problems = run(example, expected, command)
         print(f"{'ok  ' if not problems else 'FAIL'} {display_name}" + "".join(f"\n      {p}" for p in problems), flush=True)
         failed += bool(problems)
     print("PASS" if not failed else f"{failed} failed")

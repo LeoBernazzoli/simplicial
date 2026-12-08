@@ -2,7 +2,8 @@
 # under domain/ and every .c there, compiled as C (#346: a Modelica external function's C sources), against the engine's run core (PAPERBOAT_ENGINE_DIR, this checkout's by default, or an installed
 # WebAssembly SDK, PAPERBOAT_SDK). Configure
 # with wasi-sdk's toolchain; scripts/build_station_module.sh does it all. The station's own CMakeLists.txt is for
-# its native program and isn't read.
+# its native program and isn't read; the module defines PAPERBOAT_HAS_<TOOLKIT> for each toolkit it links, as that
+# file does.
 cmake_minimum_required(VERSION 3.25)
 project(paperboat_station_module LANGUAGES C CXX)
 
@@ -81,3 +82,9 @@ endforeach()
 file(GLOB_RECURSE domain_sources CONFIGURE_DEPENDS "${STATION_DIR}/domain/*.cpp" "${STATION_DIR}/domain/*.c")
 paperboat_add_station_module(station_module STATION_DIR "${STATION_DIR}" SOURCES "${STATION_DIR}/main.cpp" ${domain_sources} INCLUDE_DIRS "${STATION_DIR}"
                              TOOLKITS ${_pb_toolkit_libs} TOOLKIT_ABOUT ${_pb_toolkit_about})
+# PAPERBOAT_HAS_<TOOLKIT> for each toolkit linked by name, as a station's native CMakeLists.txt defines it for the
+# toolkits it finds (example 08 takes its OpenCV path by PAPERBOAT_HAS_OPENCV)
+foreach(t IN LISTS _pb_toolkit_names)
+  string(TOUPPER "${t}" _pb_upper)
+  target_compile_definitions(station_module PRIVATE "PAPERBOAT_HAS_${_pb_upper}=1")
+endforeach()

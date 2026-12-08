@@ -633,8 +633,9 @@ namespace {
 // build image does and prints the module's path; with --json, the result is JSON on stdout and nothing goes to stderr.
 // A failure is "paperboat: <why>" on stderr, or {"error": <why>} on stdout with --json. Each call is logged; with `mode`
 // "no-podman" it refuses as paperboat does with neither podman nor docker. `module toolkits` (paperboat#392) says the
-// station links none, and isn't logged.
-fs::path fake_paperboat(const fs::path& dir, const std::string& mode, int abi = 2) {
+// station links none, and isn't logged; nor is `about --json`, which gives the CLI as 0.5.0 and its daemon as `daemon`
+// (none running when empty).
+fs::path fake_paperboat(const fs::path& dir, const std::string& mode, int abi = 2, const std::string& daemon = "") {
   fs::create_directories(dir);
   const fs::path bin = dir / "paperboat";
   std::ofstream(bin) << "#!/usr/bin/env python3\n"
@@ -643,6 +644,8 @@ fs::path fake_paperboat(const fs::path& dir, const std::string& mode, int abi = 
                         "import package_station as p\n"
                         "if sys.argv[1:3] == ['module', 'toolkits']:  # what a module links (paperboat#392): no toolkit here\n"
                         "    print(json.dumps({'toolkits': []})); sys.exit(0)\n"
+                        "if sys.argv[1:3] == ['about', '--json']:\n"
+                        "    print(json.dumps({'paperboat': '0.5.0', 'daemon': " << (daemon.empty() ? std::string("None") : "{'version': '" + daemon + "'}") << "})); sys.exit(0)\n"
                         "open(" << nlohmann::json((dir / "calls.txt").string()).dump() << ", 'a').write(' '.join(sys.argv[1:]) + '\\n')\n"
                         "as_json = '--json' in sys.argv\n"
                         "def fail(why):\n"
@@ -772,8 +775,21 @@ TEST_CASE("pack builds a C++ station's missing or stale module through paperboat
   CHECK_THAT(too_old, ContainsSubstring("for ABI 1, older than this engine's 2"));
   CHECK_THAT(too_old, ContainsSubstring("this Paperboat is too old"));
   CHECK_THAT(too_old, ContainsSubstring("Install a newer Paperboat"));
+  CHECK_THAT(too_old, ContainsSubstring("0.5.0 or newer"));
   CHECK_THAT(too_old, !ContainsSubstring("rebuild it"));
   CHECK(lines_of(root / "released" / "calls.txt").size() == 1);  // built once
+
+  // the same with Paperboat 0.5.0 installed and an older paperboatd still running (left by an upgrade, paperboat's QA
+  // 0.5.0, B1): it built the module with its own image, so the fix is to stop it, not a newer Paperboat
+  const fs::path stale = fake_paperboat(root / "stale", "build", 1, "0.4.0");
+  fs::remove_all(src / "build-wasm");
+  const auto stale_daemon = pack_with(stale, src, pkg);
+  CHECK(stale_daemon["ok"] == false);
+  const std::string restart = stale_daemon["error"].get<std::string>();
+  CHECK_THAT(restart, ContainsSubstring("paperboatd 0.4.0 still runs, not the Paperboat 0.5.0 installed"));
+  CHECK_THAT(restart, ContainsSubstring("paperboat daemon stop"));
+  CHECK_THAT(restart, !ContainsSubstring("Install a newer Paperboat"));
+  CHECK(lines_of(root / "stale" / "calls.txt").size() == 1);
 
   // a Python station with a main.cpp isn't built: as before
   fs::remove(pkg, ec);
@@ -942,6 +958,17 @@ TEST_CASE("a C++ station starts in paperboat-station from its module: a current 
   ::unsetenv("PAPERBOAT_STATION");
   CHECK(start(root / "no-such-paperboat") != 0);
   CHECK_THAT(core::StationManager::list_starting_stations().back().error, ContainsSubstring("paperboat-station"));
+  CHECK_THAT(core::StationManager::list_starting_stations().back().error, ContainsSubstring("install Paperboat"));
+
+  // a Paperboat older than this Simplicial's minimum (0.4.0 has no station host): too old, not "install Paperboat"
+  fs::create_directories(root / "pb040");
+  std::ofstream(root / "pb040" / "paperboat") << "#!/bin/sh\n[ \"$1\" = --version ] && echo 'paperboat 0.4.0' && exit 0\nexit 2\n";
+  fs::permissions(root / "pb040" / "paperboat", fs::perms::owner_all);
+  CHECK(start(root / "pb040" / "paperboat") != 0);
+  const std::string too_old = core::StationManager::list_starting_stations().back().error;
+  CHECK_THAT(too_old, ContainsSubstring("Paperboat 0.4.0 is too old for this Simplicial"));
+  CHECK_THAT(too_old, ContainsSubstring("install Paperboat 0.5.0 or newer"));
+  CHECK_THAT(too_old, !ContainsSubstring("install Paperboat ("));
 
   ::unsetenv("PAPERBOAT_BIN");
   if (runtime) ::setenv("PAPERBOAT_RUNTIME_DIR", runtime->c_str(), 1);
@@ -970,6 +997,7 @@ TEST_CASE("a C++ station that needs an optional toolkit starts from its module w
   std::ofstream(src / "descriptor.toml") << "domain = \"vision\"\n";
   std::ofstream(src / "toolkit_requirements.toml") << "toolkits = [\"opencv\"]\n";
   std::ofstream(src / "main.cpp") << "int main() {}\n";  // its module's sources
+  std::ofstream(src / "CMakeLists.txt") << "project(vision CXX)\n";
   fs::create_directories(src / "domain");
   std::ofstream(src / "domain" / "vision.cpp") << "// vision\n";
   std::ofstream(src / "build" / "vision") << "#!/bin/sh\necho \"$@\" > " << (root / "native.txt").string() << "\n"
@@ -1035,6 +1063,42 @@ TEST_CASE("a C++ station that needs an optional toolkit starts from its module w
     CHECK(lines_of(root / "native.txt") == std::vector<std::string>{"--port 18732"});
     CHECK_THAT(why(), ContainsSubstring("registry unreadable"));
   }
+  SECTION("named only in station.toml's toolkits: read as toolkit_requirements.toml is, so the same reason") {
+    fs::remove(src / "toolkit_requirements.toml");
+    std::ofstream(src / "station.toml") << "[station]\nformat = 0\nname = \"vision\"\nversion = \"0.1.0\"\n"
+                                           "language = \"cpp\"\nrun = \"build/vision\"\ndescriptor = \"descriptor.toml\"\n"
+                                           "toolkits = [\"opencv\", \"__all__\"]\n";
+    CHECK(tk::load_toolkit_requirements(src, tk::list_toolkits(root, src)) == std::vector<std::string>{"opencv"});
+    CHECK(start(paperboat("lacks2", {{"toolkits", nlohmann::json::array()}, {"missing", {"opencv"}}}, 0)) == 0);
+    CHECK(lines_of(root / "native.txt") == std::vector<std::string>{"--port 18732"});
+    CHECK(why() == "It runs natively, not from its module: it needs the opencv toolkit, which Paperboat's build image "
+                   "doesn't carry yet");
+  }
+  SECTION("named only in the descriptor station.toml names, as paperboat reads it: the same reason") {
+    fs::remove(src / "toolkit_requirements.toml");
+    std::ofstream(src / "station.toml") << "[station]\nformat = 0\nname = \"vision\"\nversion = \"0.1.0\"\n"
+                                           "language = \"cpp\"\nrun = \"build/vision\"\ndescriptor = \"tracker.toml\"\n";
+    std::ofstream(src / "tracker.toml") << "domain = \"vision\"\nimport = [\"base\", \"opencv\"]\n";
+    CHECK(tk::load_toolkit_requirements(src, tk::list_toolkits(root, src)) == std::vector<std::string>{"opencv"});
+    fs::remove(src / "tracker.toml");
+  }
+  SECTION("check and pack take the build image's toolkits, as the start does: none installed here (paperboat#392)") {
+    fs::remove_all(root / "engine" / "toolkit" / "opencv");
+    const fs::path builds = fake_paperboat(root / "carries", "build", 2);  // its `module toolkits`: none missing
+    ::setenv("PAPERBOAT_BIN", builds.c_str(), 1);
+    const auto checked = core::StationManager::check_station(src, /*fast=*/true);
+    for (const auto& e : checked.errors) UNSCOPED_INFO(e);
+    CHECK(checked.ok);
+    CHECK(checked.missing_toolkits.empty());
+    const auto packed = core::StationManager::pack_station(src, root / "vision.pst", /*fast=*/true);
+    for (const auto& e : packed.errors) UNSCOPED_INFO(e);
+    CHECK(packed.ok);
+    // natively (the image lacks it), the toolkit must be installed here: check still says which
+    ::setenv("PAPERBOAT_BIN", paperboat("lacks3", {{"toolkits", nlohmann::json::array()}, {"missing", {"opencv"}}}, 0).c_str(), 1);
+    const auto native = core::StationManager::check_station(src, /*fast=*/true);
+    CHECK_FALSE(native.ok);
+    CHECK(native.missing_toolkits == std::vector<std::string>{"opencv"});
+  }
   SECTION("a build image that carries it: from its module, with the toolkit not installed here") {
     fs::remove_all(root / "engine" / "toolkit" / "opencv");
     const fs::path builds = fake_paperboat(root / "carries", "build", 2);  // its `module toolkits`: none missing
@@ -1095,6 +1159,91 @@ TEST_CASE("a C++ station whose station.toml says why it has no module (native) s
   };
   put_back("PAPERBOAT_DATA_DIR", data);
   put_back("PAPERBOAT_RUNTIME_DIR", runtime);
+  fs::remove_all(root, ec);
+}
+
+TEST_CASE("a C++ station that runs an FMU (Articula 0.1.1's export, no native marker) starts natively, saying why") {
+  const fs::path root = fs::temp_directory_path() / ("pb_start_fmu_" + std::to_string(::getpid()));
+  std::error_code ec;
+  fs::remove_all(root, ec);
+  const fs::path src = root / "motor-viz";
+  fs::create_directories(src / "build");
+  fs::create_directories(src / "fmu");
+  fs::create_directories(src / "domain");
+  std::ofstream(src / "station.toml") << "[station]\nformat = 0\nname = \"motor-viz\"\nversion = \"0.1.0\"\nlanguage = \"cpp\"\n"
+                                         "run = \"build/motor-viz\"\ndescriptor = \"descriptor.toml\"\n";
+  std::ofstream(src / "descriptor.toml") << "domain = \"motor\"\n";
+  std::ofstream(src / "main.cpp") << "int main() {}\n";
+  std::ofstream(src / "domain" / "motor.cpp") << "const char* dir = PAPERBOAT_FMU_DIR;\n";
+  std::ofstream(src / "fmu" / "MotorViz.fmu") << "PK";
+  std::ofstream(src / "build" / "motor-viz") << "#!/bin/sh\necho \"$@\" > " << (root / "native.txt").string() << "\n"
+                                             << "printf '%s' \"$PAPERBOAT_STATION_NATIVE\" > " << (root / "why.txt").string() << "\n";
+  fs::permissions(src / "build" / "motor-viz", fs::perms::owner_all);
+  fs::create_directories(root / "registry");
+  std::ofstream(root / "registry" / "toolkits.toml") << "";
+  const fs::path host = fake_station_host(root / "host");
+  const auto kept = [](const char* name) -> std::optional<std::string> {
+    const char* v = std::getenv(name);
+    return v ? std::optional<std::string>(v) : std::nullopt;
+  };
+  const auto data = kept("PAPERBOAT_DATA_DIR"), runtime = kept("PAPERBOAT_RUNTIME_DIR");
+  ::setenv("PAPERBOAT_DATA_DIR", (root / "registry").c_str(), 1);
+  ::setenv("PAPERBOAT_RUNTIME_DIR", (root / "run").c_str(), 1);
+  ::setenv("PAPERBOAT_STATION", host.c_str(), 1);
+
+  const auto manifest = core::StationManager::load_manifest(src);
+  CHECK(manifest.native.empty());
+  const std::string why_native = core::StationManager::native_reason(src, manifest);
+  CHECK_THAT(why_native, ContainsSubstring("It runs natively, not from its module"));
+  CHECK_THAT(why_native, ContainsSubstring("FMU"));
+  core::StationRunOptions opts;
+  opts.port = 18734;
+  opts.build = false;  // built already
+  CHECK(core::StationManager::run_station(src, opts) == 0);
+  CHECK(lines_of(root / "native.txt") == std::vector<std::string>{"--port 18734"});  // its own binary
+  CHECK_FALSE(fs::exists(root / "host" / "args.txt"));                                // not the station host
+  CHECK_FALSE(fs::exists(src / "build-wasm"));                                        // and no module built
+  std::ifstream said(root / "why.txt");
+  CHECK(std::string(std::istreambuf_iterator<char>(said), {}) == why_native);
+
+  ::unsetenv("PAPERBOAT_STATION");
+  const auto put_back = [](const char* name, const std::optional<std::string>& v) {
+    v ? (void)::setenv(name, v->c_str(), 1) : (void)::unsetenv(name);
+  };
+  put_back("PAPERBOAT_DATA_DIR", data);
+  put_back("PAPERBOAT_RUNTIME_DIR", runtime);
+  fs::remove_all(root, ec);
+}
+
+TEST_CASE("check's golden runs the command the station runs from (its module in the station host), not build/<run>") {
+  const fs::path root = fs::temp_directory_path() / ("pb_golden_module_" + std::to_string(::getpid()));
+  std::error_code ec;
+  fs::remove_all(root, ec);
+  const fs::path src = root / "tank";
+  fs::create_directories(src);
+  std::ofstream(src / "station.toml") << "[station]\nformat = 0\nname = \"tank\"\nversion = \"0.1.0\"\nlanguage = \"cpp\"\n"
+                                         "run = \"build/tank\"\ndescriptor = \"descriptor.toml\"\n[test]\ngolden = \"expected.json\"\n";
+  std::ofstream(src / "expected.json") << R"({"status": "done", "signals": {"level": [2.5, 1e-9]}})";
+  // the station host, standing in: what golden runs it with, then a run's messages; no build/tank anywhere
+  const fs::path host = root / "paperboat-station";
+  std::ofstream(host) << "#!/bin/sh\necho \"$@\" > " << (root / "args.txt").string() << "\n"
+                         "echo '{\"type\": \"signal\", \"node\": \"level\", \"t\": 1, \"v\": 2.5}'\n"
+                         "echo '{\"type\": \"run.finished\", \"run\": \"r1\", \"status\": \"done\"}'\n";
+  fs::permissions(host, fs::perms::owner_all);
+  const nlohmann::json command = {host.string(), "--module", (src / "build-wasm" / "station.wasm").string()};
+  const auto golden = [&](const std::vector<std::string>& extra) {
+    std::vector<std::string> args = {"python3", (tk::find_repo_root() / "protocol" / "golden.py").string(), src.string()};
+    args.insert(args.end(), extra.begin(), extra.end());
+    return core::ProcessRunner::run_sync(args, tk::find_repo_root());
+  };
+  const auto natively = golden({});
+  CHECK(natively.exit_code != 0);
+  CHECK_THAT(natively.stdout_text, ContainsSubstring("not built: build/tank"));
+  const auto hosted = golden({"--command", command.dump()});
+  INFO(hosted.stdout_text << hosted.stderr_text);
+  CHECK(hosted.exit_code == 0);
+  CHECK_THAT(hosted.stdout_text, ContainsSubstring("ok   tank"));
+  CHECK(lines_of(root / "args.txt") == std::vector<std::string>{"--module " + (src / "build-wasm" / "station.wasm").string() + " --run"});
   fs::remove_all(root, ec);
 }
 

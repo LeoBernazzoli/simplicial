@@ -210,10 +210,23 @@ class StationManager {
                                   const std::function<void(std::string_view line)>& said = {});
 
   // Why a C++ station runs natively, not from its module in the station host (paperboat#392), or "" when it runs from
-  // its module: its station.toml's `native` (Articula's FMU path), or an optional toolkit it needs that Paperboat's build
+  // its module: its station.toml's `native` (Articula's FMU path), an FMU it runs without that marker (Articula 0.1.1's
+  // exports, fmu_of), or an optional toolkit it needs that Paperboat's build
   // image doesn't carry (`paperboat module toolkits --json`'s `missing`; all of them with a Paperboat whose image links
   // none). The start passes it to the station (kNativeEnv), whose hello says it, and the run notch shows it.
   static std::string native_reason(const std::filesystem::path& dir, const StationManifest& manifest);
+  // The oldest Paperboat this Simplicial runs C++ stations with: the first with its station host (paperboat#301) and the
+  // optional toolkits in a module (paperboat#392). Below it, a start says Paperboat is too old. The packer's
+  // MIN_PAPERBOAT (scripts/package_station.py) is the same; it also reads the running paperboatd's version, which builds
+  // the module: one older than the CLI, left by an upgrade, is told to stop.
+  static constexpr const char* kMinPaperboat = "0.5.0";
+  // The paperboat CLI's version ($PAPERBOAT_BIN, else on the PATH: `paperboat --version`), or empty without one
+  static std::string paperboat_version();
+  // Whether `version` (x.y.z[-pre]) is `minimum` or newer; a pre-release counts as its release
+  static bool at_least(std::string_view version, std::string_view minimum);
+  // The FMU a C++ station runs, named for its native reason (fmu/<name>.fmu, or the one its sources load from
+  // PAPERBOAT_FMU_DIR), or empty
+  static std::string fmu_of(const std::filesystem::path& dir);
 
   // Python environment resolution & C++ binding builder
   struct PythonEnv {

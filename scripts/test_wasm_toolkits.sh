@@ -1,17 +1,20 @@
 #!/usr/bin/env bash
-# usage: scripts/test_wasm_toolkits.sh <cart-pole station folder> : the optional toolkits in a station's module
+# usage: scripts/test_wasm_toolkits.sh <cart-pole station folder> [<air-hockey tracker station folder>] : the optional toolkits in a station's module
 # (paperboat#392), as paperboat's build image carries them. Installs the WebAssembly SDK (scripts/build_wasm_sdk.sh),
 # OSQP, NLopt and OpenCV's subset (scripts/build_wasm_deps.sh) and the optimization, control and opencv toolkits at their pinned
 # releases (scripts/build_wasm_toolkits.sh) into it; then builds the cart-pole example's module (control, and the
-# optimization it needs) and the opencv toolkit's parts-counter example's, every build offline, and runs each one's
+# optimization it needs), the opencv toolkit's parts-counter example's and, given, the air-hockey tracker's (example 08:
+# opencv, its OpenCV path by PAPERBOAT_HAS_OPENCV, which the module defines), every build offline, and runs each one's
 # starter to the end in a native host on Wasmtime's C API (engine/tests/module-host --starter): its last values are its
 # expected.json's (the native run's golden ones, within their tolerances). Checks station.wasm.json
 # names the toolkits, that pack's hash (package_station.py) is the build's, that no machine path is in a module, and
 # that the cart-pole's is the same bytes with the SDK and the station moved. Builds under engine/build/toolkits-test.
 # Downloads the toolkits from GitHub: CI runs it as a step of its own. Niced, two jobs (JOBS).
 set -euo pipefail
-[ $# -eq 1 ] || { sed -n '2,11p' "$0" >&2; exit 2; }
+[ $# -eq 1 ] || [ $# -eq 2 ] || { sed -n '2,12p' "$0" >&2; exit 2; }
 cartpole=$(cd "$1" && pwd)
+airhockey=
+[ $# -lt 2 ] || airhockey=$(cd "$2" && pwd)
 cd "$(dirname "$0")/.."
 if [ -z "${WASI_SDK_PREFIX:-}" ] || [ -z "${WASMTIME_C_API:-}" ]; then
   eval "$(WITH_C_API=1 scripts/wasm_toolchain.sh)"
@@ -95,6 +98,8 @@ PY
 # control names optimization, which it needs, in: both linked
 station "$cartpole" "control" "control optimization"
 station "$top/src/opencv/examples/ocv-01-parts-counter" "opencv" "opencv"
+# its main.cpp takes the OpenCV path only with PAPERBOAT_HAS_OPENCV (else it names a descriptor the module hasn't)
+[ -z "$airhockey" ] || station "$airhockey" "opencv" "opencv"
 # The same bytes wherever the SDK and the station are: both moved, the cart-pole's module built again
 mkdir -p "$top/moved/elsewhere"
 mv "$sdk" "$top/moved/sdk"
