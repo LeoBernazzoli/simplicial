@@ -388,7 +388,7 @@ with no podman or docker (paperboat#301). ``PACKAGE.json`` gets:
 
 .. code-block:: json
 
-   "module": { "path": "station.wasm", "sha256": "…", "abi": 1, "build_image": "paperboat-runtime-wasm-build:0.2.0-r1",
+   "module": { "path": "station.wasm", "sha256": "…", "abi": 2, "build_image": "paperboat-runtime-wasm-build:0.4.0-dev-r1",
                "sources": "…" }
 
 - **Never a stale module.** ``sources`` is the sha256 of one line ``<path> <sha256 of the file>`` per file of

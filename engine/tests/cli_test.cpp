@@ -634,7 +634,7 @@ namespace {
 // A failure is "paperboat: <why>" on stderr, or {"error": <why>} on stdout with --json. Each call is logged; with `mode`
 // "no-podman" it refuses as paperboat does with neither podman nor docker. `module toolkits` (paperboat#392) says the
 // station links none, and isn't logged.
-fs::path fake_paperboat(const fs::path& dir, const std::string& mode, int abi = 1) {
+fs::path fake_paperboat(const fs::path& dir, const std::string& mode, int abi = 2) {
   fs::create_directories(dir);
   const fs::path bin = dir / "paperboat";
   std::ofstream(bin) << "#!/usr/bin/env python3\n"
@@ -711,7 +711,7 @@ TEST_CASE("pack builds a C++ station's missing or stale module through paperboat
   REQUIRE(at != std::string::npos);
   const int engine_abi = std::stoi(header.substr(at + 22, header.find('\n', at) - at - 22));
   const int pack_abi = std::stoi(packer_python("print(p.SYSTEM_ABI)", {}));
-  CHECK(pack_abi >= 1);
+  CHECK(pack_abi >= 2);
   CHECK(pack_abi <= engine_abi);
 
   // no module: built, then packed; what the build says (pulling the image the first time) reaches the user as it comes
@@ -739,7 +739,7 @@ TEST_CASE("pack builds a C++ station's missing or stale module through paperboat
   CHECK(calls().size() == 3);
 
   // built for an older ABI than this engine's: built again (here the engine's is pretended newer)
-  REQUIRE(pack_with(bin, src, pkg, "p.SYSTEM_ABI = 2\n")["ok"] == false);  // the stand-in still builds ABI 1: never packed
+  REQUIRE(pack_with(bin, src, pkg, "p.SYSTEM_ABI = 3\n")["ok"] == false);  // the stand-in still builds ABI 2: never packed
   CHECK(calls().size() == 4);
 
   // a stale module at the station's root (from an unpacked .pst, say) doesn't hide the one the build just wrote
@@ -761,6 +761,19 @@ TEST_CASE("pack builds a C++ station's missing or stale module through paperboat
   const auto bad = pack_with(wrong, src, pkg);
   CHECK(bad["ok"] == false);
   CHECK_THAT(bad["error"].get<std::string>(), ContainsSubstring("abi"));
+
+  // a Paperboat whose build image builds ABI 1 (0.4.0's): building again can't help, so pack says a newer Paperboat is
+  // needed, not to rebuild
+  const fs::path released = fake_paperboat(root / "released", "build", 1);
+  fs::remove_all(src / "build-wasm");
+  const auto old = pack_with(released, src, pkg);
+  CHECK(old["ok"] == false);
+  const std::string too_old = old["error"].get<std::string>();
+  CHECK_THAT(too_old, ContainsSubstring("for ABI 1, older than this engine's 2"));
+  CHECK_THAT(too_old, ContainsSubstring("this Paperboat is too old"));
+  CHECK_THAT(too_old, ContainsSubstring("Install a newer Paperboat"));
+  CHECK_THAT(too_old, !ContainsSubstring("rebuild it"));
+  CHECK(lines_of(root / "released" / "calls.txt").size() == 1);  // built once
 
   // a Python station with a main.cpp isn't built: as before
   fs::remove(pkg, ec);
@@ -921,6 +934,7 @@ TEST_CASE("a C++ station starts in paperboat-station from its module: a current 
   // a module for station ABI 1 (built before 0.4) is built again, as a stale one is
   const fs::path old = fake_paperboat(root / "old", "build", 1);
   CHECK(start(old) != 0);  // the stand-in still builds ABI 1: never run
+  CHECK_THAT(core::StationManager::list_starting_stations().back().error, ContainsSubstring("this Paperboat is too old"));
   REQUIRE(start(builds) == 0);
   CHECK(calls().size() == 2);
 
@@ -1138,9 +1152,9 @@ TEST_CASE("a .pst carries the station's module, station.wasm, with its sha256, A
   };
   const std::string built_sha = module_sha();
   // what the build writes: the module's own sha256 too (#303)
-  const auto about = [&](const std::string& hash, const std::string& sha = "") {
+  const auto about = [&](const std::string& hash, const std::string& sha = "", int abi = 2) {
     std::ofstream(src / "build-wasm" / "station.wasm.json")
-        << R"({"abi": 1, "build_image": "wasi-sdk-34.0 + paperboat 0.1.7", "sources": ")" << hash << R"(", "sha256": ")"
+        << R"({"abi": )" << abi << R"(, "build_image": "wasi-sdk-34.0 + paperboat 0.1.7", "sources": ")" << hash << R"(", "sha256": ")"
         << (sha.empty() ? built_sha : sha) << "\"}";
   };
   about(sources);
@@ -1157,7 +1171,7 @@ TEST_CASE("a .pst carries the station's module, station.wasm, with its sha256, A
                                                  "station.toml", "station.wasm"}));
   const auto& module = meta["meta"]["module"];
   CHECK(module["path"] == "station.wasm");
-  CHECK(module["abi"] == 1);
+  CHECK(module["abi"] == 2);
   CHECK(module["build_image"] == "wasi-sdk-34.0 + paperboat 0.1.7");
   CHECK(module["sources"] == sources);
   const auto sha = packer_python("print(p.sha256_file(pathlib.Path(sys.argv[1])))", {(src / "build-wasm" / "station.wasm").string()});
@@ -1191,11 +1205,18 @@ TEST_CASE("a .pst carries the station's module, station.wasm, with its sha256, A
   CHECK_THAT(patched.errors.front(), ContainsSubstring("changed since it was built"));
   CHECK_THAT(patched.errors.front(), ContainsSubstring("paperboat module build"));
   std::ofstream(src / "build-wasm" / "station.wasm", std::ios::binary) << std::string("\0asm\1\0\0\0module", 14);
-  std::ofstream(src / "build-wasm" / "station.wasm.json") << R"({"abi": 1, "build_image": "wasi-sdk-34.0 + paperboat 0.1.7", "sources": ")" << sources << "\"}";
+  std::ofstream(src / "build-wasm" / "station.wasm.json") << R"({"abi": 2, "build_image": "wasi-sdk-34.0 + paperboat 0.1.7", "sources": ")" << sources << "\"}";
   const auto unsaid = core::StationManager::pack_station(src, pkg, /*fast=*/true);
   CHECK_FALSE(unsaid.ok);
   REQUIRE_FALSE(unsaid.errors.empty());
   CHECK_THAT(unsaid.errors.front(), ContainsSubstring("sha256"));
+  // a module built for station ABI 1 (an image before 0.4.0-dev-r1) is never packed: pack says how to rebuild it
+  about(sources, "", 1);
+  const auto old_abi = core::StationManager::pack_station(src, pkg, /*fast=*/true);
+  CHECK_FALSE(old_abi.ok);
+  REQUIRE_FALSE(old_abi.errors.empty());
+  CHECK_THAT(old_abi.errors.front(), ContainsSubstring("built for ABI 1, older than this engine's 2"));
+  CHECK_THAT(old_abi.errors.front(), ContainsSubstring("paperboat module build"));
   about(sources);
   REQUIRE(core::StationManager::pack_station(src, pkg, /*fast=*/true).ok);
 
