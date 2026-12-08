@@ -814,6 +814,8 @@ export type ServerMsg =
     run?: RunSettings;
     /** Available optional toolkits and their installed status on this machine. */
     toolkits?: ToolkitStatus[];
+    /** Who this station is: an id new each time its process starts, the same after a station.restart (simplicial#395). A page keeps the first it hears; another id on its address is another station (another session's, another Paperboat home's), and the page stops and says so. Its HTTP answers carry it too (X-Paperboat-Server), and it refuses a request naming another. Absent: an older station, never taken for another. */
+    server?: string;
     /** Why this C++ station runs natively rather than from its module in Paperboat's station host, for the run notch to show: an optional toolkit Paperboat's build image doesn't carry yet (named), or its station.toml's native. Absent when it runs from its module, or isn't C++. */
     native?: string;
     /** The binary frame layout this station sends to this connection (1), present only when the client asked with ?binary=1 in its WebSocket URL: typed arrays come as binary frames and BinaryRef references. Absent: every array is JSON numbers. */

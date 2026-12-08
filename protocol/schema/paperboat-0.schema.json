@@ -1246,6 +1246,10 @@
           },
           "description": "Available optional toolkits and their installed status on this machine."
         },
+        "server": {
+          "type": "string",
+          "description": "Who this station is: an id new each time its process starts, the same after a station.restart (simplicial#395). A page keeps the first it hears; another id on its address is another station (another session's, another Paperboat home's), and the page stops and says so. Its HTTP answers carry it too (X-Paperboat-Server), and it refuses a request naming another. Absent: an older station, never taken for another."
+        },
         "native": {
           "type": "string",
           "description": "Why this C++ station runs natively rather than from its module in Paperboat's station host, for the run notch to show: an optional toolkit Paperboat's build image doesn't carry yet (named), or its station.toml's native. Absent when it runs from its module, or isn't C++."

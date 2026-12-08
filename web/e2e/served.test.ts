@@ -30,7 +30,8 @@ test("a station started on a format 1 flow file opens it with its overrides appl
   }, null, 2)}\n`);
   const env = { ...process.env, PAPERBOAT_HOME: path.join(tmp, "home"), PAPERBOAT_ROOT: ROOT, PAPERBOAT_BIN: "/bin/false" };
   const [station, web, debug] = [port(), port(), port()];
-  const start = () => spawn(SOLVER, ["--port", String(station), "--psf", file], { cwd: folder, env, stdio: "ignore" });
+  // again: as station.restart starts it again, the same server (its id kept, #395), so the page carries on with it
+  const start = (again?: string) => spawn(SOLVER, ["--port", String(station), "--psf", file], { cwd: folder, env: again ? { ...env, PAPERBOAT_SERVER_ID: again } : env, stdio: "ignore" });
   const kids: ChildProcess[] = [
     start(),
     spawn(ENGINE, ["web", "start", "--port", String(web), "--host", "127.0.0.1", "--folder", folder], { cwd: folder, env, stdio: "ignore" }),
@@ -60,10 +61,12 @@ test("a station started on a format 1 flow file opens it with its overrides appl
     await run(`(() => { window.__opened = 0; new MutationObserver((ms) => ms.forEach((m) => m.addedNodes.forEach((n) => {
       if (n.textContent?.includes("Opened pulled")) window.__opened++; }))).observe(document.body, { childList: true, subtree: true }); })()`);
     const first = kids[0];
+    const id = (await fetch(`http://127.0.0.1:${station}/`)).headers.get("X-Paperboat-Server") ?? undefined;
+    assert.ok(id, "the station says who it is");
     first.kill();
     await new Promise((r) => first.once("exit", r));
     await until("the station gone", `!document.querySelector(".run-status.status-done")`, 20000).catch(() => {});
-    kids.push(start());
+    kids.push(start(id));
     await sleep(3000);
     await until("the page back on the station", `(${flowHead}).includes("2 blocks")`, 40000);
     await key("r", "KeyR", 82, 2);

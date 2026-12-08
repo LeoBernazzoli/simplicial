@@ -110,11 +110,21 @@ ix::HttpResponsePtr http(const PageInfo& station, const ix::HttpRequestPtr& requ
 template <class F>
 auto guarded_http(F f) {
   return [f = std::move(f)](const ix::HttpRequestPtr& request, const std::shared_ptr<ix::ConnectionState>& conn) {
-    try {
-      return f(request, conn);
-    } catch (const std::exception& err) {
-      return respond(400, "text/plain", std::string("bad request: ") + err.what() + "\n");
+    // who answers (server_id): a page that names another server was opened from one that stopped, and this one
+    // takes nothing from it (simplicial#395)
+    const auto asked = request->headers.find(kServerHeader);
+    ix::HttpResponsePtr response;
+    if (asked != request->headers.end() && !asked->second.empty() && asked->second != server_id()) {
+      response = respond(409, "text/plain", "another server: the one this page came from stopped\n");
+    } else {
+      try {
+        response = f(request, conn);
+      } catch (const std::exception& err) {
+        response = respond(400, "text/plain", std::string("bad request: ") + err.what() + "\n");
+      }
     }
+    if (response) response->headers[kServerHeader] = server_id();
+    return response;
   };
 }
 template <class F>
@@ -781,6 +791,7 @@ struct LiveLists {
 constexpr const char* kSharePath = "/__paperboat/share";
 
 int serve_files(const fs::path& dir, int port, const std::string& host, const fs::path& folder) {
+  server_id();  // before anything is started: a restart's id leaves the environment
   toolkit::paperboat_in_background();  // long-lived: a slow paperboat never holds a page
   ix::initNetSystem();
   std::error_code ec;

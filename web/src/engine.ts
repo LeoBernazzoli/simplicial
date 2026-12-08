@@ -1,5 +1,7 @@
 import type { Entity as StageEntity } from "@paperboatlab/ui/stage";
+import { heardServer, serverFetch, serverReplaced } from "@paperboatlab/ui/workspace";
 import { useCallback, useEffect, useReducer, useRef } from "react";
+import { PAGE_SERVER } from "./hubs.ts";
 import { TraceStore } from "./traces.ts";
 import { ReplayStore, runSpan, type Playback, type ReplayRecord, type ReplayState } from "./replay.ts";
 import type { AnalysisDef, BlockDef, ClientMsg, Connectors, BoardLayout, Entity, FlowType, Graph, MonitorState, ObjectDef, RunSettings, RunStatus, ServerMsg, Station, StationFlow, StationFlow0, StationView, ToolkitStatus, Variables, VectorComponent, View } from "./protocol.ts";
@@ -470,13 +472,18 @@ const RETRY_MS = 1000;
 
 /**
  * One WebSocket to a station that speaks protocol v0. Reconnects when the station
- * goes away; on reconnect the station resends catalog, scene and starter graph.
+ * goes away; on reconnect the station resends catalog, scene and starter graph. To the same station only: its hello
+ * says who it is (`server`, new each start, kept by a restart), and another on the address (another session's
+ * scratchpad, another Paperboat home's) is taken no further. The kit's ServerGone says so (#395).
  */
 export function useEngine(url: string) {
   // Each engine has its own trace store; the reducer only carries it along.
   const [state, dispatch] = useReducer(reduce, initial, (i) => ({ ...i, traces: new TraceStore() }));
   const traces = state.traces;
   const socket = useRef<WebSocket | null>(null);
+  // The socket whose station said its hello and is the page's own (#395): the page sends on it only, so nothing goes to
+  // whoever answers the address before it said who it is.
+  const heard = useRef<WebSocket | null>(null);
   // Who else hears every message as it arrives (a web station relays them to its page).
   const listeners = useRef(new Set<(m: ServerMsg) => void>());
 
@@ -497,17 +504,24 @@ export function useEngine(url: string) {
     // Live variables from Julix come on the WebSocket: the station sends them as a client opens and whenever
     // they change (#175).
     const connect = () => {
+      if (serverReplaced(url)) return;
       const ws = new WebSocket(url);
       socket.current = ws;
+      heard.current = null;
       dispatch({ type: "connection", value: "connecting" });
-      ws.onopen = () => {
-        if (stopped) return;
-        dispatch({ type: "connection", value: "open" });
-      };
+      // open once its station said who it is (its hello comes first), not when the socket opens
       ws.onmessage = (e) => {
         if (stopped) return;
         try {
           const msg = JSON.parse(e.data) as ServerMsg;
+          if (serverReplaced(url) || (msg.type === "hello" && msg.server && !heardServer(url, msg.server))) {
+            ws.close();  // another station: nothing of it reaches the page, nothing of the page reaches it
+            return;
+          }
+          if (heard.current !== ws) {
+            heard.current = ws;
+            dispatch({ type: "connection", value: "open" });
+          }
           if (msg.type === "signal" || msg.type === "signals") {
             // Plots read the store; React hears of a frame's samples once (#37). A station sends
             // samples taken faster than every 30 ms as one `signals` batch.
@@ -527,6 +541,7 @@ export function useEngine(url: string) {
         }
       };
       ws.onclose = () => {
+        if (heard.current === ws) heard.current = null;
         if (stopped) return;
         dispatch({ type: "connection", value: "closed" });
         retry = window.setTimeout(connect, RETRY_MS);
@@ -555,7 +570,7 @@ export function useEngine(url: string) {
     let stopped = false;
     const poll = async () => {
       try {
-        const response = await fetch("/__paperboat/variables.remote", { cache: "no-store" });
+        const response = await serverFetch("/__paperboat/variables.remote", { cache: "no-store" }, PAGE_SERVER);
         if (!response.ok) return;
         const body = (await response.json()) as { source?: string; variables?: Variables };
         if (!stopped && Array.isArray(body.variables)) dispatch({ type: "variables.page", source: body.source ?? "", variables: body.variables });
@@ -572,9 +587,10 @@ export function useEngine(url: string) {
   const backN = state.back?.n;
   useEffect(() => {
     const back = state.back;
-    if (!back || state.connection !== "open" || socket.current?.readyState !== WebSocket.OPEN) return;
-    if (back.variables) socket.current.send(JSON.stringify({ type: "variables.set", variables: back.variables }));
-    if (back.station) socket.current.send(JSON.stringify({ type: "station.set", station: back.station }));
+    const ws = heard.current;
+    if (!back || state.connection !== "open" || ws?.readyState !== WebSocket.OPEN) return;
+    if (back.variables) ws.send(JSON.stringify({ type: "variables.set", variables: back.variables }));
+    if (back.station) ws.send(JSON.stringify({ type: "station.set", station: back.station }));
   }, [backN]); // eslint-disable-line react-hooks/exhaustive-deps -- once per return
   const handed = useRef("[]");  // the list this connection's station last had from the page
   useEffect(() => {
@@ -583,7 +599,7 @@ export function useEngine(url: string) {
     if (list === handed.current) return;
     handed.current = list;
     // as Julix sends them: the station keeps this connection's list apart, and drops it when the page goes
-    socket.current?.send(JSON.stringify({ type: "variables.set", source: state.pageSource || "julix", variables: state.pageVariables }));
+    heard.current?.send(JSON.stringify({ type: "variables.set", source: state.pageSource || "julix", variables: state.pageVariables }));
   }, [state.connection, state.pageVariables, state.pageSource]);
 
   // Playback (#284): while a replay plays, advance its clock once per frame. The reducer stops it
@@ -603,7 +619,7 @@ export function useEngine(url: string) {
   }, [state.replay?.active, state.replay?.playing]);
 
   const send = useCallback((m: ClientMsg) => {
-    if (socket.current?.readyState === WebSocket.OPEN) socket.current.send(JSON.stringify(m));
+    if (heard.current?.readyState === WebSocket.OPEN) heard.current.send(JSON.stringify(m));
     // The station keeps the list it is told and doesn't send it back: the page holds it too.
     if (m.type === "variables.set" && !m.source) dispatch({ type: "edit", variables: m.variables });
     if (m.type === "station.set") dispatch({ type: "edit", station: m.station });
@@ -624,7 +640,7 @@ export function useEngine(url: string) {
    *  variables first (the scene is built with them). */
   const open = useCallback((o: Opened) => {
     dispatch({ type: "file.open", opened: o });
-    const tell = (m: ClientMsg) => socket.current?.readyState === WebSocket.OPEN && socket.current.send(JSON.stringify(m));
+    const tell = (m: ClientMsg) => heard.current?.readyState === WebSocket.OPEN && heard.current.send(JSON.stringify(m));
     tell({ type: "variables.set", variables: o.variables });
     if (o.station) tell({ type: "station.set", station: o.station });
   }, []);
