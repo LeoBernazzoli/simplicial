@@ -13,28 +13,15 @@ body { background: var(--surface-ground); color: var(--text); font: var(--size-s
 .bar { grid-column: 1 / -1; }
 .bar .menubar { margin-left: var(--space-2); }
 .modes { margin-right: var(--space-2); }
-/* a bar out of room (#52, App's fitBar): the workspace well gives up its width first, from its width with room (--well)
-   down to WELL_MIN, its name ending in an ellipsis; the rest keeps its own; then the view switch folds to its pictures */
-.bar > * { flex: none; }
-.bar.tight > .ws-well-wrap { flex: 0 1 var(--well); min-width: 72px; }
-.bar.tight .ws-well { min-width: 0; flex: 1 1 0; }  /* beside its Files key (paperboat-ui#129), the rest of the wrap */
 .modes .seg button { display: inline-flex; align-items: center; }
 .mode-pic { fill: none; stroke: currentColor; stroke-width: 4; }
-.vh { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.vh { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }  /* for a screen reader only (the run notch's status) */
 /* icon keys in the bar are rounded squares (the Panels key's shape), pressed as every kit key; the Console key's count of errors in red */
 .bar-key.round { border-radius: var(--radius-md); }
 
 /* the page rail steps aside in Commander and Lookout (every page is in view there), down to a gutter before the bay */
 .page-rail.aside { width: var(--gutter); }
 .main { display: flex; min-height: 0; min-width: 0; }
-/* below the kit's 860 px the page rail is a tab bar (ui.css): it goes under the pages, across the window, and the pages
-   take the whole width less a gutter at the left, as Malachite's (malachite#261); stepping aside there, it folds away */
-@media (max-width: 860px) {
-  .win { grid-template-columns: minmax(0, 1fr); grid-template-rows: var(--bar-height) minmax(0, 1fr) auto; }
-  .win > .page-rail { grid-row: 3; margin: 0 var(--gutter); }
-  .win > .page-rail.aside { width: auto; }
-  .win > .main { padding-left: var(--gutter); }
-}
 .main > .panel.side { height: 100%; }
 /* The Variables card (Variables.tsx) on the kit's VariableList: + Variable in its head, and an open row's editor. */
 .vedit { display: grid; gap: 8px; }

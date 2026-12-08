@@ -81,7 +81,7 @@ test("the bar fits 960 px at 75, 100 and 125 %; a wide window's keeps its well a
 
     // the well shrinks before the switch folds: at 1200 px the names fit beside a shrunk well, and come back on a resize
     await cmd("Emulation.setDeviceMetricsOverride", { width: 1200, height: 800, deviceScaleFactor: 1, mobile: false });
-    await until("the switch's names", `!document.querySelector(".modes svg") && document.querySelector(".bar").classList.contains("tight")`);
+    await until("the switch's names", `document.querySelector(".bar").dataset.fit === "fold1"`);
     await sleep(300);
     assert.ok(await run(`(() => { const b = document.querySelector(".bar"); return b.scrollWidth <= b.clientWidth; })()`), "at 1200 px the bar is too wide");
 
@@ -92,7 +92,7 @@ test("the bar fits 960 px at 75, 100 and 125 %; a wide window's keeps its well a
     await until("the flow and the well", `document.querySelector(".pg-flow .sum")?.textContent.startsWith("one.psf") && document.querySelector(".window-keys") && document.querySelector(".ws-well")`, 40000);
     await sleep(400);
     const wide = await run<{ well: number; names: string; tight: boolean }>(`(() => ({ well: document.querySelector(".ws-well-wrap").getBoundingClientRect().width,
-      names: [...document.querySelectorAll('.modes [role="radio"]')].map((b) => b.querySelector("svg") ? "" : b.textContent).join(" "), tight: document.querySelector(".bar").classList.contains("tight") }))()`);
+      names: [...document.querySelectorAll('.modes .bar-label')].map((n) => n.getBoundingClientRect().width > 1 ? n.textContent : "").join(" "), tight: (document.querySelector(".bar").dataset.fit ?? "").includes("fold") }))()`);
     assert.ok(wide.well >= 150, `at 1440 px, sp's well is ${wide.well} px`);
     assert.deepEqual([wide.names, wide.tight], ["Navigator Commander Lookout", false]);
   } finally {

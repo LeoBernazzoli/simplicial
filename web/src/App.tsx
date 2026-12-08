@@ -15,7 +15,7 @@
 // Paperboat window (`shell()`), else a typed path and a download. Recent and the theme are the store every app shares.
 import {
   About, AppMark, ConsoleWindow, Dialog, ExampleBanner, Icon, Key, MenuBar, Notifications, PageRail, Panel, PanelsKey, Search, Segmented, Splash, Tabs,
-  Toasts, WindowKeys, ExampleOffer, EXAMPLES_TO_INSTALL, EXAMPLES_TO_INSTALL_LABEL, exampleCommands, exampleFromUrl, exampleLine, examplePackage, installOffer, offeredAddons, type OfferedAddon, formatNumber, isEnabled, readStored, typeLine, typing, ownKeys, useFocusMode, usePanelFit, useScale, useShortcuts, useTheme, useToasts, valueText, writeStored,
+  Toasts, WindowKeys, ExampleOffer, EXAMPLES_TO_INSTALL, EXAMPLES_TO_INSTALL_LABEL, exampleCommands, exampleFromUrl, exampleLine, examplePackage, installOffer, offeredAddons, type OfferedAddon, formatNumber, isEnabled, readStored, typeLine, typing, ownKeys, useFocusMode, usePanelFit, useScale, useShortcuts, useTheme, useToasts, useBarFit, valueText, writeStored,
   type Credit, type Example, type NotchHandle, type PaneRect, type PanelsHidden, type SearchItem, type Theme, type Toast,
 } from "@paperboatlab/ui";
 import { useUndo } from "@paperboatlab/ui/canvas";
@@ -27,7 +27,7 @@ import {
   type AppEntry, type Opening, type RecentEntry, type LoadedSettings, type SwitchItem, type Workspace,
 } from "@paperboatlab/ui/workspace";
 import { useEdgesState, useNodesState, useReactFlow, type FitViewOptions } from "@xyflow/react";
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import { Board } from "./board/Board.tsx";
 import { loadSaved, save } from "./board/boardLayout.ts";
 import { useBoardWiring } from "./board/boardWiring.ts";
@@ -100,12 +100,11 @@ const HIDDEN: Record<Mode, Pane[]> = { navigator: [], commander: [], lookout: ["
 // The pages keep 360 px (the flow in Navigator, Station and Flow in Commander, the Board in Lookout): in a narrower
 // window the side panels fold to their slim bars (the kit's usePanelFit), the one opened last kept longest. Their
 // open widths (Variables.tsx; Lookout's drawers, app.css --stw and --flw), and what else the row takes: the bay's edges
-// and padding (2 + 2 × 14), Lookout's gaps between its drawers and the Board, and the page rail (52) at the left above
-// 860 px; it steps aside to a gutter in Commander and Lookout, and below 860 px it is a bar under the pages
+// and padding (2 + 2 × 14), Lookout's gaps between its drawers and the Board, and the page rail at the left (the kit's
+// `rail`: 52, stepping aside to a gutter in Commander and Lookout; below the kit's RAIL_BREAK a bar under the pages)
 const PAGES_MIN = 360, VARS_W = 312, LOOK_W: Partial<Record<Pane, number>> = { st: 380, fl: 480 };
-const RAIL_BREAK = 860, GUTTER = 14;
-const rowFixed = (mode: Mode, station: boolean) => (width: number) =>
-  2 + 2 * GUTTER + (mode === "lookout" ? (station ? 2 : 1) * GUTTER : 0) + (mode === "navigator" && width > RAIL_BREAK ? 52 : GUTTER);
+const GUTTER = 14;
+const rowFixed = (mode: Mode, station: boolean) => 2 + 2 * GUTTER + (mode === "lookout" ? (station ? 2 : 1) * GUTTER : 0);
 
 /** The window's sketch for the Panels key's previews (64 × 44), per mode; without a station, its area goes. */
 function sketch(mode: Mode, station: boolean): Record<string, PaneRect> {
@@ -122,19 +121,18 @@ function sketch(mode: Mode, station: boolean): Record<string, PaneRect> {
   }
   return out;
 }
-/** A view mode's picture: its window sketch, for the view switch folded in a narrow bar. */
-const modePic = (m: Mode, name: string) => (
-  <><svg className="mode-pic" viewBox="0 0 64 44" width="23" height="16" aria-hidden="true">
+/** A view mode's name, and its picture (its window sketch) for the view switch folded in a narrow bar (the kit's
+ *  useBarFit shows one or the other, the name then kept for a screen reader). */
+const modeLabel = (m: Mode, name: string) => (
+  <><svg className="mode-pic bar-icon" viewBox="0 0 64 44" width="23" height="16" aria-hidden="true">
     {Object.values(sketch(m, true)).map(([x, y, w, h], i) => <rect key={i} x={x} y={y} width={w} height={h} rx="3" />)}
-  </svg><span className="vh">{name}</span></>
+  </svg><span className="bar-label">{name}</span></>
 );
 const MODE_KEYS: [Mode, string, string][] = [
   ["navigator", "Navigator", "One page at a time"],
   ["commander", "Commander", "Station and Flow side by side, the Board under them"],
   ["lookout", "Lookout", "The Board fills the window; Station and Flow at its sides"],
 ];
-/** The least width (px) of the workspace well in a bar out of room (app.css's .bar.tight). */
-const WELL_MIN = 72;
 const PANE_NAME: Record<Pane, [string, string?]> = { r: ["Variables", "Ctrl Alt B"], st: ["Station"], fl: ["Flow"], bd: ["Board", "Ctrl J"] };
 /** The Flow fitted with room round it, clear of the canvas tools and the run notch at its foot. */
 const FIT: FitViewOptions = { padding: { top: "32px", left: "32px", right: "32px", bottom: "56px" }, maxZoom: 1.2 };  // clear of the canvas tools
@@ -194,33 +192,11 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
   const [picker, setPicker] = useState(false);   // Choose a station, from File; over the splash while none answers
   const [still, setStill] = useState(true);       // nothing moves at start-up: the saved layout is simply there
   const conKey = useRef<HTMLButtonElement>(null);
-  const bar = useRef<HTMLElement>(null);
-  const [folded, setFolded] = useState(false);  // the view switch as pictures: the bar is out of room
-  const wideModes = useRef(0);                   // the view switch's width with its names
-  const fitBar = useRef(() => {});
-  /** A bar out of room (#52): first the workspace well shrinks (.tight), down to WELL_MIN; then the view switch folds. */
-  fitBar.current = () => {
-    const b = bar.current, seg = b?.querySelector<HTMLElement>(".modes .seg");
-    if (!b || !seg) return;
-    const well = b.querySelector<HTMLElement>(".ws-well-wrap"), over = () => b.scrollWidth > b.clientWidth;
-    b.classList.remove("tight");
-    if (well) b.style.setProperty("--well", `${well.offsetWidth}px`);  // its width with room: where it shrinks from
-    if (over()) b.classList.add("tight");
-    if (!folded) {
-      wideModes.current = seg.offsetWidth;
-      if (over()) setFolded(true);
-      return;
-    }
-    // folded: the names come back when the free room and what the well can give hold them
-    const bend = seg.closest(".bend")!, before = bend.previousElementSibling;
-    const free = bend.getBoundingClientRect().left - (before?.getBoundingClientRect().right ?? 0) - parseFloat(getComputedStyle(b).columnGap);
-    if (free + (well ? well.offsetWidth - WELL_MIN : 0) - 1 >= wideModes.current - seg.offsetWidth) setFolded(false);
-  };
-  useEffect(() => {
-    const ro = new ResizeObserver(() => fitBar.current());
-    ro.observe(bar.current!);
-    return () => ro.disconnect();
-  }, []);
+  /** A bar out of room (#52), folded by the kit (useBarFit, the owner's choice 2026-12-08): first the workspace well
+   *  shrinks (its barFold), then the view switch shows its pictures (data-bar-fold 2), then the kit's icons only: the
+   *  menus one Menu key, the keys their icons; at the last the wordmark goes. 560 px is the least width (the owner,
+   *  2026-12-08; a Paperboat window is never narrower than 960 px, so this matters only in a browser tab). */
+  const bar = useBarFit({ least: 560 });
   const flowBody = useRef<HTMLDivElement>(null);
   const mouse = useRef<{ x: number; y: number } | null>(null);
 
@@ -292,7 +268,6 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
     void listHubs().then(setHubs);
     void listExamples().then(setExamples);
   }, []);
-  useLayoutEffect(() => fitBar.current(), [folded, booted, ws?.name]);
   const hubOf = (id: string): Hub => hubs.find((h) => h.id === id) ?? { id, name: ws?.hub === id ? ws.name : id, place: "local", path: ws?.hub === id ? ws.root : "" };
   const wsHub = ws?.kind === "hub" && ws.hub ? hubOf(ws.hub) : undefined;
   // where Place a subsystem file… picks: the flow's hub, or its folder in the same picker
@@ -758,10 +733,9 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
     hidden: Object.fromEntries(PANES[mode].map((p) => [p, hid(p)])),
     onHidden: (next) => setHidden((h) => ({ ...h, [mode]: PANES[mode].filter((p) => next[p]) })),
     panels: { ...(mode === "lookout" ? Object.fromEntries(Object.entries(LOOK_W).filter(([p]) => station || p !== "st")) : {}), r: VARS_W },
-    main: PAGES_MIN, fixed: rowFixed(mode, station),
+    main: PAGES_MIN, fixed: rowFixed(mode, station), rail: mode === "navigator" ? 52 : GUTTER,
   });
   const shut = (p: Pane) => !!fit.hidden[p];
-  const toggle = (p: Pane, show = !fit.shown(p)) => fit.set(p, !show);
   // Focus mode (Ctrl Shift F, View › Focus mode; paperboat-ui#67): every drawer of every view mode collapses (the
   // Variables, Navigator's; Commander's Board drawer; Lookout's Station and Flow drawers), so a mode switched to is
   // focused too; the same key opens them again as they were. The rail and the bar stay.
@@ -783,12 +757,12 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
   /** Arrange the Board, in view: its page in Navigator, its drawer open in Commander. */
   const arrangeBoard = () => {
     if (!arranging && mode === "navigator") setPage("board");
-    if (!arranging && mode === "commander" && hid("bd")) toggle("bd", true);
+    if (!arranging && mode === "commander" && hid("bd")) fit.toggle("bd", false);
     setArranging((a) => !a);
   };
   const run = () => {
     if (whyNot) return;
-    if (mode === "commander" && hid("bd")) toggle("bd", true);  // a run is watched on the Board
+    if (mode === "commander" && hid("bd")) fit.toggle("bd", false);  // a run is watched on the Board
     send({
       type: "graph.run", graph: resolveMasks(toGraph(nodes, edges, state.loaded?.flow)), ...(state.station ? { station: state.station } : {}),
       ...(Object.keys(runSettings).length ? { settings: runSettings } : {}), variables: state.variables,
@@ -974,7 +948,7 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
       board: arranging, sampleTimes: sampleOverlay,
     },
     {
-      setMode, go, toggle, focus: focusMode.toggle, console: () => setConsoleOpen((o) => !o), setTheme: pickTheme, search: () => setSearch((s) => (s ? null : {})),
+      setMode, go, toggle: fit.toggle, focus: focusMode.toggle, console: () => setConsoleOpen((o) => !o), setTheme: pickTheme, search: () => setSearch((s) => (s ? null : {})),
       run, cancel, player: () => player.current?.toggle(),
       station: () => setPicker(true), runSettings: WITHOUT ? undefined : () => setRunDialog(true), toolkits: WITHOUT ? undefined : () => setToolkits(true), runtimes: () => void manageRuntimes().catch((e) => failed("Can't open the Launcher", e)), report: () => window.open(ISSUES, "_blank", "noopener"), about: () => setAbout(true), shortcuts: () => setSettings("shortcuts"),
       undo: history.undo, redo: history.redo, cut: () => flow.current?.cut(), copy: () => flow.current?.copy(), paste: () => flow.current?.paste(),
@@ -1034,7 +1008,7 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
     ...state.variables.map((v): SearchItem => ({
       id: `v:${v.name}`, label: v.name, group: "Variables", scope: "Variables", icon: "a-variables",
       detail: [v.expr ? `ƒ ${v.expr}` : fmt(v.value ?? state.varValues[v.name] ?? ""), v.unit, v.group].filter(Boolean).join(" · "),
-      run: () => toggle("r", true),
+      run: () => fit.toggle("r", false),
     })),
   ];
   // Ctrl K's line over the keys for an example of a package you don't have: what Enter does
@@ -1064,7 +1038,7 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
   const live = useMemo(() => liveOf(state.remoteVariables, state.pageVariables), [state.remoteVariables, state.pageVariables]);
   const boundable = useMemo(() => bindable(state.variables, live), [state.variables, live]);
   const vars = useMemo(() => ({
-    list: boundable, values: state.varValues, show: () => toggle("r", true), hover: hoverVar,
+    list: boundable, values: state.varValues, show: () => fit.toggle("r", false), hover: hoverVar,
     hints: boundable.map((v) => ({ name: v.name, of: v.type, type: typeLine(v), value: valueText(v.expr ? state.varValues[v.name] : v.value ?? state.varValues[v.name], v.type) })),
   }), [boundable, state.varValues, hoverVar]); // eslint-disable-line react-hooks/exhaustive-deps
   /** The Console's block: picked on the canvas, on its level, in view. */
@@ -1075,7 +1049,7 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
     setLevel(n.parentId && nodes.some((g) => g.id === n.parentId && g.type === "frame" && (g as FlowNode & { type: "frame" }).data.kind !== "visual") ? n.parentId : null);
     window.setTimeout(() => void fitView({ nodes: [{ id }], duration: 300, maxZoom: 1.2, padding: 0.6 }), 520);  // once the page has slid in
   };
-  const drawer = (p: Pane, on: boolean) => (on ? { hidden: shut(p), overlay: fit.overlay === p, onFold: () => fit.fold(p), onHidden: (h: boolean) => toggle(p, !h) } : {});
+  const drawer = (p: Pane, on: boolean) => (on ? fit.panel(p) : {});   // a pane that is a side panel in this mode
   const inert = (p: Page) => mode === "navigator" && p !== shownPage;
   const blockCount = nodes.filter((n) => isBlock(n) && !isPortType(n.data.def.type)).length;
   const objects = state.station?.objects.length ?? Object.keys(state.entities).length;
@@ -1089,19 +1063,19 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
         {booted && <>
           <MenuBar commands={commands} menus={MENUS} groupTitles={{ theme: "Theme" }} />
           {ws && <WorkspaceWell workspace={ws} home={userHome} recent={recentItems} hubs={hubs} opening={opener.opening} onOpenFolder={() => void openFolder()}
-            onConnect={hubs.length ? () => void askConnect() : undefined} onClose={closeWorkspace} onSwitchHub={(id) => connect(id)} onNewHub={newHub} onFiles={showFiles} filesOpen={fly}
+            onConnect={hubs.length ? () => void askConnect() : undefined} onClose={closeWorkspace} onSwitchHub={(id) => connect(id)} onNewHub={newHub} onFiles={showFiles} filesOpen={fly} barFold={1}
             onOpenInMalachite={ws.hub ? () => void openInMalachite(ws.hub!).catch((e) => failed("Can't open Malachite", e)) : undefined}
             onUseFolder={() => void openFolder()} />}
           <span className="bend">
-            <span className="modes" title="View mode (Alt M steps through them)">
+            <span className="modes" title="View mode (Alt M steps through them)" data-bar-fold="2">
               <Segmented label="View mode" value={mode} onChange={setMode} options={MODE_KEYS.map(([value, name, hint]) => (
-                folded ? { value, label: modePic(value, name), hint: `${name}: ${hint}` } : { value, label: name, hint }))} />
+                ({ value, label: modeLabel(value, name), hint })))} />
             </span>
             <button ref={conKey} type="button" className="key round bar-key" aria-label="Console (Ctrl `)" title="Console (Ctrl `)" aria-pressed={consoleOpen} onClick={() => setConsoleOpen((o) => !o)}>
               <Icon name="a-console" />{errors > 0 && <b className="badge bad">{errors}</b>}
             </button>
             <Notifications {...notes} />
-            <PanelsKey layout={sketch(mode, station)} onToggle={(id) => toggle(id as Pane)}
+            <PanelsKey layout={sketch(mode, station)} onToggle={fit.toggle}
               panels={PANES[mode].filter((p) => station || p !== "st").map((p) => ({ id: p, label: PANE_NAME[p][0], keys: PANE_NAME[p][1], shown: fit.shown(p) }))} />
             <span className="lsep" />
             <WindowKeys />
@@ -1214,7 +1188,7 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
             </div>
             {!showStart && notch}
           </div>
-          <Variables hidden={shut("r")} overlay={fit.overlay === "r"} onFold={() => fit.fold("r")} onHidden={(h) => toggle("r", !h)} list={state.variables} values={state.varValues} error={state.varError} locked={running || WITHOUT || example} readOnly={example ? READ_ONLY : undefined}
+          <Variables {...fit.panel("r")} list={state.variables} values={state.varValues} error={state.varError} locked={running || WITHOUT || example} readOnly={example ? READ_ONLY : undefined}
               onHover={setHoverVar} onChange={(variables) => send({ type: "variables.set", variables })}
               starter={state.starter.variables} changed={changedVars} station={state.engine}
               live={live} liveFrom={state.remoteSource || state.pageSource}
