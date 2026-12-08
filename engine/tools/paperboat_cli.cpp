@@ -1380,7 +1380,7 @@ int cmd_pack(const std::vector<std::string_view>& args) {
     auto res = core::StationManager::pack_station(path, out_path, /*fast=*/true, progress_events(), bundle_deps, say_on_stderr);
     emit({{"event", "result"}, {"ok", res.ok}, {"package", res.package_path.string()}, {"name", res.name},
           {"version", res.version}, {"files", res.file_count}, {"bytes", res.total_bytes}, {"sha256", res.sha256},
-          {"deps", res.deps}, {"errors", res.errors}});
+          {"deps", res.deps}, {"native", res.native}, {"errors", res.errors}});
     return res.ok ? 0 : 1;
   }
 
@@ -1401,6 +1401,7 @@ int cmd_pack(const std::vector<std::string_view>& args) {
   if (!res.sha256.empty()) {
     std::cout << "     sha256: " << res.sha256 << '\n';
   }
+  if (!res.native.empty()) std::cout << "     no module: " << res.native << '\n';
   if (res.deps == "lockfile") {
     std::cout << "     dependencies: lockfile only, environments not bundled (--bundle-deps adds them)\n";
   } else if (res.deps == "bundled") {

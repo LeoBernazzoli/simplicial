@@ -26,7 +26,10 @@ is built in Paperboat's build image, which needs podman or docker, and neither i
 then try again*. With no ``paperboat`` to run it says *install Paperboat, then pack again*. Paperboat 0.3.1's
 ``module build`` refuses; it builds from the next Paperboat release. Simplicial 0.2.0's ``pack`` builds no module:
 it packs a station without one as it is, and refuses a stale one, saying to rebuild it with
-``scripts/build_station_module.sh``. A Python or Julia station packs as before.
+``scripts/build_station_module.sh``. A Python or Julia station packs as before. A C++ station that runs natively,
+for the same reasons its start does (below: a toolkit the build image doesn't carry, ``native`` in its
+``station.toml``), packs with no module and builds none: ``PACKAGE.json`` says why (``native``), and ``pack`` prints
+it (*no module: …*).
 
 **Starting a C++ station.** From Simplicial 0.3.0, ``paperboat run`` and ``open`` (and ``check``) run a C++ station
 in Paperboat's station host, ``paperboat-station``, from its module: every number is computed in WebAssembly, the same

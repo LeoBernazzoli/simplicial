@@ -395,7 +395,10 @@ def deps_kind(station_dir: Path) -> str:
     return ""
 
 
-def cmd_pack(station_dir: Path, out_path: Path, bundle: bool = False) -> dict:
+def cmd_pack(station_dir: Path, out_path: Path, bundle: bool = False, native: str | None = None) -> dict:
+    """Pack a station into a .pst. A C++ station carries its module, built now if it is missing or stale; with `native`
+    (why it runs natively: StationManager::native_reason, an FMU or a toolkit the build image lacks) it carries none,
+    and PACKAGE.json says why."""
     if not station_dir.is_dir():
         return {"ok": False, "error": f"directory not found: {station_dir}"}
 
@@ -424,10 +427,10 @@ def cmd_pack(station_dir: Path, out_path: Path, bundle: bool = False) -> dict:
     patterns = load_ignore_patterns(station_dir)
 
     sources = walk_files(station_dir, station_dir, patterns)
-    module = find_module(station_dir)
-    # A C++ station always carries its module (paperboat#300): a missing or stale one (other sources, changed bytes,
+    module = None if native else find_module(station_dir)
+    # A C++ station carries its module, unless it runs natively (paperboat#300): a missing or stale one (other sources, changed bytes,
     # an older ABI) is built now, in the build image; one that still isn't right is never packed
-    if language == "cpp" and module_sources(station_dir) is not None and not isinstance(module, tuple):
+    if not native and language == "cpp" and module_sources(station_dir) is not None and not isinstance(module, tuple):
         error = build_module(station_dir)
         if error:
             return {"ok": False, "error": error}
@@ -446,10 +449,11 @@ def cmd_pack(station_dir: Path, out_path: Path, bundle: bool = False) -> dict:
                 return {"ok": False, "error": extra}
             sources.update(extra)
             deps = "bundled"
-        return write_package(sources, out_path, name, version, language, engine, deps, module[1] if module else None)
+        return write_package(sources, out_path, name, version, language, engine, deps, module[1] if module else None, native)
 
 
-def write_package(sources: dict[str, Path], out_path: Path, name, version, language, engine, deps, module=None) -> dict:
+def write_package(sources: dict[str, Path], out_path: Path, name, version, language, engine, deps, module=None,
+                  native: str | None = None) -> dict:
     files_to_pack = sorted(sources)
 
     manifest_files = []
@@ -473,6 +477,8 @@ def write_package(sources: dict[str, Path], out_path: Path, name, version, langu
     if module:  # format stays 0: older readers ignore the key
         module = {**module, "sha256": next(f["sha256"] for f in manifest_files if f["path"] == module["path"])}
         pkg_meta["module"] = module
+    if native:  # no module: why it runs natively
+        pkg_meta["native"] = native
 
     out_path.parent.mkdir(parents=True, exist_ok=True)
     with zipfile.ZipFile(out_path, "w", compression=zipfile.ZIP_DEFLATED) as zf:
@@ -494,6 +500,7 @@ def write_package(sources: dict[str, Path], out_path: Path, name, version, langu
         "sha256": archive_digest,
         "deps": deps,
         **({"module": module} if module else {}),
+        **({"native": native} if native else {}),
     }
 
 
@@ -697,6 +704,7 @@ def main():
     pack_p.add_argument("--dir", type=Path, default=None, help="Station directory to pack")
     pack_p.add_argument("--out", type=Path, default=None, help="Output package path (.pst)")
     pack_p.add_argument("--bundle-deps", action="store_true", help="Add wheels/ (Python) or .julia/ (Julia)")
+    pack_p.add_argument("--native", default=None, help="Why a C++ station runs natively: packed with no module")
 
     unpack_p = subparsers.add_parser("unpack")
     unpack_p.add_argument("pos_pkg", nargs="?", type=Path, default=None, help="Input package path (.pst)")
@@ -723,7 +731,7 @@ def main():
         if out_pkg is None:
             name, version = read_manifest_info(src_dir)
             out_pkg = Path(f"{name}-{version}.pst")
-        res = cmd_pack(src_dir, out_pkg.resolve(), args.bundle_deps)
+        res = cmd_pack(src_dir, out_pkg.resolve(), args.bundle_deps, args.native)
     elif args.subcommand == "unpack":
         pkg_file = (args.pkg or args.pos_pkg)
         if not pkg_file:

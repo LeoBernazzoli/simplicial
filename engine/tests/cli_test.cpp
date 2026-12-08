@@ -1272,6 +1272,93 @@ TEST_CASE("simplicial pack passes on what the module build says as it goes: the 
   fs::remove_all(root, ec);
 }
 
+TEST_CASE("pack of a C++ station that runs natively packs no module, with its reason, as the start decides (paperboat#392)") {
+  const fs::path root = fs::temp_directory_path() / ("pb_pack_native_" + std::to_string(::getpid()));
+  std::error_code ec;
+  fs::remove_all(root, ec);
+  // a checkout with the opencv toolkit installed, and the registry naming it optional
+  fs::create_directories(root / "engine" / "toolkit" / "opencv");
+  std::ofstream(root / "commands.toml") << "";
+  fs::create_directory_symlink(tk::find_repo_root() / "scripts", root / "scripts");
+  std::ofstream(root / "engine" / "toolkit" / "opencv" / "toolkit.toml") << "name = \"opencv\"\noptional = true\n";
+  fs::create_directories(root / "registry");
+  std::ofstream(root / "registry" / "toolkits.toml") << "[[toolkits]]\nname = \"opencv\"\nkind = \"optional\"\ndescription = \"OpenCV\"\n";
+  // a paperboat whose build image doesn't carry opencv: `module toolkits` says so; every other call is logged and fails
+  fs::create_directories(root / "bin");
+  const fs::path paperboat = root / "bin" / "paperboat";
+  std::ofstream(paperboat) << "#!/bin/sh\nif [ \"$1 $2\" = 'module toolkits' ]; then echo '{\"toolkits\": [], \"missing\": [\"opencv\"]}'; exit 0; fi\n"
+                              "echo \"$@\" >> " << (root / "calls.txt").string() << "\necho 'paperboat: no module here' >&2\nexit 1\n";
+  fs::permissions(paperboat, fs::perms::owner_all);
+  const auto kept = [](const char* name) -> std::optional<std::string> {
+    const char* v = std::getenv(name);
+    return v ? std::optional<std::string>(v) : std::nullopt;
+  };
+  const auto data = kept("PAPERBOAT_DATA_DIR"), repo = kept("PAPERBOAT_ROOT"), bin = kept("PAPERBOAT_BIN");
+  ::setenv("PAPERBOAT_DATA_DIR", (root / "registry").c_str(), 1);
+  ::setenv("PAPERBOAT_ROOT", root.c_str(), 1);
+  ::setenv("PAPERBOAT_BIN", paperboat.c_str(), 1);
+  const auto station = [&](const std::string& name, const std::string& extra, const std::string& reqs) {
+    const fs::path d = root / name;
+    fs::create_directories(d / "domain");
+    fs::create_directories(d / "build-wasm");
+    std::ofstream(d / "station.toml") << "[station]\n" << extra << "format = 0\nname = \"" << name << "\"\nversion = \"0.1.0\"\n"
+                                         "language = \"cpp\"\nrun = \"build/" << name << "\"\ndescriptor = \"descriptor.toml\"\n";
+    std::ofstream(d / "descriptor.toml") << "domain = \"" << name << "\"\n";
+    std::ofstream(d / "main.cpp") << "int main() {}\n";
+    std::ofstream(d / "domain" / "model.cpp") << "// model\n";
+    std::ofstream(d / "CMakeLists.txt") << "project(native CXX)\n";
+    std::ofstream(d / "build-wasm" / "station.wasm") << "a stale module";
+    if (!reqs.empty()) std::ofstream(d / "toolkit_requirements.toml") << reqs;
+    return d;
+  };
+  const auto package_json = [](const fs::path& pst) {
+    const auto r = core::ProcessRunner::run_sync({"python3", "-c", "import sys, zipfile; print(zipfile.ZipFile(sys.argv[1]).read('PACKAGE.json').decode())", pst.string()});
+    return nlohmann::json::parse(r.stdout_text);
+  };
+
+  SECTION("its station.toml's native (Articula's FMU path)") {
+    const fs::path src = station("fmu-path", "native = \"It takes the FMU path, whose FMU is native code\"\n", "");
+    const auto packed = core::StationManager::pack_station(src, root / "fmu-path.pst", /*fast=*/true);
+    for (const auto& e : packed.errors) UNSCOPED_INFO(e);
+    REQUIRE(packed.ok);
+    CHECK(packed.native == "It takes the FMU path, whose FMU is native code");
+    CHECK_FALSE(fs::exists(root / "calls.txt"));  // no module build
+    const auto meta = package_json(root / "fmu-path.pst");
+    CHECK(meta["native"] == "It takes the FMU path, whose FMU is native code");
+    CHECK_FALSE(meta.contains("module"));
+    for (const auto& f : meta["files"]) CHECK(f["path"] != "station.wasm");
+  }
+  SECTION("a toolkit the build image doesn't carry") {
+    const fs::path src = station("vision", "", "toolkits = [\"opencv\"]\n");
+    const auto packed = core::StationManager::pack_station(src, root / "vision.pst", /*fast=*/true);
+    for (const auto& e : packed.errors) UNSCOPED_INFO(e);
+    REQUIRE(packed.ok);
+    CHECK(packed.native == "It runs natively, not from its module: it needs the opencv toolkit, which Paperboat's build image "
+                           "doesn't carry yet");
+    CHECK_FALSE(fs::exists(root / "calls.txt"));
+    const auto meta = package_json(root / "vision.pst");
+    CHECK(meta["native"] == packed.native);
+    CHECK_FALSE(meta.contains("module"));
+    // and it unpacks and verifies as any .pst
+    CHECK(core::StationManager::unpack_station(root / "vision.pst", root / "vision-unpacked", /*verify=*/true).ok);
+  }
+  SECTION("one that runs from its module still builds it: the image's failure is pack's") {
+    const fs::path src = station("plain", "", "");
+    const auto packed = core::StationManager::pack_station(src, root / "plain.pst", /*fast=*/true);
+    CHECK_FALSE(packed.ok);
+    CHECK(packed.native.empty());
+    CHECK(lines_of(root / "calls.txt").size() == 1);
+  }
+
+  const auto put_back = [](const char* name, const std::optional<std::string>& v) {
+    v ? (void)::setenv(name, v->c_str(), 1) : (void)::unsetenv(name);
+  };
+  put_back("PAPERBOAT_DATA_DIR", data);
+  put_back("PAPERBOAT_ROOT", repo);
+  put_back("PAPERBOAT_BIN", bin);
+  fs::remove_all(root, ec);
+}
+
 TEST_CASE("a .pst carries the station's module, station.wasm, with its sha256, ABI and build in PACKAGE.json (#256)") {
   const fs::path src = fs::temp_directory_path() / "pb_pst_module_station";
   const fs::path pkg = fs::temp_directory_path() / "pb_pst_module.pst";

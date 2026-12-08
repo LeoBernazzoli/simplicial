@@ -135,6 +135,8 @@ struct PackResult {
   // The dependencies: "" (none declared), "lockfile" (the lockfile only) or "bundled" (wheels/ or
   // .julia/ too, `--bundle-deps`).
   std::string deps;
+  // Why it was packed with no module (native_reason), as the start runs it natively: "" when it carries its module
+  std::string native;
   std::vector<std::string> errors;
 };
 
