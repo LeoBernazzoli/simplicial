@@ -17,6 +17,8 @@ test("F1: the docs' page of the focused panel or dialog, else the docs; Learn mo
   const folder = path.join(tmp, "flows"), profile = path.join(tmp, "profile"), home = path.join(tmp, "home");
   fs.mkdirSync(folder);
   fs.mkdirSync(home);
+  // the flow it opens, empty (as file.test.ts has it)
+  fs.writeFileSync(path.join(folder, "loop.psf"), `${JSON.stringify({ paperboat: 1, station: { name: "scratchpad" }, flow: { nodes: [], edges: [] } }, null, 2)}\n`);
   const env = { ...process.env, HOME: home, PAPERBOAT_HOME: home, PAPERBOAT_ROOT: ROOT, PAPERBOAT_BIN: "/bin/false" };
   const [station, web, debug] = [port(), port(), port()];
   const kids: ChildProcess[] = [
