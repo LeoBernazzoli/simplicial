@@ -27,6 +27,14 @@ body { background: var(--surface-ground); color: var(--text); font: var(--size-s
 /* the page rail steps aside in Commander and Lookout (every page is in view there), down to a gutter before the bay */
 .page-rail.aside { width: var(--gutter); }
 .main { display: flex; min-height: 0; min-width: 0; }
+/* below the kit's 860 px the page rail is a tab bar (ui.css): it goes under the pages, across the window, and the pages
+   take the whole width less a gutter at the left, as Malachite's (malachite#261); stepping aside there, it folds away */
+@media (max-width: 860px) {
+  .win { grid-template-columns: minmax(0, 1fr); grid-template-rows: var(--bar-height) minmax(0, 1fr) auto; }
+  .win > .page-rail { grid-row: 3; margin: 0 var(--gutter); }
+  .win > .page-rail.aside { width: auto; }
+  .win > .main { padding-left: var(--gutter); }
+}
 .main > .panel.side { height: 100%; }
 /* The Variables card (Variables.tsx) on the kit's VariableList: + Variable in its head, and an open row's editor. */
 .vedit { display: grid; gap: 8px; }

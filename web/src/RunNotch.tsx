@@ -15,7 +15,10 @@ import { lengthText, parseLength } from "./runLength.ts";
 import { failureShown, fidelity, peekOf } from "./runNotch.ts";
 import { changed } from "./runSettings.ts";
 
-const AVOID: NotchAvoid[] = [".hub-fly", ".pg-flow .canvas-tools", { selector: ".pg-flow .react-flow__panel.bottom.right", yieldTo: true }];
+// Lookout's drawers folded to their slim bars in the bay (by hand, or for want of room: the kit's usePanelFit) reach
+// its foot: the notch fits between them
+const AVOID: NotchAvoid[] = [".hub-fly", ".pg-flow .canvas-tools", { selector: ".pg-flow .react-flow__panel.bottom.right", yieldTo: true },
+  ".pg-station > .panel.side.hidden", ".pg-flow > .panel.side.hidden"];
 /** What a narrow room drops, in turn (the kit's Notch `drops`, app.css), once the run's line has given what it can (it
  *  shrinks from 140 to 64 px, #299): the fidelity (Run settings is under ⋯ too); then the time's length and the keys'
  *  words; then the time and the speed (under ⋯). */

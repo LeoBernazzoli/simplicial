@@ -15,7 +15,7 @@
 // Paperboat window (`shell()`), else a typed path and a download. Recent and the theme are the store every app shares.
 import {
   About, AppMark, ConsoleWindow, Dialog, ExampleBanner, Icon, Key, MenuBar, Notifications, PageRail, Panel, PanelsKey, Search, Segmented, Splash, Tabs,
-  Toasts, WindowKeys, ExampleOffer, EXAMPLES_TO_INSTALL, EXAMPLES_TO_INSTALL_LABEL, exampleCommands, exampleFromUrl, exampleLine, examplePackage, installOffer, offeredAddons, type OfferedAddon, formatNumber, isEnabled, readStored, typeLine, typing, ownKeys, useFocusMode, useScale, useShortcuts, useTheme, useToasts, valueText, writeStored,
+  Toasts, WindowKeys, ExampleOffer, EXAMPLES_TO_INSTALL, EXAMPLES_TO_INSTALL_LABEL, exampleCommands, exampleFromUrl, exampleLine, examplePackage, installOffer, offeredAddons, type OfferedAddon, formatNumber, isEnabled, readStored, typeLine, typing, ownKeys, useFocusMode, usePanelFit, useScale, useShortcuts, useTheme, useToasts, valueText, writeStored,
   type Credit, type Example, type NotchHandle, type PaneRect, type PanelsHidden, type SearchItem, type Theme, type Toast,
 } from "@paperboatlab/ui";
 import { useUndo } from "@paperboatlab/ui/canvas";
@@ -97,6 +97,15 @@ const isMode = (v: unknown): v is Mode => MODES.includes(v as Mode);
 const isPage = (v: unknown): v is Page => PAGES.includes(v as Page);
 const isHidden = (v: unknown): v is Record<Mode, Pane[]> => !!v && typeof v === "object" && MODES.every((m) => Array.isArray((v as Record<string, unknown>)[m]));
 const HIDDEN: Record<Mode, Pane[]> = { navigator: [], commander: [], lookout: ["fl", "r"] };
+// The pages keep 360 px (the flow in Navigator, Station and Flow in Commander, the Board in Lookout): in a narrower
+// window the side panels fold to their slim bars (the kit's usePanelFit), the one opened last kept longest. Their
+// open widths (Variables.tsx; Lookout's drawers, app.css --stw and --flw), and what else the row takes: the bay's edges
+// and padding (2 + 2 × 14), Lookout's gaps between its drawers and the Board, and the page rail (52) at the left above
+// 860 px; it steps aside to a gutter in Commander and Lookout, and below 860 px it is a bar under the pages
+const PAGES_MIN = 360, VARS_W = 312, LOOK_W: Partial<Record<Pane, number>> = { st: 380, fl: 480 };
+const RAIL_BREAK = 860, GUTTER = 14;
+const rowFixed = (mode: Mode, station: boolean) => (width: number) =>
+  2 + 2 * GUTTER + (mode === "lookout" ? (station ? 2 : 1) * GUTTER : 0) + (mode === "navigator" && width > RAIL_BREAK ? 52 : GUTTER);
 
 /** The window's sketch for the Panels key's previews (64 × 44), per mode; without a station, its area goes. */
 function sketch(mode: Mode, station: boolean): Record<string, PaneRect> {
@@ -743,7 +752,16 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
   const shownPage: Page = !station && page === "station" ? "flow" : page;
   const pages = station ? PAGES : PAGES.filter((p) => p !== "station");
   const hid = (p: Pane) => hidden[mode].includes(p);
-  const toggle = (p: Pane, show = hid(p)) => setHidden((h) => ({ ...h, [mode]: show ? h[mode].filter((x) => x !== p) : [...h[mode], p] }));
+  // the panels as laid out: those the window has no room for folded, one opened again lying over the pages; every
+  // show or hide of a side panel goes through it (Lookout's drawers, the Variables; the Board's drawer passes through)
+  const fit = usePanelFit({
+    hidden: Object.fromEntries(PANES[mode].map((p) => [p, hid(p)])),
+    onHidden: (next) => setHidden((h) => ({ ...h, [mode]: PANES[mode].filter((p) => next[p]) })),
+    panels: { ...(mode === "lookout" ? Object.fromEntries(Object.entries(LOOK_W).filter(([p]) => station || p !== "st")) : {}), r: VARS_W },
+    main: PAGES_MIN, fixed: rowFixed(mode, station),
+  });
+  const shut = (p: Pane) => !!fit.hidden[p];
+  const toggle = (p: Pane, show = !fit.shown(p)) => fit.set(p, !show);
   // Focus mode (Ctrl Shift F, View › Focus mode; paperboat-ui#67): every drawer of every view mode collapses (the
   // Variables, Navigator's; Commander's Board drawer; Lookout's Station and Flow drawers), so a mode switched to is
   // focused too; the same key opens them again as they were. The rail and the bar stay.
@@ -977,7 +995,7 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
     if (!r || !flowInView || lock) return;
     setSearch({ at: at ?? mouse.current ?? { x: r.left + r.width / 2 - 200, y: r.top + r.height / 3 } });
   };
-  const flowInView = (mode !== "navigator" || shownPage === "flow") && !(mode === "lookout" && hid("fl"));
+  const flowInView = (mode !== "navigator" || shownPage === "flow") && !(mode === "lookout" && shut("fl"));
   // Esc cancels a run, else leaves a replay (once nothing floats: menus, the Console and the search take Esc first); / is quick add
   // (one listener for good, the latest state through a ref: one added again on each render can be taken off during the
   // very key that re-renders the page, as the run notch's Esc does, and never hear it)
@@ -1057,14 +1075,14 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
     setLevel(n.parentId && nodes.some((g) => g.id === n.parentId && g.type === "frame" && (g as FlowNode & { type: "frame" }).data.kind !== "visual") ? n.parentId : null);
     window.setTimeout(() => void fitView({ nodes: [{ id }], duration: 300, maxZoom: 1.2, padding: 0.6 }), 520);  // once the page has slid in
   };
-  const drawer = (p: Pane, on: boolean) => (on ? { hidden: hid(p), onHidden: (h: boolean) => toggle(p, !h) } : {});
+  const drawer = (p: Pane, on: boolean) => (on ? { hidden: shut(p), overlay: fit.overlay === p, onFold: () => fit.fold(p), onHidden: (h: boolean) => toggle(p, !h) } : {});
   const inert = (p: Page) => mode === "navigator" && p !== shownPage;
   const blockCount = nodes.filter((n) => isBlock(n) && !isPortType(n.data.def.type)).length;
   const objects = state.station?.objects.length ?? Object.keys(state.entities).length;
   const gridOn = floor ?? (state.view.mode !== "3d" || state.view.grid !== false);
 
   return (
-    <div className={`win frame${still ? " still" : ""}${station ? "" : " nost"}${(["st", "fl", "bd"] as Pane[]).map((p) => (hid(p) ? ` hide-${p}` : "")).join("")}`} data-mode={mode}>
+    <div className={`win frame${still ? " still" : ""}${station ? "" : " nost"}${(["st", "fl", "bd"] as Pane[]).map((p) => (shut(p) ? ` hide-${p}` : "")).join("")}`} data-mode={mode}>
       <Morph app="simplicial" label="Simplicial" ready={booted} failed={!!startFailed && !installing} say="Starting the station" before={settled} />
       <header ref={bar} className="bar">
         <span className="lk"><AppMark app="simplicial" size={26} idle paused={!booted} label="Simplicial" /><span className="wm">Simplicial</span></span>
@@ -1084,7 +1102,7 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
             </button>
             <Notifications {...notes} />
             <PanelsKey layout={sketch(mode, station)} onToggle={(id) => toggle(id as Pane)}
-              panels={PANES[mode].filter((p) => station || p !== "st").map((p) => ({ id: p, label: PANE_NAME[p][0], keys: PANE_NAME[p][1], shown: !hid(p) }))} />
+              panels={PANES[mode].filter((p) => station || p !== "st").map((p) => ({ id: p, label: PANE_NAME[p][0], keys: PANE_NAME[p][1], shown: fit.shown(p) }))} />
             <span className="lsep" />
             <WindowKeys />
           </span>
@@ -1196,7 +1214,7 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
             </div>
             {!showStart && notch}
           </div>
-          <Variables hidden={hid("r")} onHidden={(h) => toggle("r", !h)} list={state.variables} values={state.varValues} error={state.varError} locked={running || WITHOUT || example} readOnly={example ? READ_ONLY : undefined}
+          <Variables hidden={shut("r")} overlay={fit.overlay === "r"} onFold={() => fit.fold("r")} onHidden={(h) => toggle("r", !h)} list={state.variables} values={state.varValues} error={state.varError} locked={running || WITHOUT || example} readOnly={example ? READ_ONLY : undefined}
               onHover={setHoverVar} onChange={(variables) => send({ type: "variables.set", variables })}
               starter={state.starter.variables} changed={changedVars} station={state.engine}
               live={live} liveFrom={state.remoteSource || state.pageSource}

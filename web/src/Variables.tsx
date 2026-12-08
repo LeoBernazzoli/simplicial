@@ -13,8 +13,12 @@ import { liveRows, newVariable, sourceLabel, withVariable } from "./variableEdit
 const TYPES: Variable["type"][] = ["number", "boolean", "text", "enum", "matrix"];
 
 
-export function Variables({ hidden, onHidden, list, values, error, locked, readOnly, onChange, onRename, onHover, starter, changed, station, live = [], liveFrom = "" }: {
+export function Variables({ hidden, overlay, onFold, onHidden, list, values, error, locked, readOnly, onChange, onRename, onHover, starter, changed, station, live = [], liveFrom = "" }: {
   hidden: boolean;
+  /** Folded for want of room and opened again: over the pages (the kit's usePanelFit). */
+  overlay?: boolean;
+  /** The overlay put away (Esc, a click in the pages): usePanelFit's `fold`. */
+  onFold?: () => void;
   onHidden: (hidden: boolean) => void;
   list: List;
   /** What the station resolved them to (a formula's value). */
@@ -47,7 +51,7 @@ export function Variables({ hidden, onHidden, list, values, error, locked, readO
     setOpen(v.name);
   };
   return (
-    <Panel name="Variables" side="right" width={312} icon="a-variables" count={list.length} hidden={hidden} onHidden={onHidden}
+    <Panel name="Variables" side="right" width={312} icon="a-variables" count={list.length} hidden={hidden} overlay={overlay} onFold={onFold} onHidden={onHidden}
       tools={<>
         <Key size="sm" kind="quiet" icon="add" disabled={locked || !!readOnly} title={readOnly || (locked ? "Wait for the run to end" : "A new variable, to bind to blocks' params")} onClick={add}>Variable</Key>
       </>}>

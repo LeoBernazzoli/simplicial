@@ -20,7 +20,7 @@
     "e2e": "scripts/sandbox.sh -- nice -n 15 node --test --test-concurrency=2 --test-timeout=300000 --test-force-exit web/e2e/*.test.ts"
   },
   "devDependencies": {
-    "@paperboatlab/ui": "github:paperboatlab/paperboat-ui#eb82eab8cf403bbaefcdfaa5512b260d4f5988e4",
+    "@paperboatlab/ui": "github:paperboatlab/paperboat-ui#e2043ac93e0e6b7e991d8a7f154e0d1b72de7d9a",
     "@types/node": "^22.19.0",
     "@types/react": "^19.3.0",
     "@types/react-dom": "^19.3.0",
