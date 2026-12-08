@@ -282,6 +282,8 @@ TEST_CASE("the hello says who the server is: the same id on every connection of 
   CHECK(second.front()["server"] == id);
   CHECK(id == core::server_id());
   CHECK(std::getenv(core::kServerIdEnv) == nullptr);  // nothing this process starts inherits it
+  CHECK(core::fresh_server_id().size() == 32);
+  CHECK(core::fresh_server_id() != core::fresh_server_id());  // a supervisor's, new for each loop of starts
 }
 
 TEST_CASE("a descriptor with no starter graph, or an empty one, opens an empty canvas without an error") {

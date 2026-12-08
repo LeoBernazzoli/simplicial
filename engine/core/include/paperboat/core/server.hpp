@@ -99,6 +99,9 @@ int main(const PageMaker& pages, int argc, char** argv, int default_port);
 // (`server`), and every HTTP answer carries it (kServerHeader); a request that names another id is refused (409), so a
 // page whose server stopped never reaches the one that took its port (another session's, another Paperboat home's).
 const std::string& server_id();
+// A new id, as server_id makes one: a supervisor that starts a station again (Windows' kRestartExit) gives each of its
+// starts the same one in kServerIdEnv, so a restart keeps it there too.
+std::string fresh_server_id();
 inline constexpr const char* kServerIdEnv = "PAPERBOAT_SERVER_ID";
 inline constexpr const char* kServerHeader = "X-Paperboat-Server";
 

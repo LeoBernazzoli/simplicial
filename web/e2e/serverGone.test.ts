@@ -48,6 +48,15 @@ test("a window whose session stopped doesn't carry on with another home's server
     await until("the page on u's station", `(${flowHead}).includes("block")`, 40000);
     const dialog = `document.querySelector(".dialog h2")?.textContent ?? ""`;
     assert.equal(await run<string>(dialog), "", "nothing said while its own server is there");
+    // Julix shares k with u's page server (as server/share.ts does); the page hands it to its station
+    const julix = new WebSocket(`ws://127.0.0.1:${web}/__paperboat/share`);
+    await new Promise((ok, no) => { julix.onopen = ok; julix.onerror = no; });
+    julix.send(JSON.stringify({ type: "variables.set", source: "julix", variables: [{ name: "k", type: "number", value: 2.5 }] }));
+    const stationVars = async () => {
+      try { return ((await (await fetch(`http://127.0.0.1:${station}/variables.remote`)).json()) as { variables: { name: string }[] }).variables.map((v) => v.name); } catch { return []; }
+    };
+    for (let i = 0; i < 100 && !(await stationVars()).includes("k"); i++) await sleep(100);
+    assert.ok((await stationVars()).includes("k"), "u's station has the page's k");
 
     // u's session stops (`paperboat session stop`): its server and station end, the window stays
     await gone(u);
@@ -61,7 +70,19 @@ test("a window whose session stopped doesn't carry on with another home's server
     // it asks f's page server nothing: refused there, as another server's page (409), and not sent at all from now on
     const asked = await run<string>(`fetch("/__paperboat/variables.remote", { headers: { "X-Paperboat-Server": "u's" } }).then((r) => String(r.status))`);
     assert.equal(asked, "409", "a request naming another server is refused");
+    // and the page gave f's station nothing of its own (it sends only once a station said it is its own)
+    await sleep(2500);
+    assert.deepEqual(await stationVars(), [], "f's station never had the page's k");
     assert.deepEqual(page.errors, []);
+
+    // Reload: the window opens Simplicial again from what is there now, f's, and carries on with it
+    await run(`[...document.querySelectorAll(".dialog-actions button")].find((b) => b.textContent === "Reload").click()`);
+    await sleep(500);
+    await until("the reloaded page on f's station", `(${flowHead}).includes("block")`, 40000);
+    await sleep(2500);
+    assert.equal(await run<string>(dialog), "", "nothing said: the page is f's now");
+    assert.ok(await run<boolean>(`fetch("/__paperboat/variables.remote").then((r) => r.ok && !!r.headers.get("X-Paperboat-Server"))`), "f's page server answers it");
+    julix.close();
   } finally {
     await Promise.race([page?.cmd("Browser.close"), sleep(2000)]);
     page?.close();

@@ -104,14 +104,18 @@ const std::string& server_id() {
 #endif
       return was;
     }
-    std::random_device random;
-    std::string made;
-    static constexpr char kHex[] = "0123456789abcdef";
-    for (int i = 0; i < 4; ++i)
-      for (unsigned v = random(), b = 0; b < 8; ++b, v >>= 4) made += kHex[v & 15];
-    return made;
+    return fresh_server_id();
   }();
   return id;
+}
+
+std::string fresh_server_id() {
+  std::random_device random;
+  std::string made;
+  static constexpr char kHex[] = "0123456789abcdef";
+  for (int i = 0; i < 4; ++i)
+    for (unsigned v = random(), b = 0; b < 8; ++b, v >>= 4) made += kHex[v & 15];
+  return made;
 }
 
 void remember_args(int argc, char** argv) {

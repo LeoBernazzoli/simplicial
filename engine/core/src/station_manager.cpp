@@ -1513,6 +1513,8 @@ int StationManager::run_station(const fs::path& path_or_domain, const StationRun
     // spawning a replacement that our kill-on-close job would take down with us.
     std::vector<std::pair<std::string, std::string>> env = run_env(manifest, opts);
     env.emplace_back(core::kSupervisedEnv, "1");
+    // who it is, the same through every start of this loop: a restart asked for keeps it, so its pages carry on (#395)
+    env.emplace_back(core::kServerIdEnv, core::fresh_server_id());
     if (native && !native_why.empty()) {
       env.emplace_back(core::kNativeEnv, native_why);
       std::cout << native_why << std::endl;
@@ -1543,6 +1545,7 @@ int StationManager::run_station(const fs::path& path_or_domain, const StationRun
     append_vars(args, opts);
     std::vector<std::pair<std::string, std::string>> env = run_env(manifest, opts);
     env.emplace_back(core::kSupervisedEnv, "1");
+    env.emplace_back(core::kServerIdEnv, core::fresh_server_id());  // the same through its restarts, as above
     std::cout << "paperboat running " << manifest.run << " (" << manifest.language << ") on " << ws_url(port) << std::endl;
     now_at("starting", "waiting");
     for (;;) {

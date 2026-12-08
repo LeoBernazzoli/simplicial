@@ -533,10 +533,12 @@ A window keeps the server it was opened from
 session can take the same ports: the app opened again, or another Paperboat home's. Each engine process has an id
 that is new each time it starts (``server_id``). A restart keeps it: ``station.restart`` starts the same command
 again with the id in ``PAPERBOAT_SERVER_ID``, and the new process takes it out of its environment, so nothing it
-starts inherits it.
+starts inherits it. A station the CLI supervises (on Windows it asks the CLI to start it again) gets one id from
+the CLI for all of its starts.
 
 - A station says its id in its hello (``server``). The page keeps the first id it hears on the station's address.
-  When another id answers there, the page stops reconnecting and sends nothing more.
+  The page sends nothing on a connection until its hello has said it is that station, and when another id answers
+  there, the page stops reconnecting and sends nothing more.
 - Every HTTP answer, from the page server or a station, carries the id in ``X-Paperboat-Server``. The page sends its
   server's id with each request (the kit's ``serverFetch``). A server whose id is different refuses that request
   with 409, so nothing the page asks reaches the wrong server.
