@@ -524,3 +524,22 @@ can reach nothing but the test data, while natively ``paperboat_core_tests`` run
 and server, records, processes, installers, plugins, hubs), and those tests stay native. This build only
 checks that the module passes the tests; it doesn't compare its bits with native ones. That proof belongs to
 `simplicial#257 <https://github.com/paperboatlab/simplicial/issues/257>`_.
+
+Which server a window is on
+---------------------------
+
+A window keeps the server it was opened from
+(`simplicial#395 <https://github.com/paperboatlab/simplicial/issues/395>`_). When its session stops, another
+session can take the same ports: the app opened again, or another Paperboat home's. Each engine process has an id
+that is new each time it starts (``server_id``). A restart keeps it: ``station.restart`` starts the same command
+again with the id in ``PAPERBOAT_SERVER_ID``, and the new process takes it out of its environment, so nothing it
+starts inherits it.
+
+- A station says its id in its hello (``server``). The page keeps the first id it hears on the station's address.
+  When another id answers there, the page stops reconnecting and sends nothing more.
+- Every HTTP answer, from the page server or a station, carries the id in ``X-Paperboat-Server``. The page sends its
+  server's id with each request (the kit's ``serverFetch``). A server whose id is different refuses that request
+  with 409, so nothing the page asks reaches the wrong server.
+
+When either server has changed, the window shows the kit's ``ServerGone`` notice: Simplicial stopped, with Reload
+and Close window. A station or server that sends no id, an older one, is never treated as a different server.

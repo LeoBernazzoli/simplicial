@@ -64,7 +64,7 @@ page ── paperboat/0 ── simplicial-engine host <station> ── paperboat
   `station.restart` only relaunches it and never builds the station's CMakeLists.txt),
   `ProcessRunner`, whose children get stdin, stdout and stderr only, never the server's sockets; a background
   `run_stream`, the page server's install, leaves the server's signals alone, and its SIGTERM ends the install by its pid
-  (`end_background`) before it exits; and the `StationManager`). `main.cpp`: a station's command line; `--run` writes the protocol's JSON
+  (`end_background`) before it exits; and the `StationManager`). `main.cpp`: a station's command line; `server_id()`, who the process is (new each start, kept by a restart's exec through `PAPERBOAT_SERVER_ID`), in a station's hello (`server`) and on every HTTP answer (`X-Paperboat-Server`, a request naming another refused with 409), so a window whose session stopped never carries on with whoever took its ports (#395; the page's side is the kit's `heardServer`, `serverFetch`, `ServerGone`); `--run` writes the protocol's JSON
   lines to a copy of stdout and points stdout at stderr while the station runs, so nothing else reaches them (#254).
   `remote.cpp` also has `PackageWatch` (paperboat#258): while a station serves
   (`Server::start`), a thread follows a running paperboatd (`subscribe`; it never starts one) and passes each
