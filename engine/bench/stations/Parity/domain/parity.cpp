@@ -6,7 +6,7 @@
 //   pow, sqrt, cbrt, hypot, atan2, tanh, asinh, erf, lgamma): each is wasi-libc's in the module, the same bits on
 //   every platform, where a native build takes the platform's own.
 
-#include "domain/parity.hpp"
+#include "parity.hpp"
 
 #include <cmath>
 #include <span>

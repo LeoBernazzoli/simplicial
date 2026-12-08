@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """usage: scripts/parity_run.py --host <paperboat-station> --modules <dir> --out <file> [--platform <name>]
-       scripts/parity_run.py --stations
+       scripts/parity_run.py --stations | --fixtures
 
 The six-platform proof (W5, #257): every parity fixture's station module (scripts/parity_modules.sh built them once, in
 <dir>) run headless in Paperboat's station host on this machine, on each solver identity.txt names, for its 3 s. Each
@@ -11,7 +11,8 @@ also be identity.txt's: a run that fails, or differs, fails here too, naming the
 The fixtures are engine/bench's (README.md) that are stations: QA's MotorMSDLumped and MotorMSDPID, MotorMSD (a torn
 model, Articula's ODE path), Parity (a linear station and a model of maths-library calls) and Blocks (built-in blocks,
 Eigen's and Boost.Math's among them). The -numbers fixtures run QA's stations on NumericModel inside the bench only;
-their digests are their twins'."""
+their digests are their twins'. --stations lists the stations they run on; --fixtures each run, "fixture station flow
+solver" a line, for another host's parity test (JulixBase.jl's, J2) to run the same."""
 from __future__ import annotations
 
 import argparse
@@ -79,6 +80,7 @@ def messages_of(stdout: str) -> list[dict]:
 def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--stations", action="store_true", help="print the stations the fixtures run on, one a line")
+    ap.add_argument("--fixtures", action="store_true", help='print each run, "fixture station flow solver" a line')
     ap.add_argument("--host", type=Path)
     ap.add_argument("--modules", type=Path)
     ap.add_argument("--out", type=Path)
@@ -86,6 +88,9 @@ def main() -> int:
     a = ap.parse_args()
     if a.stations:
         print("\n".join(sorted({s for s, _ in FIXTURES.values()})))
+        return 0
+    if a.fixtures:
+        print("\n".join(f"{f} {FIXTURES[f][0]} {FIXTURES[f][1]} {s}" for f, s in runs()))
         return 0
     if not (a.host and a.modules and a.out):
         ap.error("give --host, --modules and --out")
