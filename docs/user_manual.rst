@@ -240,12 +240,12 @@ on the Flow, Ctrl / comments it out instead. The ones you use most:
   mouse's back button): back to the app a morph came from.
 - Alt 1, Alt 2, Alt 3: the Station, Flow and Board pages; Alt M: the next view mode.
 - Ctrl Alt B: the Variables card; Ctrl J: the Board drawer (Commander); Ctrl \`: the Console.
-- Ctrl Shift F (Cmd Shift F on a Mac, View › Focus mode): **focus mode**, every drawer of every view mode
-  collapsed (the Variables; Commander's Board drawer; Lookout's Station and Flow drawers), the page rail and the bar as
-  they are; the same key opens them again as they were. It works on the canvas too; Esc doesn't leave it.
+- Ctrl Shift F (Cmd Shift F on a Mac, View › Focus mode; from 0.3.0): **focus mode**, every drawer of every view mode
+  collapsed (the Variables; Commander's Board drawer; Lookout's Station and Flow drawers), the page rail and the bar
+  as they are; the same key opens them again as they were. It works on the canvas too; Esc doesn't leave it.
 - On the Flow canvas, ``?`` lists what the pointer and the keys do there.
 
-In a narrow window (from 0.2.1) the pages keep at least 360 px: when the Variables card, or Lookout's Station and
+In a narrow window (from 0.3.0) the pages keep at least 360 px: when the Variables card, or Lookout's Station and
 Flow drawers, would squeeze them under that, they fold to their slim bars, the one you opened last kept longest. One
 opened again takes its place if it fits, else it lies over the pages without squeezing them; a click in the pages or
 Esc folds it again, and a wider window brings back the layout you had. Below 860 px the page rail is a tab bar at the

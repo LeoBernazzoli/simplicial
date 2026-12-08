@@ -14,33 +14,38 @@ C++ stations
 Any newer 0.x SDK satisfies it, since the engine's C++ API only adds within 0.x: a station written for 0.1 builds
 against 0.2 unchanged. 1.0 will refuse it, and an SDK older than the one a station asks for refuses it too.
 
-**Packing a C++ station.** From the next Simplicial release after 0.2.0, ``paperboat pack`` builds a C++ station's
-module, ``station.wasm``, itself when it is missing or stale (a station whose ``station.toml`` says
-``language = "cpp"`` and that has a ``main.cpp``). Stale is: built from other sources than ``main.cpp`` and
-``domain/`` now, bytes changed since its build, a ``station.wasm.json`` that doesn't give them, or an ABI older than
-the engine's. ``pack`` runs ``paperboat module build <station>`` (``$PAPERBOAT_BIN``, else ``paperboat`` on
-``PATH``), which builds the module in Paperboat's build image, so the host needs podman or docker but no CMake or
-compiler. It then checks the new module as it checks any, and packs it into the ``.pst``. With no podman or docker
-it refuses and writes no ``.pst``: *pack builds a C++ station's module first, and it didn't build: a station's module
-is built in Paperboat's build image, which needs podman or docker, and neither is here: install podman (podman.io),
-then try again*. With no ``paperboat`` to run it says *install Paperboat, then pack again*. Paperboat 0.3.1's
-``module build`` refuses; it builds from the next Paperboat release. Simplicial 0.2.0's ``pack`` builds no module:
-it packs a station without one as it is, and refuses a stale one, saying to rebuild it with
-``scripts/build_station_module.sh``. A Python or Julia station packs as before. A C++ station that runs natively,
-for the same reasons its start does (below: a toolkit the build image doesn't carry, ``native`` in its
-``station.toml``), packs with no module and builds none: ``PACKAGE.json`` says why (``native``), and ``pack`` prints
-it (*no module: …*).
+**Packing a C++ station.** From Simplicial 0.3.0, ``paperboat pack`` builds a C++ station's module, ``station.wasm``,
+itself when it is missing or stale (a station whose ``station.toml`` says ``language = "cpp"`` and that has a
+``main.cpp``). Stale is: built from other sources than ``main.cpp`` and ``domain/`` now, bytes changed since its
+build, a ``station.wasm.json`` that doesn't give them, or a module built for station ABI 1: ``pack`` takes only ABI 2
+modules, and builds an older one again. ``pack`` runs ``paperboat module build <station>`` (``$PAPERBOAT_BIN``, else
+``paperboat`` on ``PATH``), which builds the module in Paperboat's build image, so the host needs podman or docker but
+no CMake or compiler. It then checks the new module as it checks any, and packs it into the ``.pst``. With no podman
+or docker it refuses and writes no ``.pst``: *pack builds a C++ station's module first, and it didn't build: a
+station's module is built in Paperboat's build image, which needs podman or docker, and neither is here: install
+podman (podman.io), then try again*. With no ``paperboat`` to run it says *install Paperboat, then pack again*.
+Paperboat 0.5.0 is the oldest whose ``module build`` this ``pack`` takes: 0.3.1's refuses, and 0.4.0's build image
+builds for ABI 1, so ``pack`` refuses and says *this Paperboat is too old for this Simplicial. Install a newer
+Paperboat (0.5.0 or newer, whose build image builds ABI 2), then try again*. When an upgrade left an older
+``paperboatd`` running, which builds with its own image, it says so instead, with how to stop it (``paperboat daemon
+stop``; the new one starts when needed). Simplicial 0.2.0's ``pack`` builds no module: it packs a station without one
+as it is, and refuses a stale one, saying to rebuild it with ``scripts/build_station_module.sh``. A Python or Julia
+station packs as before. A C++ station that runs natively, for the same reasons its start does (below: a toolkit the
+build image doesn't carry, ``native`` in its ``station.toml``), packs with no module and builds none: ``PACKAGE.json``
+says why (``native``), and ``pack`` prints it (*no module: …*).
 
-**Starting a C++ station.** From Simplicial 0.3.0, ``paperboat run`` and ``open`` (and ``check``) run a C++ station
-in Paperboat's station host, ``paperboat-station``, from its module: every number is computed in WebAssembly, the same
-on every machine, and nothing is compiled on the host. A station whose module is current (as ``pack`` judges it, and
+**Starting a C++ station.** From Simplicial 0.3.0, ``paperboat run`` and ``open`` (and ``check``) run a C++ station in
+Paperboat's station host, ``paperboat-station``, from its module: every number is computed in WebAssembly, the same on
+every machine, and nothing is compiled on the host. A station whose module is current (as ``pack`` judges it, and
 built for station ABI 2) starts as it is, with no podman or docker; so does a ``.pst``, which carries its module. A
 missing or stale one, or one built for ABI 1 before 0.3.0, is built once with ``paperboat module build`` first, which
 needs podman or docker and says so without them. The host is ``$PAPERBOAT_STATION``, else ``paperboat-station`` on
 ``PATH``, else the one beside ``paperboat``; Paperboat's packages install it, from Paperboat 0.5.0, the oldest this
 Simplicial runs C++ stations with. Without it a C++ station doesn't start: with an older Paperboat (0.4.0 has no
 station host) it says *Paperboat 0.4.0 is too old for this Simplicial … install Paperboat 0.5.0 or newer*, and with
-none, to install Paperboat. The engine's own scratchpad (a checkout's) still builds and runs natively.
+none, to install Paperboat. A module built for it by an older ``paperboatd`` that an upgrade left running is refused
+as ``pack`` refuses it, with how to stop that daemon. The engine's own scratchpad (a checkout's) still builds and runs
+natively.
 
 A station that needs an optional toolkit (control, optimization, opencv) gets it linked into its module from
 Paperboat's build image (paperboat#392), and starts from its module like any other: nothing needs installing here.
@@ -59,11 +64,11 @@ shows a *native* chip with the reason, naming the toolkit, in full under ⋯.
 
 **A station's numbers change once in 0.3.0.** A C++ station's runs now come from its module, built with wasi-libc's
 maths and without floating-point contraction (W1), where they came from the host's compiler and C library: the last
-bits of a run's samples can differ from 0.3's, once, and are then the same on every machine.
+bits of a run's samples can differ from 0.2.0's, once, and are then the same on every machine.
 
 **A station module built before 0.2.0.** A station's module records its own sha256 in ``station.wasm.json`` when it
 is built, and ``pack`` refuses a module whose bytes are no longer those. A module built before 0.2.0 has no sha256.
-From the next release after 0.2.0, ``pack`` builds such a module again itself, as above.
+From 0.3.0, ``pack`` builds such a module again itself, as above.
 :doc:`technical_manual` has what a module holds.
 
 A block of numbers

@@ -51,16 +51,16 @@ Building the run core for WebAssembly
 
    scripts/build_wasm.sh    # engine/build/wasm: libpaperboat_run.a, libpaperboat_toolkit.a, libpaperboat_solvers.a
 
-``scripts/wasm_toolchain.sh`` downloads the pinned toolchain once, wasi-sdk 34 and Wasmtime 48.0.11, and
-checks each archive's sha256. The build then uses ``engine/CMakePresets.json``'s ``wasm`` preset, which
-sets ``PAPERBOAT_CORE_ONLY``. A native build can set that option too, to build the run core alone.
-WebAssembly builds compile C++ exceptions in the new encoding
-(``-fwasm-exceptions -mllvm -wasm-use-legacy-eh=false``) with ``-ffp-contract=off``, so the compiler fuses
-no multiply-add, and without threads or relaxed SIMD. Native builds keep their flags, so their results
-don't change. Simplicial's numbers change once, when it runs stations as WebAssembly modules (W4 of
-`paperboat#298 <https://github.com/paperboatlab/paperboat/issues/298>`_), and that release's notes will say
-so. A station whose optional toolkit the build image doesn't carry runs natively, with the native toolkit plugin,
-until the image carries it (``StationManager::native_reason``; its hello's ``native`` says why).
+``scripts/wasm_toolchain.sh`` downloads the pinned toolchain once, wasi-sdk 34 and Wasmtime 48.0.11, and checks each
+archive's sha256. The build then uses ``engine/CMakePresets.json``'s ``wasm`` preset, which sets
+``PAPERBOAT_CORE_ONLY``. A native build can set that option too, to build the run core alone. WebAssembly builds
+compile C++ exceptions in the new encoding (``-fwasm-exceptions -mllvm -wasm-use-legacy-eh=false``) with
+``-ffp-contract=off``, so the compiler fuses no multiply-add, and without threads or relaxed SIMD. Native builds keep
+their flags, so their results don't change. Simplicial's numbers changed once, in 0.3.0, when it began running
+stations as WebAssembly modules (W4 of `paperboat#298 <https://github.com/paperboatlab/paperboat/issues/298>`_), and
+its release notes say so. A station whose optional toolkit the build image doesn't carry runs natively, with the
+native toolkit plugin, until the image carries it (``StationManager::native_reason``; its hello's ``native`` says
+why).
 
 Samples as flat records
 ~~~~~~~~~~~~~~~~~~~~~~~
@@ -417,25 +417,28 @@ with no podman or docker (paperboat#301). ``PACKAGE.json`` gets:
 - **Never a module changed after its build.** ``station.wasm.json``'s ``sha256`` is the module's as its build wrote
   it; ``pack`` refuses a module whose bytes are no longer those (patched or swapped since), or a
   ``station.wasm.json`` that doesn't give it (a build from before 0.2.0).
-- **A C++ station always carries its module** (paperboat#300). For a station whose ``station.toml`` says
-  ``language = "cpp"``, ``pack`` builds a missing or stale module first (other sources, changed bytes, a
-  ``station.wasm.json`` that doesn't say them, or an ABI older than ``PB_SYSTEM_ABI``) with
-  ``paperboat module build <station>`` (``$PAPERBOAT_BIN``, else ``paperboat`` on ``PATH``): in Paperboat's
-  build image, so the host needs no compiler or CMake, and the same sources give the same bytes on every machine.
-  What the build says as it goes (pulling the build image, the first time, with the usual progress, then building)
-  shows as it comes, on ``pack``'s stderr. It then checks the new module as above, and packs it; a stale
-  ``station.wasm`` at the station's top folder (from an unpacked ``.pst``) never hides the one just built in
-  ``build-wasm/``. With no podman or docker the build image can't run, and
-  ``pack`` refuses, naming the cause and the fix (*install podman (podman.io), then try again*): it never packs
-  a C++ station without its module. A Python or Julia station is packed as before, with a module only if one
-  is there.
+- **A C++ station always carries its module** (paperboat#300). For a station whose ``station.toml`` says ``language =
+  "cpp"``, ``pack`` builds a missing or stale module first (other sources, changed bytes, a ``station.wasm.json`` that
+  doesn't say them, or an ABI older than ``PB_SYSTEM_ABI``, 2: from 0.3.0 ``pack`` takes only ABI 2 modules) with
+  ``paperboat module build <station>`` (``$PAPERBOAT_BIN``, else ``paperboat`` on ``PATH``): in Paperboat's build
+  image, so the host needs no compiler or CMake, and the same sources give the same bytes on every machine. What the
+  build says as it goes (pulling the build image, the first time, with the usual progress, then building) shows as it
+  comes, on ``pack``'s stderr. It then checks the new module as above, and packs it; a stale ``station.wasm`` at the
+  station's top folder (from an unpacked ``.pst``) never hides the one just built in ``build-wasm/``. With no podman
+  or docker the build image can't run, and ``pack`` refuses, naming the cause and the fix (*install podman
+  (podman.io), then try again*): it never packs a C++ station without its module. A build image that builds an older
+  ABI (Paperboat 0.4.0's builds ABI 1) can't help by building again: ``pack`` says this Paperboat is too old and to
+  install 0.5.0 or newer (``MIN_PAPERBOAT``), or, when the running ``paperboatd`` that built it is another version
+  than the CLI, to stop it with ``paperboat daemon stop``. A C++ station that runs natively (a toolkit the build image
+  lacks, ``native`` in its ``station.toml``) is the exception: it packs with no module, and ``PACKAGE.json``'s
+  ``native`` says why. A Python or Julia station is packed as before, with a module only if one is there.
 - ``format`` stays 0, so older readers ignore the key. A station without a module packs as before, with no key.
 - ``build_image`` names the build image and its version (``paperboat-runtime-wasm-build:<version>-r<n>``); a
   module built with ``scripts/build_station_module.sh`` on the host names wasi-sdk and the engine's version.
 - ``unpack`` verifies by default (``--no-verify`` skips it). It refuses a package whose module is missing or isn't the bytes its ``sha256`` names, whatever
   the files list says. ``info`` shows the module.
-- A ``.pst`` received without a module, or with an older ABI, is rebuilt in the build image when it runs (W4),
-  not here.
+- From 0.3.0, a ``.pst`` received without a module, or with an older ABI, is built again in the build image when
+  it starts (W4), not here.
 
 The engine benchmark
 ~~~~~~~~~~~~~~~~~~~~
