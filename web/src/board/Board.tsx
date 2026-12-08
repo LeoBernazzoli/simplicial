@@ -6,7 +6,7 @@
 // keys), pick sizes (a plot or picture also by dragging its corner, up to the grid's columns each way), add and edit
 // decorations and tabs.
 import { Console, Key, RemoveKey, Segmented } from "@paperboatlab/ui";
-import { Instrument as Frame } from "@paperboatlab/ui/plot";
+import { ImageInstrument, Instrument as Frame } from "@paperboatlab/ui/plot";
 import { useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type DragEvent, type KeyboardEvent, type ReactNode } from "react";
 import { sceneOf, type EngineState } from "../engine.ts";
 import type { BoardLayout, ClientMsg, ParamValue, Variables } from "../protocol.ts";
@@ -15,6 +15,7 @@ import {
   moveDecoration, moveInstrument, moveToTab, removeDecoration, removeTab, renameTab, resizeDecoration, resizeInstrument, rowsOf, setSettings, sizeOfSpan, spanInstrument,
   tabIsEmpty, type Arranged, type DecoKind, type Monitor, type Placed, type PlacedDeco, type Size,
 } from "./boardLayout.ts";
+import { fallbackView } from "./fallback.ts";
 import { instrumentFor, vectorText, type InstrumentProps, type TapPort } from "./host.ts";
 import "./toolkits.ts";
 
@@ -38,11 +39,14 @@ function latestOf(state: EngineState, name: string): unknown {
   return list.length ? list[list.length - 1] : state.latest[name];
 }
 
-/** A kind nothing registered (a toolkit whose web part isn't bundled): its kind and raw latest value. */
+/** A kind nothing registered (a toolkit whose web part isn't loaded): a picture in the kit's Image face, else its kind
+ *  and raw latest value (fallback.ts). */
 function Fallback({ name, kind, latest, idle }: InstrumentProps) {
+  const view = fallbackView(latest);
+  if ("picture" in view) return <ImageInstrument name={name} detail={kind} src={view.picture} idle={idle} />;
   return (
     <Frame name={name} detail={kind} idle={idle} className="fallback">
-      <output>{latest === undefined ? "–" : typeof latest === "object" ? JSON.stringify(latest) : String(latest)}</output>
+      <output>{view.text}</output>
     </Frame>
   );
 }

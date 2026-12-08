@@ -2,7 +2,7 @@
 // the props every instrument gets. A toolkit's `web/index.tsx` exports `register(host)`; the build bundles every
 // built-in one (scripts/build.ts, `toolkit-web`) and the page calls it once (toolkits.ts). The page names no
 // instrument kind: a monitor block's `instrument` picks the renderer, and a kind nothing registered falls back
-// to its raw value (Board.tsx).
+// to its raw value, or to the kit's Image face for a picture (Board.tsx, fallback.ts).
 import type { ComponentType } from "react";
 import type { Entity as StageEntity } from "@paperboatlab/ui/stage";
 import type { EngineState } from "../engine.ts";
