@@ -124,7 +124,8 @@ class Run {
   // state. Returns a message if the domain ends the run.
   std::optional<std::string> advance();
   // Sends samples, the scene's changes and the run's progress; waits to keep real time, at the
-  // speed the UI asked for last (#219).
+  // speed the UI asked for last (#219). The progress goes out when it moved visibly (#258): by a thousandth of the
+  // run at least, or to its end; every frame of a run in real time.
   void frame(const Samples& samples, std::optional<double> progress);
   // The whole scene, with what blocks show (after a run-once).
   json scene(bool with_blocks) const;
@@ -240,6 +241,7 @@ class Run {
   bool evaluated_ = false;  // evaluate() ran: a run that ends done drops other nodes' entries
   json pending_;  // the variables list with this pass's set_variable writes; null when none
   std::map<std::string, std::chrono::steady_clock::time_point, std::less<>> progress_sent_;  // node → last node.progress
+  double progress_framed_ = -1;  // the fraction of the last run.progress frame() sent
   // Pacing's anchor (#219): run time pace_t_ was due at wall time pace_wall_, at settings_.speed
   // since. A speed change moves it to now, so the run neither jumps ahead nor stalls.
   std::chrono::steady_clock::time_point pace_wall_{};

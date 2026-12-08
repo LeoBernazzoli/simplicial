@@ -508,6 +508,9 @@ keeping the benchmark's WebAssembly digests. What it has done so far:
   looks up no monitor by name: the run knows a Scope's or a Graph's series by index, a monitor reads its input in
   place, and the output wired into each monitor input is resolved when the run starts. A sink keys what it keeps on
   ``series``: the station ABI looks each series' names up once, not each record's.
+- **Progress when it moves.** A frame sends ``run.progress`` when the fraction moved by a thousandth of the run at
+  least, and at the end; a run in real time still sends every frame's. A run as fast as it can made thousands of
+  them a second, each a JSON message, for a bar no one sees move by less.
 - **Models of numbers.** A ``NumericModel`` (:doc:`stations`) gives its derivatives, outputs and event functions
   into arrays from x and u as arrays. In a run, u is its linked block's input array and its outputs are written in
   place, as a numeric block's. The station ABI hands it the host's x, u, dx, y and g as they are. ``Values``

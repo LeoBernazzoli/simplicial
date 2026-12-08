@@ -132,3 +132,31 @@ TEST_CASE("a run's own Records sink gets every sample, in order with its message
     CHECK(log[i] == by_default[i]);
   }
 }
+
+TEST_CASE("a run as fast as it can sends its progress when it moves visibly, not every frame") {
+  namespace tk = paperboat::toolkit;
+  static const tk::Catalog catalog =
+      tk::load_descriptor("domain = \"progress\"\nimport = [\"base\", \"math\", \"signal\", \"board\"]\n", rig::registry());
+  const json graph = {{"nodes", {{{"id", "sine"}, {"type", "sine"}, {"params", json::object()}},
+                                 {{"id", "disp"}, {"type", "display"}, {"params", json::object()}}}},
+                      {"edges", {{{"from", {"sine", "y"}}, {"to", {"disp", "in"}}}}}};
+  // 10,000 frames: a frame every step
+  const paperboat::core::Station station{
+      .engine = "test", .catalog = &catalog, .run = {.dt = 0.001, .duration = 10, .emit_every = 1, .real_time = false}};
+  std::vector<double> fractions;
+  std::size_t frames = 0;
+  REQUIRE(paperboat::core::run("r", graph, nullptr, station,
+                               [&](const json& m) {
+                                 if (m["type"] == "run.progress") fractions.push_back(m["fraction"]);
+                               },
+                               nullptr, {}, nullptr, nullptr, nullptr, nullptr, nullptr,
+                               [&](std::span<const Sample> samples) { frames += samples.size(); }) == "done");
+  CHECK(frames > 9000);
+  // a thousandth of the run apart at least, so about a thousand, and the end
+  CHECK(fractions.size() > 900);
+  CHECK(fractions.size() <= 1002);
+  REQUIRE(!fractions.empty());
+  CHECK(fractions.back() == 1.0);
+  for (std::size_t i = 1; i < fractions.size(); ++i)
+    if (fractions[i] < 1) CHECK(fractions[i] - fractions[i - 1] >= 1e-3);  // the end goes out however close it is
+}

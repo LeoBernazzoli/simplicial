@@ -1841,7 +1841,14 @@ void Run::frame(const Samples& samples, std::optional<double> progress) {
   }
   // the state after advance(): the end of the step just taken, not its start (an adaptive step is long)
   if (!patch.empty()) emit_({{"type", "scene.patch"}, {"t", sample_time(ctx_.t + ctx_.dt)}, {"entities", patch}});
-  if (progress) emit_({{"type", "run.progress"}, {"run", id_}, {"fraction", *progress}});
+  // A run as fast as it can makes thousands of frames a second: a message each cost up to 7% of a small flow's run,
+  // and no one sees a bar (or the run notch's clock, at a tenth of a second in a minute's run) move by less than a
+  // thousandth (#258). A run in real time sends every frame's, as it always has.
+  constexpr double kVisible = 1e-3;
+  if (progress && (settings_.real_time || *progress >= 1 || *progress - progress_framed_ >= kVisible)) {
+    emit_({{"type", "run.progress"}, {"run", id_}, {"fraction", *progress}});
+    progress_framed_ = *progress;
+  }
   if (settings_.real_time) {
     take_speed();
     pace();
