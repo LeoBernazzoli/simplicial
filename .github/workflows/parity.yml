@@ -16,10 +16,13 @@ on:
       - .github/workflows/parity.yml
       - scripts/parity_*
       - scripts/build_station_host.sh
+      - scripts/station_host_check.py  # the digest
       - engine/bench/**
 
 concurrency:
-  group: ${{ github.workflow }}-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}  # off a pull request a run is its own group: nothing queued is ever cancelled
+  # "parity-", not github.workflow: called from release.yml, github.workflow is "release" and run_id the caller's, so
+  # the caller's own group, which GitHub cancels as a deadlock
+  group: parity-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}  # off a pull request a run is its own group: nothing queued is ever cancelled
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 permissions:
