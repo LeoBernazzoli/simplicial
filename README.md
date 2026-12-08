@@ -11,6 +11,11 @@ Visual flow, station and block-diagram simulation: a C++20/Python/Julia engine, 
 
 **Docs:** <https://paperboatlab.org/apps/simplicial/> (sources in [`docs/`](docs/))
 
+**Docs fixes after a release:** the site's default docs come from the `release` branch: the latest release tag,
+plus docs fixes for it. A fix for the released version is a PR against `release`, and lands on `main` too. Docs for
+what is on `main` but not released stay on `main`, and no code goes on `release`. At each release, `release` moves to
+the new tag. The routine: [Release branches](https://github.com/paperboatlab/paperboatlab.github.io#release-branches-docs-fixes-after-a-release).
+
 ## Install
 
 ```sh
