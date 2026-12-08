@@ -2,15 +2,13 @@
 // its length, speed and clock step, the solver every block and station object whose own is auto integrates with, and
 // that solver's options. A change applies as made, to the next run (speed: to this one too, as the run notch's); the
 // flow keeps only what differs from the station's defaults (runSettings.ts), in its file.
-import { Dialog, Key, NumberField, Select, SettingRow, SettingsSection } from "@paperboatlab/ui";
+import { Dialog, formatNumber, Key, NumberField, Select, SettingRow, SettingsSection } from "@paperboatlab/ui";
 import type { RunSettings } from "./protocol.ts";
-import { changed, ENGINE, OPTION, READS, SOLVERS, solverOf, solversOf, type SolverOption } from "./runSettings.ts";
+import { changed, ENGINE, OPTION, READS, settingHint as hint, SOLVERS, solverOf, solversOf, type SolverOption } from "./runSettings.ts";
 
 /** A run's pacing, times real time: 0 is as fast as it can (the default: then replay it on the timeline), 1 real time. */
 export const SPEEDS = [0, 0.1, 0.5, 1, 2, 10];
 /** A row's hint, and the station's value when the flow's differs. */
-const hint = (text: string, mine: number | undefined, its: number | undefined, unit = "") =>
-  mine === undefined || its === undefined || mine === its ? text : `${text} (the station's: ${its}${unit})`;
 
 export function RunSettingsDialog({ defaults, value, onChange, onClose, name, integrated }: {
   /** The station's (hello.run). */
@@ -77,7 +75,7 @@ export function RunSettingsDialog({ defaults, value, onChange, onClose, name, in
         </SettingRow>
         {READS[solver].map((k) => {
           const o = OPTION[k];
-          const why = k === "max_step" && held ? `. The last run's steps stopped at every clock step (${dt} s: discrete blocks, or a Step flow, hold it to the clock), so only a max step below that changes it` : "";
+          const why = k === "max_step" && held ? `. The last run's steps stopped at every clock step (${formatNumber(dt)} s: discrete blocks, or a Step flow, hold it to the clock), so only a max step below that changes it` : "";
           return (
             <SettingRow key={k} label={o.label} hint={hint(`${o.hint}${o.zero ? `; 0: ${o.zero}` : ""}${why}`, value.solver_options?.[k], defaults.solver_options?.[k] ?? ENGINE[k], o.unit ? ` ${o.unit}` : "")}>
               <NumberField className="well" aria-label={o.label} value={opt(k)} valid={o.valid} disabled={unused} onChange={(v) => setOpt(k, v)} /><small className="unit">{o.unit}</small>

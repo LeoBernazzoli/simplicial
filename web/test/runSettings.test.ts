@@ -1,7 +1,7 @@
 // Run settings: a flow keeps only what differs from its station's; the solvers are the engine's.
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { changed, READS, runLine, solverOf, solversOf } from "../src/runSettings.ts";
+import { changed, READS, runLine, settingHint, solverOf, solversOf } from "../src/runSettings.ts";
 import { registry, type Do, type View } from "../src/menus.ts";
 
 const station = { mode: "clock" as const, duration: 10, dt: 0.01, speed: 1, solver: "rk4" as const, solvers: ["rk4", "rk45", "euler"], solver_options: { rtol: 1e-6 } };
@@ -42,4 +42,10 @@ test("Run settings… opens, and says why it can't without a station", () => {
   assert.equal(none.enabled, false);
   assert.match(none.why ?? "", /No station/);
   assert.equal(registry(view, new Proxy({} as Do, { get: () => undefined })).find((x) => x.id === "run.toolkits")!.enabled, false);  // Toolkits… likewise
+});
+
+test("a setting's hint names the station's own value, rounded as the app's numbers are, when the flow's differs", () => {
+  assert.equal(settingHint("How often blocks run", 0.01, 1 / 60, " s"), "How often blocks run (the station's: 0.01667 s)");
+  assert.equal(settingHint("How often blocks run", 1 / 60, 1 / 60, " s"), "How often blocks run");
+  assert.equal(settingHint("How often blocks run", undefined, 1 / 60, " s"), "How often blocks run");
 });

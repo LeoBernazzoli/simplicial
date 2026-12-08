@@ -1,6 +1,7 @@
 // A run's settings beside the station's defaults (hello.run), from legacy's SolverDialog and solvers.ts (#196): the
 // solvers the engine has, the options each one reads, and what a flow keeps (only what differs from the station's).
 // Pure, tested; RunSettingsDialog.tsx draws it.
+import { formatNumber } from "@paperboatlab/ui";
 import type { RunSettings } from "./protocol.ts";
 
 export type Solver = NonNullable<RunSettings["solver"]>;
@@ -68,3 +69,8 @@ export const runLine = (r: RunSettings) => r.mode === "once" ? "evaluated once" 
   r.speed === undefined ? "" : r.speed > 0 ? `${r.speed}×` : "as fast as it can",
   SOLVERS.find(([s]) => s === r.solver)?.[1] ?? "",
 ].filter(Boolean).join(" · ") || "the engine's";
+
+/** A setting's hint in Run settings, with the station's own value when the flow's differs, rounded as the app's other
+ *  numbers are (the kit's formatNumber): "… (the station's: 0.01667 s)", not 1/60 in full. */
+export const settingHint = (text: string, mine: number | undefined, its: number | undefined, unit = "") =>
+  mine === undefined || its === undefined || mine === its ? text : `${text} (the station's: ${formatNumber(its)}${unit})`;

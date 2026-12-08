@@ -1,6 +1,6 @@
 // The run notch's words and its key visual (RunNotch.tsx; the kit's Notch and NotchKey, simplicial#204), from the run's
 // state: no React, so tested on its own.
-import type { NotchPeek } from "@paperboatlab/ui";
+import { formatNumber, type NotchPeek } from "@paperboatlab/ui";
 import type { RunState } from "./engine.ts";
 import type { ReplayState } from "./replay.ts";
 import { ENGINE, SOLVERS, solverOf } from "./runSettings.ts";
@@ -33,8 +33,9 @@ export function peekOf(run: RunState | null, duration: number, replay: ReplaySta
   return { icon: "check", progress: 1, tone: "accent", text: f1(duration > 0 ? duration : at), unit: "s" };
 }
 
-/** The run's fidelity in a few words, beside the player (Run settings opens from it): "RK45 · dt 0.01 s". */
+/** The run's fidelity in a few words, beside the player (Run settings opens from it): "RK45 · dt 0.01 s". The step is
+ *  rounded as the app's other numbers are (the kit's formatNumber): a 60 Hz station's 1/60 s reads "dt 0.01667 s". */
 export function fidelity(value: RunSettings, defaults: RunSettings): string {
   const solver = SOLVERS.find(([s]) => s === solverOf(value, defaults))?.[1] ?? "";
-  return [solver, `dt ${value.dt ?? defaults.dt ?? ENGINE.dt} s`].filter(Boolean).join(" · ");
+  return [solver, `dt ${formatNumber(value.dt ?? defaults.dt ?? ENGINE.dt)} s`].filter(Boolean).join(" · ");
 }

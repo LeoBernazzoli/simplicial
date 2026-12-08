@@ -29,6 +29,14 @@ test("the fidelity: the solver the run uses and its clock step", () => {
   assert.equal(fidelity({ solver: "euler", dt: 0.001 }, { solver: "rk45", dt: 0.01 }), "Euler · dt 0.001 s");
 });
 
+test("the fidelity's clock step is rounded as the app's other numbers are: four significant digits", () => {
+  // example 08's camera at 60 frames a second: its station says dt = 1/60
+  assert.equal(fidelity({}, { solver: "rk45", dt: 1 / 60 }), "RK45 · dt 0.01667 s");
+  assert.equal(fidelity({ dt: 1 / 3 }, { solver: "rk45", dt: 0.01 }), "RK45 · dt 0.3333 s");
+  assert.equal(fidelity({}, { solver: "rk45", dt: 0.1 + 0.2 }), "RK45 · dt 0.3 s");
+  assert.equal(fidelity({}, { solver: "rk45", dt: 1e-5 }), "RK45 · dt 0.00001 s");
+});
+
 test("a failed run's replay: the playhead and the line take the place of its error while it replays (#289)", () => {
   const replay = { active: true, playing: false, time: 1, from: 0, to: 1.25 };
   assert.equal(failureShown(run("failed", 0.5), false, null), true);
