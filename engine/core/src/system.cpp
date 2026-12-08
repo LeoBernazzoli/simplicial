@@ -273,17 +273,23 @@ struct RunState {
   std::optional<json> tuned;
   std::optional<double> speed;
 
-  uint32_t name(const std::string& n) {
+  // a sample's series (Sample::series) → its node's and port's names, once looked up (#258); PB_NONE: not yet
+  std::vector<std::pair<uint32_t, uint32_t>> series_names;
+
+  uint32_t name(std::string_view n) {
     if (const auto it = name_index.find(n); it != name_index.end()) return it->second;
     const auto i = static_cast<uint32_t>(names.size());
-    names.push_back(n);
+    names.emplace_back(n);
     name_index.emplace(n, i);
     return i;
   }
 
   void take(std::span<const Sample> samples) {
     for (const auto& s : samples) {
-      pb_record r{.node = name(s.node), .port = name(s.port), .kind = PB_RECORD_NUMBER, .components = PB_NONE, .t = s.t, .first = 0,
+      if (s.series >= series_names.size()) series_names.resize(s.series + 1, {PB_NONE, PB_NONE});
+      auto& known = series_names[s.series];
+      if (known.first == PB_NONE) known = {name(s.node), name(s.port)};
+      pb_record r{.node = known.first, .port = known.second, .kind = PB_RECORD_NUMBER, .components = PB_NONE, .t = s.t, .first = 0,
                   .count = 1};
       const uint32_t index = s.index ? PB_RECORD_INDEX : 0u;
       if (const double* v = std::get_if<double>(&s.v)) {

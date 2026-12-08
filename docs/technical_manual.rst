@@ -68,7 +68,8 @@ Samples as flat records
 A run hands its monitors' samples out as flat records, never as JSON. A ``paperboat::core::Sample``
 (``paperboat/core/sample.hpp``) holds:
 
-- the node and the input the sample came in by;
+- the node and the input the sample came in by, as views of the run's graph (no string of its own);
+- its series: a number from 0 for the (node, input) pair, the same for the whole run, for a sink to key on;
 - the time, or a run-once Graph's x or index;
 - a number, a vector of doubles, or a readout's text;
 - the port that names a vector's components and their units.
@@ -78,9 +79,9 @@ last argument. Without one, as every native caller passes today, ``as_signal_mes
 the ``signal`` message the protocol has always had, byte for byte, and a NaN as ``null``. ``signal_message``
 is that writer, in its own file (``core/src/sample.cpp``). A station module can pass its own sink and hand the
 records to its host through the station ABI (W2). The writer still links into the run core, because ``Run``
-falls back to it when no sink is given, until W2 moves that default to the host. A sample's ``components``
-points into the run's graph, so a sink reads it before it returns; W2's ABI copies the ids and units, or sends
-them once per run. An ``Executor`` passes samples around
+falls back to it when no sink is given, until W2 moves that default to the host. A sample's ``components``, node
+and port point into the run's graph, so a sink reads them before the run ends and copies what it keeps; W2's ABI
+copies the ids and units, or sends them once per run. An ``Executor`` passes samples around
 as ``Samples`` (``pass``, ``evaluate``, ``frame``, ``emit_samples``). The scene, its patches, logs and node
 states are still JSON; W2 and the engine fast path (E1) move them.
 
@@ -502,6 +503,11 @@ keeping the benchmark's WebAssembly digests. What it has done so far:
 - **A frame makes JSON only for what draws.** The objects', the domain's and the blocks' entities are collected
   first, and the scene patch is built only when there are some. Most flows draw nothing. A block call's guard
   (``Calling``) asks ``std::uncaught_exceptions`` once, not twice: under WebAssembly's exceptions it is slow.
+- **Samples hold no strings.** A sample's node and port are views of the run's graph, good while the run lasts,
+  and its ``series`` numbers the (node, port) pair from 0, the same for the whole run. A pass copies no name and
+  looks up no monitor by name: the run knows a Scope's or a Graph's series by index, a monitor reads its input in
+  place, and the output wired into each monitor input is resolved when the run starts. A sink keys what it keeps on
+  ``series``: the station ABI looks each series' names up once, not each record's.
 - **Models of numbers.** A ``NumericModel`` (:doc:`stations`) gives its derivatives, outputs and event functions
   into arrays from x and u as arrays. In a run, u is its linked block's input array and its outputs are written in
   place, as a numeric block's. The station ABI hands it the host's x, u, dx, y and g as they are. ``Values``

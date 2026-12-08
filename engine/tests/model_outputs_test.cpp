@@ -84,7 +84,7 @@ Series run(const json& graph, const json& tank_props, const std::string& solver 
   std::vector<std::string> errors;
   const core::Records records = [&](std::span<const core::Sample> samples) {
     for (const auto& s : samples)
-      if (const double* v = std::get_if<double>(&s.v)) out[s.node + "." + s.port].emplace_back(s.t, *v);
+      if (const double* v = std::get_if<double>(&s.v)) out[std::string(s.node) + "." + std::string(s.port)].emplace_back(s.t, *v);
   };
   const auto status = core::run(
       "r", graph, station, cfg,

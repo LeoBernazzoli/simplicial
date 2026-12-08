@@ -2,8 +2,12 @@
 // for byte (the page and records read them).
 #include <catch2/catch_test_macros.hpp>
 
+#include <cstdint>
 #include <limits>
+#include <map>
+#include <set>
 #include <span>
+#include <string>
 #include <vector>
 
 #include "paperboat/core/run.hpp"
@@ -82,9 +86,16 @@ TEST_CASE("a run's own Records sink gets every sample, in order with its message
   // reading records and messages in turn would have
   std::vector<json> log;
   std::size_t batches = 0, signals_emitted = 0;
+  std::map<std::uint32_t, std::set<std::string>> by_series;  // each series' (node, port) pairs: one each (#258)
+  std::map<std::string, std::set<std::uint32_t>> series_of;  // and each pair's series: one each
   const paperboat::core::Records records = [&](std::span<const Sample> samples) {
     ++batches;
-    for (const auto& sample : samples) log.push_back(signal_message(sample));  // the port is read while the run holds it
+    for (const auto& sample : samples) {
+      log.push_back(signal_message(sample));  // the port is read while the run holds it
+      const auto pair = std::string(sample.node) + "." + std::string(sample.port);
+      by_series[sample.series].insert(pair);
+      series_of[pair].insert(sample.series);
+    }
   };
   REQUIRE(paperboat::core::run(
               "r", graph, nullptr, station,
@@ -95,6 +106,11 @@ TEST_CASE("a run's own Records sink gets every sample, in order with its message
               nullptr, {}, nullptr, nullptr, nullptr, nullptr, nullptr, records) == "done");
 
   CHECK(signals_emitted == 0);
+  // the Scope's two inputs, the Display and the matrix Display: four series, each one (node, port) pair
+  CHECK(series_of.size() == 4);
+  CHECK(by_series.size() == 4);
+  for (const auto& [series, pairs] : by_series) CHECK(pairs.size() == 1);
+  for (const auto& [pair, series] : series_of) CHECK(series.size() == 1);
   CHECK(batches > 1);
   const auto signals = std::ranges::count_if(by_default, [](const json& m) { return m["type"] == "signal"; });
   CHECK(signals > 20);  // a sample per pass and per frame: the comparison below has something to compare

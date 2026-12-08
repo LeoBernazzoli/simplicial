@@ -65,6 +65,11 @@ struct Node {
   std::vector<Wired> wired = {};
   const Loop* loop = nullptr;
   mutable toolkit::Values in = {};
+  // What it samples, for a monitor or a block with an instrument (#258): its first series (Sample::series; input i of
+  // a monitor that samples per input is series + i), and the output port wired into each of its inputs (null:
+  // unwired), for a vector's component names.
+  std::uint32_t series = 0;
+  std::vector<const toolkit::PortDef*> sources = {};
   // Its sample time in a run, resolved once (Run::sample_times, #126): at the clock's hits only, or at a rate of
   // its own (rate_period > 0) with the time of its last hit.
   bool on_clock = false;

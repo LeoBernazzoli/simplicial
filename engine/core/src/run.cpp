@@ -320,9 +320,9 @@ bool Run::start(const json& graph_given, const json& station_given, const json& 
       story.step->until_now = [this, node = &g_.nodes.at(gid)] { return toolkit::get_or(inputs_of(*node), "until"); };
       story.step->pass = [this, order = nodes_of(story.order)] {
         Samples rest = emit_scope_samples(pass_over(order));
-        std::map<std::string, Samples> latest;  // this pass's samples, by monitor
+        std::map<std::string_view, Samples> latest;  // this pass's samples, by monitor
         for (auto& sample : rest) latest[sample.node].push_back(std::move(sample));
-        for (auto& [node, list] : latest) story_samples_[node] = std::move(list);
+        for (auto& [node, list] : latest) story_samples_.insert_or_assign(std::string(node), std::move(list));
       };
       if (!story.release.empty()) {
         // Released outputs read as unwired once the path leaves: a story that drives
@@ -1038,6 +1038,24 @@ void Run::plan() {
                            .index = static_cast<std::size_t>(&port - n.def.inputs.data())});
     if (const auto loop = g_.loops.find(id); loop != g_.loops.end()) n.loop = &loop->second;
   }
+  // What samples (#258): each monitor input (or instrument) a series of its own, and the output wired into each
+  // input, for a vector's component names, so a pass looks neither up by name.
+  scope_series_.clear();
+  for (auto& [id, n] : g_.nodes) {
+    n.sources.assign(n.def.inputs.size(), nullptr);
+    for (std::size_t i = 0; i < n.def.inputs.size(); ++i)
+      if (const auto wire = g_.wires.find({id, n.def.inputs[i].id}); wire != g_.wires.end())
+        if (const auto source = g_.nodes.find(wire->second.first); source != g_.nodes.end()) {
+          const auto& outs = source->second.def.outputs;
+          const auto it = std::ranges::find(outs, wire->second.second, &toolkit::PortDef::id);
+          n.sources[i] = it == outs.end() ? nullptr : &*it;
+        }
+    n.series = static_cast<std::uint32_t>(scope_series_.size());
+    const bool samples = !(n.object || n.block) || !n.def.instrument.empty();
+    if (!samples) continue;
+    const bool scope = n.def.instrument == "scope" || n.def.instrument == "graph";
+    scope_series_.insert(scope_series_.end(), std::max<std::size_t>(1, n.def.inputs.size()), scope ? 1 : 0);
+  }
   order_ = nodes_of(g_.order);
   ++outputs_shape_;
 }
@@ -1190,9 +1208,8 @@ void Run::log_between(double t0, double h, const toolkit::solve::State& x0, cons
 }
 
 bool Run::is_scope_sample(const Sample& sample) const {
-  const auto it = g_.nodes.find(sample.node);
   // A graph plots over time too: both sample every pass, so they show every step a solver took.
-  return it != g_.nodes.end() && (it->second.def.instrument == "scope" || it->second.def.instrument == "graph");
+  return sample.series < scope_series_.size() && scope_series_[sample.series] != 0;
 }
 
 Samples Run::emit_scope_samples(Samples samples) {
@@ -1207,48 +1224,48 @@ Samples Run::pass_over(const std::vector<std::string>& order) { return pass_over
 
 Samples Run::pass_over(const std::vector<Node*>& order) {
   Samples samples;
-  // What an instrument shows, `in` of `shown`, as `signal` samples. `port` is the output it
-  // came from, for a vector's component names.
-  // `input` names the monitor's input it came in by, for one with several (`sample_per_input`); "" is `in`.
-  const auto sample = [&](const Node& node, const toolkit::Values& shown, const toolkit::PortDef* port, const std::string& input = {}) {
+  // What an instrument shows, `shown` (null: nothing, read as 0), as `signal` samples. `port` is the output it came
+  // from, for a vector's component names. `input` names the monitor's input it came in by, for one with several
+  // (`sample_per_input`); "" is `in`. `series` is the sample's (Node::series). No string is copied (#258).
+  const auto sample = [&](const Node& node, const toolkit::Value* shown, const toolkit::PortDef* port, std::string_view input,
+                          std::uint32_t series) {
     const double t = sample_time(ctx_.t);
-    if (const auto* text = toolkit::get_if<std::string>(shown, "in")) {
-      samples.push_back({.node = node.id, .port = input, .t = t, .v = *text});
-    } else if (const auto* vector = toolkit::get_vector(shown, "in")) {
+    const std::string_view id = node.id;
+    if (const auto* text = shown ? std::get_if<std::string>(shown) : nullptr) {
+      samples.push_back({.node = id, .port = input, .t = t, .v = *text, .series = series});
+    } else if (const auto* vector = shown ? std::get_if<toolkit::Vector>(shown) : nullptr) {
       if (node.def.whole_vector || settings_.mode == RunSettings::Mode::Clock) {
         // A readout or scope shows the whole vector, and a graph in a clock run draws one trace per component
         // over time: the vector is one sample. A Graph in a run-once plots it by index (x is
         // the index), useful for point series.
-        samples.push_back({.node = node.id, .port = input, .t = t, .v = *vector, .components = port});
+        samples.push_back({.node = id, .port = input, .t = t, .v = *vector, .components = port, .series = series});
       } else {
         for (std::size_t i = 0; i < vector->size(); ++i)
-          samples.push_back({.node = node.id, .port = input, .t = static_cast<double>(i), .index = true, .v = (*vector)[i]});
+          samples.push_back({.node = id, .port = input, .t = static_cast<double>(i), .index = true, .v = (*vector)[i], .series = series});
       }
-    } else if (const auto* points = toolkit::get_if<toolkit::Table>(shown, "in")) {
+    } else if (const auto* points = shown ? std::get_if<toolkit::Table>(shown) : nullptr) {
       if (port != nullptr && port->matrix) {
-        samples.push_back({.node = node.id, .port = input, .t = t, .v = matrix_text(*points)});
+        samples.push_back({.node = id, .port = input, .t = t, .v = matrix_text(*points), .series = series});
       } else if (!node.def.whole_vector && settings_.mode == RunSettings::Mode::Once) {
         // A Graph in a run-once plots a list of points as a curve: the second coordinate over
         // the first (a point of one coordinate over its index).
         for (std::size_t i = 0; i < points->size(); ++i) {
           const auto& p = (*points)[i];
           const bool xy = p.size() >= 2;
-          samples.push_back({.node = node.id, .port = input, .t = xy ? p[0] : static_cast<double>(i), .v = xy ? p[1] : p.empty() ? 0.0 : p[0]});
+          samples.push_back({.node = id, .port = input, .t = xy ? p[0] : static_cast<double>(i), .v = xy ? p[1] : p.empty() ? 0.0 : p[0],
+                             .series = series});
         }
       } else {
-        samples.push_back({.node = node.id, .port = input, .t = t, .v = points_text(*points)});
+        samples.push_back({.node = id, .port = input, .t = t, .v = points_text(*points), .series = series});
       }
     } else {
-      samples.push_back({.node = node.id, .port = input, .t = t, .v = toolkit::get_or(shown, "in")});
+      const double* number = shown ? std::get_if<double>(shown) : nullptr;  // anything else reads 0, as get_or
+      samples.push_back({.node = id, .port = input, .t = t, .v = number ? *number : 0.0, .series = series});
     }
   };
-  // The output port wired into `node`'s input `input`, for a vector's component names.
-  const auto source_port = [&](const std::string& id, const std::string& input) -> const toolkit::PortDef* {
-    const auto wire = g_.wires.find({id, input});
-    if (wire == g_.wires.end()) return nullptr;
-    const auto& source = g_.nodes.at(wire->second.first);
-    const auto it = std::ranges::find(source.def.outputs, wire->second.second, &toolkit::PortDef::id);
-    return it == source.def.outputs.end() ? nullptr : &*it;
+  // The output port wired into `node`'s input `i` (plan()), for a vector's component names.
+  const auto source_port = [](const Node& node, std::size_t i) -> const toolkit::PortDef* {
+    return i < node.sources.size() ? node.sources[i] : nullptr;
   };
   // A block with a rate of its own runs only at its hits, its dt the time since its last one (#126).
   // A discrete block on the clock likewise, at the clock's hits only: another rate's hit, or an event, between
@@ -1287,23 +1304,28 @@ Samples Run::pass_over(const std::vector<Node*>& order) {
     if (node.object || node.block) {
       give_outputs(node);
     } else {  // a monitor: what it shows is its "value" output, or its input
-      auto in = inputs_of(node);  // a copy: the monitor's shown value goes in
+      const auto& in = inputs_of(node);
+      const auto& inputs = node.def.inputs;
       if (node.def.sample_per_input) {  // one sample per wired input, tagged with it
-        for (const auto& p : node.def.inputs)
-          if (const auto v = in.find(p.id); v != in.end()) sample(node, {{"in", v->second}}, source_port(id, p.id), p.id);
+        for (std::size_t i = 0; i < inputs.size(); ++i)
+          if (const auto v = in.find(inputs[i].id); v != in.end())
+            sample(node, &v->second, source_port(node, i), inputs[i].id, node.series + static_cast<std::uint32_t>(i));
         continue;
       }
+      const auto it = in.find("in");
+      const toolkit::Value* shown = it == in.end() ? nullptr : &it->second;
+      toolkit::Values converted;
       if (node.monitor)
-        if (auto shown = node.monitor->step(ctx_, in); shown.contains("value")) in["in"] = shown.at("value");
-      sample(node, in, source_port(id, "in"));
+        if (converted = node.monitor->step(ctx_, in); converted.contains("value")) shown = &converted.at("value");
+      const auto in_port = std::ranges::find(inputs, "in", &toolkit::PortDef::id);
+      sample(node, shown, source_port(node, static_cast<std::size_t>(in_port - inputs.begin())), {}, node.series);
       continue;
     }
     // A block with an instrument and outputs (a Switch) shows its first output.
     if (!node.def.instrument.empty() && !node.def.outputs.empty()) {
       const auto& port = node.def.outputs.front();
-      toolkit::Values shown;
-      if (const auto it = node.out->find(port.id); it != node.out->end()) shown["in"] = it->second;
-      sample(node, shown, &port);
+      const auto it = node.out->find(port.id);
+      sample(node, it == node.out->end() ? nullptr : &it->second, &port, {}, node.series);
     }
   }
   // Blocks without feedthrough take this pass's inputs now that every block has run (not at a logged point

@@ -24,6 +24,7 @@
 #include <sstream>
 #include <stdexcept>
 #include <string>
+#include <string_view>
 #include <variant>
 #include <vector>
 
@@ -108,7 +109,7 @@ struct Digest {
       h *= 1099511628211ull;
     }
   }
-  void text(const std::string& s) {
+  void text(std::string_view s) {
     const std::uint64_t n = s.size();
     bytes(&n, sizeof n);
     bytes(s.data(), s.size());
@@ -148,12 +149,12 @@ class Bench {
     const core::Station spec{.engine = "bench", .catalog = &cat, .run = {.real_time = false}};
     Result r;
     Digest d;
-    std::string first;  // the first series: one sample per major step (and t = 0)
+    std::uint32_t first = 0;  // the first series: one sample per major step (and t = 0)
     const core::Records sink = [&](std::span<const core::Sample> samples) {
       for (const auto& s : samples) {
         ++r.records;
-        if (r.records == 1) first = s.node + "." + s.port;
-        if (s.node.size() + 1 + s.port.size() == first.size() && first == s.node + "." + s.port) ++r.steps;
+        if (r.records == 1) first = s.series;
+        if (s.series == first) ++r.steps;
         d.text(s.node);
         d.text(s.port);
         d.number(s.t);

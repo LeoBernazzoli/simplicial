@@ -332,7 +332,8 @@ class Run {
   std::vector<Node*> order_;  // g_.order's nodes
   void plan();
   std::vector<Node*> nodes_of(const std::vector<std::string>& ids);
-  std::map<std::string, Samples> story_samples_;  // monitor → its latest story pass's samples, until the next frame
+  std::map<std::string, Samples, std::less<>> story_samples_;  // monitor → its latest story pass's samples, until the next frame
+  std::vector<char> scope_series_;  // by Sample::series: a Scope's or a Graph's (plan())
 };
 
 // Runs a graph. One a station supplies steps the run through Run::next_step or Run::story_step (see the top).
