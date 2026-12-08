@@ -2493,6 +2493,10 @@ std::string StationManager::native_reason(const fs::path& dir, const StationMani
     if (!j.value("ok", false))
       return "It runs natively, not from its module: it needs the " + list(needs) + ", and Paperboat can't say whether its build "
              "image carries " + (needs.size() > 1 ? "them" : "it") + " (" + j.value("error", std::string("no answer")) + ")";
+    if (j.contains("absent"))
+      return "It runs natively, not from its module: it needs the " + list(needs) + ", and Paperboat isn't installed here ("
+             + j.value("absent", std::string("paperboat")) + " can't be run): Paperboat's build image links " +
+             (needs.size() > 1 ? "them" : "it") + " into the station's module";
     if (j.value("unknown", false))
       return "It runs natively, not from its module: it needs the " + list(needs) + ", and this Paperboat's build image links "
              "no toolkits (from the release after Paperboat 0.4.0)";

@@ -209,13 +209,17 @@ def module_toolkits(station_dir: Path, built: dict) -> list[dict] | str:
 def cmd_toolkits(station_dir: Path) -> dict:
     """Whether a C++ station's module can link the optional toolkits it needs (paperboat#392): {"ok": true, "missing":
     [names]}, the toolkits Paperboat's build image doesn't carry (`paperboat module toolkits <station> --json`); with
-    "unknown": true when this Paperboat can't say (no such command, or no paperboat here): its image links none. A
-    station missing one starts natively, and its page says why (the start, StationManager)."""
+    "unknown": true when this Paperboat can't say (no such command, or it didn't answer): its image links none; and
+    "absent": the paperboat it would ask when there is none to run. A station missing one starts natively, and its page
+    says why (the start, StationManager)."""
+    cli = paperboat_cli()
     try:
-        proc = subprocess.run([paperboat_cli(), "module", "toolkits", str(station_dir), "--json"], capture_output=True,
+        proc = subprocess.run([cli, "module", "toolkits", str(station_dir), "--json"], capture_output=True,
                               text=True, errors="replace", timeout=60)
-    except (OSError, subprocess.TimeoutExpired):
+    except subprocess.TimeoutExpired:
         return {"ok": True, "missing": [], "unknown": True}
+    except OSError:
+        return {"ok": True, "missing": [], "unknown": True, "absent": cli}
     try:
         said = json.loads(proc.stdout)
     except ValueError:

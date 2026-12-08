@@ -40,12 +40,12 @@ and says to install Paperboat. The engine's own scratchpad (a checkout's) still 
 A station that needs an optional toolkit (control, optimization, opencv) gets it linked into its module from
 Paperboat's build image (paperboat#392), and starts from its module like any other: nothing needs installing here.
 ``paperboat module toolkits <station> --json`` says which toolkits the image carries; while it lacks one the station
-needs, or this Paperboat can't say (0.4.0 has no such command, and its image links none), the station builds with
-CMake and a C++ compiler and starts natively, as before, with that toolkit installed. So does a station whose
-``station.toml`` says why it has no module, ``native = "<why>"`` under ``[station]``: Articula writes it for a station
-on its FMU path, whose FMU is native code (until that path goes, articula#186). Either way the start says why, the
-station's hello carries it (``native``), and the page's run notch shows a *native* chip with the reason, naming the
-toolkit, in full under ⋯.
+needs, or this Paperboat can't say (0.4.0 has no such command, and its image links none), or no Paperboat is
+installed, the station builds with CMake and a C++ compiler and starts natively, as before, with that toolkit
+installed. So does a station whose ``station.toml`` says why it has no module, ``native = "<why>"`` under
+``[station]``: Articula writes it for a station on its FMU path, whose FMU is native code (until that path goes,
+articula#186). Either way the start says why, the station's hello carries it (``native``), and the page's run notch
+shows a *native* chip with the reason, naming the toolkit, in full under ⋯.
 
 **A station's numbers change once in 0.4.0.** A C++ station's runs now come from its module, built with wasi-libc's
 maths and without floating-point contraction (W1), where they came from the host's compiler and C library: the last

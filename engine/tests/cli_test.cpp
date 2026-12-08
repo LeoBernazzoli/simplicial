@@ -1008,6 +1008,14 @@ TEST_CASE("a C++ station that needs an optional toolkit starts from its module w
     return std::string(std::istreambuf_iterator<char>(in), {});
   };
 
+  SECTION("no Paperboat here: the reason says it isn't installed") {
+    CHECK(start(root / "no-such" / "paperboat") == 0);
+    CHECK(lines_of(root / "native.txt") == std::vector<std::string>{"--port 18732"});
+    CHECK_THAT(why(), ContainsSubstring("it needs the opencv toolkit, and Paperboat isn't installed here"));
+    CHECK_THAT(why(), ContainsSubstring((root / "no-such" / "paperboat").string()));
+    CHECK_THAT(why(), ContainsSubstring("build image links it into the station's module"));
+    CHECK_THAT(why(), !ContainsSubstring("links no toolkits"));
+  }
   SECTION("a Paperboat without `module toolkits` (0.4.0): its build image links none") {
     CHECK(start(paperboat("old", {{"error", "no command 'module toolkits' · module has build: paperboat help lists them"}}, 2)) == 0);
     CHECK(lines_of(root / "native.txt") == std::vector<std::string>{"--port 18732"});  // its own binary
