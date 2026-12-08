@@ -1120,65 +1120,29 @@ TEST_CASE("a C++ station that needs an optional toolkit starts from its module w
   fs::remove_all(root, ec);
 }
 
-TEST_CASE("a C++ station whose station.toml says why it has no module (native) starts natively: Articula's FMU path (paperboat#301)") {
-  const fs::path root = fs::temp_directory_path() / ("pb_start_native_" + std::to_string(::getpid()));
-  std::error_code ec;
-  fs::remove_all(root, ec);
-  const fs::path src = root / "ends";
-  fs::create_directories(src / "build");
-  std::ofstream(src / "station.toml") << "[station]\nnative = \"Ends takes the FMU path, which can't be packed into a .pst\"\n"
-                                         "format = 0\nname = \"ends\"\nversion = \"0.1.0\"\nlanguage = \"cpp\"\n"
-                                         "run = \"build/ends\"\ndescriptor = \"descriptor.toml\"\n";
-  std::ofstream(src / "descriptor.toml") << "domain = \"ends\"\n";
-  std::ofstream(src / "build" / "ends") << "#!/bin/sh\necho \"$@\" > " << (root / "native.txt").string() << "\n";
-  fs::permissions(src / "build" / "ends", fs::perms::owner_all);
-  fs::create_directories(root / "registry");
-  std::ofstream(root / "registry" / "toolkits.toml") << "";  // no toolkits: it isn't one that needs a toolkit
-  const fs::path host = fake_station_host(root / "host");
-  const auto kept = [](const char* name) -> std::optional<std::string> {
-    const char* v = std::getenv(name);
-    return v ? std::optional<std::string>(v) : std::nullopt;
-  };
-  const auto data = kept("PAPERBOAT_DATA_DIR"), runtime = kept("PAPERBOAT_RUNTIME_DIR");
-  ::setenv("PAPERBOAT_DATA_DIR", (root / "registry").c_str(), 1);
-  ::setenv("PAPERBOAT_RUNTIME_DIR", (root / "run").c_str(), 1);
-  ::setenv("PAPERBOAT_STATION", host.c_str(), 1);
-
-  CHECK(core::StationManager::load_manifest(src).native == "Ends takes the FMU path, which can't be packed into a .pst");
-  core::StationRunOptions opts;
-  opts.port = 18733;
-  opts.build = false;  // built already
-  CHECK(core::StationManager::run_station(src, opts) == 0);
-  CHECK(lines_of(root / "native.txt") == std::vector<std::string>{"--port 18733"});  // its own binary
-  CHECK_FALSE(fs::exists(root / "host" / "args.txt"));                                // not the station host
-  CHECK_FALSE(fs::exists(src / "build-wasm"));                                        // and no module built
-
-  ::unsetenv("PAPERBOAT_STATION");
-  const auto put_back = [](const char* name, const std::optional<std::string>& v) {
-    v ? (void)::setenv(name, v->c_str(), 1) : (void)::unsetenv(name);
-  };
-  put_back("PAPERBOAT_DATA_DIR", data);
-  put_back("PAPERBOAT_RUNTIME_DIR", runtime);
-  fs::remove_all(root, ec);
-}
-
-TEST_CASE("a C++ station that runs an FMU (Articula 0.1.1's export, no native marker) starts natively, saying why") {
+TEST_CASE("a station that runs an FMU (Articula's FMU path) doesn't start, check or pack: it names the export that makes it again (articula#186)") {
   const fs::path root = fs::temp_directory_path() / ("pb_start_fmu_" + std::to_string(::getpid()));
   std::error_code ec;
   fs::remove_all(root, ec);
-  const fs::path src = root / "motor-viz";
-  fs::create_directories(src / "build");
-  fs::create_directories(src / "fmu");
-  fs::create_directories(src / "domain");
-  std::ofstream(src / "station.toml") << "[station]\nformat = 0\nname = \"motor-viz\"\nversion = \"0.1.0\"\nlanguage = \"cpp\"\n"
-                                         "run = \"build/motor-viz\"\ndescriptor = \"descriptor.toml\"\n";
-  std::ofstream(src / "descriptor.toml") << "domain = \"motor\"\n";
-  std::ofstream(src / "main.cpp") << "int main() {}\n";
-  std::ofstream(src / "domain" / "motor.cpp") << "const char* dir = PAPERBOAT_FMU_DIR;\n";
-  std::ofstream(src / "fmu" / "MotorViz.fmu") << "PK";
-  std::ofstream(src / "build" / "motor-viz") << "#!/bin/sh\necho \"$@\" > " << (root / "native.txt").string() << "\n"
-                                             << "printf '%s' \"$PAPERBOAT_STATION_NATIVE\" > " << (root / "why.txt").string() << "\n";
-  fs::permissions(src / "build" / "motor-viz", fs::perms::owner_all);
+  // Articula 0.1.1's export: an FMU it loads from PAPERBOAT_FMU_DIR; 0.2.0 and 0.3.0's add a `native` line
+  const auto station = [&](const std::string& name, const std::string& extra) {
+    const fs::path src = root / name;
+    fs::create_directories(src / "build");
+    fs::create_directories(src / "fmu");
+    fs::create_directories(src / "domain");
+    std::ofstream(src / "station.toml") << "[station]\n" << extra << "format = 0\nname = \"" << name << "\"\nversion = \"0.1.0\"\n"
+                                           "language = \"cpp\"\nrun = \"build/" << name << "\"\ndescriptor = \"descriptor.toml\"\n";
+    std::ofstream(src / "descriptor.toml") << "domain = \"motor\"\n";
+    std::ofstream(src / "CMakeLists.txt") << "project(motor CXX)\n";
+    std::ofstream(src / "main.cpp") << "int main() {}\n";
+    std::ofstream(src / "domain" / "motor.cpp") << "const char* dir = PAPERBOAT_FMU_DIR;\n";
+    std::ofstream(src / "fmu" / "MotorViz.fmu") << "PK";
+    std::ofstream(src / "build" / name) << "#!/bin/sh\necho \"$@\" > " << (root / "native.txt").string() << "\n";
+    fs::permissions(src / "build" / name, fs::perms::owner_all);
+    return src;
+  };
+  const fs::path old = station("motor-viz", "");
+  const fs::path marked = station("ends", "native = \"Ends takes the FMU path, which can't be packed into a .pst\"\n");
   fs::create_directories(root / "registry");
   std::ofstream(root / "registry" / "toolkits.toml") << "";
   const fs::path host = fake_station_host(root / "host");
@@ -1191,20 +1155,60 @@ TEST_CASE("a C++ station that runs an FMU (Articula 0.1.1's export, no native ma
   ::setenv("PAPERBOAT_RUNTIME_DIR", (root / "run").c_str(), 1);
   ::setenv("PAPERBOAT_STATION", host.c_str(), 1);
 
-  const auto manifest = core::StationManager::load_manifest(src);
-  CHECK(manifest.native.empty());
-  const std::string why_native = core::StationManager::native_reason(src, manifest);
-  CHECK_THAT(why_native, ContainsSubstring("It runs natively, not from its module"));
-  CHECK_THAT(why_native, ContainsSubstring("FMU"));
-  core::StationRunOptions opts;
-  opts.port = 18734;
-  opts.build = false;  // built already
-  CHECK(core::StationManager::run_station(src, opts) == 0);
-  CHECK(lines_of(root / "native.txt") == std::vector<std::string>{"--port 18734"});  // its own binary
-  CHECK_FALSE(fs::exists(root / "host" / "args.txt"));                                // not the station host
-  CHECK_FALSE(fs::exists(src / "build-wasm"));                                        // and no module built
-  std::ifstream said(root / "why.txt");
-  CHECK(std::string(std::istreambuf_iterator<char>(said), {}) == why_native);
+  const std::string said = "It runs an FMU (fmu/MotorViz.fmu), which Simplicial doesn't run: a station runs from its "
+                           "WebAssembly module, and an FMU is native code. Export it again on the equations "
+                           "path, with Articula 0.4.0 or newer: articula export --from-pst ";
+  CHECK(core::StationManager::fmu_refusal(old, root / "MotorViz.pst") == said + (root / "MotorViz.pst").string());
+  CHECK(core::StationManager::fmu_refusal(old) == said + "<its .pst>");
+  CHECK(core::StationManager::fmu_refusal(marked) == said + "<its .pst>");
+  CHECK(core::StationManager::fmu_refusal(root / "registry").empty());
+  CHECK(core::StationManager::fmu_refusal(root / "with spaces", "/a b/Motor.pst").empty());  // no FMU there
+  // its own path, quoted for a shell when it must be
+  fs::create_directories(root / "with spaces");
+  fs::copy(old, root / "with spaces", fs::copy_options::recursive);
+  CHECK(core::StationManager::fmu_refusal(root / "with spaces", "/a b/Motor.pst") == said + "'/a b/Motor.pst'");
+  // the `native` line is read no more: the station.toml is only a station.toml
+  CHECK(core::StationManager::native_reason(marked, core::StationManager::load_manifest(marked)).empty());
+
+  // a .pst of one, as Articula 0.1 packed it (no module): it's named in the refusal, for the export to read
+  const fs::path pst = root / "MotorViz.pst";
+  const auto packer = core::ProcessRunner::run_sync({"python3", (tk::find_repo_root() / "scripts" / "package_station.py").string(),
+                                                     "pack", "--dir", old.string(), "--out", pst.string(), "--native", "an FMU"});
+  INFO(packer.stdout_text << packer.stderr_text);
+  REQUIRE(fs::is_regular_file(pst));
+  {
+    core::StationRunOptions opts;
+    opts.port = 18733;
+    opts.build = false;
+    const auto home = kept("HOME");  // it unpacks into ~/.paperboat/stations: this test's own
+    ::setenv("HOME", root.c_str(), 1);
+    CHECK(core::StationManager::run_station(pst, opts) != 0);
+    home ? (void)::setenv("HOME", home->c_str(), 1) : (void)::unsetenv("HOME");
+    CHECK_FALSE(fs::exists(root / "native.txt"));
+    const auto checked = core::StationManager::check_station(pst, /*fast=*/true);
+    CHECK_FALSE(checked.ok);
+    REQUIRE_FALSE(checked.errors.empty());
+    CHECK(checked.errors.back() == said + pst.string());
+  }
+
+  for (const fs::path& src : {old, marked}) {
+    core::StationRunOptions opts;
+    opts.port = 18733;
+    opts.build = false;  // built already, natively: it isn't run
+    CHECK(core::StationManager::run_station(src, opts) != 0);
+    CHECK_FALSE(fs::exists(root / "native.txt"));
+    CHECK_FALSE(fs::exists(root / "host" / "args.txt"));
+    CHECK_FALSE(fs::exists(src / "build-wasm"));
+
+    const auto checked = core::StationManager::check_station(src, /*fast=*/true);
+    CHECK_FALSE(checked.ok);
+    REQUIRE_FALSE(checked.errors.empty());
+    CHECK(checked.errors.back() == said + "<its .pst>");
+
+    const auto packed = core::StationManager::pack_station(src, root / "out.pst", /*fast=*/true);
+    CHECK_FALSE(packed.ok);
+    CHECK_FALSE(fs::exists(root / "out.pst"));
+  }
 
   ::unsetenv("PAPERBOAT_STATION");
   const auto put_back = [](const char* name, const std::optional<std::string>& v) {
@@ -1316,18 +1320,6 @@ TEST_CASE("pack of a C++ station that runs natively packs no module, with its re
     return nlohmann::json::parse(r.stdout_text);
   };
 
-  SECTION("its station.toml's native (Articula's FMU path)") {
-    const fs::path src = station("fmu-path", "native = \"It takes the FMU path, whose FMU is native code\"\n", "");
-    const auto packed = core::StationManager::pack_station(src, root / "fmu-path.pst", /*fast=*/true);
-    for (const auto& e : packed.errors) UNSCOPED_INFO(e);
-    REQUIRE(packed.ok);
-    CHECK(packed.native == "It takes the FMU path, whose FMU is native code");
-    CHECK_FALSE(fs::exists(root / "calls.txt"));  // no module build
-    const auto meta = package_json(root / "fmu-path.pst");
-    CHECK(meta["native"] == "It takes the FMU path, whose FMU is native code");
-    CHECK_FALSE(meta.contains("module"));
-    for (const auto& f : meta["files"]) CHECK(f["path"] != "station.wasm");
-  }
   SECTION("a toolkit the build image doesn't carry") {
     const fs::path src = station("vision", "", "toolkits = [\"opencv\"]\n");
     const auto packed = core::StationManager::pack_station(src, root / "vision.pst", /*fast=*/true);

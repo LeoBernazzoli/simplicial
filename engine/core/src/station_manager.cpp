@@ -1322,6 +1322,7 @@ int StationManager::run_station(const fs::path& path_or_domain, const StationRun
   }
 
   // If target is an archive (.pst or .paperboat-pkg or .pkk), unpack it first to user_stations_dir
+  const fs::path from_package = is_package(target) ? fs::absolute(target) : fs::path{};
   if (is_package(target)) {
     fs::path udir = user_stations_dir();
     std::error_code ec;
@@ -1333,6 +1334,10 @@ int StationManager::run_station(const fs::path& path_or_domain, const StationRun
       std::cout << "\r    " << files << "/" << total << " files, " << bytes / (1 << 20) << " MiB" << (files == total ? "\n" : "")
                 << std::flush;
     });
+    if (!unpack_res.ok && unpack_res.errors.size() == 1 && unpack_res.errors.front().starts_with("It runs an FMU")) {
+      std::cerr << "error: " << unpack_res.errors.front() << '\n';  // fmu_refusal, naming the package
+      return 1;
+    }
     if (!unpack_res.ok) {
       std::cerr << "error: failed to unpack package: ";
       for (const auto& err : unpack_res.errors) std::cerr << err << "; ";
@@ -1426,6 +1431,10 @@ int StationManager::run_station(const fs::path& path_or_domain, const StationRun
     return 1;
   };
 
+  // A station that runs an FMU (Articula's FMU path) has no module, and no other way to run (articula#186)
+  if (kind == StationKind::Cpp && !is_prebuilt_wb)
+    if (const auto why = fmu_refusal(dir, from_package); !why.empty()) return failed(why);
+
   // The optional toolkits it declares (toolkit_requirements.toml, its descriptor's imports): one not installed
   // fails here, named, before a build fails on it in CMake's output, and the page offers to install it. A C++ station
   // whose module links them from Paperboat's build image (paperboat#392) needs none installed: it starts from its module.
@@ -1453,8 +1462,8 @@ int StationManager::run_station(const fs::path& path_or_domain, const StationRun
     // A C++ station runs in Paperboat's station host from its module (paperboat#301): nothing is compiled here, and
     // only a missing or stale module needs the build image, which links the optional toolkits it needs (paperboat#392).
     // The engine's own scratchpad (a checkout's) stays native, and so does a station with a reason (native_reason): an
-    // optional toolkit the build image doesn't carry, its station.toml's `native` (Articula's FMU path, until
-    // articula#186), or an FMU it runs with no such marker (Articula 0.1.1's exports). It gets that reason (kNativeEnv), says it in its hello, and the run notch shows it.
+    // optional toolkit the build image doesn't carry. It gets that reason (kNativeEnv), says it in its hello, and the
+    // run notch shows it.
     const bool native = is_prebuilt_wb || dir.filename() == "scratchpad" || !native_why.empty();
     std::vector<std::string> args;
     fs::path run_cwd = dir;
@@ -1763,7 +1772,6 @@ StationManifest StationManager::load_manifest(const fs::path& station_dir, std::
 #endif
     m.port = static_cast<int>(doc["station"]["port"].value_or(51301));
     m.descriptor = doc["station"]["descriptor"].value_or("descriptor.toml");
-    m.native = doc["station"]["native"].value_or("");
 
     auto parse_toolkit_node = [&](const toml::node* node) {
       if (!node) return;
@@ -1881,6 +1889,7 @@ int StationManager::find_free_port(int start_port, int end_port) {
 CheckResult StationManager::check_station(const fs::path& path, bool fast, const CheckProgress& progress) {
   CheckResult res;
   fs::path target = fix_pkk_typo(path.empty() ? fs::current_path() : path);
+  const fs::path from_package = is_package(target) ? fs::absolute(target) : fs::path{};
 
   // If path is an archive (.pst or .paperboat-pkg or .pkk), unpack to a temporary directory for verification
   fs::path temp_unpack_dir;
@@ -1890,7 +1899,9 @@ CheckResult StationManager::check_station(const fs::path& path, bool fast, const
     fs::remove_all(temp_unpack_dir, ec);
     auto u_res = unpack_station(target, temp_unpack_dir, /*verify=*/true);
     if (!u_res.ok) {
-      res.errors.push_back("failed to unpack archive for verification");
+      // an FMU's refusal as it is (fmu_refusal), naming the package
+      const bool fmu = u_res.errors.size() == 1 && u_res.errors.front().starts_with("It runs an FMU");
+      res.errors.push_back(fmu ? u_res.errors.front() : "failed to unpack archive for verification");
       return res;
     }
     target = temp_unpack_dir;
@@ -1952,6 +1963,10 @@ CheckResult StationManager::check_station(const fs::path& path, bool fast, const
   res.language = manifest.language;
   res.engine = manifest.engine;
   res.solver = manifest.solver;
+
+  // A station that runs an FMU (Articula's FMU path) has no module, and no other way to run (articula#186)
+  if (manifest.language == "cpp")
+    if (const auto why = fmu_refusal(dir, from_package); !why.empty()) return fail(step_manifest, why);
 
   // Check descriptor file exists
   const fs::path desc_file = dir / manifest.descriptor;
@@ -2457,6 +2472,20 @@ std::string StationManager::fmu_of(const fs::path& dir) {
   return {};
 }
 
+std::string StationManager::fmu_refusal(const fs::path& dir, const fs::path& pst) {
+  const auto fmu = fmu_of(dir);
+  if (fmu.empty()) return {};
+  std::string from = pst.empty() ? "<its .pst>" : pst.string();
+  if (!pst.empty() && from.find_first_of(" \t'\"$`\\;&|()<>*?[]#~") != std::string::npos) {
+    std::string quoted = "'";
+    for (const char c : from) quoted += c == '\'' ? std::string("'\\''") : std::string(1, c);
+    from = quoted + "'";
+  }
+  return "It runs an FMU (" + fmu + "), which Simplicial doesn't run: a station runs from its WebAssembly module, and an "
+         "FMU is native code. Export it again on the equations path, with Articula 0.4.0 or newer: "
+         "articula export --from-pst " + from;
+}
+
 std::string StationManager::paperboat_version() {
   fs::path cli;
   if (const char* bin = std::getenv("PAPERBOAT_BIN"); bin && *bin) cli = fs::path(bin).has_parent_path() ? fs::path(bin) : on_path(bin);
@@ -2530,12 +2559,7 @@ StationManager::HostCommand StationManager::host_command(const fs::path& dir, co
   return out;
 }
 
-std::string StationManager::native_reason(const fs::path& dir, const StationManifest& manifest) {
-  if (!manifest.native.empty()) return manifest.native;
-  // An FMU it runs (Articula 0.1.1's exports, which have no `native`): its binary is native code, which no module can load
-  if (const auto fmu = fmu_of(dir); !fmu.empty())
-    return "It runs natively, not from its module: it runs an FMU (" + fmu + "), whose binary is native code that a module "
-           "can't load";
+std::string StationManager::native_reason(const fs::path& dir, const StationManifest& /*manifest*/) {
   fs::path root = toolkit::find_repo_root(dir);
   if (root.empty()) root = toolkit::find_repo_root();
   std::vector<std::string> needs;  // the optional toolkits it needs
@@ -2690,6 +2714,12 @@ UnpackResult StationManager::unpack_station(const fs::path& archive_in, const fs
   }
 
   if (verify) {
+    // a station that runs an FMU is refused naming this package, which the export takes (articula#186)
+    if (auto why = fmu_refusal(target_dir, fs::absolute(archive_in)); !why.empty()) {
+      res.errors.push_back(std::move(why));
+      res.ok = false;
+      return res;
+    }
     auto check_res = check_station(target_dir, /*fast=*/true);
     if (!check_res.ok) {
       res.errors.push_back("post-unpack verification failed:");

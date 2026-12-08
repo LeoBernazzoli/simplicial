@@ -430,8 +430,10 @@ with no podman or docker (paperboat#301). ``PACKAGE.json`` gets:
   ABI (Paperboat 0.4.0's builds ABI 1) can't help by building again: ``pack`` says this Paperboat is too old and to
   install 0.5.0 or newer (``MIN_PAPERBOAT``), or, when the running ``paperboatd`` that built it is another version
   than the CLI, to stop it with ``paperboat daemon stop``. A C++ station that runs natively (a toolkit the build image
-  lacks, ``native`` in its ``station.toml``) is the exception: it packs with no module, and ``PACKAGE.json``'s
-  ``native`` says why. A Python or Julia station is packed as before, with a module only if one is there.
+  lacks) is the exception: it packs with no module, and ``PACKAGE.json``'s
+  ``native`` says why. A station that runs an FMU (Articula's FMU path, articula#186) isn't packed:
+  ``StationManager::fmu_refusal`` names ``articula export --from-pst``, as its start and ``check`` do. A Python or
+  Julia station is packed as before, with a module only if one is there.
 - ``format`` stays 0, so older readers ignore the key. A station without a module packs as before, with no key.
 - ``build_image`` names the build image and its version (``paperboat-runtime-wasm-build:<version>-r<n>``); a
   module built with ``scripts/build_station_module.sh`` on the host names wasi-sdk and the engine's version.

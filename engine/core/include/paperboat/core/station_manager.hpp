@@ -73,9 +73,6 @@ struct StationManifest {
   std::string run;       // path to binary or script relative to station root
   int port = 51301;
   std::string descriptor = "descriptor.toml";
-  // [station] native: why this C++ station has no module (an FMU-path station from Articula, its FMU native code), so
-  // it builds and starts natively, not in Paperboat's station host (paperboat#301); goes with that path (articula#186)
-  std::string native;
   std::vector<std::string> toolkits;
   std::string golden;    // from [test].golden
   std::string solver;    // default solver: "rk4", "rk45", "rk2", "euler", "discrete", "cvode", "ida"
@@ -212,8 +209,7 @@ class StationManager {
                                   const std::function<void(std::string_view line)>& said = {});
 
   // Why a C++ station runs natively, not from its module in the station host (paperboat#392), or "" when it runs from
-  // its module: its station.toml's `native` (Articula's FMU path), an FMU it runs without that marker (Articula 0.1.1's
-  // exports, fmu_of), or an optional toolkit it needs that Paperboat's build
+  // its module: an optional toolkit it needs that Paperboat's build
   // image doesn't carry (`paperboat module toolkits --json`'s `missing`; all of them with a Paperboat whose image links
   // none). The start passes it to the station (kNativeEnv), whose hello says it, and the run notch shows it.
   static std::string native_reason(const std::filesystem::path& dir, const StationManifest& manifest);
@@ -226,9 +222,13 @@ class StationManager {
   static std::string paperboat_version();
   // Whether `version` (x.y.z[-pre]) is `minimum` or newer; a pre-release counts as its release
   static bool at_least(std::string_view version, std::string_view minimum);
-  // The FMU a C++ station runs, named for its native reason (fmu/<name>.fmu, or the one its sources load from
+  // The FMU a C++ station runs, named for a person (fmu/<name>.fmu, or the one its sources load from
   // PAPERBOAT_FMU_DIR), or empty
   static std::string fmu_of(const std::filesystem::path& dir);
+  // Why a station that runs an FMU (Articula's FMU path, gone in articula#186) doesn't start, check or pack, naming
+  // the command that exports it again on the equations path from `pst`, the package it came from (else "<its .pst>"),
+  // or "" for any other station. An FMU is native code, which a station's WebAssembly module can't load.
+  static std::string fmu_refusal(const std::filesystem::path& dir, const std::filesystem::path& pst = {});
 
   // Python environment resolution & C++ binding builder
   struct PythonEnv {
