@@ -2,8 +2,10 @@
 # same program builds natively and for WebAssembly (CMakePresets.json's "wasm-tests"). scripts/bench.sh times both.
 add_executable(paperboat_bench
   bench.cpp
+  stations/MotorMSD/domain/motor_msd.cpp
   stations/MotorMSDLumped/domain/motor_msd_lumped.cpp
   stations/MotorMSDPID/domain/motor_msdpid.cpp
+  stations/Parity/domain/parity.cpp
   numbers/motor_msd_lumped.cpp
   numbers/motor_msdpid.cpp)
 target_include_directories(paperboat_bench PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
@@ -11,6 +13,11 @@ target_link_libraries(paperboat_bench PRIVATE paperboat::run paperboat_warnings)
 # QA's stations are Articula's output as it is today, Values Models: measured as they are, without the deprecation
 # warning (#258) a regenerated fixture won't need.
 target_compile_definitions(paperboat_bench PRIVATE PAPERBOAT_ALLOW_VALUES_BLOCKS)
+# MotorMSD is Articula's output of 2026-12-07 as it is: its Newton's message helper shadows a parameter, which the
+# generator has since dropped
+if(NOT MSVC)
+  set_source_files_properties(stations/MotorMSD/domain/motor_msd.cpp PROPERTIES COMPILE_OPTIONS -Wno-shadow)
+endif()
 
 # The fixtures' results, bit for bit: a change that should leave the numbers alone (the fast path, E1) keeps
 # identity.txt's digests; one that changes them on purpose rewrites them (paperboat_bench <dir> --write <file>) and

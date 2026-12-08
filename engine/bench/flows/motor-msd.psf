@@ -1,0 +1,178 @@
+{
+ "paperboat": 1,
+ "station": {
+  "name": "motor-msd",
+  "version": "0.1.0",
+  "path": "../stations/MotorMSD"
+ },
+ "flow": {
+  "flow": "signal",
+  "nodes": [
+   {
+    "id": "motor-msd-1",
+    "type": "motor-msd",
+    "pos": [
+     520,
+     0
+    ],
+    "params": {}
+   },
+   {
+    "id": "x-ref",
+    "type": "step",
+    "pos": [
+     0,
+     0
+    ],
+    "params": {
+     "at": 0.5,
+     "value": 0.05
+    }
+   },
+   {
+    "id": "error",
+    "type": "sum",
+    "pos": [
+     130,
+     0
+    ],
+    "params": {
+     "signs": "+-"
+    }
+   },
+   {
+    "id": "pid",
+    "type": "pid",
+    "pos": [
+     260,
+     0
+    ],
+    "params": {
+     "kp": 250,
+     "ki": 500,
+     "kd": 10,
+     "n": 200,
+     "u_min": -24,
+     "u_max": 24,
+     "anti_windup": "clamp"
+    }
+   },
+   {
+    "id": "scope-x",
+    "type": "scope",
+    "pos": [
+     780,
+     0
+    ],
+    "params": {
+     "inputs": 2
+    }
+   },
+   {
+    "id": "graph-x",
+    "type": "graph",
+    "pos": [
+     780,
+     140
+    ],
+    "params": {}
+   },
+   {
+    "id": "graph-u",
+    "type": "graph",
+    "pos": [
+     400,
+     160
+    ],
+    "params": {}
+   }
+  ],
+  "edges": [
+   {
+    "from": [
+     "x-ref",
+     "y"
+    ],
+    "to": [
+     "error",
+     "a"
+    ]
+   },
+   {
+    "from": [
+     "motor-msd-1",
+     "x"
+    ],
+    "to": [
+     "error",
+     "b"
+    ]
+   },
+   {
+    "from": [
+     "error",
+     "y"
+    ],
+    "to": [
+     "pid",
+     "e"
+    ]
+   },
+   {
+    "from": [
+     "pid",
+     "u"
+    ],
+    "to": [
+     "motor-msd-1",
+     "u"
+    ]
+   },
+   {
+    "from": [
+     "pid",
+     "u"
+    ],
+    "to": [
+     "graph-u",
+     "in"
+    ]
+   },
+   {
+    "from": [
+     "motor-msd-1",
+     "x"
+    ],
+    "to": [
+     "graph-x",
+     "in"
+    ]
+   },
+   {
+    "from": [
+     "motor-msd-1",
+     "x"
+    ],
+    "to": [
+     "scope-x",
+     "a"
+    ]
+   },
+   {
+    "from": [
+     "x-ref",
+     "y"
+    ],
+    "to": [
+     "scope-x",
+     "b"
+    ]
+   }
+  ]
+ },
+ "run": {
+  "duration": 3.0,
+  "dt": 0.001,
+  "solver": "rk4"
+ }
+}

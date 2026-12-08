@@ -29,6 +29,9 @@ build before it, as above, until W4 ([#257](https://github.com/paperboatlab/simp
 | `block-chain` | Blocks | rk4, rk45 | 22 built-in scalar blocks, including transfer functions, a PID, saturations, a limited integrator (zero crossings) and a derivative. |
 | `pid-position-numbers`, `modelica-pid-numbers` | the same | rk4, rk45, cvode | The same flows with QA's two stations moved to `NumericModel` (`numbers/`): what a station from Articula's generator gives once it emits Models of numbers. Their digests are their Values twins', bit for bit. |
 | `discrete` | Blocks | rk4 | Discrete blocks at several rates (zero-order hold, discrete integrator, unit delay with an offset, rate transition, a z-domain transfer function) feeding a continuous integrator. |
+| `motor-msd` | MotorMSD | rk4, rk45, cvode | QA's natural model: a linear torn set solved at every evaluation, its initial problem by Newton (Articula's ODE path, F1 and F2), in QA's PID loop. |
+| `parity-models` | Parity | rk4, rk45, cvode | A linear station (two masses, `linear()` giving A, B, C, D) under a square force, and a driven pendulum through the C library's maths (sin, exp, log1p, cbrt, atan2, tanh, erf, lgamma and more). |
+| `special-functions` | Blocks | rk4, rk45 | Boost.Math's special functions over a sweep (Bessel J, Y, I, K, gamma, log-gamma, digamma, erf, a normal quantile, a uniform cdf) and Eigen's LU (inverse, determinant, product, solve) on matrices. |
 
 The digests are over 3 s of each fixture. The timings default to 60 s.
 
@@ -45,8 +48,26 @@ The digests are over 3 s of each fixture. The timings default to 60 s.
 - `numbers/motor_msd_lumped.cpp` and `numbers/motor_msdpid.cpp` are QA's two `domain/` files moved to
   `NumericModel` by hand, exactly as docs/stations.rst ("What Articula's generator changes") says the generator
   will: the same equations on arrays. The `-numbers` fixtures run them on the same descriptors and flows.
-- `stations/Blocks/descriptor.toml`, `flows/block-chain.psf` and `flows/discrete.psf` were written for the bench.
-  They use built-in blocks only.
+- `stations/Blocks/`, `flows/block-chain.psf`, `flows/discrete.psf` and `flows/special-functions.psf` were written
+  for the bench. They use built-in blocks only; `main.cpp` makes Blocks a station whose module can be built.
+- `stations/MotorMSD/` is QA's natural model, `MotorMSD.mo`, exported on the ODE path by `articula generate` on
+  2026-12-07 (QA's `stations-sdk/MotorMSD-ode`), as it is, without `PACKAGE.json`. `flows/motor-msd.psf` is
+  `pid-position.psf` on it.
+- `stations/Parity/` and `flows/parity-models.psf` were written for the bench: a linear station and a model of
+  maths-library calls, which the parity proof asks for.
+
+## The six-platform proof
+
+Every fixture that is a station (all but the `-numbers` ones) is also the parity proof's (W5,
+[#257](https://github.com/paperboatlab/simplicial/issues/257)): `.github/workflows/parity.yml` builds each station's
+module once (`scripts/parity_modules.sh`), runs them headless in Paperboat's station host, `paperboat-station`
+(`scripts/build_station_host.sh` builds it against this engine), on Linux and macOS, x86_64 and arm64
+(`scripts/parity_run.py`), and fails on any bit of difference between any two platforms or with `identity.txt`
+(`scripts/parity_compare.py`). It runs on every release, before anything is published, and on a pull request that
+changes the bench or the proof. Windows waits for [paperboat#3](https://github.com/paperboatlab/paperboat/issues/3):
+`paperboat-station` links this engine's native core, whose paperboatd client (`PackageWatch` in
+`core/src/remote.cpp`) has no Windows build yet, so the core doesn't link there.
+A new fixture that is a station goes into `parity_run.py`'s `FIXTURES` too.
 
 Regenerating QA's stations with a newer Articula is a new fixture. That changes the numbers, so rewrite
 `identity.txt` in the same change and say why.

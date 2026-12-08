@@ -1,0 +1,158 @@
+{
+ "paperboat": 1,
+ "station": {
+  "name": "parity",
+  "version": "0.1.0",
+  "path": "../stations/Parity"
+ },
+ "flow": {
+  "flow": "signal",
+  "nodes": [
+   {
+    "id": "plant-1",
+    "type": "linear-plant",
+    "pos": [
+     0,
+     0
+    ],
+    "params": {}
+   },
+   {
+    "id": "maths-1",
+    "type": "maths-model",
+    "pos": [
+     0,
+     0
+    ],
+    "params": {}
+   },
+   {
+    "id": "force",
+    "type": "square",
+    "pos": [
+     0,
+     0
+    ],
+    "params": {
+     "amplitude": 2,
+     "frequency": 1.5
+    }
+   },
+   {
+    "id": "drive",
+    "type": "sine",
+    "pos": [
+     0,
+     0
+    ],
+    "params": {
+     "amplitude": 1,
+     "frequency": 0.7
+    }
+   },
+   {
+    "id": "graph-y",
+    "type": "graph",
+    "pos": [
+     0,
+     0
+    ],
+    "params": {}
+   },
+   {
+    "id": "graph-v",
+    "type": "graph",
+    "pos": [
+     0,
+     0
+    ],
+    "params": {}
+   },
+   {
+    "id": "graph-angle",
+    "type": "graph",
+    "pos": [
+     0,
+     0
+    ],
+    "params": {}
+   },
+   {
+    "id": "graph-mix",
+    "type": "graph",
+    "pos": [
+     0,
+     0
+    ],
+    "params": {}
+   }
+  ],
+  "edges": [
+   {
+    "from": [
+     "force",
+     "y"
+    ],
+    "to": [
+     "plant-1",
+     "u"
+    ]
+   },
+   {
+    "from": [
+     "drive",
+     "y"
+    ],
+    "to": [
+     "maths-1",
+     "u"
+    ]
+   },
+   {
+    "from": [
+     "plant-1",
+     "y"
+    ],
+    "to": [
+     "graph-y",
+     "in"
+    ]
+   },
+   {
+    "from": [
+     "plant-1",
+     "v"
+    ],
+    "to": [
+     "graph-v",
+     "in"
+    ]
+   },
+   {
+    "from": [
+     "maths-1",
+     "angle"
+    ],
+    "to": [
+     "graph-angle",
+     "in"
+    ]
+   },
+   {
+    "from": [
+     "maths-1",
+     "mix"
+    ],
+    "to": [
+     "graph-mix",
+     "in"
+    ]
+   }
+  ]
+ },
+ "run": {
+  "duration": 3.0,
+  "dt": 0.001,
+  "solver": "rk4"
+ }
+}

@@ -1,0 +1,115 @@
+# The six-platform proof (W5, #257): the parity fixtures' station modules (engine/bench: QA's stations, a torn model, a
+# linear station, a model of maths-library calls, flows of built-in blocks with Eigen's and Boost.Math's), built once,
+# run in Paperboat's station host on every platform, each solver, bit for bit against every other platform and
+# engine/bench/identity.txt. A release runs it before it publishes (release.yml).
+#
+# Linux and macOS, x86_64 and arm64. Windows (x86_64, arm64) waits for paperboat#3: paperboat-station links
+# Simplicial's native core and paperboat's runtime library, neither of which builds on Windows yet (the core's
+# PackageWatch, in core/src/remote.cpp, has no Windows build: MSVC's link stops on it).
+name: parity
+
+on:
+  workflow_call:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - .github/workflows/parity.yml
+      - scripts/parity_*
+      - scripts/build_station_host.sh
+      - scripts/station_host_check.py  # the digest
+      - engine/bench/**
+
+concurrency:
+  # "parity-", not github.workflow: called from release.yml, github.workflow is "release" and run_id the caller's, so
+  # the caller's own group, which GitHub cancels as a deadlock
+  group: parity-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}  # off a pull request a run is its own group: nothing queued is ever cancelled
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+permissions:
+  contents: read
+
+env:
+  JOBS: 4  # the runners' cores; scripts default to 2 locally
+
+jobs:
+  # the modules, once, with the pinned toolchain: every platform runs these bytes
+  modules:
+    name: Fixtures' modules
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+      - name: Install build tools
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends ninja-build
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6.1.0
+        with:
+          path: ~/.cache/simplicial-wasm
+          key: wasm-toolchain-${{ hashFiles('scripts/wasm_toolchain.sh') }}
+      - name: Toolchain (wasi-sdk 34, pinned)
+        run: scripts/wasm_toolchain.sh "$HOME/.cache/simplicial-wasm" >> "$GITHUB_ENV"
+      - run: scripts/parity_modules.sh "$RUNNER_TEMP/modules"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+        with: { name: parity-modules, path: "${{ runner.temp }}/modules", if-no-files-found: error }
+
+  # Linux x86_64 first: the other platforms (macOS's minutes are few) run only once it passes
+  reference:
+    name: Linux x86_64
+    needs: modules
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    env: { CXX: g++-14, CC: gcc-14 }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+      - name: Install build tools
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends ninja-build g++-14
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
+        with: { name: parity-modules, path: "${{ runner.temp }}/modules" }
+      - name: paperboat-station
+        run: scripts/build_station_host.sh "$RUNNER_TEMP/host" >> "$GITHUB_ENV"
+      - run: python3 -I scripts/parity_run.py --host "$STATION_HOST" --modules "$RUNNER_TEMP/modules" --platform linux-x86_64 --out digests-linux-x86_64.txt
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+        if: ${{ !cancelled() }}
+        with: { name: parity-linux-x86_64, path: digests-linux-x86_64.txt, if-no-files-found: error }
+
+  platforms:
+    name: ${{ matrix.name }}
+    needs: reference
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: Linux arm64, platform: linux-arm64, runner: ubuntu-24.04-arm }
+          - { name: macOS x86_64, platform: macos-x86_64, runner: macos-15-intel }
+          - { name: macOS arm64, platform: macos-arm64, runner: macos-15 }
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+      - name: Install build tools (Linux)
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update && sudo apt-get install -y --no-install-recommends ninja-build g++-14
+          echo "CXX=g++-14" >> "$GITHUB_ENV" && echo "CC=gcc-14" >> "$GITHUB_ENV"
+      - name: Install build tools (macOS)
+        if: runner.os == 'macOS'
+        run: brew install ninja
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
+        with: { name: parity-modules, path: "${{ runner.temp }}/modules" }
+      - name: paperboat-station
+        run: scripts/build_station_host.sh "$RUNNER_TEMP/host" >> "$GITHUB_ENV"
+      - run: python3 -I scripts/parity_run.py --host "$STATION_HOST" --modules "$RUNNER_TEMP/modules" --platform ${{ matrix.platform }} --out digests-${{ matrix.platform }}.txt
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+        if: ${{ !cancelled() }}
+        with: { name: "parity-${{ matrix.platform }}", path: "digests-${{ matrix.platform }}.txt", if-no-files-found: error }
+
+  # every platform against every other and identity.txt; fewer than four reporting fails
+  compare:
+    name: Every platform against every other
+    needs: [reference, platforms]
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
+        with: { pattern: parity-*-*, path: digests, merge-multiple: true }
+      - run: python3 -I scripts/parity_compare.py --expect 4 digests/*.txt

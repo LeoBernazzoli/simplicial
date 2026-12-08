@@ -70,8 +70,14 @@ jobs:
     uses: paperboatlab/paperboat-examples/.github/workflows/journeys.yml@73212585ae28ea72cfdcee0dbfe973d7057aac0c
     with: { app: simplicial, artifacts: release, ref: 73212585ae28ea72cfdcee0dbfe973d7057aac0c }  # the same pin: the specs that go with the workflow
 
+  # the six-platform proof (#257): the parity fixtures' modules bit for bit in paperboat-station on Linux and macOS,
+  # x86_64 and arm64 (Windows: paperboat#3); nothing is published unless every platform gives the same bits
+  parity:
+    permissions: { contents: read }
+    uses: ./.github/workflows/parity.yml
+
   publish:
-    needs: [journeys, provenance]
+    needs: [journeys, provenance, parity]
     runs-on: ubuntu-24.04
     permissions: { contents: write }
     steps:
