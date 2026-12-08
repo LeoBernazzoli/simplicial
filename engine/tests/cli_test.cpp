@@ -1155,8 +1155,8 @@ TEST_CASE("a station that runs an FMU (Articula's FMU path) doesn't start, check
   ::setenv("PAPERBOAT_RUNTIME_DIR", (root / "run").c_str(), 1);
   ::setenv("PAPERBOAT_STATION", host.c_str(), 1);
 
-  const std::string said = "it runs an FMU (fmu/MotorViz.fmu), which Simplicial doesn't run: a station runs from its "
-                           "WebAssembly module, and an FMU is native code (articula#186). Export it again on the equations "
+  const std::string said = "It runs an FMU (fmu/MotorViz.fmu), which Simplicial doesn't run: a station runs from its "
+                           "WebAssembly module, and an FMU is native code. Export it again on the equations "
                            "path, with Articula 0.4.0 or newer: articula export --from-pst ";
   CHECK(core::StationManager::fmu_refusal(old, root / "MotorViz.pst") == said + (root / "MotorViz.pst").string());
   CHECK(core::StationManager::fmu_refusal(old) == said + "<its .pst>");

@@ -65,8 +65,8 @@ native code, which a module can't load. The FMU path is gone (articula#186), and
 for such a station with it. The refusal names the command that exports it again on the equations path, from the
 ``.pst`` it came from::
 
-   it runs an FMU (fmu/MotorViz.fmu), which Simplicial doesn't run: a station runs from its WebAssembly module, and
-   an FMU is native code (articula#186). Export it again on the equations path, with Articula 0.4.0 or newer:
+   It runs an FMU (fmu/MotorViz.fmu), which Simplicial doesn't run: a station runs from its WebAssembly module, and
+   an FMU is native code. Export it again on the equations path, with Articula 0.4.0 or newer:
    articula export --from-pst /home/me/stations/MotorViz.pst
 
 ``articula export --from-pst`` reads the model from the package and writes the new ``.pst`` in its place, keeping

@@ -1334,7 +1334,7 @@ int StationManager::run_station(const fs::path& path_or_domain, const StationRun
       std::cout << "\r    " << files << "/" << total << " files, " << bytes / (1 << 20) << " MiB" << (files == total ? "\n" : "")
                 << std::flush;
     });
-    if (!unpack_res.ok && unpack_res.errors.size() == 1 && unpack_res.errors.front().starts_with("it runs an FMU")) {
+    if (!unpack_res.ok && unpack_res.errors.size() == 1 && unpack_res.errors.front().starts_with("It runs an FMU")) {
       std::cerr << "error: " << unpack_res.errors.front() << '\n';  // fmu_refusal, naming the package
       return 1;
     }
@@ -1900,7 +1900,7 @@ CheckResult StationManager::check_station(const fs::path& path, bool fast, const
     auto u_res = unpack_station(target, temp_unpack_dir, /*verify=*/true);
     if (!u_res.ok) {
       // an FMU's refusal as it is (fmu_refusal), naming the package
-      const bool fmu = u_res.errors.size() == 1 && u_res.errors.front().starts_with("it runs an FMU");
+      const bool fmu = u_res.errors.size() == 1 && u_res.errors.front().starts_with("It runs an FMU");
       res.errors.push_back(fmu ? u_res.errors.front() : "failed to unpack archive for verification");
       return res;
     }
@@ -2481,8 +2481,8 @@ std::string StationManager::fmu_refusal(const fs::path& dir, const fs::path& pst
     for (const char c : from) quoted += c == '\'' ? std::string("'\\''") : std::string(1, c);
     from = quoted + "'";
   }
-  return "it runs an FMU (" + fmu + "), which Simplicial doesn't run: a station runs from its WebAssembly module, and an "
-         "FMU is native code (articula#186). Export it again on the equations path, with Articula 0.4.0 or newer: "
+  return "It runs an FMU (" + fmu + "), which Simplicial doesn't run: a station runs from its WebAssembly module, and an "
+         "FMU is native code. Export it again on the equations path, with Articula 0.4.0 or newer: "
          "articula export --from-pst " + from;
 }
 
