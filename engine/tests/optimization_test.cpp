@@ -29,9 +29,13 @@ std::unique_ptr<Step> step_for(const std::string& name, const std::string& file)
   return t->make_step({{"eps_abs", 1e-9}, {"eps_rel", 1e-9}, {"max_iter", 10000.0}}, Config{{"file", file}});
 }
 
+// the solve is in enter; the step leaves by out within two ticks: the toolkit holds its outputs one clock step, so a
+// board samples them before the path moves on (simplicial-toolkit-optimization#24, QA of P8, B3)
 Values run(Step& step) {
   step.enter(Context{}, {});
-  CHECK(step.tick(Context{}, {}) == "out");
+  std::string port;
+  for (int i = 0; i < 2 && port.empty(); ++i) port = step.tick(Context{}, {});
+  CHECK(port == "out");
   return step.outputs();
 }
 
