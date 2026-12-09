@@ -41,7 +41,6 @@ import {
 } from "@paperboatlab/ui";
 import { useUndo } from "@paperboatlab/ui/canvas";
 import type { FileEntry } from "@paperboatlab/ui/files";
-import type { Hub } from "@paperboatlab/ui/hub";
 import { useScreenshot } from "@paperboatlab/ui/annotate";
 import {
   AppSwitcher,
@@ -62,7 +61,6 @@ import {
   shell,
   switchItems,
   tilde,
-  useOpening,
   type AppEntry,
   type Opening,
   type RecentEntry,
@@ -110,7 +108,6 @@ import {
   clearRecent,
   listSubsystems,
   findStation,
-  getRecent,
   getWorkspace,
   listedAt,
   listApps,
@@ -123,7 +120,6 @@ import {
   readFlow,
   rootOf,
   settingsIO,
-  type Served,
   setWorkspace,
   PAGE_SERVER,
   stationLog,
@@ -167,6 +163,7 @@ import { useExampleOffer } from "./exampleOffer.ts";
 import { useExampleCopy } from "./exampleCopy.ts";
 import { usePageKeys } from "./pageKeys.ts";
 import { useServedFlow } from "./servedFlow.ts";
+import { useWorkspace } from "./workspace.ts";
 import { stationSwitch } from "./stationSwitch.ts";
 import { useFileNeeds } from "./fileNeeds.tsx";
 import { useSubsystemFiles } from "./flow/subsystemFiles.tsx";
@@ -242,7 +239,9 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
   // the workspace (a folder or a hub, the page's server's: hubs.ts), below; an example's (its URL, or its folder as the
   // server knows it: `example`) can't be edited or saved, only run (paperboat#75). Its banner offers Copy: the URL's
   // example, else the server's (PAPERBOAT_EXAMPLE, paperboat#85), so a window opened without ?example= has it too.
-  const [ws, setWs] = useState<Served["workspace"]>(null);
+  const workspace = useWorkspace(); // workspace.ts
+  const { ws, setWs, home: userHome, setHome: setUserHome, recent, setRecent, hubs, setHubs, opener } = workspace;
+  const { loadRecent, hubOf, wsHub, closing: closingWs } = workspace;
   // The scratchpad's toolkits' WebAssembly plugins read the folder open here, read-only, and nothing else
   // (simplicial#412): it hears it once it says hello, and again whenever it changes.
   useEffect(() => {
@@ -267,10 +266,6 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
 
   // The workspace's file open in it, and the store every app shares.
   // A flow is a child of its station (format 1, project.ts): it opens on it, found by its path, else by name (E1–E9 below).
-  const [userHome, setUserHome] = useState<string>();
-  const [recent, setRecent] = useState<RecentEntry[]>([]);
-  const [hubs, setHubs] = useState<Hub[]>([]);
-  const opener = useOpening(); // a folder or hub on its way: Start, the well and Connect to a hub say so
   const [file, setFile] = useState<OpenedFile | null>(null);
   const [fly, setFly] = useState(false);
   // Make a package from these… (#282): the files chosen in Show files (Shift or Ctrl click), and the dialog's files
@@ -286,11 +281,6 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
   const [untitled, setUntitled] = useState(!!OPENING.station && !OPENING.open && !WITHOUT);
   const [pending, setPending] = useState(!!OPENING.open || BARE); // ?open= (or, until the workspace says, an example's station) is on its way: no Start page meanwhile
   const finding = useRef<{ doc: StationFlow | StationFlow0; at: OpenedFile } | null>(null); // what Find the station… is for
-  const loadRecent = () =>
-    void getRecent().then(
-      (r) => setRecent(r.recent ?? []),
-      () => {},
-    );
   useEffect(() => {
     getWorkspace().then(
       (r) => {
@@ -308,14 +298,6 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
     void listHubs().then(setHubs);
     loadExamples();
   }, []);
-  const hubOf = (id: string): Hub =>
-    hubs.find((h) => h.id === id) ?? {
-      id,
-      name: ws?.hub === id ? ws.name : id,
-      place: "local",
-      path: ws?.hub === id ? ws.root : "",
-    };
-  const wsHub = ws?.kind === "hub" && ws.hub ? hubOf(ws.hub) : undefined;
   // where Place a subsystem file… picks: the flow's hub, or its folder in the same picker
   const flowRoot = file ? rootOf(file) : undefined;
   const pickRoot =
@@ -326,7 +308,6 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
           root: flowRoot,
           hub: { id: "", name: baseName(flowRoot.folder!), place: "local" as const, path: flowRoot.folder! },
         });
-  const closingWs = ws ? (ws.kind === "hub" ? "the hub" : "the folder") : undefined;
   const fileName = file ? baseName(file.path) : "";
   // The window's station as found (its place, version, sha256; `at`: the hub or folder it is in) and the header the file gets.
   const [home, setHome] = useState<(Place & { at?: Root }) | null>(null);

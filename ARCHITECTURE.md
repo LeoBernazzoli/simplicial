@@ -131,6 +131,7 @@ folder per block with its C++ and, for a monitor, a `web/` part that draws its i
 | `StationSplash.tsx` | The window while it waits for its station: the kit's Splash in `splash.ts`'s words, Install for the toolkits the start failed for, Open without a station |
 | `stationStart.ts` | `useStationStart`: while the window waits for its station, its start polled: failed and why, the toolkits it failed for, and installing them |
 | `stationSwitch.ts` | The window on another station: the page loads itself again on it (started first if need be) with the flow to open in its address; an example's window on its folder's station; a flow opened without a station |
+| `workspace.ts` | `useWorkspace`: the window's folder or hub, the user's home, the recent list, the hubs known and the one on its way (`hubIn`, `closingOf` pure, tested) |
 | `exampleOffer.ts` | `useExampleOffer`: the examples the window knows, and opening one; one of a package you don't have is offered first, then installed and opened |
 | `exampleCopy.ts` | `useExampleCopy`: an example's window copied into a folder of yours (its banner's Copy), and a save there refused with Copy offered |
 | `ProjectNotice.tsx` | The question before the open flow is replaced (E1's Can't find, E5's Open it on its station), its answers as keys |
