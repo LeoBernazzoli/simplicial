@@ -3,6 +3,7 @@
 #include <chrono>
 #include <cstdlib>
 #include <condition_variable>
+#include <filesystem>
 #include <fstream>
 #include <map>
 #include <mutex>
@@ -19,6 +20,7 @@
 #include <paperboat/toolkit/installer.hpp>
 #include <paperboat/toolkit/platform.hpp>
 #include <paperboat/toolkit/variables.hpp>
+#include <paperboat/toolkit/wasm_plugin.hpp>
 
 #ifndef PAPERBOAT_VERSION  // set by engine/core/CMakeLists.txt from the project version
 #define PAPERBOAT_VERSION "0.0.0-dev"
@@ -87,11 +89,19 @@ struct Session::State {
   // The flow's variables and, under the names it doesn't use, the live client's (never while holding `mutex`:
   // the server's lock is taken).
   json with_live(const json& own) const { return toolkit::with_live(own, live ? live() : json::array()); }
+  // The folder the station's WebAssembly plugins read (PageInfo::opened_folder): the page's, "" for none; nullopt for
+  // a station that gives them its own.
+  std::optional<std::filesystem::path> opened() {
+    if (!info.opened_folder) return std::nullopt;
+    std::lock_guard lock(mutex);
+    return folder;
+  }
   std::mutex mutex;  // guards keys, station and variables: the socket thread writes, the run thread reads
   toolkit::KeySet keys;
   toolkit::KeySet pressed;  // pressed since the run last read the keys: a short tap still shows for one pass
   json station;
   json variables;  // the list (#36): the station's defaults until the UI sets its own
+  std::filesystem::path folder;  // the folder the page has open (`workspace`), "" for none: read by opened()
   std::optional<json> tuned;  // the list the UI sent during a run (#75), until the run takes it
   std::optional<double> speed;  // the speed the UI asked for during a run (run.speed, #219), until the run takes it
   int runs = 0;
@@ -266,6 +276,7 @@ Session::Session(std::unique_ptr<Page> page, Send send, Remote remote, Live live
   const json toolkits = s.current_toolkits(/*busy_name=*/{}, /*busy_state=*/{}, /*fetch_versions=*/true);
   if (!toolkits.empty()) hello["toolkits"] = toolkits;
   if (const char* why = std::getenv(kNativeEnv); why && *why) hello["native"] = why;  // the run notch says it
+  if (s.info.opened_folder) hello["workspace"] = true;  // the page says its folder (simplicial#412)
   s.emit(hello);
   s.emit(parts.catalog);
   try {
@@ -376,8 +387,10 @@ void Session::on_message(const std::string& text) try {
       record.emplace(std::move(*meta), s.info.engine, std::move(request), std::move(tools));
     }
     s.run = std::jthread([&s, id, number, graph = msg.value("graph", json::object()), station, variables, keys_now,
-                          tune_now, speed_now, settings = msg.value("settings", json()),
-                          record = std::move(record)](std::stop_token stop) mutable {
+                          tune_now, speed_now, settings = msg.value("settings", json()), record = std::move(record),
+                          opened = s.opened()](std::stop_token stop) mutable {
+      std::optional<toolkit::OpenedFolder> reads;  // its blocks' WebAssembly plugins read the page's folder, if any
+      if (opened) reads.emplace(*opened);
       auto emit = [&s, number, &record](const json& m) {
         if (m.value("type", "") == "variables.patch") {  // a block set variables (#166): later runs start from them
           std::lock_guard lock(s.mutex);
@@ -464,7 +477,21 @@ void Session::on_message(const std::string& text) try {
       station = s.station;
       variables = s.variables;
     }
+    std::optional<toolkit::OpenedFolder> reads;  // as a run's blocks do
+    if (const auto opened = s.opened()) reads.emplace(*opened);
     s.emit(s.page->analyse(msg, station, s.with_live(variables)));
+  } else if (type == "workspace") {
+    // The folder the page has open (simplicial#412): the next run's WebAssembly plugins read it, read-only, in the
+    // scratchpad. None, or one that isn't a folder here: they read nothing.
+    if (s.info.opened_folder) {
+      const json named = msg.value("folder", json());
+      const std::string given = named.is_string() ? named.get<std::string>() : std::string();
+      std::error_code ec;
+      const std::filesystem::path folder = given;
+      std::lock_guard lock(s.mutex);
+      s.folder = folder.is_absolute() && std::filesystem::is_directory(folder, ec) ? folder.lexically_normal()
+                                                                                   : std::filesystem::path();
+    }
   } else if (type == "run.cancel") {
     s.run.request_stop();
   } else if (type == "run.speed") {

@@ -2,6 +2,18 @@
 
 #include <stdexcept>
 
+namespace paperboat::toolkit {
+namespace {
+thread_local const std::filesystem::path* g_opened = nullptr;
+}  // namespace
+
+OpenedFolder::OpenedFolder(std::filesystem::path folder) : folder_(std::move(folder)), outer_(g_opened) {
+  g_opened = &folder_;
+}
+OpenedFolder::~OpenedFolder() { g_opened = outer_; }
+const std::filesystem::path* OpenedFolder::current() { return g_opened; }
+}  // namespace paperboat::toolkit
+
 #if defined(PAPERBOAT_HAS_WASMTIME)
 
 #include <wasi.h>
@@ -14,6 +26,7 @@
 #include <fstream>
 #include <initializer_list>
 #include <iterator>
+#include <map>
 #include <memory>
 #include <mutex>
 #include <optional>
@@ -588,6 +601,62 @@ class WasmStep final : public Step {
   Instance i;
 };
 
+// A loaded plugin's stores: the one it was loaded with, and one per folder a page has open (OpenedFolder).
+class Stores {
+ public:
+  Stores(fs::path wasm, std::shared_ptr<Plugin> loaded) : wasm_(std::move(wasm)), loaded_(std::move(loaded)) {}
+
+  // Where template `name` makes a block now, with its file params (`files`, by id, in `config`) taken against the
+  // opened folder: absolute, and inside it, or refused.
+  std::shared_ptr<Plugin> for_make(const std::string& name, const std::vector<std::string>& files, Config& config) {
+    const fs::path* opened = OpenedFolder::current();
+    if (!opened) return loaded_;
+    const fs::path folder = opened->empty() ? fs::path() : opened->lexically_normal();
+    for (const auto& id : files) {
+      const auto it = config.find(id);
+      if (it == config.end() || it->second.empty()) continue;
+      const std::string given = it->second;
+      if (folder.empty())
+        throw std::runtime_error(name + " can't read " + given +
+                                 ": no folder is open, and in the scratchpad a toolkit's WebAssembly plugin reads only "
+                                 "the folder you opened; open the folder that holds it");
+      const fs::path file = (fs::path(given).is_relative() ? folder / given : fs::path(given)).lexically_normal();
+      const fs::path inside = file.lexically_relative(folder);
+      if (inside.empty() || *inside.begin() == "..")
+        throw std::runtime_error(name + " can't read " + given + ": it is outside the folder you opened, " +
+                                 folder.string() +
+                                 ", and in the scratchpad a toolkit's WebAssembly plugin reads only "
+                                 "that folder");
+      it->second = file.string();
+    }
+    return in(folder);
+  }
+
+ private:
+  // The folder's store: the one made for it, while a block of it lives; else a new one, which reads only it.
+  std::shared_ptr<Plugin> in(const fs::path& folder) {
+    std::lock_guard lock(mutex_);
+    if (current_ && current_folder_ == folder) return current_;
+    std::shared_ptr<Plugin> p = by_folder_[folder].lock();
+    if (!p) {
+      WasmFiles files;
+      if (!folder.empty()) files.read.push_back(folder);
+      p = std::make_shared<Plugin>(wasm_, files);
+      by_folder_[folder] = p;
+    }
+    std::erase_if(by_folder_, [](const auto& kv) { return kv.second.expired(); });
+    current_ = p, current_folder_ = folder;  // kept for the next block, until another folder is opened
+    return p;
+  }
+
+  fs::path wasm_;
+  std::shared_ptr<Plugin> loaded_;
+  std::mutex mutex_;
+  std::map<fs::path, std::weak_ptr<Plugin>> by_folder_;
+  std::shared_ptr<Plugin> current_;
+  fs::path current_folder_;
+};
+
 std::vector<std::shared_ptr<Plugin>>& loaded() {
   static std::vector<std::shared_ptr<Plugin>> all;  // for the life of the process, as dlopen's handles
   return all;
@@ -602,6 +671,7 @@ std::string wasmtime_version() { return WASMTIME_VERSION; }
 std::vector<std::string> load_wasm_plugin(Registry& registry, const fs::path& wasm, const WasmFiles& files) {
   auto plugin = std::make_shared<Plugin>(wasm, files);
   const json catalog = plugin->catalog();
+  const auto stores = std::make_shared<Stores>(wasm, plugin);
   // the whole catalog read first: one that doesn't read adds nothing, so a native plugin can stand in for it
   std::vector<std::pair<Template, const json*>> read;
   for (const auto& j : catalog.at("templates")) {
@@ -613,15 +683,22 @@ std::vector<std::string> load_wasm_plugin(Registry& registry, const fs::path& wa
     const json& j = *at;
     if (registry.find(t.name)) continue;
     const std::string name = t.name, makes = j.at("makes").get<std::string>();
+    std::vector<std::string> file_params;  // read in the opened folder (OpenedFolder)
+    for (const auto& p : t.def.params)
+      if (p.type == "file") file_params.push_back(p.id);
     if (makes == "block") {
-      t.make = [plugin, name](const Values& params, const Config& config) -> std::unique_ptr<Block> {
-        const auto [handle, kind] = plugin->make(name, params, config);
-        if (kind == PB_PLUGIN_NUMERIC) return std::make_unique<WasmNumericBlock>(plugin, handle);
-        return std::make_unique<WasmBlock>(plugin, handle);
+      t.make = [stores, name, file_params](const Values& params, const Config& given) -> std::unique_ptr<Block> {
+        Config config = given;
+        const auto in = stores->for_make(name, file_params, config);
+        const auto [handle, kind] = in->make(name, params, config);
+        if (kind == PB_PLUGIN_NUMERIC) return std::make_unique<WasmNumericBlock>(in, handle);
+        return std::make_unique<WasmBlock>(in, handle);
       };
     } else if (makes == "step") {
-      t.make_step = [plugin, name](const Values& params, const Config& config) -> std::unique_ptr<Step> {
-        return std::make_unique<WasmStep>(plugin, plugin->make(name, params, config).first);
+      t.make_step = [stores, name, file_params](const Values& params, const Config& given) -> std::unique_ptr<Step> {
+        Config config = given;
+        const auto in = stores->for_make(name, file_params, config);
+        return std::make_unique<WasmStep>(in, in->make(name, params, config).first);
       };
     }
     if (j.at("checks").get<bool>())

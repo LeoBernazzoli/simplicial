@@ -57,6 +57,9 @@ struct PageInfo {
   // station host's page (Paperboat's paperboat-station) leaves it false: its restart only relaunches, as its module
   // is built in Paperboat's build image, never by the host's compiler.
   bool rebuilds = true;
+  // Its toolkits' WebAssembly plugins read the folder the page has open (the page's `workspace` message), and nothing
+  // else: the scratchpad's (simplicial#412). A station's own process gives them the station's folder instead.
+  bool opened_folder = false;
 };
 
 // The handshake's parts a session can't make itself: hello's station view and flows, the catalog message, the

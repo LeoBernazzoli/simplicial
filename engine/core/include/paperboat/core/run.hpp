@@ -68,6 +68,7 @@ struct Station {
   std::function<std::unique_ptr<Executor>(const Graph&, const RunSettings&)> executor = {};
   json initial_psf = nullptr;
   std::string initial_psf_name = "";
+  bool opened_folder = false;  // PageInfo::opened_folder: the scratchpad's
 };
 
 // analysis.request (pb#370): the part of the graph it names, made as a run makes it, given to

@@ -27,7 +27,8 @@ class NativePage final : public Page {
              .station = c.station.empty() ? json() : json::parse(c.station),
              .variables = c.variables.empty() ? json::array() : json::parse(c.variables),
              .initial_psf = station.initial_psf,
-             .initial_psf_name = station.initial_psf_name};
+             .initial_psf_name = station.initial_psf_name,
+             .opened_folder = station.opened_folder};
   }
 
   const PageInfo& info() const override { return info_; }

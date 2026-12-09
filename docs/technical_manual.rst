@@ -319,6 +319,17 @@ the module. A block, numeric block or step is a proxy whose calls cross the wire
 give the module the station folder read-only and ``output/`` read-write, at their own paths. A module that fails to
 load falls back to a native plugin of the same name, and the load's message says so.
 
+**The scratchpad's folder.** The scratchpad's plugins read the folder the page has open, read-only, and nothing else.
+Its hello says ``workspace: true``, and the page then sends ``workspace`` (``folder``: the folder, or null on the
+Start page) on connect and whenever the folder changes. A run or an analysis makes its blocks inside a
+``toolkit::OpenedFolder`` for that folder. A block of a WebAssembly plugin is made in a store of its plugin for that
+folder, whose WASI opens only that folder, read-only. Changing the folder makes a new store, and a store lives as long
+as a block made in it. A file param is taken relative to the folder. A file param outside it is refused before the
+module sees it ("… is outside the folder you opened, <folder> …"), and so is any file param when no folder is open.
+WASI keeps a symlink from leading out of the folder. A store that can't read the file is not a reason to fall back to
+the native plugin. The CLI's catalog tools and a station's own process make no such scope, and use the store the
+plugin was loaded with.
+
 - **Installing one.** ``toolkit install <name> --plugin <file>`` installs a toolkit with its plugin, as
   ``$PAPERBOAT_HOME/toolkits/<name>/lib/<name>.plugin.wasm``. Paperboat passes the plugin it fetched and checked in
   ``PAPERBOAT_ADDON_PLUGIN``, so ``addons.toml`` is unchanged and an older Paperboat still installs. The install

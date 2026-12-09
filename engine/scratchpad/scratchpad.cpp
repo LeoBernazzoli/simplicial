@@ -85,7 +85,8 @@ const toolkit::Catalog& catalog() {
 }
 
 const core::Station& station() {
-  static const core::Station station = {.engine = "scratchpad", .catalog = &catalog()};
+  // its toolkits' WebAssembly plugins read the folder the page has open, read-only, and nothing else (simplicial#412)
+  static const core::Station station = {.engine = "scratchpad", .catalog = &catalog(), .opened_folder = true};
   return station;
 }
 

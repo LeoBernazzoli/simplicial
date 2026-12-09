@@ -72,6 +72,8 @@ export type EngineState = {
   toolkitChange?: ToolkitChanged;
   /** The flow types a sheet may be (from hello, #9); absent: an older station that doesn't say. */
   flows?: FlowType[];
+  /** The station hears the folder the page has open (hello.workspace: the scratchpad's, simplicial#412). */
+  workspace?: boolean;
   blocks: BlockDef[];
   /** The catalog's connector classes, for blocks' icon ports (§4). */
   connectors: Connectors;
@@ -333,6 +335,7 @@ export function reduce(s: EngineState, m: Action): EngineState {
         runDefaults: m.run ?? {},
         toolkits: m.toolkits ?? s.toolkits,
         flows: m.flows,
+        workspace: m.workspace,
         logs,
       };
     }

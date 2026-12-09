@@ -1,6 +1,7 @@
 // Toolkit analyses (pb#370): a package registers one, the catalog lists it, and a session
 // answers analysis.request with the part of the graph made as a run makes it.
 
+#include <filesystem>
 #include <mutex>
 #include <string>
 #include <vector>
@@ -12,6 +13,7 @@
 #include "paperboat/toolkit/analysis.hpp"
 #include "paperboat/toolkit/descriptor.hpp"
 #include "paperboat/toolkit/registry.hpp"
+#include "paperboat/toolkit/wasm_plugin.hpp"
 #include "received.hpp"
 
 namespace core = paperboat::core;
@@ -101,4 +103,52 @@ TEST_CASE("a session answers analysis.request with the part of the graph, variab
   request["analysis"] = "probe/nope";
   session.on_message(request.dump());
   CHECK_THAT(sent.back()["error"].get<std::string>(), ContainsSubstring("no analysis \"probe/nope\""));
+}
+
+// The scratchpad (simplicial#412): a station whose toolkits' WebAssembly plugins read the folder the page has open says
+// so in its hello, and what it makes for the page (an analysis here, a run's blocks too) is made in the folder the
+// page last said (toolkit::OpenedFolder), none until it says one; another station's never is.
+TEST_CASE("a session makes what the page asks in the folder the page has open, when its station reads it") {
+  static const tk::Registry reg = [] {
+    tk::Registry out = tk::builtins();
+    out.add(
+        tk::AnalysisTemplate{.name = "where/folder", .def = {.label = "Folder"}, .run = [](const tk::AnalysisRequest&) {
+                               const auto* opened = tk::OpenedFolder::current();
+                               return opened ? json(opened->string()) : json("(no scope)");
+                             }});
+    return out;
+  }();
+  static const tk::Catalog where = tk::load_descriptor("domain = \"d\"\nimport = [\"math\", \"where\"]\n", reg);
+  const json ask = {{"type", "analysis.request"}, {"id", "w"},
+                    {"analysis", "where/folder"}, {"graph", {{"nodes", json::array()}, {"edges", json::array()}}},
+                    {"inputs", json::array()},    {"outputs", json::array()}};
+  const auto folder_of = [&](core::Session& session, std::vector<json>& sent) {
+    session.on_message(ask.dump());
+    return sent.back().value("result", json()).dump();
+  };
+  const std::filesystem::path dir = std::filesystem::temp_directory_path() / "pb-session-opened-folder";
+  std::filesystem::create_directories(dir);
+
+  static const core::Station scratchpad{.engine = "scratchpad", .catalog = &where, .opened_folder = true};
+  std::vector<json> sent;
+  core::Session session(scratchpad, [&](const std::string& text) { receive(sent, text); });
+  REQUIRE_FALSE(sent.empty());
+  CHECK(sent.front().value("workspace", false));
+  CHECK(folder_of(session, sent) == "\"\"");  // nothing open yet
+  session.on_message(json{{"type", "workspace"}, {"folder", dir.string()}}.dump());
+  CHECK(folder_of(session, sent) == json(dir.lexically_normal().string()).dump());
+  session.on_message(json{{"type", "workspace"}, {"folder", (dir / "not-here").string()}}.dump());
+  CHECK(folder_of(session, sent) == "\"\"");  // not a folder here: none
+  session.on_message(json{{"type", "workspace"}, {"folder", dir.string()}}.dump());
+  session.on_message(json{{"type", "workspace"}, {"folder", nullptr}}.dump());  // the Start page
+  CHECK(folder_of(session, sent) == "\"\"");
+
+  static const core::Station station{.engine = "station", .catalog = &where};
+  std::vector<json> heard;
+  core::Session other(station, [&](const std::string& text) { receive(heard, text); });
+  REQUIRE_FALSE(heard.empty());
+  CHECK_FALSE(heard.front().contains("workspace"));
+  other.on_message(json{{"type", "workspace"}, {"folder", dir.string()}}.dump());
+  CHECK(folder_of(other, heard) == "\"(no scope)\"");
+  std::filesystem::remove_all(dir);
 }

@@ -1055,6 +1055,10 @@
             "$ref": "#/$defs/FlowType"
           },
           "description": "The flow types this station offers (#9): what a sheet may be. Absent (an older station): a Signal flow, and a Step flow if a block has step ports."
+        },
+        "workspace": {
+          "type": "boolean",
+          "description": "The station's WebAssembly plugins read the folder the page has open: the page sends `workspace` on connect and when it changes (the scratchpad, simplicial#412)."
         }
       },
       "required": ["type", "protocol", "engine"],
@@ -1525,6 +1529,21 @@
         }
       },
       "required": ["type", "variables"],
+      "additionalProperties": false
+    },
+    "workspace": {
+      "description": "UI → station, only to a station whose hello says `workspace: true` (the scratchpad, simplicial#412): the folder the page has open, on connect and whenever it changes. Its toolkits' WebAssembly plugins read that folder, read-only, and nothing else, from the next run on; a file param outside it is refused.",
+      "type": "object",
+      "properties": {
+        "type": {
+          "const": "workspace"
+        },
+        "folder": {
+          "type": ["string", "null"],
+          "description": "The folder's absolute path on this computer; null on the Start page (no folder open): they read nothing."
+        }
+      },
+      "required": ["type", "folder"],
       "additionalProperties": false
     },
     "run.cancel": {
@@ -2014,7 +2033,8 @@
             "toolkit.versions",
             "toolkit.update",
             "toolkit.uninstall",
-            "analysis.request"
+            "analysis.request",
+            "workspace"
           ]
         }
       },
@@ -2161,6 +2181,18 @@
           },
           "then": {
             "$ref": "#/$defs/analysis.request"
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "const": "workspace"
+              }
+            }
+          },
+          "then": {
+            "$ref": "#/$defs/workspace"
           }
         }
       ],

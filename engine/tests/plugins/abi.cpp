@@ -2,7 +2,10 @@
 // its plugin.cpp would register it. Natively a plugin like any other; as WebAssembly, abitest.plugin.wasm.
 // Its types (amplify, tank, take, image, parent) are no built-in block's, so a flow runs this toolkit's own.
 #include <cmath>
+#include <fstream>
+#include <iterator>
 #include <stdexcept>
+#include <string>
 
 #include <paperboat/toolkit/plugin.hpp>
 #include <paperboat/toolkit/registry.hpp>
@@ -99,6 +102,21 @@ struct Image final : tk::Block {
   tk::Values step(const tk::Context&, const tk::Values&) override { return {{"image", tk::make_handle("image", 1)}}; }
 };
 
+// Reads its file param when it is made: its size in bytes. What a WebAssembly plugin's store may read (the scratchpad's
+// opened folder, simplicial#412) decides whether it can.
+struct Peek final : tk::Block {
+  static constexpr bool values_ports = true;
+  explicit Peek(const tk::Values&, const tk::Config& c) {
+    const std::string path = c.contains("path") ? c.at("path") : "";
+    std::ifstream in(path, std::ios::binary);
+    if (!in) throw std::runtime_error("can't read " + path);
+    size = static_cast<double>(std::string(std::istreambuf_iterator<char>(in), {}).size());
+  }
+  tk::Values step(const tk::Context&, const tk::Values&) override { return outputs(); }
+  tk::Values outputs() const override { return {{"size", size}}; }
+  double size = 0;
+};
+
 void add(tk::Registry& r) {
   auto gain = tk::define_block<Gain>("abitest", {.type = "amplify",
                                                  .label = "Amplify",
@@ -137,6 +155,11 @@ void add(tk::Registry& r) {
       {.type = "take", .label = "Take", .inputs = {{"in", "step"}, {"x"}}, .outputs = {{"out", "step"}, {"took"}}}));
   r.add(tk::define_block<Image>(
       "abitest", {.type = "image", .label = "Image", .kind = tk::Kind::Source, .outputs = {{"image", "image"}}}));
+  r.add(tk::define_block<Peek>("abitest", {.type = "peek",
+                                           .label = "Peek",
+                                           .kind = tk::Kind::Source,
+                                           .outputs = {{"size"}},
+                                           .params = {{.id = "path", .type = "file"}}}));
   tk::Template parent;
   parent.name = "abitest/parent";
   parent.def = {.type = "parent",

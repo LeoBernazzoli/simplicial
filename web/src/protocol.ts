@@ -824,6 +824,8 @@ export type ServerMsg =
     binary?: number;
     /** The flow types this station offers (#9): what a sheet may be. Absent (an older station): a Signal flow, and a Step flow if a block has step ports. */
     flows?: FlowType[];
+    /** The station's WebAssembly plugins read the folder the page has open: the page sends `workspace` on connect and when it changes (the scratchpad, simplicial#412). */
+    workspace?: boolean;
   }
   | {
     type: "catalog";
@@ -1082,4 +1084,9 @@ export type ClientMsg =
     options?: Record<string, unknown>;
     /** The variables its params use; absent: the last ones set. */
     variables?: Variables;
+  }
+  | {
+    type: "workspace";
+    /** The folder's absolute path on this computer; null on the Start page (no folder open): they read nothing. */
+    folder: string | null;
   };

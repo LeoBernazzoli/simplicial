@@ -337,6 +337,53 @@ std::unique_ptr<tk::Block> make_hostile(tk::Registry& r, const fs::path& wasm) {
 
 }  // namespace
 
+// The scratchpad (simplicial#412): its WebAssembly plugins read the folder the page has open, read-only, and nothing
+// else, in a store of their own per folder; a file param outside it is refused, naming it.
+TEST_CASE("in the scratchpad, a WebAssembly plugin reads the folder the page has open, and nothing else",
+          "[wasm-plugin]") {
+  if (!ready()) return;
+  const fs::path base = fs::temp_directory_path() / "pb-wasm-opened-folder";
+  fs::remove_all(base);
+  const fs::path a = base / "a", b = base / "b", outside = base / "outside";
+  for (const auto& d : {a, b, outside}) fs::create_directories(d);
+  std::ofstream(a / "data.txt") << "12345";
+  std::ofstream(b / "data.txt") << "123";
+  std::ofstream(outside / "secret.txt") << "1234567";
+  fs::create_symlink(outside / "secret.txt", a / "link.txt");  // inside by its name, outside where it leads
+  const tk::Template* peek = wasm_registry().find("abitest/peek");
+  REQUIRE(peek);
+  const auto make = [&](const std::string& path) { return peek->make({}, {{"path", path}}); };
+  const auto size = [&](const std::string& path) { return tk::get_or(make(path)->outputs(), "size", -1.0); };
+  using Catch::Matchers::ContainsSubstring;
+
+  // outside the scratchpad (a station's process, the CLI): the store it was loaded with, here no folder at all
+  CHECK_THROWS_WITH(size((a / "data.txt").string()), ContainsSubstring("can't read"));
+  std::unique_ptr<tk::Block> from_a;
+  {
+    const tk::OpenedFolder opened(a);
+    CHECK(size("data.txt") == 5);  // relative to the folder
+    CHECK(size((a / "data.txt").string()) == 5);
+    CHECK_THROWS_WITH(size((outside / "secret.txt").string()),
+                      ContainsSubstring("outside the folder you opened, " + a.string()));
+    CHECK_THROWS_WITH(size("../outside/secret.txt"), ContainsSubstring("outside the folder you opened"));
+    CHECK_THROWS_WITH(size("link.txt"), ContainsSubstring("can't read"));  // WASI keeps it in the folder
+    from_a = make("data.txt");
+  }
+  {
+    const tk::OpenedFolder none{fs::path()};  // the Start page: nothing open
+    CHECK_THROWS_WITH(size("data.txt"), ContainsSubstring("no folder is open"));
+  }
+  {
+    const tk::OpenedFolder opened(b);  // another folder: a store of its own
+    CHECK(size("data.txt") == 3);
+    CHECK_THROWS_WITH(size((a / "data.txt").string()),
+                      ContainsSubstring("outside the folder you opened, " + b.string()));
+  }
+  CHECK(tk::get_or(from_a->outputs(), "size", -1.0) == 5);  // a block keeps the store it was made in
+  from_a.reset();
+  fs::remove_all(base);
+}
+
 TEST_CASE("a WebAssembly plugin's pointers, lengths and traps are errors, never the host's crash", "[wasm-plugin]") {
   using Catch::Matchers::ContainsSubstring;
   const WasmtimeSignals signals;

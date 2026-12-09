@@ -188,7 +188,9 @@ plugin, and Paperboat fetches it, checks its sha256 and passes it on. You can al
 ``toolkit install <name> --path <dir> --plugin <file>``. The install checks that it loads and that its blocks are that toolkit's, keeps it as
 ``lib/<name>.plugin.wasm`` and builds nothing. The scratchpad and Python and Julia stations then run the toolkit's
 blocks in WebAssembly, with the numbers a C++ station's module gives. ``toolkit list --json`` says which plugin each
-installed toolkit has: ``"plugin": "wasm"`` or ``"native"``.
+installed toolkit has: ``"plugin": "wasm"`` or ``"native"``. In the scratchpad, such a toolkit's blocks read only the
+folder you have open, read-only. A file param is relative to that folder, and a file outside it is refused, with a
+message that names the folder. Open the folder that holds the file first.
 
 Toolkits are also add-ons of Paperboat packages. Simplicial's ``addons.toml`` tells Paperboat that
 add-ons of kind ``toolkit`` are Simplicial's, so ``paperboat addon add toolkit <folder or git URL>``

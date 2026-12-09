@@ -396,6 +396,11 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
   // server knows it: `example`) can't be edited or saved, only run (paperboat#75). Its banner offers Copy: the URL's
   // example, else the server's (PAPERBOAT_EXAMPLE, paperboat#85), so a window opened without ?example= has it too.
   const [ws, setWs] = useState<Served["workspace"]>(null);
+  // The scratchpad's toolkits' WebAssembly plugins read the folder open here, read-only, and nothing else
+  // (simplicial#412): it hears it once it says hello, and again whenever it changes.
+  useEffect(() => {
+    if (state.workspace && state.connection === "open") send({ type: "workspace", folder: ws?.root ?? null });
+  }, [state.workspace, state.connection, ws?.root, send]);
   const example = !!EXAMPLE || !!ws?.example;
   const opened = EXAMPLE ?? (ws?.example?.id ? { id: ws.example.id, name: ws.example.name, to: undefined } : null);
   const lock = running
