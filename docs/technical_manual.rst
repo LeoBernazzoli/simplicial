@@ -679,7 +679,7 @@ The page server's routes
 ------------------------
 
 ``simplicial-engine web start`` serves the page from ``web/dist/`` and answers plain HTTP on the same port as the
-WebSocket (``engine/core/src/serve.cpp``). Every route is under ``/__paperboat/``. A request must come from this
+WebSocket (``engine/core/src/web/``). Every route is under ``/__paperboat/``. A request must come from this
 computer (its ``Host`` and ``Origin``), or it is refused with 403. A ``POST`` that changes something must also carry
 the page's own ``X-Paperboat-Page`` header, which a form on another site can't send, or it is refused with 405. Most
 routes ask the ``paperboat`` command, so they answer an empty list when Paperboat isn't installed.

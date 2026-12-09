@@ -49,6 +49,13 @@ endif()
 add_library(paperboat_core ${PAPERBOAT_LIB_TYPE}
   src/session.cpp
   src/serve.cpp
+  src/web/http.cpp
+  src/web/page_server.cpp
+  src/web/page_state.cpp
+  src/web/hub_routes.cpp
+  src/web/package_routes.cpp
+  src/web/station_routes.cpp
+  src/web/workspace_routes.cpp
   src/hubs.cpp
   src/workspace.cpp
   src/examples.cpp

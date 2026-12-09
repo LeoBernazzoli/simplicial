@@ -17,9 +17,10 @@ const read = (dir: string, ext: RegExp) =>
     .readdirSync(path.join(root, dir), { recursive: true, encoding: "utf8" })
     .filter((f) => ext.test(f))
     .map((f) => ({ file: `${dir}/${f}`, text: fs.readFileSync(path.join(root, dir, f), "utf8") }));
-// the engine's page server and its sessions: what the page hears from it (the run core's lines are the blocks')
+// the engine's servers (a station's, serve.cpp; the page's, web/) and its sessions: what the page hears from it (the run
+// core's lines are the blocks')
 const page = read("web/src", /\.tsx?$/),
-  engine = read("engine/core/src", /^(serve|session)\.cpp$/);
+  engine = read("engine/core/src", /^((serve|session)\.cpp|web[\\/].*\.[ch]pp)$/);
 const HPP = path.join(root, "engine/core/include/paperboat/core/said.hpp");
 
 test("every panel, page and dialog id is used by the page, and every one the page uses is exported", () => {

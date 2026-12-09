@@ -80,7 +80,7 @@ includes a host header. The Technical Manual's "The run core and the host" has t
 | `paperboat::run` (run core) | `engine/core/` | `station.cpp`, `graph.cpp` (sorting, loops), `run.cpp` and `executors.cpp` (the run loop), `cache.cpp`, `analysis.cpp`, `sample.cpp`, `system.cpp` (the station ABI), `page.cpp` (what the page asks a station to compute), `flow_file.cpp` |
 | `paperboat::toolkit_host` (host) | `engine/toolkit/` | `installer.cpp` (toolkit and app installs), `platform.cpp`, `plugin.cpp` (optional toolkits as plugins), `wasm_plugin.cpp` (loads a toolkit's `<name>.plugin.wasm` on Wasmtime when the build has `PAPERBOAT_WASMTIME`), `self.cpp`, `update.cpp` |
 | `paperboat::toolkit_plugin_module` | `engine/toolkit/` | `plugin_module.cpp`: a toolkit built as a WebAssembly plugin, `<name>.plugin.wasm`, exporting the toolkit plugin ABI (`include/paperboat/plugin.h`; its wire format in `plugin_wire.cpp`, in the run core) |
-| `paperboat::core` (host) | `engine/core/` | `session.cpp` and `serve.cpp` (the `paperboat/0` session, the WebSocket and HTTP server), `record.cpp`, `process.cpp` and `process_win.cpp` (child processes), `station_manager.cpp` (running stations, builds, environments, packages), `remote.cpp` (Julia and Python stations), `hubs.cpp`, `workspace.cpp`, `examples.cpp`, `subsystems.cpp`, `main.cpp` (a station's command line) |
+| `paperboat::core` (host) | `engine/core/` | `session.cpp` and `serve.cpp` (the `paperboat/0` session and a station's WebSocket and HTTP server), `web/` (the page server, `page_server.cpp`, with its routes by subject: `hub_routes.cpp`, `package_routes.cpp`, `station_routes.cpp`, `workspace_routes.cpp`; and `http.hpp`, what both servers' HTTP answers share), `record.cpp`, `process.cpp` and `process_win.cpp` (child processes), `station_manager.cpp` (running stations, builds, environments, packages), `remote.cpp` (Julia and Python stations), `hubs.cpp`, `workspace.cpp`, `examples.cpp`, `subsystems.cpp`, `main.cpp` (a station's command line) |
 
 A station's **module**, `station.wasm`, is its own code built with the run core for WebAssembly
 (`core/src/station_module.cpp` is its entry; `engine/cmake/StationModule.cmake` and `engine/cmake/station_module/`
@@ -128,7 +128,7 @@ on conditions: the page's `until` and `settled` (nothing moving), and `waitFor` 
 4. **One engine.** Protocol, descriptors, variables, expressions, sorting and pacing are implemented once, in C++. A
    Julia or Python station implements only its blocks, steps, objects and models (`remote.cpp`).
 5. **Dependencies point one way.** `engine/toolkit` never depends on `engine/core`; the run core never depends on the
-   host, a process, a plugin or the OS; only `serve.cpp` touches WebSockets. A run emits through a callback and a
+   host, a process, a plugin or the OS; only `serve.cpp` and `web/` touch WebSockets. A run emits through a callback and a
    records sink.
 6. **The NaN rule.** The run core never reads a NaN's sign or payload: compare with `toolkit::same_number`, print
    with `toolkit::number_text`. `scripts/nan_lint.py` checks it.
@@ -156,7 +156,7 @@ on conditions: the page's `until` and `settled` (nothing moving), and `waitFor` 
 | A solver | `engine/toolkit/src/solve.cpp`, `implicit.cpp` |
 | The toolkit plugin ABI | `engine/toolkit/include/paperboat/plugin.h`, `src/plugin_wire.cpp`, `src/plugin_module.cpp`; `paperboat_add_toolkit_plugin` in `engine/cmake/StationModule.cmake`; the host's loader in `src/wasm_plugin.cpp`; tests in `engine/tests/plugin_module_test.cpp` and `wasm_plugin_test.cpp` |
 | The descriptor format | `engine/toolkit/src/descriptor.cpp`, and [Stations](docs/stations.rst) |
-| A page server route | `engine/core/src/serve.cpp` (routes), `hubs.cpp`, `workspace.cpp`; the page's client in `web/src/hubs.ts` |
+| A page server route | its line in the route table (`hub_routes()` in `engine/core/src/web/hub_routes.cpp`, or `serve_files` in `page_server.cpp`: path, exact or prefix, guard, handler), the handler in the subject's `*_routes.cpp`, `hubs.cpp`, `workspace.cpp`; the page's client in `web/src/hubs.ts` |
 | Julia and Python stations | `engine/core/src/remote.cpp`; tests in `engine/tests/remote_test.cpp` and `engine/tests/remote-stations/` |
 | A `simplicial` command | `commands.toml` (what users see), `bin/simplicial`, `engine/tools/paperboat_cli.cpp` |
 | A menu item or shortcut | `web/src/menus.ts`, then `npm run docs:export` (the docs list the keys) |

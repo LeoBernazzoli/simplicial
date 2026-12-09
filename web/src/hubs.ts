@@ -1,7 +1,7 @@
 // The workspace and its files (plans/2026-11-26_11-05_one_file_workflow.md): a folder on this computer or a hub
 // (paperboat#16), what the page's server works in, switched at runtime (/__paperboat/workspace). The hubs come from
 // `paperboat hub list --json` (Malachite's command: no Malachite, no hub); a workspace's tree and its .psf files from
-// /__paperboat/hub/files and /hub/file, by `hub=<id>` or `folder=<absolute path>` (engine/core/src/serve.cpp). The
+// /__paperboat/hub/files and /hub/file, by `hub=<id>` or `folder=<absolute path>` (engine/core/src/web/hub_routes.cpp). The
 // store every Paperboat app shares (recent.json, settings.json under $PAPERBOAT_HOME) is read and written there too.
 import {
   serverFetch,
@@ -109,7 +109,7 @@ export const stem = (path: string) => path.slice(path.lastIndexOf("/") + 1).repl
 export const PAGE_SERVER = "/";
 const served = (url: string, init?: RequestInit) => serverFetch(url, { cache: "no-store", ...init }, PAGE_SERVER);
 
-/** A refusal of the engine's as an Error: its words, and its message's id (X-Paperboat-Msg, serve.cpp's refuse) with
+/** A refusal of the engine's as an Error: its words, and its message's id (X-Paperboat-Msg, web/http.cpp's refuse) with
  *  Learn more on its page, which the toast that says it (docs.ts failed) takes. */
 export async function refusal(r: Response): Promise<Error & { msg?: string; help?: string }> {
   const e: Error & { msg?: string; help?: string } = new Error((await r.text()).trim() || `${r.status}`);
@@ -164,7 +164,7 @@ export const writePss = async (r: Root, path: string, file: SubsystemFile) =>
 export const writeFlow = async (r: Root, path: string, flow: StationFlow) =>
   void (await ask(`/__paperboat/hub/file${q(r, path)}`, { ...page(), body: JSON.stringify(flow, null, 2) }));
 /** Screenshot and annotate's Save (the kit's, Alt S): an image or the scene into screenshots/, by the route a flow is
- *  written by (serve.cpp takes only screenshots/<name>.webp, .png or .scene.toml there). */
+ *  written by (hub_routes.cpp takes only screenshots/<name>.webp, .png or .scene.toml there). */
 export const writeShot = async (r: Root, path: string, data: Blob) =>
   void (await ask(`/__paperboat/hub/file${q(r, path)}`, {
     method: "POST",
