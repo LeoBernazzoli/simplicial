@@ -25,7 +25,6 @@ import {
   MenuBar,
   Notifications,
   PageRail,
-  Panel,
   PanelsKey,
   Search,
   Segmented,
@@ -103,10 +102,9 @@ import { Variables } from "./Variables.tsx";
 import { StationPanel, useStationView } from "./station/StationPanel.tsx";
 import { openStation, remember } from "./stations.ts";
 import { useCanvasSync } from "./flow/canvasSync.ts";
-import { OnBlocks, RunStates, Vars } from "./flow/flowContexts.ts";
 import { useRunMarks } from "./flow/runMarks.ts";
-import { FlowEditor, type FlowControls } from "./flow/FlowEditor.tsx";
-import { SampleTimes } from "./flow/SampleTimes.tsx";
+import type { FlowControls } from "./flow/FlowEditor.tsx";
+import { FlowPanel } from "./flow/FlowPanel.tsx";
 import { BlockLibrary } from "./flow/BlockLibrary.tsx";
 import { subsystemCards, type SubsystemCard } from "./flow/librarySearch.ts";
 import { toFlow, toGraph } from "./flow/flowGraph.ts";
@@ -117,7 +115,6 @@ import { MAKE_LABEL, MAKE_WHY, makeItem } from "./make.ts";
 import { collapseLinks } from "./flow/pssLinks.ts";
 import { canArrangeFlow } from "./flow/flowLayout.ts";
 import { isBlock, type FlowNode, type Wire } from "./flow/flowModel.ts";
-import { isPortType } from "./flow/portBlocks.ts";
 import { fileItems, MENUS, NO_STATION, PAGES, PANES, registry, type Mode, type Page, type Pane } from "./menus.ts";
 import { buildProject, diff, mergeOverrides, opened as onStarter, relPath, stationOf, type Misfit } from "./project.ts";
 import { useProject } from "./projectSession.ts";
@@ -1384,7 +1381,6 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
   };
   const drawer = (p: Pane, on: boolean) => (on ? fit.panel(p) : {}); // a pane that is a side panel in this mode
   const inert = (p: Page) => mode === "navigator" && p !== shownPage;
-  const blockCount = nodes.filter((n) => isBlock(n) && !isPortType(n.data.def.type)).length;
 
   return (
     <DocsScope docs={docsAt()}>
@@ -1617,88 +1613,40 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
                       vars={vars}
                     />
                   )}
-                  <div className="pg pg-flow" inert={inert("flow")}>
-                    <Panel
-                      help={HELP.flow}
-                      name="Flow"
-                      side="right"
-                      width={480}
-                      icon="a-flow"
-                      focus={shownPage === "flow"}
-                      count={blockCount}
-                      {...drawer("fl", mode === "lookout")}
-                      head={
-                        <small
-                          className="sum"
-                          title={file ? [ws?.name, file.path].filter(Boolean).join(" · ") : "Not saved yet"}
-                        >
-                          <b className="fname">
-                            {file ? fileName : "untitled.psf"}
-                            {project.dirty && <i className="dirty" aria-label="changes not saved" />}
-                          </b>
-                          {` · ${blockCount} ${blockCount === 1 ? "block" : "blocks"} · ${edges.length} ${edges.length === 1 ? "wire" : "wires"}`}
-                        </small>
-                      }
-                      tools={
-                        <>
-                          <span title={lock || "Arrange the blocks along their wires"}>
-                            <Key
-                              size="sm"
-                              kind="quiet"
-                              disabled={!!lock || !canArrangeFlow(nodes, level)}
-                              onClick={() => flow.current?.arrange()}
-                            >
-                              Arrange
-                            </Key>
-                          </span>
-                          <span
-                            title={
-                              lock || "Browse the block library (quick add at the cursor: / or double-click the canvas)"
-                            }
-                          >
-                            <Key size="sm" kind="quiet" icon="add" disabled={!!lock} onClick={() => open("library")}>
-                              Add block
-                            </Key>
-                          </span>
-                        </>
-                      }
-                    >
-                      <div
-                        ref={flowBody}
-                        className="page-body"
-                        onPointerMove={(e) => (mouse.current = { x: e.clientX, y: e.clientY })}
-                        onPointerLeave={() => (mouse.current = null)}
-                      >
-                        <RunStates.Provider value={runStates}>
-                          <OnBlocks.Provider value={onBlocks}>
-                            <Vars.Provider value={vars}>
-                              <FlowEditor
-                                blocks={state.blocks}
-                                connectors={state.connectors}
-                                nodes={nodes}
-                                edges={edges}
-                                setNodes={setNodes}
-                                setEdges={setEdges}
-                                onNodesChange={onNodesChange}
-                                onEdgesChange={onEdgesChange}
-                                active={booted && flowInView}
-                                minimap={minimap && mode === "navigator" && shownPage === "flow"}
-                                level={level}
-                                setLevel={setLevel}
-                                lock={lock || inLinked}
-                                controls={flow}
-                                onQuickAdd={quickAdd}
-                                onMask={setMaskOf}
-                                fit={FIT}
-                                onLocate={locate}
-                              />
-                            </Vars.Provider>
-                          </OnBlocks.Provider>
-                        </RunStates.Provider>
-                        {sampleOverlay && <SampleTimes times={state.sampleTimes} />}
-                      </div>
-                    </Panel>
-                  </div>
+                  <FlowPanel
+                    inert={inert("flow")}
+                    focus={shownPage === "flow"}
+                    drawer={drawer("fl", mode === "lookout")}
+                    file={file ? fileName : "untitled.psf"}
+                    where={file ? [ws?.name, file.path].filter(Boolean).join(" · ") : "Not saved yet"}
+                    dirty={project.dirty}
+                    locked={lock}
+                    onLibrary={() => open("library")}
+                    body={flowBody}
+                    mouse={mouse}
+                    runStates={runStates}
+                    onBlocks={onBlocks}
+                    vars={vars}
+                    sampleTimes={sampleOverlay ? state.sampleTimes : undefined}
+                    blocks={state.blocks}
+                    connectors={state.connectors}
+                    nodes={nodes}
+                    edges={edges}
+                    setNodes={setNodes}
+                    setEdges={setEdges}
+                    onNodesChange={onNodesChange}
+                    onEdgesChange={onEdgesChange}
+                    active={booted && flowInView}
+                    minimap={minimap && mode === "navigator" && shownPage === "flow"}
+                    level={level}
+                    setLevel={setLevel}
+                    lock={lock || inLinked}
+                    controls={flow}
+                    onQuickAdd={quickAdd}
+                    onMask={setMaskOf}
+                    fit={FIT}
+                    onLocate={locate}
+                  />
                   <BoardPanel
                     inert={inert("board")}
                     focus={shownPage === "board"}
