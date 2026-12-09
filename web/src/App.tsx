@@ -114,6 +114,7 @@ import { StationPage } from "./station/StationPage.tsx";
 import { openStation, remember } from "./stations.ts";
 import { useCanvasSync } from "./flow/canvasSync.ts";
 import { OnBlocks, RunStates, Vars } from "./flow/flowContexts.ts";
+import { useRunMarks } from "./flow/runMarks.ts";
 import { FlowEditor, type FlowControls } from "./flow/FlowEditor.tsx";
 import { SampleTimes } from "./flow/SampleTimes.tsx";
 import { BlockLibrary } from "./flow/BlockLibrary.tsx";
@@ -1081,22 +1082,8 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
         () => {},
       );
   };
-  const runStates = useMemo(
-    () => ({
-      active: new Set(state.active),
-      failed: new Set(state.failed),
-      queued: new Set(state.queued),
-      cached: new Set(state.cached),
-      progress: state.progress,
-    }),
-    [state.active, state.failed, state.queued, state.cached, state.progress],
-  );
-  // A plate drawn `when` its block's latest value is on (a lit Lamp).
-  const onKey = Object.entries(state.latest)
-    .filter(([, v]) => (typeof v === "number" ? v > 0.5 : false))
-    .map(([k]) => k)
-    .join("\n");
-  const onBlocks = useMemo(() => new Set(onKey ? onKey.split("\n") : []), [onKey]);
+  // the last run's marks on the canvas: each block's state in it, and the blocks drawn lit (a lit Lamp)
+  const { runStates, on: onBlocks } = useRunMarks(state);
 
   useEffect(() => {
     if (!booted) return;

@@ -115,7 +115,7 @@ folder per block with its C++ and, for a monitor, a `web/` part that draws its i
 | `protocol.ts` | The protocol's types, generated from `protocol/schema/` (never edit it) |
 | `menus.ts` | The command registry: the menu bar, Ctrl K and the shortcuts all read it |
 | `windowLayout.ts` | The window's geometry: the row the panel fit folds in each view mode, the modes' sketches, and the modes' and panels' names (pure, tested) |
-| `flow/` | The Flow canvas on React Flow: `flowModel.ts`, `flowGraph.ts` (canvas to `Graph`), `groups.ts` and `pss.ts` (subsystems), `FlowEditor.tsx`, `BlockLibrary.tsx`, `MaskDialog.tsx`, `SampleTimes.tsx` |
+| `flow/` | The Flow canvas on React Flow: `flowModel.ts`, `flowGraph.ts` (canvas to `Graph`), `groups.ts` and `pss.ts` (subsystems), `FlowEditor.tsx`, `BlockLibrary.tsx`, `MaskDialog.tsx`, `SampleTimes.tsx`, `runMarks.ts` (what the last run marks on it) |
 | `board/` | The Board: `boardLayout.ts`, `boardWiring.ts`, `Board.tsx`, `host.ts` (the instrument registry), `toolkits.ts` (loads the toolkits' web parts) |
 | `station/` | The Station page: `StationPage.tsx` (3D and graph views), `stationEdits.ts`, `Scene3D.ts` |
 | `Variables.tsx`, `variableEdits.ts` | The Variables card, including live variables from Julix (a separate app) |
