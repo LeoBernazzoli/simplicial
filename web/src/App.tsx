@@ -226,6 +226,7 @@ import { drawersOf } from "./state/layout.ts";
 import { MODE_KEYS, PANE_NAME, rowOf, sketch } from "./windowLayout.ts";
 import { editLock, linkedLock, READ_ONLY, whyNoRun } from "./locks.ts";
 import { Review } from "./Review.tsx";
+import { splashWords, words } from "./splash.ts";
 import { useLayout, usePage, useWorkflow } from "./state/page.tsx";
 
 /** What the address asks for (stationLink.ts): the station, a flow to open on it (`?open=`), or the flow without one. */
@@ -264,9 +265,6 @@ const modeLabel = (m: Mode, name: string) => (
 );
 /** The Flow fitted with room round it, clear of the canvas tools and the run notch at its foot. */
 const FIT: FitViewOptions = { padding: { top: "32px", left: "32px", right: "32px", bottom: "56px" }, maxZoom: 1.2 }; // clear of the canvas tools
-/** Names in words: "a", "a and b", "a, b and c". */
-const words = (names: string[]) =>
-  names.length < 2 ? names.join("") : `${names.slice(0, -1).join(", ")} and ${names.at(-1)}`;
 const fmt = (v: unknown) => (typeof v === "number" ? formatNumber(v) : String(v));
 
 /** A row of a .pss's NeedsNotice; `refused`: the CLI refused the whole check (#330), so the notice says it couldn't. */
@@ -1842,24 +1840,13 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
                   ? () => void switchTo(OPENING.start!, OPENING.open ?? null, { use: OPENING.use })
                   : undefined
               }
-              say={
-                installing
-                  ? `Installing the ${words(installing)} toolkit${installing.length > 1 ? "s" : ""}`
-                  : startFailed
-                    ? `${startFailed.name} didn't start`
-                    : retrying
-                      ? "Waiting for the station"
-                      : "Connecting to the station"
-              }
-              detail={
-                installing
-                  ? `Built once, then the station starts${installStatus?.stage ? ` · ${installStatus.stage}` : ""}`
-                  : startFailed
-                    ? (startFailed.error ?? "see the log")
-                    : retrying
-                      ? `${URL_} · retrying`
-                      : URL_
-              }
+              {...splashWords({
+                installing,
+                stage: installStatus?.stage,
+                failed: startFailed,
+                retrying,
+                url: URL_,
+              })}
             />
             {needs && !installing && (
               <div className="splash-more">

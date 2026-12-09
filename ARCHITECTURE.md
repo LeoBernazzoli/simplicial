@@ -125,6 +125,7 @@ folder per block with its C++ and, for a monitor, a `web/` part that draws its i
 | `RunNotch.tsx`, `runNotch.ts`, `runLength.ts`, `RunSettingsDialog.tsx`, `runSettings.ts` | Starting and stopping a run, its length and its solver settings |
 | `Review.tsx` | E4's review: a file's changes that don't fit the station it opens on, each kept or removed |
 | `locks.ts` | Why the flow can't be edited (a run, no station, an example, inside a linked group) or run, in the page's words (pure, tested) |
+| `splash.ts` | What the splash says while the window waits for its station: installing toolkits, a failed start, connecting (pure, tested) |
 | `SettingsWindow.tsx`, `Toolkits.tsx`, `StationPicker.tsx`, `stations.ts` | Settings, the Toolkits window, choosing a station |
 | `docs.ts`, `messages.ts`, `news.ts` | Help ids for F1, the message catalogue (the page's toasts and the engine's errors), toasts |
 
