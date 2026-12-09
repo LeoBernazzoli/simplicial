@@ -107,6 +107,7 @@ folder per block with its C++ and, for a monitor, a `web/` part that draws its i
 | `state/` | The page's shared state: one reducer over its parts, given by one context (`PageProvider` around `App`, `usePage()` inside, `page.tsx`). Each part is a pure module with its own test: `dialogs.ts` (which dialog is open, and what Settings, the search and Toolkits are open on), `workflow.ts` (the workflow's dialogs and what each holds: the pickers over a hub, Open's asks and the types it offers, Unsaved, a typed folder, Make a package, Switch app; `useWorkflow()` gives them with their setters), `layout.ts` (the view mode, Navigator's page and the panels each mode hides, kept between visits; `useLayout()`) |
 | `protocol.ts` | The protocol's types, generated from `protocol/schema/` (never edit it) |
 | `menus.ts` | The command registry: the menu bar, Ctrl K and the shortcuts all read it |
+| `windowLayout.ts` | The window's geometry: the row the panel fit folds in each view mode, the modes' sketches, and the modes' and panels' names (pure, tested) |
 | `flow/` | The Flow canvas on React Flow: `flowModel.ts`, `flowGraph.ts` (canvas to `Graph`), `groups.ts` and `pss.ts` (subsystems), `FlowEditor.tsx`, `BlockLibrary.tsx`, `MaskDialog.tsx`, `SampleTimes.tsx` |
 | `board/` | The Board: `boardLayout.ts`, `boardWiring.ts`, `Board.tsx`, `host.ts` (the instrument registry), `toolkits.ts` (loads the toolkits' web parts) |
 | `station/` | The Station page: `StationPage.tsx` (3D and graph views), `stationEdits.ts`, `Scene3D.ts` |
