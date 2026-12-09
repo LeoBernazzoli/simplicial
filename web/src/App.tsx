@@ -40,9 +40,6 @@ import {
   exampleFromUrl,
   exampleLine,
   examplePackage,
-  installOffer,
-  offeredAddons,
-  type OfferedAddon,
   formatNumber,
   typeLine,
   typing,
@@ -56,7 +53,6 @@ import {
   useBarFit,
   valueText,
   type Credit,
-  type Example,
   type NotchHandle,
   type SearchItem,
   type Theme,
@@ -165,16 +161,13 @@ import {
   getWorkspace,
   listedAt,
   listApps,
-  listExamples,
   listHub,
   listHubs,
   listSessions,
   openInApp,
   copyExample,
   manageRuntimes,
-  openExample,
   openInMalachite,
-  packagePlan,
   readFlow,
   rootOf,
   writePss,
@@ -218,6 +211,7 @@ import { editLock, linkedLock, READ_ONLY, whyNoRun } from "./locks.ts";
 import { Review } from "./Review.tsx";
 import { splashWords, words } from "./splash.ts";
 import { useStationStart } from "./stationStart.ts";
+import { useExampleOffer } from "./exampleOffer.ts";
 import { useLayout, usePage, useWorkflow } from "./state/page.tsx";
 
 /** What the address asks for (stationLink.ts): the station, a flow to open on it (`?open=`), or the flow without one. */
@@ -352,16 +346,6 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
   const [userHome, setUserHome] = useState<string>();
   const [recent, setRecent] = useState<RecentEntry[]>([]);
   const [hubs, setHubs] = useState<Hub[]>([]);
-  const [examples, setExamples] = useState<Example[]>([]); // Ctrl+K's Open example: <name> (paperboat#72)
-  // the offer to install the package of an example you don't have (paperboat#296): which, and what the package adds
-  const [offer, setOffer] = useState<{
-    id: string;
-    name: string;
-    pkg: string;
-    version?: string;
-    index?: string;
-    adds?: OfferedAddon[];
-  } | null>(null);
   const opener = useOpening(); // a folder or hub on its way: Start, the well and Connect to a hub say so
   const [file, setFile] = useState<OpenedFile | null>(null);
   const [fly, setFly] = useState(false);
@@ -398,7 +382,7 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
     );
     loadRecent();
     void listHubs().then(setHubs);
-    void listExamples().then(setExamples);
+    loadExamples();
   }, []);
   const hubOf = (id: string): Hub =>
     hubs.find((h) => h.id === id) ?? {
@@ -474,6 +458,12 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
   );
   /** A failure as a toast: the catalogue's message (its `{error}`: what failed said), Learn more on its page. */
   const failed = (id: MessageId, err: unknown, params: Values = {}) => notes.show(failure(id, err, params));
+  // the examples, and opening one: one of a package you don't have offered first, with the package to install
+  const { examples, loadExamples, offer, closeOffer, offerExample, openAnExample, installAndOpen } = useExampleOffer(
+    example ? opened?.to : ws?.root,
+    notes,
+    failed,
+  );
   /** Before the open flow is replaced or closed: Save, Don't save, Cancel (the kit's Unsaved), when it has changes. */
   // (through a ref: a step after Save or Don't save runs in the closure of the render that asked)
   // Only a flow that is open: on Start (Ctrl W closed it) the starter behind it is no one's work, even if it changed as
@@ -797,53 +787,6 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
     if (!sh) return setAsk("folder");
     const p = await sh.pickFolder("Open folder");
     if (p) workInFolder(p);
-  };
-  /** Open example: where it is, in a new window (`paperboat example open`). One of a package you don't have, from the
-   *  indexes or a link, is offered first (paperboat#296, the kit's ExampleOffer: what the package adds, from its
-   *  install's dry run); Install and open installs it as every install does, then opens it. */
-  type Offer = NonNullable<typeof offer>;
-  const offerExample = (o: Offer) => {
-    setOffer(o);
-    const said = (adds: OfferedAddon[]) => setOffer((x) => (x && x.id === o.id ? { ...x, adds } : x));
-    packagePlan(o.pkg).then(
-      (plan) => said(offeredAddons(plan)),
-      () => said([]),
-    );
-  };
-  const openAnExample = (id: string) =>
-    openExample(id, example ? opened?.to : ws?.root).catch((e) => {
-      const i = installOffer(e);
-      if (!i) return failed("simplicial.msg.example-not-opened", e);
-      offerExample({
-        id,
-        name: examples.find((x) => x.id === id)?.name ?? id.split("/").pop()!,
-        pkg: i.package,
-        version: i.version || undefined,
-      });
-    });
-  const installAndOpen = (o: Offer) => {
-    const t = notes.show({
-      ...toast("simplicial.msg.package-installing", { package: o.pkg, line: `for the example ${o.name}` }),
-      state: "working",
-    });
-    const version = o.version ?? examples.find((x) => x.id === o.id)?.version ?? "";
-    installPackage(o.pkg, version, (line) =>
-      notes.show({ id: t, ...toast("simplicial.msg.package-installing", { package: o.pkg, line }), state: "working" }),
-    ).then(
-      async () => {
-        setExamples(await listExamples());
-        notes.show({
-          id: t,
-          ...toast("simplicial.msg.package-installed", {
-            package: o.pkg,
-            version: version ? ` ${version}` : "",
-            example: o.name,
-          }),
-        });
-        await openAnExample(o.id);
-      },
-      (e) => notes.show({ id: t, ...failure("simplicial.msg.package-not-installed", e, { package: o.pkg }) }),
-    );
   };
   /** The example banner's Copy: into the folder it was opened from, else one picked as Open folder… picks it. */
   const copyTo = (to: string) =>
@@ -2492,7 +2435,7 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
               index={offer.index}
               adds={offer.adds}
               onInstall={() => installAndOpen(offer)}
-              onClose={() => setOffer(null)}
+              onClose={closeOffer}
             />
           </HelpScope>
         )}
