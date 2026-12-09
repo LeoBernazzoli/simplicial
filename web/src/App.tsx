@@ -21,14 +21,12 @@ import {
   HelpScope,
   ExampleBanner,
   Icon,
-  Key,
   MenuBar,
   Notifications,
   PageRail,
   PanelsKey,
   Search,
   Segmented,
-  Splash,
   Toasts,
   WindowKeys,
   ExampleOffer,
@@ -177,7 +175,7 @@ import { MODE_KEYS, PANE_NAME, rowOf, sketch } from "./windowLayout.ts";
 import { editLock, linkedLock, READ_ONLY, whyNoRun } from "./locks.ts";
 import { Review } from "./Review.tsx";
 import { ProjectNotice } from "./ProjectNotice.tsx";
-import { splashWords, words } from "./splash.ts";
+import { StationSplash } from "./StationSplash.tsx";
 import { useStationStart } from "./stationStart.ts";
 import { useExampleOffer } from "./exampleOffer.ts";
 import { usePageKeys } from "./pageKeys.ts";
@@ -977,7 +975,7 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
   }, [booted, state.engine, state.starter.graph]); // eslint-disable-line react-hooks/exhaustive-deps -- once
   // E6: while the window waits for its station, what the station's start says: failed, and why; installing
   const start = useStationStart(PORT, !booted && !WITHOUT && !!PORT);
-  const { failed: startFailed, installing, needs } = start;
+  const { failed: startFailed, installing } = start;
   const showLog = () => {
     open("console");
     if (PORT)
@@ -1478,55 +1476,28 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
         </header>
 
         {!booted ? (
-          <>
-            <Splash
-              app="simplicial"
-              ready={!!state.engine}
-              onReady={() => setBooted(true)}
-              onLog={showLog}
-              failed={!!startFailed && !installing}
-              onRetry={
-                OPENING.start && !needs
-                  ? () => void switchTo(OPENING.start!, OPENING.open ?? null, { use: OPENING.use })
-                  : undefined
-              }
-              {...splashWords({
-                installing,
-                stage: start.stage,
-                failed: startFailed,
-                retrying,
-                url: URL_,
-              })}
-            />
-            {needs && !installing && (
-              <div className="splash-more">
-                <Key
-                  kind="primary"
-                  onClick={() =>
-                    start.installNeeds((e) =>
-                      failed("simplicial.msg.toolkits-not-installed", e, { toolkits: words(needs) }),
-                    )
-                  }
-                >
-                  Install {words(needs)}
-                </Key>
-              </div>
-            )}
-            {startFailed && !needs && OPENING.open && (
-              <div className="splash-more">
-                <Key
-                  kind="quiet"
-                  onClick={() =>
+          <StationSplash
+            ready={!!state.engine}
+            onReady={() => setBooted(true)}
+            onLog={showLog}
+            start={start}
+            retrying={retrying}
+            url={URL_}
+            retry={
+              OPENING.start
+                ? () => void switchTo(OPENING.start!, OPENING.open ?? null, { use: OPENING.use })
+                : undefined
+            }
+            without={
+              OPENING.open
+                ? () =>
                     reloadAt(
                       `${location.pathname}?${toSearch({ open: OPENING.open, nostation: true }, location.search)}${location.hash}`,
                     )
-                  }
-                >
-                  Open without a station
-                </Key>
-              </div>
-            )}
-          </>
+                : undefined
+            }
+            failed={failed}
+          />
         ) : (
           <>
             <PageRail

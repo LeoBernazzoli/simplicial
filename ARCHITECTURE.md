@@ -127,6 +127,7 @@ folder per block with its C++ and, for a monitor, a `web/` part that draws its i
 | `Review.tsx` | E4's review: a file's changes that don't fit the station it opens on, each kept or removed |
 | `locks.ts` | Why the flow can't be edited (a run, no station, an example, inside a linked group) or run, in the page's words (pure, tested) |
 | `splash.ts` | What the splash says while the window waits for its station: installing toolkits, a failed start, connecting (pure, tested) |
+| `StationSplash.tsx` | The window while it waits for its station: the kit's Splash in `splash.ts`'s words, Install for the toolkits the start failed for, Open without a station |
 | `stationStart.ts` | `useStationStart`: while the window waits for its station, its start polled: failed and why, the toolkits it failed for, and installing them |
 | `exampleOffer.ts` | `useExampleOffer`: the examples the window knows, and opening one; one of a package you don't have is offered first, then installed and opened |
 | `ProjectNotice.tsx` | The question before the open flow is replaced (E1's Can't find, E5's Open it on its station), its answers as keys |
