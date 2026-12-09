@@ -89,6 +89,7 @@ import { useCanvasSync } from "./flow/canvasSync.ts";
 import { useRunMarks } from "./flow/runMarks.ts";
 import type { FlowControls } from "./flow/FlowEditor.tsx";
 import { FlowPanel } from "./flow/FlowPanel.tsx";
+import { selectOnly, shownLevel } from "./flow/pickBlock.ts";
 import { BlockLibrary } from "./flow/BlockLibrary.tsx";
 import { subsystemCards, type SubsystemCard } from "./flow/librarySearch.ts";
 import { toFlow, toGraph } from "./flow/flowGraph.ts";
@@ -1251,22 +1252,14 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
     }),
     [boundable, state.varValues, hoverVar],
   ); // eslint-disable-line react-hooks/exhaustive-deps
-  /** The Console's block: picked on the canvas, on its level, in view. */
-  const pick = (id: string) => {
+  /** A block picked in the Console, the Station or the Board: the Flow page, the block picked on the canvas, on its
+   *  level, in view. */
+  const showBlock = (id: string) => {
+    go("flow");
     const n = nodes.find((x) => x.id === id);
     if (!n) return;
-    setNodes((ns) =>
-      ns.map((x) => (x.id === id ? { ...x, selected: true } : x.selected ? { ...x, selected: false } : x)),
-    );
-    setLevel(
-      n.parentId &&
-        nodes.some(
-          (g) =>
-            g.id === n.parentId && g.type === "frame" && (g as FlowNode & { type: "frame" }).data.kind !== "visual",
-        )
-        ? n.parentId
-        : null,
-    );
+    setNodes((ns) => selectOnly(ns, id));
+    setLevel(shownLevel(n, nodes));
     window.setTimeout(() => void fitView({ nodes: [{ id }], duration: 300, maxZoom: 1.2, padding: 0.6 }), 520); // once the page has slid in
   };
   const drawer = (p: Pane, on: boolean) => (on ? fit.panel(p) : {}); // a pane that is a side panel in this mode
@@ -1436,10 +1429,7 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
                       drawer={drawer("st", mode === "lookout")}
                       locked={running || example}
                       changed={changes.overrides.objects}
-                      onBlock={(id) => {
-                        go("flow");
-                        pick(id);
-                      }}
+                      onBlock={showBlock}
                       vars={vars}
                     />
                   )}
@@ -1491,10 +1481,7 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
                     custom={!!saved}
                     onSave={saveBoard}
                     arrange={arranging}
-                    onBlock={(id) => {
-                      go("flow");
-                      pick(id);
-                    }}
+                    onBlock={showBlock}
                     taps={taps}
                     onTap={tap}
                     onToolkits={
@@ -1582,8 +1569,7 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
                 booted
                   ? (id) => {
                       close("console");
-                      go("flow");
-                      pick(id);
+                      showBlock(id);
                     }
                   : undefined
               }
