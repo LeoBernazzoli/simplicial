@@ -5,31 +5,44 @@ name: ci
 on:
   push:
     branches: [main]
+    tags: ["v*"]  # a release's commit runs everything, whatever main's newer pushes cancelled
   pull_request:
   schedule:
     - cron: "23 2 * * *"  # nightly: everything, the bare-host check too
   workflow_dispatch:
 
+# A newer push cancels the run before it on the same branch, main's included: only main's newest commit needs a full
+# run. A tag's run is its own group and is never cancelled; release.yml has its own, never cancelled either.
 concurrency:
-  group: ${{ github.workflow }}-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}  # off a pull request a run is its own group: nothing queued is ever cancelled
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+  group: ${{ github.workflow }}-${{ github.ref_type == 'tag' && github.run_id || github.ref }}
+  cancel-in-progress: ${{ github.ref_type != 'tag' }}
 
 env:
   JOBS: 4  # the runner's cores; scripts default to 2 locally
   CCACHE_MAXSIZE: 1G
 
 jobs:
-  # what a pull request touches; off a pull request everything counts as changed
+  # what a pull request touches; off a pull request (main, a tag, the nightly), or on one labelled full-ci, everything
+  # counts as changed. A skipped job reports success, so a required check is still satisfied.
   changes:
     name: Changed paths
     runs-on: ubuntu-latest
+    timeout-minutes: 5
     outputs:
       engine: ${{ steps.c.outputs.engine }}
+      wasm: ${{ steps.c.outputs.wasm }}
+      station: ${{ steps.c.outputs.station }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with: { fetch-depth: 2 }
       - id: c
-        run: scripts/changed.sh "engine=engine,protocol,bin,scripts,commands.toml,:(glob)**/CMakeLists.txt,:(glob)**/*.cmake,.github/workflows"
+        continue-on-error: true  # if it fails, its outputs are empty and every job runs: never skipped by an error
+        env:
+          GH_TOKEN: ${{ github.token }}  # the pull request's labels (full-ci), read when the run starts: a re-run sees a new one
+        run: |
+          scripts/changed.sh "engine=engine,protocol,bin,scripts,commands.toml,:(glob)**/CMakeLists.txt,:(glob)**/*.cmake,.github/workflows" \
+            "wasm=engine/core,engine/toolkit,engine/tests,engine/cmake,engine/CMakeLists.txt,engine/CMakePresets.json,:(glob)scripts/*wasm*,scripts/build_station_module.sh,scripts/test_station_module.sh,scripts/package_station.py,scripts/changed.sh,:(glob)**/CMakeLists.txt,:(glob)**/*.cmake,.github/workflows/ci.yml" \
+            "station=engine/core,engine/toolkit,engine/tools,engine/bench/stations,engine/cmake,engine/CMakeLists.txt,engine/CMakePresets.json,scripts/build_station_host.sh,scripts/test_station_host.sh,scripts/station_host_check.py,scripts/build_station_module.sh,scripts/wasm_toolchain.sh,scripts/changed.sh,:(glob)**/CMakeLists.txt,:(glob)**/*.cmake,.github/workflows/ci.yml"
 
   engine:
     name: Engine (build and tests)
@@ -88,21 +101,34 @@ jobs:
         timeout-minutes: 20  # each test has its own limit (--test-timeout), and a file ends with its tests (--test-force-exit)
 
   # the run core for WebAssembly (#255): run, toolkit, solvers and SUNDIALS for wasm32-wasip1 with the pinned
-  # wasi-sdk (scripts/wasm_toolchain.sh), and its tests under Wasmtime; the host stays native. On a pull request only when the engine changed.
+  # wasi-sdk (scripts/wasm_toolchain.sh), and its tests under Wasmtime; the host stays native. On a pull request only
+  # when what it builds changed (changes' wasm). Every build, the nested ones too, goes through ccache.
   wasm:
     name: Run core for WebAssembly
     needs: changes
-    if: ${{ !cancelled() && needs.changes.outputs.engine != 'false' }}
+    if: ${{ !cancelled() && needs.changes.outputs.wasm != 'false' }}
     runs-on: ubuntu-latest
-    timeout-minutes: 120
+    timeout-minutes: 100  # 20 to 50 without a cache
+    env:
+      CMAKE_CXX_COMPILER_LAUNCHER: ccache
+      CMAKE_C_COMPILER_LAUNCHER: ccache
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
       - name: Install build tools
-        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends ninja-build
+        # apt on some ubuntu-latest (26.04) runners fetches no Ubuntu archive (main's WebAssembly job at 03602e3: no
+        # ninja-build), so three tries
+        run: |
+          for i in 1 2 3; do sudo apt-get update && sudo apt-get install -y --no-install-recommends ninja-build ccache && break; sleep 20; done
+          command -v ninja && command -v ccache
       - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6.1.0
         with:
           path: ~/.cache/simplicial-wasm
           key: wasm-toolchain-${{ hashFiles('scripts/wasm_toolchain.sh') }}
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6.1.0
+        with:
+          path: ~/.cache/ccache
+          key: ccache-wasm-${{ github.sha }}
+          restore-keys: ccache-wasm-
       - name: Toolchain (wasi-sdk 34, Wasmtime 48.0.11 and its C API, pinned)
         run: WITH_C_API=1 scripts/wasm_toolchain.sh "$HOME/.cache/simplicial-wasm" >> "$GITHUB_ENV"
       # the run core and its tests as WebAssembly (the wasm-tests preset builds the same libraries as wasm), run
@@ -132,6 +158,8 @@ jobs:
             simplicial/08-air-hockey-tracker-cpp
       - name: Toolkits in a station's module
         run: scripts/test_wasm_toolkits.sh examples/simplicial/02-cart-pole-cpp examples/simplicial/08-air-hockey-tracker-cpp
+      - if: ${{ !cancelled() }}
+        run: ccache -s
 
   # QA's stations (engine/bench/stations) in Paperboat's station host (paperboat#301), started by simplicial-engine run
   # as a user starts them, headless and live, with the module's own results (identity.txt) bit for bit: this engine as
@@ -139,23 +167,32 @@ jobs:
   station-host:
     name: Stations in paperboat-station
     needs: changes
-    if: ${{ !cancelled() && needs.changes.outputs.engine != 'false' }}
+    if: ${{ !cancelled() && needs.changes.outputs.station != 'false' }}
     runs-on: ubuntu-24.04
-    timeout-minutes: 75
+    timeout-minutes: 40  # 10 to 20 without a cache
     env:
       CXX: g++-14
       CC: gcc-14
+      CMAKE_CXX_COMPILER_LAUNCHER: ccache
+      CMAKE_C_COMPILER_LAUNCHER: ccache
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
       - name: Install build tools
-        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends ninja-build g++-14 nlohmann-json3-dev
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends ninja-build g++-14 nlohmann-json3-dev ccache
       - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6.1.0
         with:
           path: ~/.cache/simplicial-wasm
           key: wasm-toolchain-${{ hashFiles('scripts/wasm_toolchain.sh') }}
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6.1.0
+        with:
+          path: ~/.cache/ccache
+          key: ccache-station-host-${{ github.sha }}
+          restore-keys: ccache-station-host-
       - name: Toolchain (wasi-sdk 34, pinned)
         run: scripts/wasm_toolchain.sh "$HOME/.cache/simplicial-wasm" >> "$GITHUB_ENV"
       - run: scripts/test_station_host.sh
+      - if: ${{ !cancelled() }}
+        run: ccache -s
 
   # paperboat check on a bare host: Fedora's python3 and nothing pip installs (#57). On a pull request only when the
   # engine, CMake or packaging changed (a skipped job reports success); if `changes` fails it runs anyway.
@@ -165,6 +202,7 @@ jobs:
     if: ${{ !cancelled() && needs.changes.outputs.engine != 'false' }}
     runs-on: ubuntu-latest
     container: fedora:43
+    timeout-minutes: 45  # 2 with a warm ccache, 35 without
     steps:
       - run: dnf install -y --setopt=install_weak_deps=False git gcc-c++ cmake ninja-build python3 ccache
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
@@ -178,6 +216,7 @@ jobs:
   protocol:
     name: Protocol types current
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
       - run: python3 protocol/gen_ts.py --check
@@ -209,6 +248,7 @@ jobs:
   web:
     name: Page (typecheck, tests, build)
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1  # v7.1.0

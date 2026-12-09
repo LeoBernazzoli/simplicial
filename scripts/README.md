@@ -34,7 +34,7 @@ the linter's safe fixes. `npm run format:check` and `npm run lint` run one half.
 | `parity_compare.py --expect <n> <files>…` | every platform's digests against every other's and `identity.txt`; fails on any difference, a missing fixture, or fewer than `<n>` platforms | `parity.yml`'s last job |
 | `test.sh [<ctest args>]` | the engine's tests (ctest), in a sandbox (`sandbox.sh --`); run directly or by ctest, `paperboat_tests` refuses outside one | after `build.sh -DPAPERBOAT_BUILD_TESTS=ON` |
 | `check_bare_host.sh` | `check` on a bare Fedora host: no websockets or jsonschema, the protocol's conformance, a new C++ station | in `fedora:43` (CI); it fails on a machine with either module |
-| `changed.sh <name>=<paths>...` | whether a group of paths changed since the base (`BASE`), as `<name>=true\|false` | CI's `Changed paths`: what a pull request must run |
+| `changed.sh <name>=<paths>...` | whether a group of paths changed since the base (`BASE`), as `<name>=true\|false` | CI's `Changed paths`: what a pull request must run (everything when it is labelled `full-ci`) |
 | `check.sh` | the C++ part of `npm run check`: `clang_format.sh --check` | `npm run check`, so CI's `checks` job |
 | `clang_format.sh [--check]` | every tracked C++ file through the pinned clang-format (`node_modules/.bin`, after `npm ci`) with `.clang-format`, skipping `.clang-format-ignore`'s; rewrites them, or with `--check` names those that differ | `npm run format`, `npm run format:check` |
 | `check_workflows.py` | every workflow parses as YAML and has jobs, and every `uses:` is pinned to a commit SHA | CI (Protocol types current); before you push a workflow change |
