@@ -3,12 +3,10 @@
 // notch, a block card's enum and variable params (the kit's ParamRow), the Scope's trigger, Run settings, a variable's
 // type and an enum variable's value. A native one read as a text field in its well (the 'at max' pacing field).
 import assert from "node:assert/strict";
-import { spawn, spawnSync, type ChildProcess } from "node:child_process";
 import fs from "node:fs";
-import os from "node:os";
 import path from "node:path";
 import { test } from "node:test";
-import { browser, connect, ENGINE, missing, port, ROOT, sleep, STATION } from "./harness.ts";
+import { missing, sleep, startApp, tempDir, testEnv } from "./harness.ts";
 
 /** "" when the page has no native select and every kit Select shows its chevron (unless read-only); else what is wrong. */
 const SELECTS = `(() => {
@@ -22,9 +20,8 @@ test("no native or unstyled select anywhere on the page: dock, block params, Sco
   skip: missing,
   timeout: 180_000,
 }, async () => {
-  const tmp = fs.mkdtempSync(path.join(process.env.SIMPLICIAL_E2E_TMP ?? os.tmpdir(), "simplicial-e2e-select-"));
-  const folder = path.join(tmp, "flows"),
-    profile = path.join(tmp, "profile");
+  const tmp = tempDir("select");
+  const folder = path.join(tmp, "flows");
   fs.mkdirSync(folder);
   fs.writeFileSync(
     path.join(folder, "pick.psf"),
@@ -48,44 +45,10 @@ test("no native or unstyled select anywhere on the page: dock, block params, Sco
       run: { duration: 1 },
     }),
   );
-  const env = {
-    ...process.env,
-    PAPERBOAT_HOME: path.join(tmp, "home"),
-    PAPERBOAT_ROOT: ROOT,
-    PAPERBOAT_BIN: "/bin/false",
-  };
-  const [station, web, debug] = [port(), port(), port()];
-  const kids: ChildProcess[] = [
-    spawn(STATION, ["--port", String(station)], { cwd: folder, env, stdio: "ignore" }),
-    spawn(ENGINE, ["web", "start", "--port", String(web), "--host", "127.0.0.1", "--folder", folder], {
-      cwd: folder,
-      env,
-      stdio: "ignore",
-    }),
-  ];
-  const [bin, pre] = browser()!;
-  const flatpak = bin === "flatpak" ? [`--filesystem=${tmp}`] : [];
-  kids.push(
-    spawn(
-      bin,
-      [
-        ...pre.slice(0, 1),
-        ...flatpak,
-        ...pre.slice(1),
-        "--headless=new",
-        "--disable-gpu",
-        ...(process.env.CI ? ["--no-sandbox"] : []),
-        `--remote-debugging-port=${debug}`,
-        `--user-data-dir=${profile}`,
-        "--no-first-run",
-        "about:blank",
-      ],
-      { stdio: "ignore" },
-    ),
-  );
-  let page: Awaited<ReturnType<typeof connect>> | undefined;
+  const env = testEnv(tmp);
+  const app = await startApp(tmp, { folder, env });
+  const { page } = app;
   try {
-    page = await connect(debug);
     const { cmd, run, until, click, key, mouse } = page;
     let shots = 0;
     const clean = async (where: string, kit: string) => {
@@ -102,15 +65,7 @@ test("no native or unstyled select anywhere on the page: dock, block params, Sco
     const plate = (id: string) => `document.querySelector('.react-flow__node[data-id="${id}"] .plate')`;
     const param = (id: string, name: string) =>
       `document.querySelector('.react-flow__node[data-id="${id}"] button.select[aria-label="${name}"]')`;
-    for (let i = 0; i < 80; i++) {
-      try {
-        await fetch(`http://127.0.0.1:${web}/`);
-        break;
-      } catch {
-        await sleep(250);
-      }
-    }
-    await cmd("Page.navigate", { url: `http://127.0.0.1:${web}/?station=ws://localhost:${station}&open=:pick.psf` });
+    await cmd("Page.navigate", { url: app.url("pick.psf") });
     await until("the flow", `document.querySelector(".pg-flow .sum")?.textContent.startsWith("pick.psf")`, 40000);
     await key("2", "Digit2", 50, 1); // Alt 2: the Flow
 
@@ -172,11 +127,6 @@ test("no native or unstyled select anywhere on the page: dock, block params, Sco
     );
     assert.deepEqual(page.errors, []);
   } finally {
-    await Promise.race([page?.cmd("Browser.close"), sleep(2000)]);
-    page?.close();
-    for (const k of kids) k.kill();
-    spawnSync("pkill", ["-f", "--", `--user-data-dir=${profile}`]);
-    await sleep(500);
-    fs.rmSync(tmp, { recursive: true, force: true });
+    await app.stop();
   }
 });

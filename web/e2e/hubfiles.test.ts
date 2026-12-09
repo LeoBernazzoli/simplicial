@@ -3,21 +3,18 @@
 // apps.toml `opens`) morphs the window into that app at the file. The real engine and page in a headless Chromium,
 // driven over CDP; a stand-in CLI and a stand-in Malachite page. `npm run e2e` (SIMPLICIAL_BUILD=<engine build folder>).
 import assert from "node:assert/strict";
-import { spawn, spawnSync, type ChildProcess } from "node:child_process";
 import fs from "node:fs";
 import http from "node:http";
-import os from "node:os";
 import path from "node:path";
 import { test } from "node:test";
-import { browser, connect, ENGINE, missing, port, ROOT, sleep, STATION } from "./harness.ts";
+import { missing, sleep, startApp, tempDir, testEnv } from "./harness.ts";
 
 test("the Files key opens the hub tree over the bay, past the run notch; a .md in it morphs into its app", {
   skip: missing,
   timeout: 180_000,
 }, async () => {
-  const tmp = fs.mkdtempSync(path.join(process.env.SIMPLICIAL_E2E_TMP ?? os.tmpdir(), "simplicial-e2e-hub-"));
+  const tmp = tempDir("hub");
   const folder = path.join(tmp, "lab"),
-    profile = path.join(tmp, "profile"),
     cli = path.join(tmp, "paperboat");
   fs.mkdirSync(path.join(folder, "notes"), { recursive: true });
   fs.writeFileSync(
@@ -42,49 +39,12 @@ esac
 `,
     { mode: 0o755 },
   );
-  const env = { ...process.env, PAPERBOAT_HOME: path.join(tmp, "home"), PAPERBOAT_ROOT: ROOT, PAPERBOAT_BIN: cli };
-  const [station, web, debug] = [port(), port(), port()];
-  const kids: ChildProcess[] = [
-    spawn(STATION, ["--port", String(station)], { cwd: folder, env, stdio: "ignore" }),
-    spawn(ENGINE, ["web", "start", "--port", String(web), "--host", "127.0.0.1", "--folder", folder], {
-      cwd: folder,
-      env,
-      stdio: "ignore",
-    }),
-  ];
-  const [bin, pre] = browser()!;
-  const flatpak = bin === "flatpak" ? [`--filesystem=${tmp}`] : [];
-  kids.push(
-    spawn(
-      bin,
-      [
-        ...pre.slice(0, 1),
-        ...flatpak,
-        ...pre.slice(1),
-        "--headless=new",
-        "--disable-gpu",
-        ...(process.env.CI ? ["--no-sandbox"] : []),
-        `--remote-debugging-port=${debug}`,
-        `--user-data-dir=${profile}`,
-        "--no-first-run",
-        "about:blank",
-      ],
-      { stdio: "ignore" },
-    ),
-  );
-  let page: Awaited<ReturnType<typeof connect>> | undefined;
+  const env = testEnv(tmp, { PAPERBOAT_BIN: cli });
+  const app = await startApp(tmp, { folder, env });
+  const { page, web } = app;
   try {
-    page = await connect(debug);
     const { cmd, run, until, key, mouse } = page;
-    for (let i = 0; i < 80; i++) {
-      try {
-        await fetch(`http://127.0.0.1:${web}/`);
-        break;
-      } catch {
-        await sleep(250);
-      }
-    }
-    await cmd("Page.navigate", { url: `http://127.0.0.1:${web}/?station=ws://localhost:${station}&open=:loop.psf` });
+    await cmd("Page.navigate", { url: app.url("loop.psf") });
     await until(
       "the flow to open",
       `(document.querySelector(".pg-flow .sum")?.textContent ?? "").startsWith("loop.psf")`,
@@ -160,12 +120,7 @@ esac
     assert.equal(back.app, "simplicial");
     assert.equal(new URL(back.url).port, String(web));
   } finally {
-    await Promise.race([page?.cmd("Browser.close"), sleep(2000)]);
-    page?.close();
-    for (const k of kids) k.kill();
+    await app.stop();
     malachite.close();
-    spawnSync("pkill", ["-f", "--", `--user-data-dir=${profile}`]);
-    await sleep(500);
-    fs.rmSync(tmp, { recursive: true, force: true });
   }
 });

@@ -3,20 +3,17 @@
 // page shows them From Julix with no station; a station started later gets them from the page (Julix never heard of
 // it): the dropdown lists k, a click binds it, and a run uses its value.
 import assert from "node:assert/strict";
-import { spawn, spawnSync, type ChildProcess } from "node:child_process";
 import fs from "node:fs";
-import os from "node:os";
 import path from "node:path";
 import { test } from "node:test";
-import { browser, connect, ENGINE, missing, port, ROOT, sleep, STATION } from "./harness.ts";
+import { missing, sleep, spawnStation, startApp, tempDir, testEnv } from "./harness.ts";
 
 test("Julix's variables reach the page with no station, and a station started later runs with them", {
   skip: missing,
   timeout: 180_000,
 }, async () => {
-  const tmp = fs.mkdtempSync(path.join(process.env.SIMPLICIAL_E2E_TMP ?? os.tmpdir(), "simplicial-e2e-julix-"));
-  const folder = path.join(tmp, "flows"),
-    profile = path.join(tmp, "profile");
+  const tmp = tempDir("julix");
+  const folder = path.join(tmp, "flows");
   fs.mkdirSync(folder);
   fs.writeFileSync(
     path.join(folder, "live.psf"),
@@ -39,56 +36,14 @@ test("Julix's variables reach the page with no station, and a station started la
   );
   // a runtime dir of its own (#97): the records Julix reads are this test's only
   const RECORDS = path.join(tmp, "run");
-  const env = {
-    ...process.env,
-    PAPERBOAT_HOME: path.join(tmp, "home"),
-    PAPERBOAT_RUNTIME_DIR: RECORDS,
-    PAPERBOAT_ROOT: ROOT,
-    PAPERBOAT_BIN: "/bin/false",
-  };
-  const [station, web, debug] = [port(), port(), port()];
-  const kids: ChildProcess[] = [
-    spawn(ENGINE, ["web", "start", "--port", String(web), "--host", "127.0.0.1", "--folder", folder], {
-      cwd: folder,
-      env,
-      stdio: "ignore",
-    }),
-  ];
-  const [bin, pre] = browser()!;
-  const flatpak = bin === "flatpak" ? [`--filesystem=${tmp}`] : [];
-  kids.push(
-    spawn(
-      bin,
-      [
-        ...pre.slice(0, 1),
-        ...flatpak,
-        ...pre.slice(1),
-        "--headless=new",
-        "--disable-gpu",
-        ...(process.env.CI ? ["--no-sandbox"] : []),
-        `--remote-debugging-port=${debug}`,
-        `--user-data-dir=${profile}`,
-        "--no-first-run",
-        "about:blank",
-      ],
-      { stdio: "ignore" },
-    ),
-  );
-  let page: Awaited<ReturnType<typeof connect>> | undefined;
+  const env = testEnv(tmp, { PAPERBOAT_RUNTIME_DIR: RECORDS });
+  // no station yet: one starts later, on app.station
+  const app = await startApp(tmp, { folder, env, station: false });
+  const { page, station, web, base } = app;
   let julix: WebSocket | undefined;
   const record = path.join(RECORDS, `station-${web}.json`);
   try {
-    page = await connect(debug);
     const { cmd, run, until, mouse, key } = page;
-    const base = `http://127.0.0.1:${web}`;
-    for (let i = 0; i < 80; i++) {
-      try {
-        await fetch(`${base}/`);
-        break;
-      } catch {
-        await sleep(250);
-      }
-    }
 
     // Julix, as server/share.ts: the records of what runs (the page's server has one, a page's), a socket to it,
     // `variables.set` with its source. No station runs.
@@ -100,7 +55,7 @@ test("Julix's variables reach the page with no station, and a station started la
       page?: boolean;
     };
     assert.equal(r.page, true);
-    assert.equal(r.pid, kids[0].pid);
+    assert.equal(r.pid, app.kids[0].pid);
     assert.deepEqual(
       ((await (await fetch(`${base}/__paperboat/stations`)).json()) as { port: number }[]).filter(
         (s) => s.port === web,
@@ -127,7 +82,7 @@ test("Julix's variables reach the page with no station, and a station started la
     await until("k From Julix, with no station", `${fromJulix}.includes("k")`, 40000);
 
     // a station starts (Julix never hears of it: it sends to the page's server only); the page hands it Julix's k
-    kids.push(spawn(STATION, ["--port", String(station)], { cwd: folder, env, stdio: "ignore" }));
+    app.kids.push(spawnStation(station, folder, env));
     for (let i = 0; i < 80; i++) {
       try {
         await fetch(`http://127.0.0.1:${station}/variables.remote`);
@@ -136,7 +91,7 @@ test("Julix's variables reach the page with no station, and a station started la
         await sleep(250);
       }
     }
-    await cmd("Page.navigate", { url: `${base}/?station=ws://localhost:${station}&open=:live.psf` });
+    await cmd("Page.navigate", { url: app.url("live.psf") });
     await until(
       "the flow on its station",
       `(document.querySelector(".pg-flow .sum")?.textContent ?? "").includes("2 blocks")`,
@@ -198,12 +153,11 @@ test("Julix's variables reach the page with no station, and a station started la
     assert.deepEqual(page.errors, []);
   } finally {
     julix?.close();
-    await Promise.race([page?.cmd("Browser.close"), sleep(2000)]);
-    page?.close();
-    for (const k of kids) k.kill();
-    spawnSync("pkill", ["-f", "--", `--user-data-dir=${profile}`]);
-    await sleep(500);
-    assert.equal(fs.existsSync(record), false, "the page's server takes its record with it");
-    fs.rmSync(tmp, { recursive: true, force: true });
+    await app.end();
+    try {
+      assert.equal(fs.existsSync(record), false, "the page's server takes its record with it");
+    } finally {
+      await app.stop();
+    }
   }
 });

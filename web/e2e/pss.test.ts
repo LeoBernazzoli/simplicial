@@ -4,12 +4,10 @@
 // the station never sees the names. Saved, the group is linked: the .psf keeps only it and its wires; a second
 // instance is placed from the folder's picker; a moved file is found again; a missing one keeps its ports and wires.
 import assert from "node:assert/strict";
-import { spawn, spawnSync, type ChildProcess } from "node:child_process";
 import fs from "node:fs";
-import os from "node:os";
 import path from "node:path";
 import { test } from "node:test";
-import { browser, connect, ENGINE, missing, port, ROOT, sleep, STATION } from "./harness.ts";
+import { missing, sleep, startApp, tempDir, testEnv } from "./harness.ts";
 
 const FLOW = {
   paperboat: 1,
@@ -42,59 +40,16 @@ test("a subsystem's mask, Save as .pss (refused, then self-contained), linked, p
   skip: missing,
   timeout: 180_000,
 }, async () => {
-  const tmp = fs.mkdtempSync(path.join(process.env.SIMPLICIAL_E2E_TMP ?? os.tmpdir(), "simplicial-e2e-pss-"));
-  const folder = path.join(tmp, "flows"),
-    profile = path.join(tmp, "profile");
+  const tmp = tempDir("pss");
+  const folder = path.join(tmp, "flows");
   fs.mkdirSync(folder);
   fs.writeFileSync(path.join(folder, "ctl.psf"), JSON.stringify(FLOW));
-  const env = {
-    ...process.env,
-    PAPERBOAT_HOME: path.join(tmp, "home"),
-    PAPERBOAT_ROOT: ROOT,
-    PAPERBOAT_BIN: "/bin/false",
-  };
-  const [station, web, debug] = [port(), port(), port()];
-  const kids: ChildProcess[] = [
-    spawn(STATION, ["--port", String(station)], { cwd: folder, env, stdio: "ignore" }),
-    spawn(ENGINE, ["web", "start", "--port", String(web), "--host", "127.0.0.1", "--folder", folder], {
-      cwd: folder,
-      env,
-      stdio: "ignore",
-    }),
-  ];
-  const [bin, pre] = browser()!;
-  const flatpak = bin === "flatpak" ? [`--filesystem=${tmp}`] : [];
-  kids.push(
-    spawn(
-      bin,
-      [
-        ...pre.slice(0, 1),
-        ...flatpak,
-        ...pre.slice(1),
-        "--headless=new",
-        "--disable-gpu",
-        ...(process.env.CI ? ["--no-sandbox"] : []),
-        `--remote-debugging-port=${debug}`,
-        `--user-data-dir=${profile}`,
-        "--no-first-run",
-        "about:blank",
-      ],
-      { stdio: "ignore" },
-    ),
-  );
-  let page: Awaited<ReturnType<typeof connect>> | undefined;
+  const env = testEnv(tmp);
+  const app = await startApp(tmp, { folder, env });
+  const { page } = app;
   try {
-    page = await connect(debug);
     const { cmd, run, until, click, key, mouse } = page;
-    for (let i = 0; i < 80; i++) {
-      try {
-        await fetch(`http://127.0.0.1:${web}/`);
-        break;
-      } catch {
-        await sleep(250);
-      }
-    }
-    await cmd("Page.navigate", { url: `http://127.0.0.1:${web}/?station=ws://localhost:${station}&open=:ctl.psf` });
+    await cmd("Page.navigate", { url: app.url("ctl.psf") });
     await until("the flow", `document.querySelector(".pg-flow .sum")?.textContent.startsWith("ctl.psf")`, 40000);
     await key("2", "Digit2", 50, 1); // Alt 2: the Flow
     const card = `document.querySelector('.react-flow__node[data-id="ctl"]')`;
@@ -204,7 +159,7 @@ test("a subsystem's mask, Save as .pss (refused, then self-contained), linked, p
     fs.mkdirSync(path.join(folder, "parts"));
     fs.renameSync(path.join(folder, "controller.pss"), path.join(folder, "parts", "pid.pss"));
     const reopen = async () => {
-      await cmd("Page.navigate", { url: `http://127.0.0.1:${web}/?station=ws://localhost:${station}&open=:ctl.psf` });
+      await cmd("Page.navigate", { url: app.url("ctl.psf") });
       await until("the flow", `document.querySelector(".pg-flow .sum")?.textContent.startsWith("ctl.psf")`, 40000);
       await key("2", "Digit2", 50, 1);
       await sleep(1500);
@@ -237,11 +192,6 @@ test("a subsystem's mask, Save as .pss (refused, then self-contained), linked, p
     await key("Escape", "Escape", 27);
     assert.deepEqual(page.errors, []);
   } finally {
-    await Promise.race([page?.cmd("Browser.close"), sleep(2000)]);
-    page?.close();
-    for (const k of kids) k.kill();
-    spawnSync("pkill", ["-f", "--", `--user-data-dir=${profile}`]);
-    await sleep(500);
-    fs.rmSync(tmp, { recursive: true, force: true });
+    await app.stop();
   }
 });

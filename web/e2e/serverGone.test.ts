@@ -3,86 +3,38 @@
 // stopped, with Reload, and what it asks of the page server now is refused there (409). Run it in a private network
 // namespace to use the real ports as the reviewer did (`unshare -rn`); here they are the harness's.
 import assert from "node:assert/strict";
-import { spawn, type ChildProcess } from "node:child_process";
 import fs from "node:fs";
-import os from "node:os";
 import path from "node:path";
 import { test } from "node:test";
-import { browser, connect, ENGINE, missing, port, ROOT, sleep, STATION } from "./harness.ts";
+import {
+  missing,
+  sleep,
+  spawnServer,
+  spawnStation,
+  startApp,
+  stopAll,
+  tempDir,
+  testEnv,
+  waitForServer,
+} from "./harness.ts";
 
 test("a window whose session stopped doesn't carry on with another home's server and station", {
   skip: missing,
   timeout: 180_000,
 }, async () => {
-  const tmp = fs.mkdtempSync(path.join(process.env.SIMPLICIAL_E2E_TMP ?? os.tmpdir(), "simplicial-e2e-gone-"));
-  const profile = path.join(tmp, "profile");
-  const [station, web, debug] = [port(), port(), port()];
+  const tmp = tempDir("gone");
   // a session of the app in a home: its page server and its station (the scratchpad), as `app open` starts them
   const session = (home: string) => {
     const folder = path.join(tmp, home, "project");
     fs.mkdirSync(folder, { recursive: true });
-    const env = {
-      ...process.env,
-      PAPERBOAT_HOME: path.join(tmp, home, ".paperboat"),
-      PAPERBOAT_ROOT: ROOT,
-      PAPERBOAT_BIN: "/bin/false",
-    };
-    return [
-      spawn(STATION, ["--port", String(station)], { cwd: folder, env, stdio: "ignore" }),
-      spawn(ENGINE, ["web", "start", "--port", String(web), "--host", "127.0.0.1", "--folder", folder], {
-        cwd: folder,
-        env,
-        stdio: "ignore",
-      }),
-    ];
-  };
-  const up = async () => {
-    for (let i = 0; i < 120; i++) {
-      try {
-        await fetch(`http://127.0.0.1:${web}/`);
-        return;
-      } catch {
-        await sleep(250);
-      }
-    }
-    assert.fail("the page server didn't start");
-  };
-  const gone = async (kids: ChildProcess[]) => {
-    for (const k of kids) k.kill();
-    await Promise.all(
-      kids.map((k) =>
-        k.exitCode !== null || k.signalCode !== null ? undefined : new Promise((r) => k.once("exit", r)),
-      ),
-    );
+    return { folder, env: testEnv(tmp, { PAPERBOAT_HOME: path.join(tmp, home, ".paperboat") }) };
   };
   const u = session("u");
-  const kids: ChildProcess[] = [...u];
-  const [bin, pre] = browser()!;
-  const flatpak = bin === "flatpak" ? [`--filesystem=${tmp}`] : [];
-  kids.push(
-    spawn(
-      bin,
-      [
-        ...pre.slice(0, 1),
-        ...flatpak,
-        ...pre.slice(1),
-        "--headless=new",
-        "--disable-gpu",
-        ...(process.env.CI ? ["--no-sandbox"] : []),
-        `--remote-debugging-port=${debug}`,
-        `--user-data-dir=${profile}`,
-        "--no-first-run",
-        "about:blank",
-      ],
-      { stdio: "ignore" },
-    ),
-  );
-  let page: Awaited<ReturnType<typeof connect>> | undefined;
+  const app = await startApp(tmp, u);
+  const { page, station, web } = app;
   try {
-    page = await connect(debug);
     const { cmd, run, until } = page;
-    await up();
-    await cmd("Page.navigate", { url: `http://127.0.0.1:${web}/?station=ws://localhost:${station}` });
+    await cmd("Page.navigate", { url: app.url() });
     const flowHead = `document.querySelector(".pg-flow .sum")?.textContent ?? ""`;
     await until("the page on u's station", `(${flowHead}).includes("block")`, 40000);
     const dialog = `document.querySelector(".dialog h2")?.textContent ?? ""`;
@@ -115,11 +67,13 @@ test("a window whose session stopped doesn't carry on with another home's server
     assert.ok((await stationVars()).includes("k"), "u's station has the page's k");
 
     // u's session stops (`paperboat session stop`): its server and station end, the window stays
-    await gone(u);
+    const [uStation, uServer] = app.kids;
+    await stopAll([uStation, uServer]);
     await sleep(1500);
     // another home's session takes both ports
-    kids.push(...session("f"));
-    await up();
+    const f = session("f");
+    app.kids.push(spawnStation(station, f.folder, f.env), spawnServer(web, f.folder, f.env));
+    await waitForServer(web);
     await until("the window to say its Simplicial stopped", `(${dialog}) === "Simplicial stopped"`, 20000);
     const keys = await run<string[]>(
       `[...document.querySelectorAll(".dialog-actions button")].map((b) => b.textContent)`,
@@ -151,10 +105,6 @@ test("a window whose session stopped doesn't carry on with another home's server
     );
     julix.close();
   } finally {
-    await Promise.race([page?.cmd("Browser.close"), sleep(2000)]);
-    page?.close();
-    for (const k of kids) k.kill(); // by its own pid: the browser ends its children
-    await sleep(500);
-    fs.rmSync(tmp, { recursive: true, force: true });
+    await app.stop();
   }
 });

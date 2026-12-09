@@ -6,12 +6,10 @@
 // third's face that throws while it draws falls back alone, and the Board goes on. A toolkit a module links from the
 // build image has its part where `paperboat module build` put it (paperboat#452).
 import assert from "node:assert/strict";
-import { spawn, type ChildProcess } from "node:child_process";
 import fs from "node:fs";
-import os from "node:os";
 import path from "node:path";
 import { test } from "node:test";
-import { browser, connect, ENGINE, missing, port, ROOT, sleep, STATION } from "./harness.ts";
+import { missing, ROOT, startApp, tempDir, testEnv } from "./harness.ts";
 
 // what bundle_web (engine/toolkit/src/installer.cpp) makes of a toolkit's web/index.tsx: ESM, minified, its imports of
 // React and the kit left bare
@@ -29,11 +27,10 @@ test("an installed toolkit's web part registers its face before the Board draws,
   skip: missing,
   timeout: 180_000,
 }, async () => {
-  const tmp = fs.mkdtempSync(path.join(process.env.SIMPLICIAL_E2E_TMP ?? os.tmpdir(), "simplicial-e2e-webparts-"));
+  const tmp = tempDir("webparts");
   const folder = path.join(tmp, "flows"),
     home = path.join(tmp, "home"),
-    release = path.join(tmp, "release"),
-    profile = path.join(tmp, "profile");
+    release = path.join(tmp, "release");
   // a release's folder: no engine sources, the SDK's CMake package, the page built
   fs.mkdirSync(path.join(release, "engine/toolkit"), { recursive: true });
   fs.mkdirSync(path.join(release, "lib/cmake/Paperboat"), { recursive: true });
@@ -85,46 +82,10 @@ test("an installed toolkit's web part registers its face before the Board draws,
       },
     }),
   );
-  const env = { ...process.env, PAPERBOAT_HOME: home, PAPERBOAT_ROOT: ROOT, PAPERBOAT_BIN: "/bin/false" };
-  const [station, web, debug] = [port(), port(), port()];
-  const kids: ChildProcess[] = [
-    spawn(STATION, ["--port", String(station)], { cwd: folder, env, stdio: "ignore" }),
-    spawn(ENGINE, ["web", "start", "--port", String(web), "--host", "127.0.0.1", "--folder", folder], {
-      cwd: folder,
-      env: { ...env, PAPERBOAT_ROOT: release },
-      stdio: "ignore",
-    }),
-  ];
-  const [bin, pre] = browser()!;
-  const flatpak = bin === "flatpak" ? [`--filesystem=${tmp}`] : [];
-  kids.push(
-    spawn(
-      bin,
-      [
-        ...pre.slice(0, 1),
-        ...flatpak,
-        ...pre.slice(1),
-        "--headless=new",
-        "--disable-gpu",
-        ...(process.env.CI ? ["--no-sandbox"] : []),
-        `--remote-debugging-port=${debug}`,
-        `--user-data-dir=${profile}`,
-        "--no-first-run",
-        "about:blank",
-      ],
-      { stdio: "ignore" },
-    ),
-  );
-  let page: Awaited<ReturnType<typeof connect>> | undefined;
+  const env = testEnv(tmp, { PAPERBOAT_HOME: home });
+  const app = await startApp(tmp, { folder, env, serverEnv: { ...env, PAPERBOAT_ROOT: release } });
+  const { page, web } = app;
   try {
-    for (let i = 0; i < 80; i++) {
-      try {
-        await fetch(`http://127.0.0.1:${web}/`);
-        break;
-      } catch {
-        await sleep(250);
-      }
-    }
     const listed = (await (await fetch(`http://127.0.0.1:${web}/__paperboat/toolkits`)).json()) as {
       name: string;
       version?: string;
@@ -135,13 +96,12 @@ test("an installed toolkit's web part registers its face before the Board draws,
       "the server lists the toolkits installed in PAPERBOAT_HOME, and a module build's",
     );
     assert.equal(listed.find((t) => t.name === "fromimage")?.version, "0.10.0");
-    page = await connect(debug);
     const { cmd, run, until, key } = page;
     // what the page tells the console, kept for the test; and the Board's first draw of the Display, whatever drew it
     await cmd("Page.addScriptToEvaluateOnNewDocument", {
       source: `window.warned = []; { const w = console.warn; console.warn = (...a) => { window.warned.push(a.join(" ")); w(...a); }; }`,
     });
-    await cmd("Page.navigate", { url: `http://127.0.0.1:${web}/?station=ws://localhost:${station}&open=:flow.psf` });
+    await cmd("Page.navigate", { url: app.url("flow.psf") });
     await until("the flow", `document.querySelector(".pg-flow .sum")?.textContent.startsWith("flow.psf")`, 40000);
     await key("3", "Digit3", 51, 1); // Alt 3: the Board
     await until("the stand-in's face on the Board", `document.querySelector(".pg-board .standin-face")`, 20000);
@@ -178,15 +138,6 @@ test("an installed toolkit's web part registers its face before the Board draws,
     );
     assert.deepEqual(page.errors, []);
   } finally {
-    await Promise.race([page?.cmd("Browser.close"), sleep(2000)]);
-    page?.close();
-    for (const k of kids) k.kill();
-    await sleep(300);
-    fs.rmSync(path.join("/tmp/paperboat-runtime", `station-${station}.json`), { force: true });
-    try {
-      fs.rmSync(tmp, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
-    } catch (e) {
-      console.error(`left ${tmp}: ${e}`);
-    }
+    await app.stop();
   }
 });

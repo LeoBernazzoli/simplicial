@@ -2,77 +2,32 @@
 // shelves; a search and Enter add the chosen card; a toolkit's row takes its own Enter (picks it, adds nothing); a card
 // dragged onto the canvas lands there and closes the library; a toolkit not installed says how to install it.
 import assert from "node:assert/strict";
-import { spawn, spawnSync, type ChildProcess } from "node:child_process";
 import fs from "node:fs";
-import os from "node:os";
 import path from "node:path";
 import { test } from "node:test";
-import { browser, connect, ENGINE, missing, port, ROOT, sleep, STATION } from "./harness.ts";
+import { missing, startApp, tempDir, testEnv } from "./harness.ts";
 
 test("the block library: toolkits on their shelves, search and Enter, a row's Enter, drag onto the canvas", {
   skip: missing,
   timeout: 180_000,
 }, async () => {
-  const tmp = fs.mkdtempSync(path.join(process.env.SIMPLICIAL_E2E_TMP ?? os.tmpdir(), "simplicial-e2e-lib-"));
-  const folder = path.join(tmp, "flows"),
-    profile = path.join(tmp, "profile");
+  const tmp = tempDir("lib");
+  const folder = path.join(tmp, "flows");
   fs.mkdirSync(folder);
   fs.writeFileSync(
     path.join(folder, "lib.psf"),
     `${JSON.stringify({ paperboat: 1, station: { name: "scratchpad" }, flow: { nodes: [], edges: [] } }, null, 2)}\n`,
   );
-  const env = {
-    ...process.env,
-    PAPERBOAT_HOME: path.join(tmp, "home"),
-    PAPERBOAT_ROOT: ROOT,
-    PAPERBOAT_BIN: "/bin/false",
-  };
-  const [station, web, debug] = [port(), port(), port()];
-  const kids: ChildProcess[] = [
-    spawn(STATION, ["--port", String(station)], { cwd: folder, env, stdio: "ignore" }),
-    spawn(ENGINE, ["web", "start", "--port", String(web), "--host", "127.0.0.1", "--folder", folder], {
-      cwd: folder,
-      env,
-      stdio: "ignore",
-    }),
-  ];
-  const [bin, pre] = browser()!;
-  const flatpak = bin === "flatpak" ? [`--filesystem=${tmp}`] : [];
-  kids.push(
-    spawn(
-      bin,
-      [
-        ...pre.slice(0, 1),
-        ...flatpak,
-        ...pre.slice(1),
-        "--headless=new",
-        "--disable-gpu",
-        ...(process.env.CI ? ["--no-sandbox"] : []),
-        `--remote-debugging-port=${debug}`,
-        `--user-data-dir=${profile}`,
-        "--no-first-run",
-        "about:blank",
-      ],
-      { stdio: "ignore" },
-    ),
-  );
-  let page: Awaited<ReturnType<typeof connect>> | undefined;
+  const env = testEnv(tmp);
+  const app = await startApp(tmp, { folder, env });
+  const { page } = app;
   try {
-    page = await connect(debug);
     const { cmd, run, until, click, key } = page;
     const flowHead = `document.querySelector(".pg-flow .sum")?.textContent ?? ""`;
     const library = `document.querySelector(".block-library")`;
     const sections = `[...document.querySelectorAll(".lib-cards .tk-section-head .group-label")].map((h) => h.textContent)`;
     const row = (name: string) => `document.querySelector('.lib-nav .tk-row[data-toolkit="${name}"]')`;
-    for (let i = 0; i < 80; i++) {
-      try {
-        await fetch(`http://127.0.0.1:${web}/`);
-        break;
-      } catch {
-        await sleep(250);
-      }
-    }
-    await cmd("Page.navigate", { url: `http://127.0.0.1:${web}/?station=ws://localhost:${station}&open=:lib.psf` });
+    await cmd("Page.navigate", { url: app.url("lib.psf") });
     await until("the flow to open", `(${flowHead}).startsWith("lib.psf") && (${flowHead}).includes("0 blocks")`, 40000);
 
     // the toolkits, built in first, a section of cards each
@@ -143,11 +98,6 @@ test("the block library: toolkits on their shelves, search and Enter, a row's En
     await until("the library closed", `!${library}`);
     assert.deepEqual(page.errors, []);
   } finally {
-    await Promise.race([page?.cmd("Browser.close"), sleep(2000)]);
-    page?.close();
-    for (const k of kids) k.kill();
-    spawnSync("pkill", ["-f", "--", `--user-data-dir=${profile}`]);
-    await sleep(500);
-    fs.rmSync(tmp, { recursive: true, force: true });
+    await app.stop();
   }
 });

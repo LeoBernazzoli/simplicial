@@ -3,7 +3,8 @@
 // whole e2e step running until CI cancelled it (simplicial main at 4bb3783).
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { cdpCalls } from "./harness.ts";
+import { spawn } from "node:child_process";
+import { cdpCalls, sleep, stopAll } from "./harness.ts";
 
 test("a call the browser answers resolves with its answer; one it doesn't fails, naming it", async () => {
   const sent: string[] = [];
@@ -25,4 +26,18 @@ test("the browser closing fails every call in flight", async () => {
   calls.closed();
   await assert.rejects(a, /closed its connection/);
   await assert.rejects(b, /closed its connection/);
+});
+
+test("stopAll ends every process, one that ignores SIGTERM too, and returns once they have ended", async () => {
+  const node = (code: string) => spawn(process.execPath, ["-e", code], { stdio: "ignore" });
+  const kids = [
+    node("setInterval(() => {}, 1000)"),
+    node("process.on('SIGTERM', () => {}); setInterval(() => {}, 1000)"),
+  ];
+  await sleep(300); // its SIGTERM handler set
+  await stopAll(kids);
+  assert.deepEqual(
+    kids.map((k) => k.signalCode),
+    ["SIGTERM", "SIGKILL"],
+  );
 });

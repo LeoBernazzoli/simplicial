@@ -6,12 +6,10 @@
 // range it can't read refuses the whole list, #330) still shows the notice, each row in the CLI's words. An install goes
 // on in the background: the row shows the CLI's latest line meanwhile.
 import assert from "node:assert/strict";
-import { spawn, spawnSync, type ChildProcess } from "node:child_process";
 import fs from "node:fs";
-import os from "node:os";
 import path from "node:path";
 import { test } from "node:test";
-import { browser, connect, ENGINE, missing, port, ROOT, sleep, STATION } from "./harness.ts";
+import { missing, sleep, startApp, tempDir, testEnv } from "./harness.ts";
 
 const PSS = {
   paperboat: 1,
@@ -58,9 +56,8 @@ test("a .pss's needs: the notice, a refused install and its Details, an install 
   skip: missing,
   timeout: 180_000,
 }, async () => {
-  const tmp = fs.mkdtempSync(path.join(process.env.SIMPLICIAL_E2E_TMP ?? os.tmpdir(), "simplicial-e2e-needs-"));
-  const folder = path.join(tmp, "flows"),
-    profile = path.join(tmp, "profile");
+  const tmp = tempDir("needs");
+  const folder = path.join(tmp, "flows");
   fs.mkdirSync(folder);
   fs.writeFileSync(path.join(folder, "lift.psf"), JSON.stringify(FLOW));
   fs.writeFileSync(path.join(folder, "lift-control.pss"), JSON.stringify(PSS));
@@ -83,50 +80,13 @@ test("a .pss's needs: the notice, a refused install and its Details, an install 
       `  "launcher --page") exit 0 ;;\nesac\nexit 1\n`,
     { mode: 0o755 },
   );
-  const env = { ...process.env, PAPERBOAT_HOME: path.join(tmp, "home"), PAPERBOAT_ROOT: ROOT, PAPERBOAT_BIN: cli };
-  const [station, web, debug] = [port(), port(), port()];
-  const kids: ChildProcess[] = [
-    spawn(STATION, ["--port", String(station)], { cwd: folder, env, stdio: "ignore" }),
-    spawn(ENGINE, ["web", "start", "--port", String(web), "--host", "127.0.0.1", "--folder", folder], {
-      cwd: folder,
-      env,
-      stdio: "ignore",
-    }),
-  ];
-  const [bin, pre] = browser()!;
-  const flatpak = bin === "flatpak" ? [`--filesystem=${tmp}`] : [];
-  kids.push(
-    spawn(
-      bin,
-      [
-        ...pre.slice(0, 1),
-        ...flatpak,
-        ...pre.slice(1),
-        "--headless=new",
-        "--disable-gpu",
-        ...(process.env.CI ? ["--no-sandbox"] : []),
-        `--remote-debugging-port=${debug}`,
-        `--user-data-dir=${profile}`,
-        "--no-first-run",
-        "about:blank",
-      ],
-      { stdio: "ignore" },
-    ),
-  );
-  let page: Awaited<ReturnType<typeof connect>> | undefined;
+  const env = testEnv(tmp, { PAPERBOAT_BIN: cli });
+  const app = await startApp(tmp, { folder, env });
+  const { page } = app;
   const asked = () => (fs.existsSync(said) ? fs.readFileSync(said, "utf8") : "");
   try {
-    page = await connect(debug);
     const { cmd, run, until, click } = page;
-    for (let i = 0; i < 80; i++) {
-      try {
-        await fetch(`http://127.0.0.1:${web}/`);
-        break;
-      } catch {
-        await sleep(250);
-      }
-    }
-    await cmd("Page.navigate", { url: `http://127.0.0.1:${web}/?station=ws://localhost:${station}&open=:lift.psf` });
+    await cmd("Page.navigate", { url: app.url("lift.psf") });
     // SIMPLICIAL_E2E_SHOTS=<folder>: the notice as the mockup shows it, light and dark, to compare
     const shot = async (what: string) => {
       if (!process.env.SIMPLICIAL_E2E_SHOTS) return;
@@ -183,7 +143,7 @@ test("a .pss's needs: the notice, a refused install and its Details, an install 
     await click('.needs-notice button[aria-label="Hide until the file opens again"]');
     await until("the notice hidden", `!${notice}`);
     await cmd("Page.navigate", { url: "about:blank" });
-    await cmd("Page.navigate", { url: `http://127.0.0.1:${web}/?station=ws://localhost:${station}&open=:lift.psf` });
+    await cmd("Page.navigate", { url: app.url("lift.psf") });
     await until("the notice again", notice, 40000);
 
     // installed: in the background, the CLI's latest line on the row while it works (review of #323); then the row
@@ -211,12 +171,7 @@ test("a .pss's needs: the notice, a refused install and its Details, an install 
     assert.match(asked(), /package install control@0\.3\.1\n.*package install control@0\.3\.1/s);
   } finally {
     fs.writeFileSync(release, ""); // a held install ends, so its server stops with the rest
-    await Promise.race([page?.cmd("Browser.close"), sleep(2000)]);
-    page?.close();
-    for (const k of kids) k.kill();
-    spawnSync("pkill", ["-f", "--", `--user-data-dir=${profile}`]);
-    await sleep(500);
-    fs.rmSync(tmp, { recursive: true, force: true });
+    await app.stop();
   }
 });
 
@@ -224,9 +179,8 @@ test("a .pss's needs the CLI refuses to check (a range it can't read, #330): the
   skip: missing,
   timeout: 120_000,
 }, async () => {
-  const tmp = fs.mkdtempSync(path.join(process.env.SIMPLICIAL_E2E_TMP ?? os.tmpdir(), "simplicial-e2e-needs-refused-"));
-  const folder = path.join(tmp, "flows"),
-    profile = path.join(tmp, "profile");
+  const tmp = tempDir("needs-refused");
+  const folder = path.join(tmp, "flows");
   fs.mkdirSync(folder);
   fs.writeFileSync(path.join(folder, "lift.psf"), JSON.stringify(FLOW));
   fs.writeFileSync(
@@ -246,49 +200,12 @@ test("a .pss's needs the CLI refuses to check (a range it can't read, #330): the
     `#!/bin/sh\ncase "$1 $2" in\n  "package check") echo "paperboat: meshop: '^0.1' isn't a range Paperboat reads" >&2; exit 2 ;;\nesac\nexit 1\n`,
     { mode: 0o755 },
   );
-  const env = { ...process.env, PAPERBOAT_HOME: path.join(tmp, "home"), PAPERBOAT_ROOT: ROOT, PAPERBOAT_BIN: cli };
-  const [station, web, debug] = [port(), port(), port()];
-  const kids: ChildProcess[] = [
-    spawn(STATION, ["--port", String(station)], { cwd: folder, env, stdio: "ignore" }),
-    spawn(ENGINE, ["web", "start", "--port", String(web), "--host", "127.0.0.1", "--folder", folder], {
-      cwd: folder,
-      env,
-      stdio: "ignore",
-    }),
-  ];
-  const [bin, pre] = browser()!;
-  const flatpak = bin === "flatpak" ? [`--filesystem=${tmp}`] : [];
-  kids.push(
-    spawn(
-      bin,
-      [
-        ...pre.slice(0, 1),
-        ...flatpak,
-        ...pre.slice(1),
-        "--headless=new",
-        "--disable-gpu",
-        ...(process.env.CI ? ["--no-sandbox"] : []),
-        `--remote-debugging-port=${debug}`,
-        `--user-data-dir=${profile}`,
-        "--no-first-run",
-        "about:blank",
-      ],
-      { stdio: "ignore" },
-    ),
-  );
-  let page: Awaited<ReturnType<typeof connect>> | undefined;
+  const env = testEnv(tmp, { PAPERBOAT_BIN: cli });
+  const app = await startApp(tmp, { folder, env });
+  const { page } = app;
   try {
-    page = await connect(debug);
     const { cmd, run, until, click } = page;
-    for (let i = 0; i < 80; i++) {
-      try {
-        await fetch(`http://127.0.0.1:${web}/`);
-        break;
-      } catch {
-        await sleep(250);
-      }
-    }
-    await cmd("Page.navigate", { url: `http://127.0.0.1:${web}/?station=ws://localhost:${station}&open=:lift.psf` });
+    await cmd("Page.navigate", { url: app.url("lift.psf") });
     const notice = `document.querySelector(".needs-notice")`;
     await until("the notice", notice, 40000);
     assert.equal(await run<string>(`${notice}.getAttribute("aria-label")`), "lift-control.pss needs 2 packages.");
@@ -309,11 +226,6 @@ test("a .pss's needs the CLI refuses to check (a range it can't read, #330): the
       `document.querySelector('[aria-label="Console"]')?.textContent.includes("isn't a range Paperboat reads")`,
     );
   } finally {
-    await Promise.race([page?.cmd("Browser.close"), sleep(2000)]);
-    page?.close();
-    for (const k of kids) k.kill();
-    spawnSync("pkill", ["-f", "--", `--user-data-dir=${profile}`]);
-    await sleep(500);
-    fs.rmSync(tmp, { recursive: true, force: true });
+    await app.stop();
   }
 });

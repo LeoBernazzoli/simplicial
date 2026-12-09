@@ -2,8 +2,9 @@
 // built page (web/dist) in a headless Chromium, driven over CDP. `missing` says why a test is skipped: build the
 // engine and the page, and have chromium on PATH, the Flatpak org.chromium.Chromium, or CHROME=<binary>.
 import assert from "node:assert/strict";
-import { spawnSync } from "node:child_process";
+import { type ChildProcess, spawn, spawnSync } from "node:child_process";
 import fs from "node:fs";
+import os from "node:os";
 import path from "node:path";
 
 // The page server's own scratchpad (51301) would outlive the test (#71): the tests start their own stations.
@@ -191,4 +192,181 @@ export async function choose(
     `[...document.querySelectorAll(".select-menu .menu-item")].find((i) => i.firstElementChild.textContent.trim() === ${JSON.stringify(item)})`,
   );
   await page.until(`${label}'s menu closed`, `!document.querySelector(".select-menu")`);
+}
+
+// ---- A test's own app: its folder, station, page server and browser, and their end ----
+
+/** A folder of the test's own (under SIMPLICIAL_E2E_TMP when set), named after it. */
+export const tempDir = (tag: string) =>
+  fs.mkdtempSync(path.join(process.env.SIMPLICIAL_E2E_TMP ?? os.tmpdir(), `simplicial-e2e-${tag}-`));
+
+/** The environment of a test's processes: a Paperboat home in its folder, this checkout, and no CLI (`/bin/false`)
+ *  unless `more` names one. */
+export const testEnv = (tmp: string, more: NodeJS.ProcessEnv = {}): NodeJS.ProcessEnv => ({
+  ...process.env,
+  PAPERBOAT_HOME: path.join(tmp, "home"),
+  PAPERBOAT_ROOT: ROOT,
+  PAPERBOAT_BIN: "/bin/false",
+  ...more,
+});
+
+/** A station (the scratchpad unless `bin`) on `port`, in `folder`. */
+export const spawnStation = (
+  port: number,
+  folder: string,
+  env: NodeJS.ProcessEnv,
+  bin = STATION,
+  args: string[] = [],
+) => spawn(bin, ["--port", String(port), ...args], { cwd: folder, env, stdio: "ignore" });
+
+/** A page server (`simplicial-engine web start`) on `port`, on `folder`. */
+export const spawnServer = (port: number, folder: string, env: NodeJS.ProcessEnv) =>
+  spawn(ENGINE, ["web", "start", "--port", String(port), "--host", "127.0.0.1", "--folder", folder], {
+    cwd: folder,
+    env,
+    stdio: "ignore",
+  });
+
+/** A headless browser with DevTools on `debug`, its profile in `tmp/profile`. The Flatpak's sandbox is given `tmp`. */
+export function spawnBrowser(tmp: string, debug: number) {
+  const found = browser();
+  assert.ok(found, "no Chromium");
+  const [bin, pre] = found;
+  const flatpak = bin === "flatpak" ? [`--filesystem=${tmp}`] : [];
+  return spawn(
+    bin,
+    [
+      ...pre.slice(0, 1),
+      ...flatpak,
+      ...pre.slice(1),
+      "--headless=new",
+      "--disable-gpu",
+      ...(process.env.CI ? ["--no-sandbox"] : []),
+      `--remote-debugging-port=${debug}`,
+      `--user-data-dir=${path.join(tmp, "profile")}`,
+      "--no-first-run",
+      "about:blank",
+    ],
+    { stdio: "ignore" },
+  );
+}
+
+/** Waits until the page server on `port` answers, or fails after `ms`. */
+export async function waitForServer(port: number, ms = 20_000) {
+  for (const end = Date.now() + ms; Date.now() < end; await sleep(250))
+    try {
+      await fetch(`http://127.0.0.1:${port}/`);
+      return;
+    } catch {
+      /* not up yet */
+    }
+  assert.fail(`the page server on ${port} didn't answer in ${ms / 1000} s`);
+}
+
+const ended = (k: ChildProcess) => k.exitCode !== null || k.signalCode !== null;
+/** Resolves when `k` has ended, or after `ms`, whichever is first. */
+export const exited = (k: ChildProcess, ms = 5000) =>
+  ended(k) ? Promise.resolve() : Promise.race([new Promise((r) => k.once("exit", r)), sleep(ms)]);
+
+/**
+ * Closes the browser (over DevTools), stops `kids` by their pids and waits for them to end: SIGTERM, and SIGKILL for
+ * one still there after 5 s. Never fails: it runs in a test's `finally`.
+ */
+export async function stopAll(kids: ChildProcess[], page?: Page) {
+  await Promise.race([page?.cmd("Browser.close").catch(() => {}), sleep(2000)]);
+  page?.close();
+  for (const k of kids) if (!ended(k)) k.kill();
+  await Promise.all(kids.map((k) => exited(k)));
+  for (const k of kids) if (!ended(k)) k.kill("SIGKILL");
+  await Promise.all(kids.map((k) => exited(k, 2000)));
+}
+
+/** Deletes a test's folder. A loaded machine's Chromium may still be writing its profile: it retries, and never fails
+ *  a test that passed (it says what it left). */
+export function removeTemp(tmp: string) {
+  try {
+    fs.rmSync(tmp, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
+  } catch (e) {
+    console.error(`left ${tmp}: ${e}`);
+  }
+}
+
+export type Page = Awaited<ReturnType<typeof connect>>;
+
+/** A test's app: the browser's page, the ports, the processes, and `stop`. */
+export type App = Awaited<ReturnType<typeof startApp>>;
+
+/**
+ * The app as a test drives it: a station (the scratchpad, or `station.bin` with `station.args`; none with
+ * `station: false`) and the page server on `folder`, both in `env` (`testEnv(tmp)` by default; the server in
+ * `serverEnv` when given), and a browser on about:blank once the server answers. The page is not opened: the test
+ * navigates to `app.url(...)`.
+ * `stop()` ends them all and deletes `tmp`; a failed start does too. `end()` only ends them, for a test that looks at
+ * what they left.
+ */
+export async function startApp(
+  tmp: string,
+  o: {
+    folder: string;
+    env?: NodeJS.ProcessEnv;
+    serverEnv?: NodeJS.ProcessEnv;
+    station?: false | { bin?: string; args?: string[] };
+  },
+) {
+  const env = o.env ?? testEnv(tmp);
+  const [station, web, debug] = [port(), port(), port()];
+  const kids: ChildProcess[] = [];
+  if (o.station !== false) kids.push(spawnStation(station, o.folder, env, o.station?.bin, o.station?.args));
+  kids.push(spawnServer(web, o.folder, o.serverEnv ?? env));
+  kids.push(spawnBrowser(tmp, debug));
+  let page: Page | undefined;
+  let ending: Promise<void> | undefined;
+  /** Ends the browser, the station and the server (once), and leaves the folder as they left it. */
+  const end = () => {
+    ending ??= stopAll(kids, page).then(() =>
+      // a station stopped leaves its record (simplicial#97)
+      fs.rmSync(path.join(env.PAPERBOAT_RUNTIME_DIR ?? "/tmp/paperboat-runtime", `station-${station}.json`), {
+        force: true,
+      }),
+    );
+    return ending;
+  };
+  const stop = async () => {
+    await end();
+    removeTemp(tmp);
+  };
+  try {
+    page = await connect(debug);
+    await waitForServer(web);
+  } catch (e) {
+    await stop();
+    throw e;
+  }
+  const base = `http://127.0.0.1:${web}`;
+  const ready = page;
+  return {
+    page: ready,
+    env,
+    kids,
+    /** The ports: the station's, the page server's, the browser's DevTools. */
+    station,
+    web,
+    debug,
+    base,
+    /** The page on the test's station, opening `open` (a file in the folder) when given. */
+    url: (open?: string) => `${base}/?station=ws://localhost:${station}${open ? `&open=:${open}` : ""}`,
+    /** With SIMPLICIAL_E2E_SHOTS=<folder>, a screenshot of the page there as `<name>.png`. */
+    shot: (name: string) => shot(ready, name),
+    end,
+    stop,
+  };
+}
+
+/** With SIMPLICIAL_E2E_SHOTS=<folder>, a screenshot of `page` there as `<name>.png`; else nothing. */
+export async function shot(page: Page, name: string) {
+  const shots = process.env.SIMPLICIAL_E2E_SHOTS;
+  if (!shots) return;
+  const { result } = (await page.cmd("Page.captureScreenshot", { format: "png" })) as { result?: { data?: string } };
+  fs.mkdirSync(shots, { recursive: true });
+  fs.writeFileSync(path.join(shots, `${name}.png`), Buffer.from(result?.data ?? "", "base64"));
 }

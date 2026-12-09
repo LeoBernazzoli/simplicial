@@ -112,7 +112,8 @@ folder per block with its C++ and, for a monitor, a `web/` part that draws its i
 | `docs.ts`, `messages.ts`, `news.ts` | Help ids for F1, the message catalogue (the page's toasts and the engine's errors), toasts |
 
 The logic that needs no React lives in its own `.ts` files and is tested in `web/test/` (`npm test`). The end-to-end
-tests in `web/e2e/` drive the built page in a headless Chromium against the engine (`npm run e2e`).
+tests in `web/e2e/` drive the built page in a headless Chromium against the engine (`npm run e2e`); each starts its
+station, page server and browser with `startApp` from `web/e2e/harness.ts`, and stops them with its `stop`.
 
 ## Rules the code keeps
 

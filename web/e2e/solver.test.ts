@@ -7,12 +7,10 @@
 // playhead, and a finished run fits whole (#206).
 // SIMPLICIAL_E2E_SHOTS=<folder> keeps a screenshot of each step.
 import assert from "node:assert/strict";
-import { spawn, type ChildProcess } from "node:child_process";
 import fs from "node:fs";
-import os from "node:os";
 import path from "node:path";
 import { test } from "node:test";
-import { browser, BUILD, choose, connect, ENGINE, missing, port, ROOT, sleep, STATION } from "./harness.ts";
+import { BUILD, choose, missing, type Page, sleep, STATION, startApp, tempDir, testEnv } from "./harness.ts";
 
 const SOLVER = path.join(BUILD, "tests/paperboat_solver_station");
 const skip = missing || (!fs.existsSync(SOLVER) && "no solver station (PAPERBOAT_BUILD_TESTS)");
@@ -24,77 +22,23 @@ const skipScratch = missing || (!fs.existsSync(TOOLKITS) && "no e2e toolkit (PAP
 /** A station (the solver station, or the scratchpad on `flow`), the page's server and a browser on it, its Board shown. */
 async function onStation(
   name: string,
-  body: (page: Awaited<ReturnType<typeof connect>>, shot: (name: string) => Promise<void>) => Promise<void>,
+  body: (page: Page, shot: (name: string) => Promise<void>) => Promise<void>,
   on: { bin?: string; flow?: object; env?: Record<string, string>; before?: string; noScope?: boolean } = {},
 ) {
-  const tmp = fs.mkdtempSync(path.join(process.env.SIMPLICIAL_E2E_TMP ?? os.tmpdir(), `simplicial-e2e-${name}-`));
-  const folder = path.join(tmp, "flows"),
-    profile = path.join(tmp, "profile");
+  const tmp = tempDir(name);
+  const folder = path.join(tmp, "flows");
   fs.mkdirSync(folder);
   if (on.flow)
     fs.writeFileSync(
       path.join(folder, "flow.psf"),
       JSON.stringify({ paperboat: 1, station: { name: "scratchpad" }, ...on.flow }),
     );
-  const env = {
-    ...process.env,
-    PAPERBOAT_HOME: path.join(tmp, "home"),
-    PAPERBOAT_ROOT: ROOT,
-    PAPERBOAT_BIN: "/bin/false",
-    ...on.env,
-  };
-  const [station, web, debug] = [port(), port(), port()];
-  const kids: ChildProcess[] = [
-    spawn(on.bin ?? SOLVER, ["--port", String(station)], { cwd: folder, env, stdio: "ignore" }),
-    spawn(ENGINE, ["web", "start", "--port", String(web), "--host", "127.0.0.1", "--folder", folder], {
-      cwd: folder,
-      env,
-      stdio: "ignore",
-    }),
-  ];
-  const [bin, pre] = browser()!;
-  const flatpak = bin === "flatpak" ? [`--filesystem=${tmp}`] : [];
-  kids.push(
-    spawn(
-      bin,
-      [
-        ...pre.slice(0, 1),
-        ...flatpak,
-        ...pre.slice(1),
-        "--headless=new",
-        "--disable-gpu",
-        ...(process.env.CI ? ["--no-sandbox"] : []),
-        `--remote-debugging-port=${debug}`,
-        `--user-data-dir=${profile}`,
-        "--no-first-run",
-        "about:blank",
-      ],
-      { stdio: "ignore" },
-    ),
-  );
-  let page: Awaited<ReturnType<typeof connect>> | undefined;
+  const app = await startApp(tmp, { folder, env: testEnv(tmp, on.env), station: { bin: on.bin ?? SOLVER } });
+  const { page } = app;
   try {
-    page = await connect(debug);
     const { cmd, until, key } = page;
-    const shots = process.env.SIMPLICIAL_E2E_SHOTS;
-    const shot = async (what: string) => {
-      if (!shots) return;
-      const { result } = (await cmd("Page.captureScreenshot", { format: "png" })) as { result?: { data?: string } };
-      fs.mkdirSync(shots, { recursive: true });
-      fs.writeFileSync(path.join(shots, `${what}.png`), Buffer.from(result?.data ?? "", "base64"));
-    };
-    for (let i = 0; i < 80; i++) {
-      try {
-        await fetch(`http://127.0.0.1:${web}/`);
-        break;
-      } catch {
-        await sleep(250);
-      }
-    }
     if (on.before) await cmd("Page.addScriptToEvaluateOnNewDocument", { source: on.before });
-    await cmd("Page.navigate", {
-      url: `http://127.0.0.1:${web}/?station=ws://localhost:${station}${on.flow ? "&open=:flow.psf" : ""}`,
-    });
+    await cmd("Page.navigate", { url: app.url(on.flow ? "flow.psf" : undefined) });
     // the station's starter (a flow of the test's own is waited for next: it may leave Run disabled)
     if (!on.flow)
       await until(
@@ -109,24 +53,13 @@ async function onStation(
       await key("3", "Digit3", 51, 1); // Alt 3: the Board
       await until("the Scope", `document.querySelector(".pg-board .scope")`);
     }
-    await body(page, shot);
+    await body(page, app.shot);
     assert.deepEqual(page.errors, []);
   } finally {
-    await Promise.race([page?.cmd("Browser.close"), sleep(2000)]);
-    page?.close();
-    for (const k of kids) k.kill();
-    await sleep(300);
-    fs.rmSync(path.join("/tmp/paperboat-runtime", `station-${station}.json`), { force: true }); // a station stopped leaves its own (simplicial#97)
-    // a loaded machine's Chromium may still be writing its profile: retry, and never fail a passed test on it (as bar.test.ts)
-    try {
-      fs.rmSync(tmp, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
-    } catch (e) {
-      console.error(`left ${tmp}: ${e}`);
-    }
+    await app.stop();
   }
 }
 
-type Page = Awaited<ReturnType<typeof connect>>;
 const SCOPE = `document.querySelector(".pg-board .scope canvas").toDataURL()`;
 /** The Scope's picture once it stops changing (it redraws on the next frames). */
 async function settled(page: Page) {

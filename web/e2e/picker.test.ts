@@ -6,10 +6,22 @@ import assert from "node:assert/strict";
 import { spawn, spawnSync, type ChildProcess } from "node:child_process";
 import fs from "node:fs";
 import net from "node:net";
-import os from "node:os";
 import path from "node:path";
 import { test } from "node:test";
-import { browser, connect, ENGINE, missing, ROOT, sleep, STATION } from "./harness.ts";
+import {
+  connect,
+  ENGINE,
+  missing,
+  ROOT,
+  sleep,
+  spawnBrowser,
+  spawnServer,
+  spawnStation,
+  STATION,
+  stopAll,
+  tempDir,
+  waitForServer,
+} from "./harness.ts";
 
 /** The ports the picker looks on (51301–51312) that nothing listens on, the last first: the owner's scratchpad may hold
  *  51301. Not one an earlier test here had: its connections wait out TIME-WAIT, which Node's check (SO_REUSEADDR) passes
@@ -78,9 +90,8 @@ const hello = (url: string) =>
  *  "broken": one whose only backend fails, as a podman that can't start does; `example`: the page's server on an example
  *  (a station folder: C++, or the remote test station in python), as `paperboat example open` starts it. */
 async function start(t: string, o: { daemon?: boolean | "broken"; example?: "cpp" | "python" } = {}) {
-  const tmp = fs.mkdtempSync(path.join(process.env.SIMPLICIAL_E2E_TMP ?? os.tmpdir(), `simplicial-e2e-${t}-`));
-  const folder = path.join(tmp, "flows"),
-    profile = path.join(tmp, "profile");
+  const tmp = tempDir(t);
+  const folder = path.join(tmp, "flows");
   fs.mkdirSync(folder);
   fs.writeFileSync(
     path.join(folder, "one.psf"),
@@ -140,7 +151,7 @@ async function start(t: string, o: { daemon?: boolean | "broken"; example?: "cpp
   let station = 0;
   for (const p of await pickerPorts()) {
     had.add(p);
-    const kid = spawn(STATION, ["--port", String(p)], { cwd: folder, env, stdio: "ignore" });
+    const kid = spawnStation(p, folder, env);
     kids.push(kid);
     for (let i = 0; i < 120 && kid.exitCode === null && !(await hello(`ws://127.0.0.1:${p}`)); i++) await sleep(250);
     if (kid.exitCode === null && (await hello(`ws://127.0.0.1:${p}`))) {
@@ -165,42 +176,12 @@ async function start(t: string, o: { daemon?: boolean | "broken"; example?: "cpp
   const [web, debug] = [await freePort(), await freePort()];
   kids.push(
     o.example
-      ? spawn(ENGINE, ["web", "start", "--port", String(web), "--host", "127.0.0.1", "--folder", example], {
-          cwd: example,
-          env: { ...env, PAPERBOAT_EXAMPLE: `simplicial/${path.basename(example)}` },
-          stdio: "ignore",
-        })
-      : spawn(ENGINE, ["web", "start", "--port", String(web), "--host", "127.0.0.1", "--folder", folder], {
-          cwd: folder,
-          env,
-          stdio: "ignore",
-        }),
+      ? spawnServer(web, example, { ...env, PAPERBOAT_EXAMPLE: `simplicial/${path.basename(example)}` })
+      : spawnServer(web, folder, env),
   );
-  const [bin, pre] = browser()!;
-  const flatpak = bin === "flatpak" ? [`--filesystem=${tmp}`] : [];
-  kids.push(
-    spawn(
-      bin,
-      [
-        ...pre.slice(0, 1),
-        ...flatpak,
-        ...pre.slice(1),
-        "--headless=new",
-        "--disable-gpu",
-        ...(process.env.CI ? ["--no-sandbox"] : []),
-        `--remote-debugging-port=${debug}`,
-        `--user-data-dir=${profile}`,
-        "--no-first-run",
-        "about:blank",
-      ],
-      { stdio: "ignore" },
-    ),
-  );
+  kids.push(spawnBrowser(tmp, debug));
   const stop = async (page?: Awaited<ReturnType<typeof connect>>) => {
-    await Promise.race([page?.cmd("Browser.close"), sleep(2000)]);
-    page?.close();
-    for (const k of kids) k.kill();
-    spawnSync("pkill", ["-f", "--", `--user-data-dir=${profile}`]);
+    await stopAll(kids, page);
     spawnSync("pkill", ["-f", "--", `start ${folder}/`]); // a station the page started (Open .pst…), and its host
     spawnSync("pkill", ["-f", "--", `start ${example} `]); // the example's
     for (let i = 0; i < 40 && spawnSync("pgrep", ["-f", "--", `${tmp}/home/.paperboat/stations/`]).status === 0; i++)
@@ -243,17 +224,11 @@ async function start(t: string, o: { daemon?: boolean | "broken"; example?: "cpp
     throw e;
   }
   const base = `http://127.0.0.1:${web}`;
-  let up = false;
-  for (let i = 0; i < 240 && !up; i++) {
-    try {
-      up = (await fetch(`${base}/`)).ok;
-    } catch {
-      await sleep(250);
-    }
-  }
-  if (!up) {
+  try {
+    await waitForServer(web, 60_000);
+  } catch (e) {
     await stop(page);
-    assert.fail(`the page's server on ${web} didn't start`);
+    throw e;
   }
   return { page, base, station, folder, example, env, run, stop: () => stop(page) };
 }

@@ -5,20 +5,17 @@
 // Julix is its socket (server/share.ts): `variables.set` with `source: "julix"` sent to the station. Its names are
 // not ones a Julix of yours is likely to have: every running station hears every Julix on the computer.
 import assert from "node:assert/strict";
-import { spawn, spawnSync, type ChildProcess } from "node:child_process";
 import fs from "node:fs";
-import os from "node:os";
 import path from "node:path";
 import { test } from "node:test";
-import { browser, connect, ENGINE, missing, port, ROOT, sleep, STATION } from "./harness.ts";
+import { missing, sleep, startApp, tempDir, testEnv } from "./harness.ts";
 
 test("bind a param to a flow variable and to Julix's from the variable list; save, reopen, run", {
   skip: missing,
   timeout: 180_000,
 }, async () => {
-  const tmp = fs.mkdtempSync(path.join(process.env.SIMPLICIAL_E2E_TMP ?? os.tmpdir(), "simplicial-e2e-vars-"));
-  const folder = path.join(tmp, "flows"),
-    profile = path.join(tmp, "profile");
+  const tmp = tempDir("vars");
+  const folder = path.join(tmp, "flows");
   fs.mkdirSync(folder);
   const file = path.join(folder, "vars.psf");
   // two Numbers, a Matrix and a Variable, each on a Display (the matrices through a Determinant): a run shows them
@@ -62,47 +59,13 @@ test("bind a param to a flow variable and to Julix's from the variable list; sav
       2,
     )}\n`,
   );
-  const env = {
-    ...process.env,
-    PAPERBOAT_HOME: path.join(tmp, "home"),
-    PAPERBOAT_ROOT: ROOT,
-    PAPERBOAT_BIN: "/bin/false",
-  };
-  const [station, web, debug] = [port(), port(), port()];
-  const kids: ChildProcess[] = [
-    spawn(STATION, ["--port", String(station)], { cwd: folder, env, stdio: "ignore" }),
-    spawn(ENGINE, ["web", "start", "--port", String(web), "--host", "127.0.0.1", "--folder", folder], {
-      cwd: folder,
-      env,
-      stdio: "ignore",
-    }),
-  ];
-  const [bin, pre] = browser()!;
-  const flatpak = bin === "flatpak" ? [`--filesystem=${tmp}`] : [];
-  kids.push(
-    spawn(
-      bin,
-      [
-        ...pre.slice(0, 1),
-        ...flatpak,
-        ...pre.slice(1),
-        "--headless=new",
-        "--disable-gpu",
-        ...(process.env.CI ? ["--no-sandbox"] : []),
-        `--remote-debugging-port=${debug}`,
-        `--user-data-dir=${profile}`,
-        "--no-first-run",
-        "about:blank",
-      ],
-      { stdio: "ignore" },
-    ),
-  );
-  let page: Awaited<ReturnType<typeof connect>> | undefined;
+  const env = testEnv(tmp);
+  const app = await startApp(tmp, { folder, env });
+  const { page, station } = app;
   let julix: WebSocket | undefined;
   try {
-    page = await connect(debug);
     const { cmd, run, until, mouse, key } = page;
-    const open = `http://127.0.0.1:${web}/?station=ws://localhost:${station}&open=:vars.psf`;
+    const open = app.url("vars.psf");
     const flowHead = `document.querySelector(".pg-flow .sum")?.textContent ?? ""`;
     const plate = (id: string) => `document.querySelector('.react-flow__node[data-id="${id}"] .plate')`;
     const field = (id: string, param = "value") =>
@@ -111,14 +74,6 @@ test("bind a param to a flow variable and to Julix's from the variable list; sav
     const hint = (name: string) =>
       `[...document.querySelectorAll(".param-hint")].find((h) => h.querySelector("b").textContent === ${JSON.stringify(name)})`;
     const displays = `[...document.querySelectorAll(".display output")].map((o) => o.textContent.trim()).sort()`;
-    for (let i = 0; i < 80; i++) {
-      try {
-        await fetch(`http://127.0.0.1:${web}/`);
-        break;
-      } catch {
-        await sleep(250);
-      }
-    }
     await cmd("Page.navigate", { url: open });
     await until(
       "the flow to open",
@@ -263,11 +218,6 @@ test("bind a param to a flow variable and to Julix's from the variable list; sav
     assert.deepEqual(page.errors, []);
   } finally {
     julix?.close();
-    await Promise.race([page?.cmd("Browser.close"), sleep(2000)]);
-    page?.close();
-    for (const k of kids) k.kill();
-    spawnSync("pkill", ["-f", "--", `--user-data-dir=${profile}`]);
-    await sleep(500);
-    fs.rmSync(tmp, { recursive: true, force: true });
+    await app.stop();
   }
 });

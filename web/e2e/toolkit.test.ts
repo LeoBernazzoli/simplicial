@@ -2,12 +2,22 @@
 // fails before any build, naming the toolkit, and the wait screen offers one key that installs it; the install itself
 // (a clone and a build) is stood in for: the page's request is checked, and the station is started again by it.
 import assert from "node:assert/strict";
-import { spawn, spawnSync, type ChildProcess } from "node:child_process";
+import { spawnSync } from "node:child_process";
 import fs from "node:fs";
-import os from "node:os";
 import path from "node:path";
 import { test } from "node:test";
-import { browser, connect, ENGINE, missing, port, ROOT, sleep } from "./harness.ts";
+import {
+  ENGINE,
+  missing,
+  port,
+  ROOT,
+  sleep,
+  spawnServer,
+  startApp,
+  tempDir,
+  testEnv,
+  waitForServer,
+} from "./harness.ts";
 
 const TOOLKIT = "meshop"; // in paperboat's toolkits.toml (the registry), optional; a checkout where it is installed skips this test
 const skip = missing || (fs.existsSync(path.join(ROOT, "engine/toolkit", TOOLKIT)) && `${TOOLKIT} is installed here`);
@@ -16,9 +26,8 @@ test("a station that needs a toolkit not installed: its start says so before a b
   skip,
   timeout: 120_000,
 }, async () => {
-  const tmp = fs.mkdtempSync(path.join(process.env.SIMPLICIAL_E2E_TMP ?? os.tmpdir(), "simplicial-e2e-toolkit-"));
+  const tmp = tempDir("toolkit");
   const station = path.join(tmp, "needs-meshop"),
-    profile = path.join(tmp, "profile"),
     run = path.join(tmp, "run");
   fs.mkdirSync(station);
   fs.mkdirSync(run);
@@ -33,14 +42,8 @@ test("a station that needs a toolkit not installed: its start says so before a b
     path.join(station, "CMakeLists.txt"),
     'cmake_minimum_required(VERSION 3.20)\nproject(needs)\nmessage(FATAL_ERROR "The meshop toolkit is not installed")\n',
   );
-  const env = {
-    ...process.env,
-    PAPERBOAT_HOME: path.join(tmp, "home"),
-    PAPERBOAT_RUNTIME_DIR: run,
-    PAPERBOAT_ROOT: ROOT,
-    PAPERBOAT_BIN: "/bin/false",
-  };
-  const [at, web, debug] = [port(), port(), port()];
+  const env = testEnv(tmp, { PAPERBOAT_RUNTIME_DIR: run });
+  const at = port();
 
   // the start, as `paperboat example open` runs it: it fails at once, with the toolkit named, and never runs cmake
   const start = spawnSync(ENGINE, ["start", station, "--port", String(at)], { env, encoding: "utf8", timeout: 60_000 });
@@ -49,36 +52,10 @@ test("a station that needs a toolkit not installed: its start says so before a b
   assert.doesNotMatch(start.stdout + start.stderr, /FATAL_ERROR|configuring|cmake/);
   assert.equal(fs.existsSync(path.join(station, "build")), false, "no build");
 
-  const kids: ChildProcess[] = [
-    spawn(ENGINE, ["web", "start", "--port", String(web), "--host", "127.0.0.1", "--folder", tmp], {
-      cwd: tmp,
-      env,
-      stdio: "ignore",
-    }),
-  ];
-  const [bin, pre] = browser()!;
-  const flatpak = bin === "flatpak" ? [`--filesystem=${tmp}`] : [];
-  kids.push(
-    spawn(
-      bin,
-      [
-        ...pre.slice(0, 1),
-        ...flatpak,
-        ...pre.slice(1),
-        "--headless=new",
-        "--disable-gpu",
-        ...(process.env.CI ? ["--no-sandbox"] : []),
-        `--remote-debugging-port=${debug}`,
-        `--user-data-dir=${profile}`,
-        "--no-first-run",
-        "about:blank",
-      ],
-      { stdio: "ignore" },
-    ),
-  );
-  let page: Awaited<ReturnType<typeof connect>> | undefined;
+  // the page's server, and no station: the page asks for the one on `at`
+  const app = await startApp(tmp, { folder: tmp, env, station: false });
+  const { page, web } = app;
   try {
-    page = await connect(debug);
     const { cmd, run: js, until, click } = page;
     const status = async () =>
       (
@@ -86,14 +63,6 @@ test("a station that needs a toolkit not installed: its start says so before a b
           stations: { port: number; missing?: string[] }[];
         }
       ).stations.find((s) => s.port === at);
-    for (let i = 0; i < 80; i++) {
-      try {
-        await fetch(`http://127.0.0.1:${web}/`);
-        break;
-      } catch {
-        await sleep(250);
-      }
-    }
     assert.deepEqual((await status())?.missing, [TOOLKIT], "the start's status names it");
     // the server's route installs only what a failed start on that port recorded
     const install = (p: number) =>
@@ -164,21 +133,8 @@ test("a station that needs a toolkit not installed: its start says so before a b
     fs.mkdirSync(broken);
     fs.mkdirSync(brokenRun);
     fs.writeFileSync(path.join(broken, "toolkits.toml"), "[[toolkits]\nname = \n");
-    kids.push(
-      spawn(ENGINE, ["web", "start", "--port", String(web2), "--host", "127.0.0.1", "--folder", tmp], {
-        cwd: tmp,
-        env: { ...env, PAPERBOAT_RUNTIME_DIR: brokenRun, PAPERBOAT_DATA_DIR: broken },
-        stdio: "ignore",
-      }),
-    );
-    for (let i = 0; i < 80; i++) {
-      try {
-        await fetch(`http://127.0.0.1:${web2}/`);
-        break;
-      } catch {
-        await sleep(250);
-      }
-    }
+    app.kids.push(spawnServer(web2, tmp, { ...env, PAPERBOAT_RUNTIME_DIR: brokenRun, PAPERBOAT_DATA_DIR: broken }));
+    await waitForServer(web2);
     fs.writeFileSync(
       path.join(brokenRun, "starting-999997.json"),
       JSON.stringify({
@@ -220,7 +176,7 @@ test("a station that needs a toolkit not installed: its start says so before a b
       source: `{ const real = window.fetch; window.asked = [];
       window.fetch = (url, init) => String(url).startsWith("/__paperboat/station/install") ? (window.asked.push(String(url)), Promise.resolve(new Response("{}"))) : real(url, init); }`,
     });
-    await cmd("Page.navigate", { url: `http://127.0.0.1:${web}/?station=ws://localhost:${at}` });
+    await cmd("Page.navigate", { url: `${app.base}/?station=ws://localhost:${at}` });
     await until(
       "the wait screen's reason",
       `document.body.innerText.includes("needs-meshop didn't start") && document.body.innerText.includes("needs the meshop toolkit")`,
@@ -235,11 +191,6 @@ test("a station that needs a toolkit not installed: its start says so before a b
     assert.deepEqual(await js<string[]>(`window.asked`), [`/__paperboat/station/install?port=${at}`]);
     assert.deepEqual(page.errors, []);
   } finally {
-    await Promise.race([page?.cmd("Browser.close"), sleep(2000)]);
-    page?.close();
-    for (const k of kids) k.kill();
-    spawnSync("pkill", ["-f", "--", `--user-data-dir=${profile}`]);
-    await sleep(500);
-    fs.rmSync(tmp, { recursive: true, force: true });
+    await app.stop();
   }
 });

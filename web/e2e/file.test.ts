@@ -3,20 +3,18 @@
 // driven over CDP. Skipped where one is missing: build the engine and the page, and have chromium on PATH, the Flatpak
 // org.chromium.Chromium, or CHROME=<binary>. `npm run e2e` (SIMPLICIAL_BUILD=<engine build folder>, SIMPLICIAL_E2E_TMP=<folder>).
 import assert from "node:assert/strict";
-import { spawn, spawnSync, type ChildProcess } from "node:child_process";
+import { spawnSync } from "node:child_process";
 import fs from "node:fs";
-import os from "node:os";
 import path from "node:path";
 import { test } from "node:test";
-import { browser, connect, ENGINE, missing, port, ROOT, sleep, STATION } from "./harness.ts";
+import { missing, ROOT, sleep, startApp, tempDir, testEnv } from "./harness.ts";
 
 test("open a flow, edit it, save it, reopen it; Manage runtimes…; Open example, its Copy", {
   skip: missing,
   timeout: 180_000,
 }, async () => {
-  const tmp = fs.mkdtempSync(path.join(process.env.SIMPLICIAL_E2E_TMP ?? os.tmpdir(), "simplicial-e2e-"));
-  const folder = path.join(tmp, "flows"),
-    profile = path.join(tmp, "profile");
+  const tmp = tempDir("file");
+  const folder = path.join(tmp, "flows");
   fs.mkdirSync(folder);
   const file = path.join(folder, "loop.psf");
   fs.writeFileSync(
@@ -46,53 +44,16 @@ test("open a flow, edit it, save it, reopen it; Manage runtimes…; Open example
       `  "example copy") echo "$*" > ${copied}; echo '${JSON.stringify({ ...example, path: `${mine}/09-modular-synth-cpp`, session: "s2" })}'; exit 0 ;;\nesac\nexit 1\n`,
     { mode: 0o755 },
   );
-  const env = { ...process.env, PAPERBOAT_HOME: path.join(tmp, "home"), PAPERBOAT_ROOT: ROOT, PAPERBOAT_BIN: cli };
-  const [station, web, debug] = [port(), port(), port()];
-  const kids: ChildProcess[] = [
-    spawn(STATION, ["--port", String(station)], { cwd: folder, env, stdio: "ignore" }),
-    spawn(ENGINE, ["web", "start", "--port", String(web), "--host", "127.0.0.1", "--folder", folder], {
-      cwd: folder,
-      env,
-      stdio: "ignore",
-    }),
-  ];
-  const [bin, pre] = browser()!;
-  const flatpak = bin === "flatpak" ? [`--filesystem=${tmp}`] : [];
-  kids.push(
-    spawn(
-      bin,
-      [
-        ...pre.slice(0, 1),
-        ...flatpak,
-        ...pre.slice(1),
-        "--headless=new",
-        "--disable-gpu",
-        ...(process.env.CI ? ["--no-sandbox"] : []),
-        `--remote-debugging-port=${debug}`,
-        `--user-data-dir=${profile}`,
-        "--no-first-run",
-        "about:blank",
-      ],
-      { stdio: "ignore" },
-    ),
-  );
-  let page: Awaited<ReturnType<typeof connect>> | undefined;
+  const env = testEnv(tmp, { PAPERBOAT_BIN: cli });
+  const app = await startApp(tmp, { folder, env });
+  const { page, station, web } = app;
   try {
-    page = await connect(debug);
     const { cmd, run, until, click, key } = page;
-    const open = `http://127.0.0.1:${web}/?station=ws://localhost:${station}&open=:loop.psf`;
+    const open = app.url("loop.psf");
     const flowHead = `document.querySelector(".pg-flow .sum")?.textContent ?? ""`;
     const length = `document.querySelector('input[aria-label="Run length, s"]')?.value`;
 
     // open: the flow on its station, empty
-    for (let i = 0; i < 80; i++) {
-      try {
-        await fetch(`http://127.0.0.1:${web}/`);
-        break;
-      } catch {
-        await sleep(250);
-      }
-    }
     await cmd("Page.navigate", { url: open });
     await until(
       "the flow to open",
@@ -214,12 +175,7 @@ test("open a flow, edit it, save it, reopen it; Manage runtimes…; Open example
     await until("the done toast", `/Copied to \\S*my work\\/09-modular-synth-cpp/.test(document.body.innerText)`);
     assert.deepEqual(page.errors, []);
   } finally {
-    await Promise.race([page?.cmd("Browser.close"), sleep(2000)]);
-    page?.close();
-    for (const k of kids) k.kill();
-    spawnSync("pkill", ["-f", "--", `--user-data-dir=${profile}`]);
-    await sleep(500);
-    fs.rmSync(tmp, { recursive: true, force: true });
+    await app.stop();
   }
 });
 
@@ -239,9 +195,8 @@ test("an example opened where it is is read-only: no save, no edit, a run writes
   skip: missing,
   timeout: 180_000,
 }, async () => {
-  const tmp = fs.mkdtempSync(path.join(process.env.SIMPLICIAL_E2E_TMP ?? os.tmpdir(), "simplicial-e2e-ro-"));
-  const profile = path.join(tmp, "profile"),
-    home = path.join(tmp, "home"),
+  const tmp = tempDir("ro");
+  const home = path.join(tmp, "home"),
     mine = path.join(tmp, "mine");
   // a paperboat-examples checkout, as `paperboat example open` opens one: golden.py at its top, <group>/<example>/example.toml
   const repo = path.join(tmp, "paperboat-examples"),
@@ -287,38 +242,9 @@ test("an example opened where it is is read-only: no save, no edit, a run writes
   );
   const env: NodeJS.ProcessEnv = { ...process.env, PAPERBOAT_HOME: home, PAPERBOAT_ROOT: ROOT, PAPERBOAT_BIN: cli };
   delete env.PAPERBOAT_EXAMPLES_DIR; // the checkout is found by its markers, as the CLI's sibling one
-  const [station, web, debug] = [port(), port(), port()];
-  const kids: ChildProcess[] = [
-    spawn(STATION, ["--port", String(station)], { cwd: folder, env, stdio: "ignore" }),
-    spawn(ENGINE, ["web", "start", "--port", String(web), "--host", "127.0.0.1", "--folder", folder], {
-      cwd: folder,
-      env,
-      stdio: "ignore",
-    }),
-  ];
-  const [bin, pre] = browser()!;
-  const flatpak = bin === "flatpak" ? [`--filesystem=${tmp}`] : [];
-  kids.push(
-    spawn(
-      bin,
-      [
-        ...pre.slice(0, 1),
-        ...flatpak,
-        ...pre.slice(1),
-        "--headless=new",
-        "--disable-gpu",
-        ...(process.env.CI ? ["--no-sandbox"] : []),
-        `--remote-debugging-port=${debug}`,
-        `--user-data-dir=${profile}`,
-        "--no-first-run",
-        "about:blank",
-      ],
-      { stdio: "ignore" },
-    ),
-  );
-  let page: Awaited<ReturnType<typeof connect>> | undefined;
+  const app = await startApp(tmp, { folder, env });
+  const { page, station, web } = app;
   try {
-    page = await connect(debug);
     const { cmd, run, until, click, key } = page;
     const flowHead = `document.querySelector(".pg-flow .sum")?.textContent ?? ""`;
     const base = `http://127.0.0.1:${web}`;
@@ -428,12 +354,7 @@ test("an example opened where it is is read-only: no save, no edit, a run writes
     );
     assert.deepEqual(page.errors, []);
   } finally {
-    await Promise.race([page?.cmd("Browser.close"), sleep(2000)]);
-    page?.close();
-    for (const k of kids) k.kill();
-    spawnSync("pkill", ["-f", "--", `--user-data-dir=${profile}`]);
-    await sleep(500);
-    fs.rmSync(tmp, { recursive: true, force: true });
+    await app.stop();
   }
 });
 
@@ -441,9 +362,8 @@ test("a window on a server `example open` started (PAPERBOAT_EXAMPLE) has the ba
   skip: missing,
   timeout: 180_000,
 }, async () => {
-  const tmp = fs.mkdtempSync(path.join(process.env.SIMPLICIAL_E2E_TMP ?? os.tmpdir(), "simplicial-e2e-flag-"));
-  const profile = path.join(tmp, "profile"),
-    home = path.join(tmp, "home"),
+  const tmp = tempDir("flag");
+  const home = path.join(tmp, "home"),
     mine = path.join(tmp, "mine");
   // examples wherever the platform keeps them (no markers to guess from): its list's `root` says so (paperboat#85)
   const root = path.join(tmp, "examples"),
@@ -489,38 +409,9 @@ test("a window on a server `example open` started (PAPERBOAT_EXAMPLE) has the ba
     PAPERBOAT_EXAMPLE: example.id,
   };
   delete env.PAPERBOAT_EXAMPLES_DIR;
-  const [station, web, debug] = [port(), port(), port()];
-  const kids: ChildProcess[] = [
-    spawn(STATION, ["--port", String(station)], { cwd: folder, env, stdio: "ignore" }),
-    spawn(ENGINE, ["web", "start", "--port", String(web), "--host", "127.0.0.1", "--folder", folder], {
-      cwd: folder,
-      env,
-      stdio: "ignore",
-    }),
-  ];
-  const [bin, pre] = browser()!;
-  const flatpak = bin === "flatpak" ? [`--filesystem=${tmp}`] : [];
-  kids.push(
-    spawn(
-      bin,
-      [
-        ...pre.slice(0, 1),
-        ...flatpak,
-        ...pre.slice(1),
-        "--headless=new",
-        "--disable-gpu",
-        ...(process.env.CI ? ["--no-sandbox"] : []),
-        `--remote-debugging-port=${debug}`,
-        `--user-data-dir=${profile}`,
-        "--no-first-run",
-        "about:blank",
-      ],
-      { stdio: "ignore" },
-    ),
-  );
-  let page: Awaited<ReturnType<typeof connect>> | undefined;
+  const app = await startApp(tmp, { folder, env });
+  const { page, station, web } = app;
   try {
-    page = await connect(debug);
     const { cmd, run, until, click } = page;
     const base = `http://127.0.0.1:${web}`;
     for (let i = 0; i < 80; i++) {
@@ -571,11 +462,6 @@ test("a window on a server `example open` started (PAPERBOAT_EXAMPLE) has the ba
     assert.deepEqual(snapshot(root), before);
     assert.deepEqual(page.errors, []);
   } finally {
-    await Promise.race([page?.cmd("Browser.close"), sleep(2000)]);
-    page?.close();
-    for (const k of kids) k.kill();
-    spawnSync("pkill", ["-f", "--", `--user-data-dir=${profile}`]);
-    await sleep(500);
-    fs.rmSync(tmp, { recursive: true, force: true });
+    await app.stop();
   }
 });

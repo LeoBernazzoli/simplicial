@@ -3,12 +3,10 @@
 // it and the bar never takes the page past the window; the menus are one Menu key that Alt opens, and an icon-only key
 // names itself in the kit's tooltip. At 1440 px the full bar. SIMPLICIAL_E2E_SHOTS=<folder>: the bar at each width.
 import assert from "node:assert/strict";
-import { spawn, type ChildProcess } from "node:child_process";
 import fs from "node:fs";
-import os from "node:os";
 import path from "node:path";
 import { test } from "node:test";
-import { browser, connect, ENGINE, missing, port, ROOT, sleep, STATION } from "./harness.ts";
+import { missing, sleep, startApp, tempDir, testEnv } from "./harness.ts";
 
 const WINDOW = `window.paperboatWindow = { platform: "linux", minimize() {}, toggleMaximize() {}, close() {}, setZoom() {}, onMaximized(fn) { fn(false); return () => {}; } };`;
 
@@ -26,9 +24,8 @@ test("narrow windows: the bar's keys show their icons only and every one is in t
   skip: missing,
   timeout: 180_000,
 }, async () => {
-  const tmp = fs.mkdtempSync(path.join(process.env.SIMPLICIAL_E2E_TMP ?? os.tmpdir(), "simplicial-e2e-topbar-"));
+  const tmp = tempDir("topbar");
   const folder = path.join(tmp, "pendulum"),
-    profile = path.join(tmp, "profile"),
     home = path.join(tmp, "home");
   fs.mkdirSync(home);
   fs.mkdirSync(folder);
@@ -37,49 +34,12 @@ test("narrow windows: the bar's keys show their icons only and every one is in t
     `${JSON.stringify({ paperboat: 1, station: { name: "scratchpad" }, flow: { nodes: [], edges: [] } })}\n`,
   );
   fs.writeFileSync(path.join(home, "settings.json"), JSON.stringify({ version: 1, theme: "light", scale: 1 }));
-  const env = { ...process.env, HOME: home, PAPERBOAT_HOME: home, PAPERBOAT_ROOT: ROOT, PAPERBOAT_BIN: "/bin/false" };
-  const [station, web, debug] = [port(), port(), port()];
-  const kids: ChildProcess[] = [
-    spawn(STATION, ["--port", String(station)], { cwd: folder, env, stdio: "ignore" }),
-    spawn(ENGINE, ["web", "start", "--port", String(web), "--host", "127.0.0.1", "--folder", folder], {
-      cwd: folder,
-      env,
-      stdio: "ignore",
-    }),
-  ];
-  const [bin, pre] = browser()!;
-  const flatpak = bin === "flatpak" ? [`--filesystem=${tmp}`] : [];
-  kids.push(
-    spawn(
-      bin,
-      [
-        ...pre.slice(0, 1),
-        ...flatpak,
-        ...pre.slice(1),
-        "--headless=new",
-        "--disable-gpu",
-        ...(process.env.CI ? ["--no-sandbox"] : []),
-        `--remote-debugging-port=${debug}`,
-        `--user-data-dir=${profile}`,
-        "--no-first-run",
-        "about:blank",
-      ],
-      { stdio: "ignore" },
-    ),
-  );
-  let page: Awaited<ReturnType<typeof connect>> | undefined;
+  const env = testEnv(tmp, { HOME: home });
+  const app = await startApp(tmp, { folder, env });
+  const { page } = app;
   try {
-    page = await connect(debug);
     const { cmd, run, until, key } = page;
     await cmd("Page.addScriptToEvaluateOnNewDocument", { source: WINDOW });
-    for (let i = 0; i < 80; i++) {
-      try {
-        await fetch(`http://127.0.0.1:${web}/`);
-        break;
-      } catch {
-        await sleep(250);
-      }
-    }
     const size = async (width: number) => {
       await cmd("Emulation.setDeviceMetricsOverride", { width, height: 640, deviceScaleFactor: 1, mobile: false });
       await sleep(900);
@@ -98,7 +58,7 @@ test("narrow windows: the bar's keys show their icons only and every one is in t
 
     await size(1440);
     await cmd("Page.navigate", {
-      url: `http://127.0.0.1:${web}/?station=ws://localhost:${station}&open=:pendulum.psf`,
+      url: app.url("pendulum.psf"),
     });
     await until(
       "the flow and the window keys",
@@ -170,13 +130,6 @@ test("narrow windows: the bar's keys show their icons only and every one is in t
       "Navigator Commander Lookout",
     );
   } finally {
-    page?.close();
-    for (const k of kids) k.kill("SIGKILL");
-    await sleep(300);
-    try {
-      fs.rmSync(tmp, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
-    } catch (e) {
-      console.error(`left ${tmp}: ${e}`);
-    }
+    await app.stop();
   }
 });
