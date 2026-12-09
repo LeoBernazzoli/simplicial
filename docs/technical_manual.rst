@@ -640,6 +640,15 @@ the CLI for all of its starts.
 When either server has changed, the window shows the kit's ``ServerGone`` notice: Simplicial stopped, with Reload
 and Close window. A station or server that sends no id, an older one, is never treated as a different server.
 
+A station host serving for an older engine sends only what that engine's schema accepts. Simplicial 0.3.0's schema
+refuses the hello's ``server``, a toolkit's ``plugin`` and a log's ``msg``, so its ``paperboat check`` would fail the
+smoke test of a station in a newer Paperboat's station host. The host reads, from that engine's
+``protocol/schema/paperboat-0.schema.json``, the properties of each definition that allows no others, by name (a
+message's ``type``, such as ``hello`` or ``log``, and ``ToolkitStatus``), and gives them to ``core::set_schema_keys``
+before ``core::main``. Each message after that leaves out every key its type's definition doesn't list, and each entry
+of its ``toolkits`` every key ``ToolkitStatus`` doesn't; ``type`` always stays, and a definition not given keeps all
+its keys. Given none, every message is sent whole.
+
 The page server's routes
 ------------------------
 

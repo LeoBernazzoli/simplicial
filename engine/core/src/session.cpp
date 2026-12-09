@@ -1,3 +1,4 @@
+#include <algorithm>
 #include <atomic>
 #include <chrono>
 #include <cstdlib>
@@ -5,6 +6,7 @@
 #include <fstream>
 #include <map>
 #include <mutex>
+#include <memory>
 #include <optional>
 #include <thread>
 
@@ -23,6 +25,47 @@
 #endif
 
 namespace paperboat::core {
+
+namespace {
+// set_schema_keys's: read on every emit, so a flag first and the map only when one was given
+std::atomic<bool> g_schema_keys_set{false};
+std::mutex g_schema_keys_mutex;
+std::shared_ptr<const SchemaKeys>& g_schema_keys() {
+  static std::shared_ptr<const SchemaKeys> keys;
+  return keys;
+}
+std::shared_ptr<const SchemaKeys> schema_keys() {
+  if (!g_schema_keys_set.load(std::memory_order_acquire)) return nullptr;
+  std::lock_guard lock(g_schema_keys_mutex);
+  return g_schema_keys();
+}
+// An object with only the keys `name` accepts (all of them when it isn't listed); `type` always stays
+void keep_accepted(json& object, const SchemaKeys& keys, const std::string& name) {
+  const auto accepted = keys.find(name);
+  if (!object.is_object() || accepted == keys.end() || accepted->second.empty()) return;
+  for (auto it = object.begin(); it != object.end();) {
+    if (it.key() != "type" && std::ranges::find(accepted->second, it.key()) == accepted->second.end())
+      it = object.erase(it);
+    else ++it;
+  }
+}
+// A message as the engine the host serves for accepts it: its own keys by its `type`, each of its `toolkits` by
+// ToolkitStatus (a hello's and a toolkits.status's)
+json fit_to_schema(json msg, const SchemaKeys& keys) {
+  if (!msg.is_object()) return msg;
+  keep_accepted(msg, keys, msg.value("type", ""));
+  if (const auto t = msg.find("toolkits"); t != msg.end() && t->is_array())
+    for (auto& entry : *t) keep_accepted(entry, keys, "ToolkitStatus");
+  return msg;
+}
+}  // namespace
+
+void set_schema_keys(SchemaKeys keys) {
+  std::lock_guard lock(g_schema_keys_mutex);
+  const bool any = !keys.empty();
+  g_schema_keys() = any ? std::make_shared<const SchemaKeys>(std::move(keys)) : nullptr;
+  g_schema_keys_set.store(any, std::memory_order_release);
+}
 
 struct Session::State {
   State(std::unique_ptr<Page> p, Send s, Session::Remote r, Session::Live l)
@@ -129,8 +172,11 @@ struct Session::State {
     if (progress && !closed) send(progress->dump());
     progress.reset();
   }
-  void emit(const json& msg) {
+  void emit(const json& given) {
     if (closed) return;
+    std::optional<json> fitted;  // an older engine's schema, when the host gave one (set_schema_keys)
+    if (const auto accepted = schema_keys()) fitted = fit_to_schema(given, *accepted);
+    const json& msg = fitted ? *fitted : given;
     std::lock_guard lock(out);
     Sending mark(sender);
     const std::string type = msg.is_object() ? msg.value("type", "") : "";

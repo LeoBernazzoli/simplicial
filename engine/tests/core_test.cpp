@@ -19,6 +19,8 @@
 #include <thread>
 #include <vector>
 
+#include <unistd.h>
+
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/matchers/catch_matchers_floating_point.hpp>
 #include <catch2/matchers/catch_matchers_string.hpp>
@@ -291,6 +293,87 @@ TEST_CASE("the hello says who the server is: the same id on every connection of 
   CHECK(std::getenv(core::kServerIdEnv) == nullptr);  // nothing this process starts inherits it
   CHECK(core::fresh_server_id().size() == 32);
   CHECK(core::fresh_server_id() != core::fresh_server_id());  // a supervisor's, new for each loop of starts
+}
+
+// paperboat 0.6.0, QA N2: a station host serving for Simplicial 0.3.0 gives the keys its schema accepts, and each message
+// leaves out the rest: the hello's `server`, a toolkit's `plugin`, a log's `msg` (0.3.0 refuses all three)
+TEST_CASE("a host that gives an older engine's schema keys gets messages with only those, toolkits and logs too") {
+  // a checkout with one toolkit installed, its plugin a WebAssembly one
+  namespace fs = std::filesystem;
+  const fs::path root = fs::temp_directory_path() / ("paperboat_schema_keys_" + std::to_string(::getpid()));
+  std::error_code ec;
+  fs::remove_all(root, ec);
+  const auto write = [](const fs::path& f, const std::string& text) {
+    fs::create_directories(f.parent_path());
+    std::ofstream(f) << text;
+  };
+  write(root / "commands.toml", "");
+  write(root / "toolkits.toml",
+        "[[toolkits]]\nname = \"abc\"\nkind = \"optional\"\nrepo = \"" + (root / "no-repo").generic_string() + "\"\n");
+  write(root / "engine" / "toolkit" / "abc" / "toolkit.toml", "name = \"abc\"\n");
+  write(root / "engine" / "toolkit" / "abc" / "lib" / "abc.plugin.wasm", "");
+  struct Env {  // the environment as it was, and no schema keys, however the test ends
+    std::vector<std::pair<std::string, std::optional<std::string>>> saved;
+    void set(const char* name, const std::string& value) {
+      const char* v = std::getenv(name);
+      saved.emplace_back(name, v ? std::optional<std::string>(v) : std::nullopt);
+      setenv(name, value.c_str(), 1);
+    }
+    ~Env() {
+      core::set_schema_keys({});
+      for (auto it = saved.rbegin(); it != saved.rend(); ++it)
+        it->second ? setenv(it->first.c_str(), it->second->c_str(), 1) : unsetenv(it->first.c_str());
+    }
+  } env;
+  env.set("PAPERBOAT_ROOT", root.string());
+  env.set("PAPERBOAT_DATA_DIR", root.string());
+
+  const auto catalog = tk::load_descriptor("domain = \"rig\"\n", rig::registry());
+  const core::Station station{.engine = "test", .catalog = &catalog};
+  const auto talk = [&] {  // the hello, and the log of a toolkit.install with no name
+    std::vector<json> sent;
+    {
+      core::Session session(station, [&](const std::string& text) { receive(sent, text); });
+      session.on_message(json({{"type", "toolkit.install"}}).dump());
+    }
+    REQUIRE(sent.size() >= 2);
+    json log;
+    for (const auto& m : sent)
+      if (m.value("type", "") == "log") log = m;
+    return std::pair{sent.front(), log};
+  };
+  const auto plugin_of = [](const json& hello) {
+    for (const auto& t : hello.value("toolkits", json::array()))
+      if (t.value("name", "") == "abc") return t.value("plugin", std::string("none"));
+    return std::string("no abc");
+  };
+  {
+    const auto [hello, log] = talk();  // no keys given: every key, as before
+    CHECK(hello.contains("server"));
+    CHECK(plugin_of(hello) == "wasm");
+    CHECK(log.contains("msg"));
+  }
+  // Simplicial 0.3.0's schema
+  core::set_schema_keys({
+      {"hello", {"type", "protocol", "engine", "version", "station", "run", "toolkits", "native", "flows", "binary"}},
+      {"ToolkitStatus",
+       {"name", "repo", "description", "installed", "required", "version", "versions", "default", "builtin", "blocks",
+        "packages", "busy"}},
+      {"log", {"type", "level", "text", "node"}},
+  });
+  const auto [hello, log] = talk();
+  core::set_schema_keys({});
+  CHECK(hello["type"] == "hello");
+  CHECK(hello["protocol"] == "paperboat/0");
+  CHECK(hello.contains("run"));
+  CHECK(!hello.contains("server"));
+  CHECK(plugin_of(hello) == "none");  // the toolkit stays, without its plugin
+  CHECK(log["type"] == "log");
+  CHECK(log.contains("text"));
+  CHECK(!log.contains("msg"));
+  CHECK(talk().first.contains("server"));  // an empty map is none
+
+  fs::remove_all(root, ec);
 }
 
 TEST_CASE("a descriptor with no starter graph, or an empty one, opens an empty canvas without an error") {

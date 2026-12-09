@@ -5,6 +5,7 @@
 
 #include <filesystem>
 #include <functional>
+#include <map>
 #include <ostream>
 #include <memory>
 #include <string>
@@ -105,6 +106,15 @@ const std::string& server_id();
 std::string fresh_server_id();
 inline constexpr const char* kServerIdEnv = "PAPERBOAT_SERVER_ID";
 inline constexpr const char* kServerHeader = "X-Paperboat-Server";
+
+// The properties an older engine's protocol schema accepts, by the name of its definition: a message's `type` ("hello",
+// "log", "toolkits.status"…), and "ToolkitStatus" for each entry of a message's `toolkits`. A station host reads them
+// from the schema of the engine it serves for, so its messages pass that engine's smoke test (Simplicial 0.3.0 refuses
+// the hello's `server`, a toolkit's `plugin` and a log's `msg`). Each message a Session sends after this leaves out every
+// key its definition doesn't list; `type` always stays, and a definition not given (or given no keys) keeps them all.
+// Given none, every message is sent whole, as before.
+using SchemaKeys = std::map<std::string, std::vector<std::string>>;
+void set_schema_keys(SchemaKeys keys);
 
 // Remember the process command line so `station.restart` can relaunch the same command.
 void remember_args(int argc, char** argv);
