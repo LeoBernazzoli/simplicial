@@ -1,7 +1,7 @@
 // The Board's side of the Flow: one instrument per monitor block, what feeds it, and what + tap offers.
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { monitorsOf, tapsOf } from "../src/board/boardWiring.ts";
+import { monitorsOf, readoutsOf, tapsOf } from "../src/board/boardWiring.ts";
 import { registerInstrument } from "../src/board/host.ts";
 import { makeNode, makeWire } from "../src/flow/flowModel.ts";
 import type { BlockDef } from "../src/protocol.ts";
@@ -53,4 +53,32 @@ test("every monitor block is an instrument, with its kind, its toolkit's size an
     ["cart.theta"],
     "a tap offers outputs that carry numbers, not step ports",
   );
+});
+
+test("the hidden Board's readouts: the latest number of each one-input monitor, with its unit, four at most", () => {
+  const one = (unit?: string) => ({
+    kind: "display",
+    x: 0,
+    y: 0,
+    inputs: ["in"],
+    sources: { in: { label: "a.y", unit } },
+  });
+  const monitors = {
+    a: one("rad"),
+    b: one(),
+    two: { ...one(), inputs: ["in", "in2"] },
+    none: { kind: "display", x: 0, y: 0 },
+    text: one(),
+    c: one(),
+    d: one(),
+    e: one(),
+  };
+  const latest = { a: 1.5, b: 2, two: 3, none: 4, text: "hi", c: 5, d: 6, e: 7 };
+  assert.deepEqual(readoutsOf(monitors, latest), [
+    ["a", 1.5, "rad"],
+    ["b", 2, undefined],
+    ["c", 5, undefined],
+    ["d", 6, undefined],
+  ]);
+  assert.deepEqual(readoutsOf(monitors, {}), []);
 });

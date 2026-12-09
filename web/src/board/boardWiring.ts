@@ -90,3 +90,17 @@ export function useBoardWiring(
   };
   return { monitors, taps, tap };
 }
+
+/** What the Board's head shows while its drawer is hidden (Commander): the latest number of the first four monitors
+ *  with one input, each with its unit, if its source has one. */
+export const readoutsOf = (
+  monitors: Record<string, Monitor>,
+  latest: Record<string, number | string | number[]>,
+): (readonly [string, number, string | undefined])[] =>
+  Object.keys(monitors)
+    .flatMap((k) => {
+      const v = latest[k],
+        m = monitors[k];
+      return typeof v === "number" && m.inputs?.length === 1 ? [[k, v, m.sources?.[m.inputs[0]]?.unit] as const] : []; // one input: one reading
+    })
+    .slice(0, 4);

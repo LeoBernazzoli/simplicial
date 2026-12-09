@@ -95,7 +95,7 @@ import { useEdgesState, useNodesState, useReactFlow, type FitViewOptions } from 
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import { Board } from "./board/Board.tsx";
 import { useBoardLayout } from "./board/boardLayout.ts";
-import { useBoardWiring } from "./board/boardWiring.ts";
+import { readoutsOf, useBoardWiring } from "./board/boardWiring.ts";
 import { sceneOf, useEngine } from "./engine.ts";
 import { runSpan, thinNote } from "./replay.ts";
 import { useNews } from "./news.ts";
@@ -1545,13 +1545,7 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
 
   // the Board's tabs (the layout's; a strip only with two or more) and its latest readouts (the hidden drawer's head)
   const tabs = [...new Set(layout?.tabs ?? [])];
-  const readouts = Object.keys(monitors)
-    .flatMap((k) => {
-      const v = state.latest[k],
-        m = monitors[k];
-      return typeof v === "number" && m.inputs?.length === 1 ? [[k, v, m.sources?.[m.inputs[0]]?.unit] as const] : []; // one input: one reading
-    })
-    .slice(0, 4);
+  const readouts = readoutsOf(monitors, state.latest);
   // a finished clock run on the timeline: the notch's line scrubs it (ReplayBar.tsx)
   const span =
     !running && state.runDefaults.mode === "clock" && state.run ? runSpan(state.traces, state.sceneHistory) : null;
