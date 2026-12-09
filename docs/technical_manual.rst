@@ -318,8 +318,8 @@ against the WebAssembly SDK. It exports ``paperboat/plugin.h`` (``PB_PLUGIN_ABI 
   builds a test plugin on both and compares them. simplicial-toolkit-optimization's ``wasm/build.sh`` is a full example.
 - **Publishing it.** A release attaches ``<name>.plugin.wasm``, one file for every platform, and the toolkit's
   add-on in its package's index entry pins it as ``plugin = { url, sha256 }`` (`paperboat#483
-  <https://github.com/paperboatlab/paperboat/pull/483>`_; the format is in Paperboat's technical manual, `The package
-  manifest <https://paperboatlab.org/paperboat/dev/technical/packages.html#the-package-manifest>`_). From Paperboat
+  <https://github.com/paperboatlab/paperboat/pull/483>`_; the format is in Paperboat's technical manual, :pb:`The package
+  manifest <paperboat/technical/packages#the-package-manifest>`). From Paperboat
   0.6.0, ``package install`` fetches and checks it and passes it in ``PAPERBOAT_ADDON_PLUGIN`` (below). A
   ``paperboat`` older than 0.6.0 skips an entry with ``plugin`` with a warning, so keep the previous release's entry
   without it: those users install that one and build its native plugin.

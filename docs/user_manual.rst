@@ -221,8 +221,7 @@ is built as a native plugin as above. The Toolkits window and ``simplicial toolk
 build the native one. You can also give a plugin yourself: ``toolkit install <name> --path <dir> --plugin <file>``.
 The install checks that it loads and that its blocks are that toolkit's, keeps it as ``lib/<name>.plugin.wasm`` and
 builds nothing. ``toolkit list --json`` says which plugin each installed toolkit has: ``"plugin": "wasm"`` or
-``"native"``. How the index entry gives the plugin is in Paperboat's technical manual, `The package manifest
-<https://paperboatlab.org/paperboat/dev/technical/packages.html#the-package-manifest>`_.
+``"native"``. How the index entry gives the plugin is in Paperboat's technical manual, :pb:`The package manifest <paperboat/technical/packages#the-package-manifest>`.
 
 The scratchpad and Python and Julia stations run such a toolkit's blocks in WebAssembly, on Wasmtime, with the numbers
 a C++ station's module gives. A C++ station gets the toolkit from its module, as before. optimization's ``nlp`` says
@@ -381,5 +380,5 @@ from the Launcher it doesn't. In Simplicial:
 - **Save…** is greyed with no folder or hub open, and in an example, which is read-only; **Copy** still works.
 
 The capture dialog, the tools and their keys, Retake and the scene file are the same in every Paperboat app:
-`Take and annotate a screenshot <https://paperboatlab.org/paperboat/dev/user/screenshots.html>`_ in Paperboat's user
+:pb:`Take and annotate a screenshot <paperboat/user/screenshots>` in Paperboat's user
 manual.
