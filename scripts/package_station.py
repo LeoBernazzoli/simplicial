@@ -233,12 +233,13 @@ def cmd_toolkits(station_dir: Path) -> dict:
     return {"ok": False, "error": error}
 
 
-def find_module(station_dir: Path, min_abi: int | None = None) -> tuple[Path, dict] | str | None:
+def find_module(station_dir: Path, min_abi: int | None = None, out: Path | None = None) -> tuple[Path, dict] | str | None:
     """The station's module and its PACKAGE.json entry (without sha256), an error, or None when it has none. The first
-    good one of MODULE_PLACES: a stale one at the root (from an unpacked .pst) never hides the one a build just wrote
-    to build-wasm/; with none good, the first one's error."""
+    good one of `out` (where a read-only station's module is built: its folder in the cache) and MODULE_PLACES: a stale
+    one at the root (from an unpacked .pst) never hides the one a build just wrote to build-wasm/; with none good, the
+    first one's error."""
     error = None
-    for rel in MODULE_PLACES:
+    for rel in ([out / MODULE] if out else []) + list(MODULE_PLACES):  # station_dir / an absolute path is that path
         found = check_module(station_dir, rel, min_abi)
         if isinstance(found, tuple):
             return found
@@ -292,15 +293,15 @@ def paperboat_cli() -> str:
     return os.environ.get("PAPERBOAT_BIN") or "paperboat"
 
 
-def build_module(station_dir: Path, who: str = "pack") -> str | None:
+def build_module(station_dir: Path, who: str = "pack", out: Path | None = None) -> str | None:
     """Build a C++ station's module in Paperboat's build image (paperboat#300): `paperboat module build`, which puts
-    station.wasm and station.wasm.json in build-wasm/. What it says as it goes (pulling the image the first time, then
+    station.wasm and station.wasm.json in build-wasm/, or in `out` (--to: a read-only station's, in the cache). What it says as it goes (pulling the image the first time, then
     building) goes to stderr as it comes, so pack's own stdout stays its JSON. None when it built; else why not, with the
     fix: what paperboat said after "paperboat: ". The host needs no compiler or CMake, only podman or docker: without
     either it refuses, and so does pack."""
     cli = paperboat_cli()
     try:
-        proc = subprocess.Popen([cli, "module", "build", str(station_dir)], stdout=subprocess.PIPE,
+        proc = subprocess.Popen([cli, "module", "build", str(station_dir), *(["--to", str(out)] if out else [])], stdout=subprocess.PIPE,
                                 stderr=subprocess.STDOUT, text=True, errors="replace")
     except OSError as e:
         return (f"a C++ station's module is built by Paperboat (paperboat module build), and {cli} can't be run ({e}): "
@@ -323,14 +324,15 @@ def build_module(station_dir: Path, who: str = "pack") -> str | None:
     return None
 
 
-def built_too_old(station_dir: Path, found: tuple[Path, dict] | str | None, min_abi: int) -> tuple[Path, dict] | str | None:
+def built_too_old(station_dir: Path, found: tuple[Path, dict] | str | None, min_abi: int,
+                  out: Path | None = None) -> tuple[Path, dict] | str | None:
     """`found` (find_module's, after `paperboat module build` just ran), unless the module it built is for an ABI older
     than `min_abi`: building again can't help, as this Paperboat's build image builds that ABI (Paperboat 0.4.0's
     image builds ABI 1). Then why, with the fix: a newer Paperboat."""
     if isinstance(found, tuple):
         return found
     try:
-        built = json.loads((station_dir / "build-wasm" / (MODULE + ".json")).read_text(encoding="utf-8"))
+        built = json.loads(((out or station_dir / "build-wasm") / (MODULE + ".json")).read_text(encoding="utf-8"))
     except (OSError, ValueError):
         return found
     abi, image = built.get("abi"), built.get("build_image")
@@ -367,22 +369,24 @@ def paperboat_versions() -> tuple[str, str]:
     return (cli if isinstance(cli, str) else ""), (version if isinstance(version, str) else "")
 
 
-def cmd_module(station_dir: Path, build: bool) -> dict:
+def cmd_module(station_dir: Path, build: bool, out: Path | None = None) -> dict:
     """The module a C++ station starts from in Paperboat's station host (paperboat#301): {"ok", "module" (its path),
     "built" (built now)}, or {"ok": false, "error"}. A current one (its sources, its bytes, ABI 2 or later) is taken as
     it is, so a station whose module is current starts with no podman or docker. A missing or stale one is built once
-    with `paperboat module build` when `build`, which needs podman or docker and says so without them."""
+    with `paperboat module build` when `build`, which needs podman or docker and says so without them. `out`: where it
+    is built and kept instead of build-wasm/, for a station whose folder is read-only (an example a package installed,
+    paperboat's QA of P8, B2); the start gives its folder in the cache."""
     if module_sources(station_dir) is None:
         return {"ok": False, "error": f"{station_dir} has no main.cpp: not a C++ station"}
-    module = find_module(station_dir, HOST_ABI)
+    module = find_module(station_dir, HOST_ABI, out)
     if isinstance(module, tuple):
         return {"ok": True, "module": str(module[0]), "abi": module[1]["abi"], "built": False}
     if not build:
         return {"ok": False, "error": module or f"{station_dir} has no module (build it with: paperboat module build {station_dir})"}
-    error = build_module(station_dir, "start")
+    error = build_module(station_dir, "start", out)
     if error:
         return {"ok": False, "error": error}
-    module = built_too_old(station_dir, find_module(station_dir, HOST_ABI), HOST_ABI)
+    module = built_too_old(station_dir, find_module(station_dir, HOST_ABI, out), HOST_ABI, out)
     if not isinstance(module, tuple):
         return {"ok": False, "error": module or "paperboat module build wrote no build-wasm/station.wasm"}
     return {"ok": True, "module": str(module[0]), "abi": module[1]["abi"], "built": True}
@@ -716,6 +720,8 @@ def main():
     module_p = subparsers.add_parser("module")
     module_p.add_argument("--dir", type=Path, required=True, help="Station directory")
     module_p.add_argument("--build", action="store_true", help="Build a missing or stale module (paperboat module build)")
+    module_p.add_argument("--out", type=Path, default=None,
+                          help="Where its module is built and kept instead of build-wasm/ (a read-only station's)")
 
     toolkits_p = subparsers.add_parser("toolkits")
     toolkits_p.add_argument("--dir", type=Path, required=True, help="Station directory")
@@ -739,7 +745,7 @@ def main():
             sys.exit(1)
         res = cmd_unpack(pkg_file.resolve(), args.dir.resolve(), args.verify)
     elif args.subcommand == "module":
-        res = cmd_module(args.dir.resolve(), args.build)
+        res = cmd_module(args.dir.resolve(), args.build, args.out.resolve() if args.out else None)
     elif args.subcommand == "toolkits":
         res = cmd_toolkits(args.dir.resolve())
     elif args.subcommand == "info":

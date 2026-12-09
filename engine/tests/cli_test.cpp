@@ -18,6 +18,7 @@
 #include <sys/wait.h>
 #include <unistd.h>
 
+#include "paperboat/core/examples.hpp"
 #include "paperboat/core/station_manager.hpp"
 #include "paperboat/core/process.hpp"
 #include "paperboat/toolkit/installer.hpp"
@@ -644,6 +645,8 @@ fs::path fake_paperboat(const fs::path& dir, const std::string& mode, int abi = 
                         "import package_station as p\n"
                         "if sys.argv[1:3] == ['module', 'toolkits']:  # what a module links (paperboat#392): no toolkit here\n"
                         "    print(json.dumps({'toolkits': []})); sys.exit(0)\n"
+                        "if sys.argv[1:3] == ['example', 'list']:  # where examples are: none here\n"
+                        "    print('[]'); sys.exit(0)\n"
                         "if sys.argv[1:3] == ['about', '--json']:\n"
                         "    print(json.dumps({'paperboat': '0.5.0', 'daemon': " << (daemon.empty() ? std::string("None") : "{'version': '" + daemon + "'}") << "})); sys.exit(0)\n"
                         "open(" << nlohmann::json((dir / "calls.txt").string()).dump() << ", 'a').write(' '.join(sys.argv[1:]) + '\\n')\n"
@@ -654,7 +657,8 @@ fs::path fake_paperboat(const fs::path& dir, const std::string& mode, int abi = 
                         "if " << (mode == "no-podman" ? "True" : "False") << ":\n"
                         "    fail(\"a station's module is built in Paperboat's build image, which needs podman or docker, \"\n"
                         "         \"and neither is here: install podman (podman.io), then try again\")\n"
-                        "d = pathlib.Path(sys.argv[3]); out = d / 'build-wasm'; out.mkdir(exist_ok=True)\n"
+                        "d = pathlib.Path(sys.argv[3]); out = pathlib.Path(sys.argv[sys.argv.index('--to') + 1]) if '--to' in sys.argv else d / 'build-wasm'\n"
+                        "out.mkdir(parents=True, exist_ok=True)\n"
                         "if not as_json:\n"
                         "    sys.stderr.write('pulling paperboat-runtime-wasm-build…\\n'); sys.stderr.flush()\n"
                         "    sys.stderr.write(f\"building {d.name}'s module in the build image…\\n\")\n"
@@ -975,6 +979,78 @@ TEST_CASE("a C++ station starts in paperboat-station from its module: a current 
   else ::unsetenv("PAPERBOAT_RUNTIME_DIR");
   if (data) ::setenv("PAPERBOAT_DATA_DIR", data->c_str(), 1);
   else ::unsetenv("PAPERBOAT_DATA_DIR");
+  fs::remove_all(root, ec);
+}
+
+// Paperboat's QA of P8 (B2): an example installed with a package is read-only, and its module was built into its own
+// build-wasm/: "can't make …/build-wasm: Permission denied". A station whose folder can't be written (an example, or a
+// read-only folder) keeps its module where its native build goes, in Simplicial's cache, never in its folder.
+TEST_CASE("a read-only C++ station builds and keeps its module in the cache, not in its folder", "[station]") {
+  const fs::path root = fs::temp_directory_path() / ("pb_module_read_only_" + std::to_string(::getpid()));
+  std::error_code ec;
+  fs::remove_all(root, ec);
+  const fs::path src = root / "opt-01";
+  fs::create_directories(src / "domain");
+  std::ofstream(src / "station.toml") << "[station]\nformat = 0\nname = \"opt-01\"\nversion = \"0.1.0\"\n"
+                                         "language = \"cpp\"\nrun = \"build/opt-01\"\ndescriptor = \"descriptor.toml\"\n";
+  std::ofstream(src / "descriptor.toml") << "domain = \"opt\"\n";
+  std::ofstream(src / "main.cpp") << "int main() {}\n";
+  std::ofstream(src / "domain" / "opt.cpp") << "// opt\n";
+  const auto read_only = [](const fs::path& d) {
+    for (const auto& f : fs::recursive_directory_iterator(d))
+      if (f.is_directory()) fs::permissions(f.path(), fs::perms::owner_write | fs::perms::group_write | fs::perms::others_write, fs::perm_options::remove);
+    fs::permissions(d, fs::perms::owner_write | fs::perms::group_write | fs::perms::others_write, fs::perm_options::remove);
+  };
+  read_only(src);  // as `paperboat package install` leaves an example: dr-xr-xr-x
+  const fs::path tools = root / "bin", host = fake_station_host(root / "host");
+  const fs::path builds = fake_paperboat(tools, "build", 2), refuses = fake_paperboat(root / "no-podman", "no-podman");
+  const auto kept = [](const char* name) -> std::optional<std::string> {
+    const char* v = std::getenv(name);
+    return v ? std::optional<std::string>(v) : std::nullopt;
+  };
+  const auto path = kept("PATH"), runtime = kept("PAPERBOAT_RUNTIME_DIR"), data = kept("PAPERBOAT_DATA_DIR"), home = kept("PAPERBOAT_HOME");
+  ::setenv("PAPERBOAT_RUNTIME_DIR", (root / "run").c_str(), 1);
+  ::setenv("PAPERBOAT_HOME", (root / "home").c_str(), 1);
+  ::setenv("PAPERBOAT_STATION", host.c_str(), 1);
+  fs::create_directories(root / "registry");
+  std::ofstream(root / "registry" / "toolkits.toml") << "";
+  ::setenv("PAPERBOAT_DATA_DIR", (root / "registry").c_str(), 1);
+  const auto start = [&](const fs::path& paperboat) {
+    ::setenv("PAPERBOAT_BIN", paperboat.c_str(), 1);
+    ::setenv("PATH", python_only_path(root / ("path-" + std::to_string(std::rand()))).c_str(), 1);
+    fs::remove(host.parent_path() / "args.txt", ec);
+    core::StationRunOptions opts;
+    opts.port = 18733;
+    const int code = core::StationManager::run_station(src, opts);
+    ::setenv("PATH", path ? path->c_str() : "/usr/bin:/bin", 1);
+    return code;
+  };
+  const fs::path cached = core::examples::scratch(src) / "build-wasm";  // where its native build would go too
+  CHECK_THAT(cached.string(), ContainsSubstring((root / "home").string()));
+
+  // built once, into the cache: the station's own folder is untouched
+  REQUIRE(start(builds) == 0);
+  const auto calls = lines_of(tools / "calls.txt");
+  REQUIRE(calls.size() == 1);
+  CHECK(calls[0] == "module build " + src.string() + " --to " + cached.string());
+  const auto args = lines_of(host.parent_path() / "args.txt");
+  REQUIRE(args.size() >= 4);
+  CHECK(args[1] == (cached / "station.wasm").string());
+  CHECK(args[3] == (src / "descriptor.toml").string());  // its descriptor and files, read where they are
+  CHECK_FALSE(fs::exists(src / "build-wasm"));
+
+  // current in the cache: started as it is, nothing built
+  REQUIRE(start(refuses) == 0);
+  CHECK(lines_of(root / "no-podman" / "calls.txt").empty());
+  CHECK(lines_of(host.parent_path() / "args.txt")[1] == (cached / "station.wasm").string());
+
+  ::unsetenv("PAPERBOAT_BIN");
+  ::unsetenv("PAPERBOAT_STATION");
+  for (const auto& [name, was] : {std::pair{"PAPERBOAT_RUNTIME_DIR", runtime}, {"PAPERBOAT_DATA_DIR", data}, {"PAPERBOAT_HOME", home}})
+    if (was) ::setenv(name, was->c_str(), 1);
+    else ::unsetenv(name);
+  fs::permissions(src, fs::perms::owner_all, fs::perm_options::add);
+  fs::permissions(src / "domain", fs::perms::owner_all, fs::perm_options::add);
   fs::remove_all(root, ec);
 }
 

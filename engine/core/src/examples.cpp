@@ -172,4 +172,12 @@ fs::path build_dir(const fs::path& station_dir) {
   return inside(station_dir) ? scratch(station_dir) / "build" : station_dir / "build";
 }
 
+fs::path module_dir(const fs::path& station_dir) {
+  // its own folder's write bits (not access(): root may write anywhere, and an example stays read-only for it too)
+  std::error_code ec;
+  const auto perms = fs::status(station_dir, ec).permissions();
+  const bool writable = !ec && (perms & fs::perms::owner_write) != fs::perms::none;
+  return !writable || inside(station_dir) ? scratch(station_dir) / "build-wasm" : station_dir / "build-wasm";
+}
+
 }  // namespace paperboat::core::examples

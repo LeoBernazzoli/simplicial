@@ -391,7 +391,11 @@ build wrote beside the module: the ABI it exports (``PB_SYSTEM_ABI``), what buil
 it was built from, and the module's own ``sha256``. A module without one isn't packed. ``build-wasm/`` and ``station.wasm.json`` aren't packed
 themselves; unpacking writes ``station.wasm.json`` back beside the module from ``PACKAGE.json``'s entry (start still
 checks the module's bytes against its ``sha256``), so a ``.pst``'s current module starts in the station host as it is,
-with no podman or docker (paperboat#301). ``PACKAGE.json`` gets:
+with no podman or docker (paperboat#301). A station whose folder can't be written (an example a package installed is
+read-only on disk) or that is an example keeps its module where its native build goes,
+``$PAPERBOAT_HOME/cache/simplicial/examples/<name>-<hash>/build-wasm/`` (``examples::module_dir``): start builds it
+there with ``paperboat module build <station> --to <that folder>`` (``package_station.py module --out``) and finds it
+there next time, so the example opens and runs where it is installed. ``PACKAGE.json`` gets:
 
 .. code-block:: json
 

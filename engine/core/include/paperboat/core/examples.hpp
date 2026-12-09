@@ -45,4 +45,9 @@ std::filesystem::path scratch(const std::filesystem::path& station_dir);
 // A C++ station's build folder: <station>/build, or scratch(<station>)/build for an example.
 std::filesystem::path build_dir(const std::filesystem::path& station_dir);
 
+// Where a C++ station's module (station.wasm, paperboat module build) is built and kept: <station>/build-wasm, or
+// scratch(<station>)/build-wasm for an example or a folder that can't be written (a package's example is read-only on
+// disk, paperboat's QA of P8, B2).
+std::filesystem::path module_dir(const std::filesystem::path& station_dir);
+
 }  // namespace paperboat::core::examples
