@@ -2724,7 +2724,7 @@ TEST_CASE(
   CHECK(run({"library", "list"}).stdout_text == "mytools/tank\n");
   r = run({"library", "install", "mytools", "--path", (tmp / "nowhere").string()});
   CHECK(r.exit_code == 1);
-  CHECK_THAT(r.stderr_text, ContainsSubstring("paperboat library: no folder"));
+  CHECK_THAT(r.stderr_text, ContainsSubstring("simplicial library: no folder"));
   CHECK(run({"library", "uninstall", "mytools"}).exit_code == 0);
   CHECK(run({"library", "list", "--json"}).stdout_text == "[]\n");
   CHECK(run({"library", "uninstall", "mytools"}).exit_code == 1);

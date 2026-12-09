@@ -1,7 +1,7 @@
 // `paperboat new <name> [--cpp | --python] [--dir <path>]`: a minimal station to start from,
 // written from the templates embedded in the binary (templates/, new_templates.cmake).
 
-#include "paperboat_new.hpp"
+#include "new_station.hpp"
 
 #include <algorithm>
 #include <fstream>
@@ -99,7 +99,8 @@ NewResult new_station(const NewOptions& options) {
       return res;
     }
     if (!fs::is_empty(res.dir, ec)) {
-      res.error = res.dir.string() + " is not empty: paperboat new never overwrites files (pick another name or --dir)";
+      res.error =
+          res.dir.string() + " is not empty: simplicial new never overwrites files (pick another name or --dir)";
       return res;
     }
   }
@@ -145,7 +146,7 @@ int cmd_new(const std::vector<std::string_view>& args) {
       where = std::string(args[++i]);
     } else if (a.starts_with("-")) {
       std::cerr << "error: unknown option " << a
-                << " (paperboat new <name> [--cpp | --python | --julia] [--dir <path>])\n";
+                << " (simplicial new <name> [--cpp | --python | --julia] [--dir <path>])\n";
       return 2;
     } else if (opts.name.empty()) {
       opts.name = std::string(a);
@@ -159,7 +160,7 @@ int cmd_new(const std::vector<std::string_view>& args) {
     return 2;
   }
   if (opts.name.empty()) {
-    std::cerr << "error: a name is required: paperboat new <name> [--cpp | --python | --julia] [--dir <path>]\n";
+    std::cerr << "error: a name is required: simplicial new <name> [--cpp | --python | --julia] [--dir <path>]\n";
     return 2;
   }
   // `paperboat new stations/my-station`: the folder, named after its last part.
@@ -189,14 +190,14 @@ int cmd_new(const std::vector<std::string_view>& args) {
   for (const auto& f : res.files) std::cout << "  " << f.generic_string() << '\n';
   std::cout << "\nNext steps:\n  cd " << shell_quote(where) << '\n';
   if (is_cpp) {
-    std::cout << "  paperboat build     compile it (CMake; the first build compiles the engine too)\n";
+    std::cout << "  simplicial build    compile it (CMake; the first build compiles the engine too)\n";
   } else {
     std::cout << "  (nothing to compile: station." << (is_julia ? "jl" : "py") << " runs in a " << opts.language
               << " runtime from paperboatd;\n   packages: paperboat package add " << opts.language
               << " <package>, yours in every folder)\n";
   }
-  std::cout << "  paperboat check     verify it: manifest, catalog, protocol smoke test, golden run\n"
-               "  paperboat run       build if needed, serve it on "
+  std::cout << "  simplicial check    verify it: manifest, catalog, protocol smoke test, golden run\n"
+               "  simplicial run      build if needed, serve it on "
             << url
             << " and open it in Simplicial\n"
                "Then make it yours: add blocks in domain/ (C++) or station.py / station.jl, use them in\n"

@@ -210,10 +210,10 @@ if(PAPERBOAT_SHARED_LIBS)
   target_sources(paperboat_tests PRIVATE plugin_test.cpp)
   target_compile_definitions(paperboat_tests PRIVATE PAPERBOAT_TEST_PLUGINS="${CMAKE_CURRENT_BINARY_DIR}/plugins")
 endif()
-# `paperboat new` (tools/paperboat_new.cpp): only when the tools are built.
-if(TARGET paperboat_new)
+# `paperboat new` (tools/new_station.cpp): only when the tools are built.
+if(TARGET simplicial_new)
   target_sources(paperboat_tests PRIVATE new_test.cpp)
-  target_link_libraries(paperboat_tests PRIVATE paperboat_new)
+  target_link_libraries(paperboat_tests PRIVATE simplicial_new)
 endif()
 if(TARGET simplicial-engine)
   target_compile_definitions(paperboat_tests PRIVATE PAPERBOAT_TEST_CLI="$<TARGET_FILE:simplicial-engine>")

@@ -18,8 +18,13 @@ separate product with its own repository. The word `paperboat` appears in this c
   binaries `paperboat-scratchpad`, `paperboat-catalog` and `paperboat-toolkit`, the page protocol `paperboat/0` and
   the page server's routes under `/__paperboat/`. All of these are Simplicial's code.
 
-The engine's command-line program is `simplicial-engine` (source `engine/tools/paperboat_cli.cpp`), and users reach it
-as `simplicial <command>` through `bin/simplicial`.
+The C++ names are the station SDK's: toolkits, C++ stations and Articula's generator compile against the `paperboat::`
+namespaces, the `<paperboat/...>` headers, `find_package(Paperboat)` and the `paperboat::` targets, so renaming them
+needs a compatibility path for those (paperboat#475).
+
+The engine's command-line program is `simplicial-engine` (source `engine/tools/simplicial_engine.cpp`), and users reach it
+as `simplicial <command>` through `bin/simplicial`; its help and messages say so. Paperboat's CLI also runs the commands
+`commands.toml` lists (`paperboat run pendulum` runs `bin/simplicial run pendulum`).
 
 ## Folders
 
@@ -158,7 +163,7 @@ on conditions: the page's `until` and `settled` (nothing moving), and `waitFor` 
 | The descriptor format | `engine/toolkit/src/descriptor.cpp`, and [Stations](docs/stations.rst) |
 | A page server route | its line in the route table (`hub_routes()` in `engine/core/src/web/hub_routes.cpp`, or `serve_files` in `page_server.cpp`: path, exact or prefix, guard, handler), the handler in the subject's `*_routes.cpp`, `hubs.cpp`, `workspace.cpp`; the page's client in `web/src/hubs.ts` |
 | Julia and Python stations | `engine/core/src/remote.cpp`; tests in `engine/tests/remote_test.cpp` and `engine/tests/remote-stations/` |
-| A `simplicial` command | `commands.toml` (what users see), `bin/simplicial`, `engine/tools/paperboat_cli.cpp` |
+| A `simplicial` command | `commands.toml` (what users see), `bin/simplicial`, `engine/tools/simplicial_engine.cpp` |
 | A menu item or shortcut | `web/src/menus.ts`, then `npm run docs:export` (the docs list the keys) |
 | A message the user sees | `web/src/messages.ts`, then `npm run docs:export`, which also writes the engine's `said.hpp` |
 | The Flow canvas, Board or Station page | `web/src/flow/`, `web/src/board/`, `web/src/station/` |

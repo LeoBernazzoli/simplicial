@@ -16,7 +16,7 @@
 #include "paperboat/toolkit/descriptor.hpp"
 #include "paperboat/toolkit/platform.hpp"
 #include "paperboat/toolkit/registry.hpp"
-#include "paperboat_new.hpp"
+#include "new_station.hpp"
 
 using Catch::Matchers::ContainsSubstring;
 namespace core = paperboat::core;
@@ -218,8 +218,8 @@ TEST_CASE("paperboat new on the command line: flags, next steps, a path as the n
   const auto made = ProcessRunner::run_sync({bin.string(), "new", "demo", "--python"}, parent.path);
   CHECK(made.exit_code == 0);
   CHECK_THAT(made.stdout_text, ContainsSubstring("Next steps"));
-  CHECK_THAT(made.stdout_text, ContainsSubstring("paperboat check"));
-  CHECK_THAT(made.stdout_text, ContainsSubstring("paperboat run"));
+  CHECK_THAT(made.stdout_text, ContainsSubstring("simplicial check"));
+  CHECK_THAT(made.stdout_text, ContainsSubstring("simplicial run"));
   CHECK(core::StationManager::load_manifest(parent.path / "demo").name == "demo");
   CHECK(ProcessRunner::run_sync({bin.string(), "new", "demo"}, parent.path).exit_code == 1);  // not empty now
 

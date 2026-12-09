@@ -48,7 +48,7 @@
 #ifdef PAPERBOAT_HAS_CONTROL
 #include "paperboat/toolkit/control.hpp"
 #endif
-#include "paperboat_new.hpp"
+#include "new_station.hpp"
 #include "paperboat_tui.hpp"
 
 namespace {
@@ -90,10 +90,10 @@ const tk::Registry& full_registry() {
 bool launch_console(const std::vector<std::string>& args);
 
 void print_help() {
-  std::cout << R"(paperboat - Unified Paperboat command-line tool
+  std::cout << R"(simplicial - Simplicial's engine: stations, flows, toolkits and the page server
 
 Usage:
-  paperboat <command> [arguments...]
+  simplicial <command> [arguments...]
 
 Start and stop (Paperboat and stations):
   start [station] [options]  Without a target: Paperboat (web UI on port 30471) and,
@@ -203,7 +203,7 @@ int cmd_start(const std::vector<std::string_view>& args);
 int cmd_deps(const std::vector<std::string_view>& args) {
   std::string_view verb = args.empty() ? "" : args[0];
   if (verb != "install") {
-    std::cerr << "error: usage: paperboat deps install [path]\n";
+    std::cerr << "error: usage: simplicial deps install [path]\n";
     return 2;
   }
   std::string path;
@@ -314,12 +314,12 @@ int cmd_optimize(const std::vector<std::string_view>& args) {
     } else if (!arg.starts_with("-") && path.empty()) {
       path = std::string(arg);
     } else {
-      std::cerr << "error: usage: paperboat optimize <problem.json> [--json] [--grid N]\n";
+      std::cerr << "error: usage: simplicial optimize <problem.json> [--json] [--grid N]\n";
       return 2;
     }
   }
   if (path.empty()) {
-    std::cerr << "error: usage: paperboat optimize <problem.json> [--json] [--grid N]\n";
+    std::cerr << "error: usage: simplicial optimize <problem.json> [--json] [--grid N]\n";
     return 2;
   }
 
@@ -492,7 +492,8 @@ int cmd_optimize(const std::vector<std::string_view>& args) {
 // `host <dir> [options]`: a Julia or Python station's process (remote.cpp), as run_station starts it.
 int cmd_host(const std::vector<std::string_view>& args) {
   if (args.empty() || args[0].starts_with("-")) {
-    std::cerr << "error: usage: paperboat host <station folder> [--port N] [--run] [--catalog] [--psf P] [--var k=v]\n";
+    std::cerr
+        << "error: usage: simplicial host <station folder> [--port N] [--run] [--catalog] [--psf P] [--var k=v]\n";
     return 2;
   }
   std::vector<std::string> owned = {platform::exe_path().string()};
@@ -609,7 +610,7 @@ int cmd_open(const std::vector<std::string_view>& args) {
 
   if (file_path.empty()) {
     std::cerr
-        << "usage: paperboat open <file.psf|file.paperboat.json> [--run] [--port <port>] [--no-build] [--record <dir>]\n";
+        << "usage: simplicial open <file.psf|file.paperboat.json> [--run] [--port <port>] [--no-build] [--record <dir>]\n";
     return 2;
   }
 
@@ -864,7 +865,7 @@ int cmd_list(const std::vector<std::string_view>& args) {
   }
 
   if (items.empty()) {
-    std::cout << "Nothing is running. `paperboat start` starts Paperboat; `paperboat start <station>` a station.\n";
+    std::cout << "Nothing is running. `simplicial start` starts Paperboat; `simplicial start <station>` a station.\n";
     return 0;
   }
 
@@ -896,7 +897,7 @@ int cmd_status(const std::vector<std::string_view>& args) {
   if (list.empty()) {
     std::cout << (target.empty() ? "No station is starting or running."
                                  : "No station \"" + target + "\" is starting or running.")
-              << " `paperboat start <station>` starts one.\n";
+              << " `simplicial start <station>` starts one.\n";
     return 0;
   }
   std::cout << std::left << std::setw(10) << "STATE" << std::setw(11) << "STAGE" << std::setw(7) << "PORT"
@@ -957,7 +958,7 @@ int cmd_start(const std::vector<std::string_view>& args) {
   std::error_code ec;
   if (!fs::exists(target, ec) && !fs::exists(core::StationManager::resolve_station_dir(target), ec)) {
     std::cerr << "error: \"" << target << "\" is not a station\n"
-              << "  stations: `paperboat stations` (or a folder or .pst)\n";
+              << "  stations: `simplicial stations` (or a folder or .pst)\n";
     return 1;
   }
   return cmd_run(args);
@@ -965,7 +966,7 @@ int cmd_start(const std::vector<std::string_view>& args) {
 
 int cmd_web(const std::vector<std::string_view>& args) {
   if (args.empty()) {
-    std::cerr << "usage: paperboat web <start|stop|restart|build> [options]\n";
+    std::cerr << "usage: simplicial web <start|stop|restart|build> [options]\n";
     return 2;
   }
   auto sub = args[0];
@@ -1005,7 +1006,7 @@ int cmd_web(const std::vector<std::string_view>& args) {
 int cmd_toolkit(const std::vector<std::string_view>& args) {
   if (args.empty()) {
     launch_console({"toolkit"});  // the toolkit manager; returns only when the console can't open
-    std::cerr << "usage: paperboat toolkit <list|install|update|uninstall|versions> [args...]\n";
+    std::cerr << "usage: simplicial toolkit <list|install|update|uninstall|versions> [args...]\n";
     return 2;
   }
   auto sub = args[0];
@@ -1034,7 +1035,7 @@ int cmd_toolkit(const std::vector<std::string_view>& args) {
     if (!name.empty()) {
       auto res = tk::inspect_toolkit(name, full_registry());
       if (!res.found) {
-        std::cerr << "paperboat toolkit: unknown toolkit or package \"" << name << "\"\n";
+        std::cerr << "simplicial toolkit: unknown toolkit or package \"" << name << "\"\n";
         return 1;
       }
       if (json_out) {
@@ -1060,7 +1061,7 @@ int cmd_toolkit(const std::vector<std::string_view>& args) {
 
   if (sub == "versions") {
     if (name.empty()) {
-      std::cerr << "error: toolkit name required (e.g. `paperboat toolkit versions opencv`)\n";
+      std::cerr << "error: toolkit name required (e.g. `simplicial toolkit versions opencv`)\n";
       return 2;
     }
     auto vers = tk::list_toolkit_versions(name);
@@ -1106,7 +1107,7 @@ int cmd_toolkit(const std::vector<std::string_view>& args) {
   }
 
   if (!res.ok) {
-    std::cerr << "paperboat toolkit: " << res.message << '\n';
+    std::cerr << "simplicial toolkit: " << res.message << '\n';
     return 1;
   }
   return 0;
@@ -1144,7 +1145,7 @@ int cmd_library(const std::vector<std::string_view>& args) {
     return 2;
   }
   if (!why.empty()) {
-    std::cerr << "paperboat library: " << why << '\n';
+    std::cerr << "simplicial library: " << why << '\n';
     return 1;
   }
   if (sub == "install") {
@@ -1174,13 +1175,13 @@ int cmd_update(const std::vector<std::string_view>& args) {
     if (a == "--check") check_only = true;
     else if (a == "--no-build") build = false;
     else {
-      std::cerr << "usage: paperboat update [--check] [--no-build]\n";
+      std::cerr << "usage: simplicial update [--check] [--no-build]\n";
       return 2;
     }
   }
   const fs::path root = tk::find_repo_root();
   if (root.empty()) {
-    std::cerr << "paperboat update: needs a git checkout of paperboat (no engine root found from here)\n";
+    std::cerr << "simplicial update: needs a git checkout of simplicial (no engine root found from here)\n";
     return 1;
   }
   const auto log = [](std::string_view level, std::string_view text) {
@@ -1260,7 +1261,7 @@ int cmd_update(const std::vector<std::string_view>& args) {
     if (check_only) continue;
     const tk::HostBuild host{.source_dir = {}, .build_dir = {}, .skip_rebuild = !build};
     if (const auto r = tk::install_toolkit(t.name, {}, root, host, log); !r.ok) {
-      std::cerr << "paperboat update: " << r.message << '\n';
+      std::cerr << "simplicial update: " << r.message << '\n';
       ++failed;
     } else {
       pulled = true;
@@ -1434,7 +1435,7 @@ int cmd_pack(const std::vector<std::string_view>& args) {
   if (res.deps == "lockfile") {
     std::cout << "     dependencies: lockfile only, environments not bundled (--bundle-deps adds them)\n";
   } else if (res.deps == "bundled") {
-    std::cout << "     dependencies: bundled (wheels/ or .julia/) for an offline `paperboat deps install`\n";
+    std::cout << "     dependencies: bundled (wheels/ or .julia/) for an offline `simplicial deps install`\n";
   }
   return 0;
 }
@@ -1456,7 +1457,7 @@ int cmd_unpack(const std::vector<std::string_view>& args) {
   }
 
   if (archive.empty()) {
-    std::cerr << "error: package archive path required (e.g. `paperboat unpack my-station-0.1.0.pst`)\n";
+    std::cerr << "error: package archive path required (e.g. `simplicial unpack my-station-0.1.0.pst`)\n";
     return 2;
   }
 
@@ -1638,7 +1639,7 @@ int cmd_commands(const std::vector<std::string_view>& args) {
 
 int cmd_top(const std::vector<std::string_view>&) {
   launch_console({"top"});
-  std::cerr << "paperboat top needs Paperboat CLI on a terminal (npm run build:cli); `paperboat list` "
+  std::cerr << "simplicial top needs Paperboat CLI on a terminal (npm run build:cli); `simplicial list` "
                "shows the same stations\n";
   return 2;
 }
@@ -1682,7 +1683,7 @@ int cmd_launcher(const std::vector<std::string_view>& args) {
       if (core::ProcessRunner::run_detached(argv, dev_app, {{"PAPERBOAT_BIN", exe.string()}}) > 0) return 0;
     }
   }
-  std::cerr << "paperboat launcher: Paperboat Launcher desktop app is not installed\n"
+  std::cerr << "simplicial launcher: Paperboat Launcher desktop app is not installed\n"
                "  install the Paperboat Launcher package (.rpm, .deb, .dmg, .msi), or in a checkout run:\n"
                "  npm run electron -w @paperboat/launcher\n";
   return 1;
@@ -1874,7 +1875,7 @@ int main(int argc, char** argv) {
 
   if (const Command command = find_command(cmd)) return command(rest);
 
-  std::cerr << "paperboat: unknown command \"" << cmd << "\"\n";
-  std::cerr << "Run 'paperboat --help' for usage.\n";
+  std::cerr << "simplicial: unknown command \"" << cmd << "\"\n";
+  std::cerr << "Run 'simplicial help' for usage.\n";
   return 2;
 }

@@ -1618,7 +1618,7 @@ int StationManager::run_station(const fs::path& path_or_domain, const StationRun
 bool StationManager::stop_station(const std::string& target, bool all) {
   auto list = list_running_stations();
   if (list.empty()) {
-    std::cout << "No active paperboat stations found.\n";
+    std::cout << "No stations running.\n";
     return true;
   }
 
