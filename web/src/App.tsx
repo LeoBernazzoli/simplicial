@@ -100,7 +100,7 @@ import { HELP, docsAt, failed as failure, news, openDocs, toast } from "./docs.t
 import type { MessageId, Values } from "./messages.ts";
 import { addableBlocks, blockItems, searchItems } from "./searchItems.ts";
 import { StationPicker, useStations } from "./StationPicker.tsx";
-import { bindable, liveOf, renameRef, sourceLabel } from "./variableEdits.ts";
+import { bindable, liveOf, renameRef } from "./variableEdits.ts";
 import { Variables } from "./Variables.tsx";
 import { StationPage } from "./station/StationPage.tsx";
 import { openStation, remember } from "./stations.ts";
@@ -113,33 +113,15 @@ import { BlockLibrary } from "./flow/BlockLibrary.tsx";
 import { subsystemCards, type SubsystemCard } from "./flow/librarySearch.ts";
 import { toFlow, toGraph } from "./flow/flowGraph.ts";
 import { MaskDialog } from "./flow/MaskDialog.tsx";
-import { buildPss, neededToolkits, outsideRefs, parsePss, pssFrom, resolveMasks } from "./flow/pss.ts";
+import { resolveMasks } from "./flow/pss.ts";
 import { MakePackage } from "./MakePackage.tsx";
 import { MAKE_LABEL, MAKE_WHY, makeItem } from "./make.ts";
-import {
-  collapseLinks,
-  expandLink,
-  linkGroup,
-  relinked,
-  resolveLinks,
-  sha256,
-  type LinkNote,
-} from "./flow/pssLinks.ts";
-import { fromGraph } from "./flow/flowGraph.ts";
+import { collapseLinks } from "./flow/pssLinks.ts";
 import { canArrangeFlow } from "./flow/flowLayout.ts";
-import { freeId, isBlock, type FlowNode, type Wire } from "./flow/flowModel.ts";
+import { isBlock, type FlowNode, type Wire } from "./flow/flowModel.ts";
 import { isPortType } from "./flow/portBlocks.ts";
 import { fileItems, MENUS, NO_STATION, PAGES, PANES, registry, type Mode, type Page, type Pane } from "./menus.ts";
-import {
-  besidePath,
-  buildProject,
-  diff,
-  mergeOverrides,
-  opened as onStarter,
-  relPath,
-  stationOf,
-  type Misfit,
-} from "./project.ts";
+import { buildProject, diff, mergeOverrides, opened as onStarter, relPath, stationOf, type Misfit } from "./project.ts";
 import { useProject } from "./projectSession.ts";
 import { SettingsWindow } from "./SettingsWindow.tsx";
 import { RunNotch } from "./RunNotch.tsx";
@@ -162,8 +144,6 @@ import {
   openInMalachite,
   readFlow,
   rootOf,
-  writePss,
-  pssFiles,
   settingsIO,
   type Served,
   setWorkspace,
@@ -195,7 +175,7 @@ import {
   versionNote,
   type Note,
 } from "./stationLink.ts";
-import type { Graph, RunSettings, StationFlow, StationFlow0, StationRef, SubsystemFile } from "./protocol.ts";
+import type { RunSettings, StationFlow, StationFlow0, StationRef } from "./protocol.ts";
 import type { Dialog as PageDialog } from "./state/dialogs.ts";
 import { drawersOf } from "./state/layout.ts";
 import { MODE_KEYS, PANE_NAME, rowOf, sketch } from "./windowLayout.ts";
@@ -207,6 +187,7 @@ import { useStationStart } from "./stationStart.ts";
 import { useExampleOffer } from "./exampleOffer.ts";
 import { usePageKeys } from "./pageKeys.ts";
 import { useFileNeeds } from "./fileNeeds.tsx";
+import { useSubsystemFiles } from "./flow/subsystemFiles.tsx";
 import { useLayout, usePage, useWorkflow } from "./state/page.tsx";
 
 /** What the address asks for (stationLink.ts): the station, a flow to open on it (`?open=`), or the flow without one. */
@@ -280,8 +261,6 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
     if (library) void listSubsystems().then((s) => setShelf(subsystemCards(s)));
   }, [library]);
   const [maskOf, setMaskOf] = useState<string | null>(null); // the group whose parameters (mask) are shown
-  const locating = useRef<string | null>(null); // the linked group whose .pss the picker finds (else it places one)
-  const pssInput = useRef<HTMLInputElement>(null); // a .pss from elsewhere (no hub or folder): placed as a copy
   const [sview, setSview] = useState<"3d" | "graph">("3d");
   const [floor, setFloor] = useState<boolean | null>(null); // the user's grid choice wins over the station's view.grid
   const [tab, setTab] = useState("");
@@ -1074,56 +1053,12 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
       variables: state.variables,
     });
   };
-  /** Save as .pss (#235): group `id` as a subsystem file at `path` beside the flow, or what inside comes from outside it. */
-  const savePss = async (id: string, path: string) => {
-    const root = file && rootOf(file);
-    if (!root) throw new Error("Save the flow first: a .pss is written beside it");
-    const at = besidePath(file.path, path);
-    if (!at) throw new Error(`${path} is outside the hub or folder`);
-    const cut = pssFrom(toFlow(nodes, edges, state.loaded?.flow), id);
-    // a subsystem it holds by link stays a link, from the new file's place
-    const parts = { ...cut, flow: relinked(cut.flow, file.path, at) };
-    const ownVars = new Set(state.starter.variables.map((v) => v.name));
-    const known = [
-      ...live.map((v) => ({ name: v.name, from: sourceLabel(state.remoteSource || state.pageSource) })),
-      ...state.variables.map((v) => ({ name: v.name, from: ownVars.has(v.name) ? "the station" : "the flow" })),
-    ];
-    const outside = outsideRefs(
-      parts.flow,
-      parts.params ?? [],
-      known,
-      (t) => !!state.blocks.find((b) => b.type === t)?.linked,
-    );
-    if (outside.length) return outside;
-    const { toolkits, unknown } = neededToolkits(
-      parts.flow.nodes.map((n) => n.type),
-      state.blocks,
-      state.toolkits,
-    );
-    if (unknown.length)
-      throw new Error(
-        `this station has no ${unknown.join(", ")}, so the toolkit ${unknown.length > 1 ? "they need" : "it needs"} can't be recorded: install it, or take ${unknown.length > 1 ? "them" : "it"} out`,
-      );
-    const pss = buildPss({ ...parts, name: stem(at), toolkits });
-    const text = JSON.stringify(pss, null, 2);
-    await writePss(root, at, pss);
-    // from now on the group is linked to it: its inside is the file's
-    const linked = linkGroup(toFlow(nodes, edges, state.loaded?.flow), id, pss, {
-      path: relPath(file.path, at),
-      name: pss.name,
-      sha256: await sha256(text),
-    });
-    // read back as an opened flow reads it, so a link it holds shows its inside again
-    show((await resolveLinks(linked, file.path, pssFiles(root)).catch(() => ({ graph: linked }))).graph);
-    notes.show(toast("simplicial.msg.subsystem-saved", { name: baseName(at) }));
-    return [];
-  };
-  /** The canvas as `g` (a flow's places on the whole canvas). */
-  const show = (g: Graph) => {
-    const r = fromGraph(g, state.blocks);
-    setNodes(r.nodes);
-    setEdges(r.edges);
-  };
+  // Julix's live variables: a param can be bound to the flow's variables, then the live ones they don't hide (the
+  // station resolves them so)
+  const live = useMemo(
+    () => liveOf(state.remoteVariables, state.pageVariables),
+    [state.remoteVariables, state.pageVariables],
+  );
   // what a .pss on the canvas needs and you haven't: the notices at the top of the bay (fileNeeds.tsx)
   const { check: checkFile, notices: needsNotices } = useFileNeeds({
     toolkits: state.toolkits,
@@ -1133,129 +1068,29 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
     showConsole: () => open("console"),
     failed,
   });
-  /** A flow's links read from the workspace: what opening found, said; the toolkits each file needs, checked. */
-  const openLinks = async (g: Graph, root: Root, at: string) => {
-    const r = await resolveLinks(g, at, pssFiles(root)).catch((e) => {
-      failed("simplicial.msg.subsystems-unreadable", e);
-      return null;
-    });
-    if (!r) return g;
-    for (const n of r.notes) say(n, r.graph);
-    return r.graph;
-  };
-  const say = (n: LinkNote, g: Graph) => {
-    const name = baseName(n.path);
-    if (n.kind === "missing") return notes.show(toast("simplicial.msg.subsystem-missing", { name, why: n.why }));
-    if (n.kind === "moved") notes.show(toast("simplicial.msg.subsystem-moved", { name, path: n.path, was: n.from }));
-    if (n.kind === "changed") {
-      const names = new Set((n.file.params ?? []).map((p) => p.name));
-      const stale = Object.keys(g.groups?.find((x) => x.id === n.group)?.values ?? {}).filter((k) => !names.has(k));
-      notes.show(
-        toast("simplicial.msg.subsystem-changed", {
-          name,
-          kept: stale.length ? ` Kept, though it no longer has them: ${stale.join(", ")}.` : "",
-        }),
-      );
-    }
-    void checkFile(name, n.file);
-  };
-  /** Place a .pss (Edit › Place a subsystem file…): from the hub or folder, linked; else a file from elsewhere, as a copy. */
-  const placePss = () => {
-    locating.current = null;
-    if (file && rootOf(file)) return setFilePick("pss");
-    pssInput.current?.click();
-  };
-  /** The picked .pss: a new linked group in the middle of the view, on the open level; or the one being located. */
-  const pickedPss = async (path: string) => {
-    setFilePick(null);
-    const root = file && rootOf(file);
-    if (!root || !file) return;
-    try {
-      const g = toFlow(nodes, edges, state.loaded?.flow);
-      const id = locating.current;
-      if (id) {
-        locating.current = null;
-        const r = await resolveLinks(
-          {
-            ...g,
-            groups: g.groups?.map((x) => (x.id === id ? { ...x, source: { path: relPath(file.path, path) } } : x)),
-          },
-          file.path,
-          pssFiles(root),
-        );
-        r.notes.filter((n) => n.group === id).forEach((n) => say(n, r.graph));
-        return show(r.graph);
-      }
-      const text = await pssFiles(root).read(path);
-      const f = parsePss(text);
-      const gid = freeId(f.kind, nodes);
-      const at = screenToFlowPosition({ x: window.innerWidth / 2, y: window.innerHeight / 2 });
-      const placed: Graph = {
-        ...g,
-        groups: [
-          ...(g.groups ?? []),
-          {
-            id: gid,
-            kind: f.kind,
-            nodes: [],
-            pos: [Math.round(at.x), Math.round(at.y)],
-            ...(level ? { parent: level } : {}),
-            source: {
-              path: relPath(file.path, path),
-              name: f.name,
-              ...(f.version ? { version: f.version } : {}),
-              sha256: await sha256(text),
-            },
-          },
-        ],
-      };
-      const r = await resolveLinks(placed, file.path, pssFiles(root));
-      r.notes.filter((n) => n.group !== gid || n.kind !== "ok").forEach((n) => say(n, r.graph));
-      void checkFile(baseName(path), f);
-      show(r.graph);
-    } catch (e) {
-      failed("simplicial.msg.not-placed", e, { name: baseName(path) });
-    }
-  };
-  /** A .pss placed as a copy, its inside in a new group in the middle of the view (nothing to link it to). */
-  const placeCopy = (f: SubsystemFile, name: string, why: string) => {
-    const gid = freeId(f.kind, nodes);
-    const at = screenToFlowPosition({ x: window.innerWidth / 2, y: window.innerHeight / 2 });
-    const g = toFlow(nodes, edges, state.loaded?.flow);
-    show(
-      expandLink(
-        {
-          ...g,
-          groups: [
-            ...(g.groups ?? []),
-            {
-              id: gid,
-              kind: f.kind,
-              nodes: [],
-              pos: [Math.round(at.x), Math.round(at.y)],
-              ...(level ? { parent: level } : {}),
-            },
-          ],
-        },
-        gid,
-        f,
-      ),
-    );
-    void checkFile(name, f);
-    notes.show(toast("simplicial.msg.subsystem-placed", { name, why }));
-  };
-  /** A .pss from outside any hub or folder. */
-  const copyPss = async (picked: File) => {
-    try {
-      placeCopy(
-        parsePss(await picked.text()),
-        picked.name,
-        "It isn't in a hub or folder with this flow, so it isn't linked",
-      );
-    } catch (e) {
-      failed("simplicial.msg.not-placed", e, { name: picked.name });
-    }
-  };
+  // the subsystem files the Flow holds by link: saved, read, placed, located (flow/subsystemFiles.tsx)
+  const {
+    savePss,
+    openLinks,
+    placePss,
+    placeCopy,
+    locate,
+    element: subsystemPicker,
+  } = useSubsystemFiles({
+    state,
+    file,
+    nodes,
+    edges,
+    setNodes,
+    setEdges,
+    level,
+    live,
+    screenToFlowPosition,
+    pickRoot,
+    checkFile,
+    notes,
+    failed,
+  });
   const cancel = () => send({ type: "run.cancel" });
   /** The next run's settings (the run notch's, Run settings…): a new speed reaches the run in progress at once. */
   const setRun = (next: RunSettings) => {
@@ -1524,11 +1359,6 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
     />
   );
   const [hoverVar, setHoverVar] = useState<string | null>(null); // the Variables row the pointer is on: its blocks are marked
-  // what a param can be bound to: the flow's variables, then Julix's live ones they don't hide (the station resolves them so)
-  const live = useMemo(
-    () => liveOf(state.remoteVariables, state.pageVariables),
-    [state.remoteVariables, state.pageVariables],
-  );
   const boundable = useMemo(() => bindable(state.variables, live), [state.variables, live]);
   const vars = useMemo(
     () => ({
@@ -1918,10 +1748,7 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
                                 onQuickAdd={quickAdd}
                                 onMask={setMaskOf}
                                 fit={FIT}
-                                onLocate={(id) => {
-                                  locating.current = id;
-                                  if (file && rootOf(file)) setFilePick("pss");
-                                }}
+                                onLocate={locate}
                               />
                             </Vars.Provider>
                           </OnBlocks.Provider>
@@ -2218,32 +2045,7 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
             />
           </HelpScope>
         )}
-        {filePick === "pss" && pickRoot && (
-          <HelpScope id={HELP["open-subsystem"]}>
-            <OpenFile
-              what={locating.current ? "its subsystem file" : "a subsystem file"}
-              types={["pss"]}
-              hub={pickRoot.hub}
-              list={() => listHub(pickRoot.root)}
-              onOpen={(p) => void pickedPss(p)}
-              onClose={() => {
-                locating.current = null;
-                setFilePick(null);
-              }}
-            />
-          </HelpScope>
-        )}
-        <input
-          ref={pssInput}
-          type="file"
-          accept=".pss"
-          hidden
-          onChange={(e) => {
-            const f = e.target.files?.[0];
-            e.target.value = "";
-            if (f) void copyPss(f);
-          }}
-        />
+        {subsystemPicker}
         {filePick === "find" && finding.current?.at.hub && (
           <HelpScope id={HELP["find-station"]}>
             <OpenFile
