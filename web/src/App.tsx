@@ -99,7 +99,7 @@ import {
 import { useEdgesState, useNodesState, useReactFlow, type FitViewOptions } from "@xyflow/react";
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import { Board } from "./board/Board.tsx";
-import { loadSaved, save } from "./board/boardLayout.ts";
+import { useBoardLayout } from "./board/boardLayout.ts";
 import { useBoardWiring } from "./board/boardWiring.ts";
 import { sceneOf, useEngine } from "./engine.ts";
 import { runSpan, thinNote } from "./replay.ts";
@@ -209,15 +209,7 @@ import {
   versionNote,
   type Note,
 } from "./stationLink.ts";
-import type {
-  BoardLayout,
-  Graph,
-  RunSettings,
-  StationFlow,
-  StationFlow0,
-  StationRef,
-  SubsystemFile,
-} from "./protocol.ts";
+import type { Graph, RunSettings, StationFlow, StationFlow0, StationRef, SubsystemFile } from "./protocol.ts";
 import type { Dialog as PageDialog } from "./state/dialogs.ts";
 import { drawersOf } from "./state/layout.ts";
 import { MODE_KEYS, PANE_NAME, rowOf, sketch } from "./windowLayout.ts";
@@ -351,13 +343,7 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
   const history = useUndo(nodes, edges, setNodes, setEdges, state.loaded, !lock);
   // The Board: its instruments are the monitor blocks; its layout the user's for this station, else the station's.
   const { monitors, taps, tap } = useBoardWiring(nodes, edges, setNodes, setEdges, log);
-  const [saved, setSaved] = useState<BoardLayout | undefined>();
-  useEffect(() => setSaved(state.engine ? loadSaved(state.engine) : undefined), [state.engine]);
-  const saveBoard = (next: BoardLayout | undefined) => {
-    setSaved(next);
-    save(state.engine, next);
-  };
-  const layout = saved ?? state.board;
+  const { layout, custom: saved, save: saveBoard } = useBoardLayout(state.engine, state.board);
   const [arranging, setArranging] = useState(false);
 
   // The workspace's file open in it, and the store every app shares.

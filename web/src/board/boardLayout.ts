@@ -1,3 +1,4 @@
+import { useEffect, useState } from "react";
 import type { BoardLayout, InstrumentSettings, ParamValue } from "../protocol.ts";
 import { readStored, writeStored } from "@paperboatlab/ui";
 
@@ -519,3 +520,18 @@ export const loadSaved = (key: string): BoardLayout | undefined =>
 
 /** Keep the user's layout for this station in the browser, as the working copy: a flow file (.psf) saves and restores it. `undefined` forgets it. */
 export const save = (key: string, layout: BoardLayout | undefined) => writeStored(`paperboat.board:${key}`, layout);
+
+/** The Board's layout for the station `key`: the user's (kept here), else the station's own (`given`). `custom`: the
+ *  user's; `save` keeps a new one, `undefined` going back to the station's. */
+export function useBoardLayout(key: string, given: BoardLayout | undefined) {
+  const [saved, setSaved] = useState<BoardLayout | undefined>();
+  useEffect(() => setSaved(key ? loadSaved(key) : undefined), [key]);
+  return {
+    layout: saved ?? given,
+    custom: saved,
+    save: (next: BoardLayout | undefined) => {
+      setSaved(next);
+      save(key, next);
+    },
+  };
+}
