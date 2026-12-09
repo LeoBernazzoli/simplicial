@@ -41,8 +41,6 @@ import {
   examplePackage,
   formatNumber,
   typeLine,
-  typing,
-  ownKeys,
   useFocusMode,
   usePanelFit,
   useScale,
@@ -99,7 +97,7 @@ import { readoutsOf, useBoardWiring } from "./board/boardWiring.ts";
 import { sceneOf, useEngine } from "./engine.ts";
 import { runSpan, thinNote } from "./replay.ts";
 import { useNews } from "./news.ts";
-import { HELP, docsAt, f1Key, failed as failure, news, openDocs, toast } from "./docs.ts";
+import { HELP, docsAt, failed as failure, news, openDocs, toast } from "./docs.ts";
 import type { MessageId, Values } from "./messages.ts";
 import { addableBlocks, blockItems, searchItems } from "./searchItems.ts";
 import { StationPicker, useStations } from "./StationPicker.tsx";
@@ -212,6 +210,7 @@ import { ProjectNotice } from "./ProjectNotice.tsx";
 import { splashWords, words } from "./splash.ts";
 import { useStationStart } from "./stationStart.ts";
 import { useExampleOffer } from "./exampleOffer.ts";
+import { usePageKeys } from "./pageKeys.ts";
 import { useLayout, usePage, useWorkflow } from "./state/page.tsx";
 
 /** What the address asks for (stationLink.ts): the station, a flow to open on it (`?open=`), or the flow without one. */
@@ -1485,35 +1484,12 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
     });
   };
   const flowInView = (mode !== "navigator" || shownPage === "flow") && !(mode === "lookout" && shut("fl"));
-  // Esc cancels a run, else leaves a replay (once nothing floats: menus, the Console and the search take Esc first); / is quick add
-  // (one listener for good, the latest state through a ref: one added again on each render can be taken off during the
-  // very key that re-renders the page, as the run notch's Esc does, and never hear it)
-  const onPageKey = useRef<(e: KeyboardEvent) => void>(() => {});
-  onPageKey.current = (e: KeyboardEvent) => {
-    // a key something took already (the run notch's Esc closing it) is not the page's
-    if (!booted || e.defaultPrevented || typing(e.target) || ownKeys(e.target) || e.ctrlKey || e.metaKey || e.altKey)
-      return;
-    if (e.key === "Escape" && running) {
-      e.preventDefault();
-      cancel();
-    } else if (e.key === "Escape" && state.replay) {
-      e.preventDefault();
-      replay.exit();
-    } else if (e.key === "/" && !search) {
-      e.preventDefault();
-      quickAdd();
-    }
-  };
-  // F1: the docs' page of the panel or dialog with the focus, else Simplicial's docs (docs.ts)
-  useEffect(() => {
-    addEventListener("keydown", f1Key);
-    return () => removeEventListener("keydown", f1Key);
-  }, []);
-  useEffect(() => {
-    const on = (e: KeyboardEvent) => onPageKey.current(e);
-    addEventListener("keydown", on);
-    return () => removeEventListener("keydown", on);
-  }, []);
+  // Esc cancels a run, else leaves a replay (once nothing floats: menus, the Console and the search take Esc first); / is
+  // quick add; F1 the docs (pageKeys.ts)
+  usePageKeys(
+    { booted, running, replay: !!state.replay, search: !!search },
+    { cancel, "leave-replay": () => replay.exit(), "quick-add": () => quickAdd() },
+  );
 
   // Ctrl K: the registry's commands, the catalog's blocks and the variables; quick add: the blocks alone, by toolkit
   const blocks = useMemo(() => addableBlocks(state.blocks), [state.blocks]);

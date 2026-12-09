@@ -130,6 +130,7 @@ folder per block with its C++ and, for a monitor, a `web/` part that draws its i
 | `stationStart.ts` | `useStationStart`: while the window waits for its station, its start polled: failed and why, the toolkits it failed for, and installing them |
 | `exampleOffer.ts` | `useExampleOffer`: the examples the window knows, and opening one; one of a package you don't have is offered first, then installed and opened |
 | `ProjectNotice.tsx` | The question before the open flow is replaced (E1's Can't find, E5's Open it on its station), its answers as keys |
+| `pageKeys.ts` | `usePageKeys`: the page's own keys beside the registry's shortcuts: Esc cancels a run, else leaves a replay; `/` quick add; F1 the docs (`pageKey` pure, tested) |
 | `SettingsWindow.tsx`, `Toolkits.tsx`, `StationPicker.tsx`, `stations.ts` | Settings, the Toolkits window, choosing a station |
 | `docs.ts`, `messages.ts`, `news.ts` | Help ids for F1, the message catalogue (the page's toasts and the engine's errors), toasts |
 
