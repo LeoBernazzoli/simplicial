@@ -181,11 +181,9 @@ import {
   settingsIO,
   type Served,
   setWorkspace,
-  installMissing,
   PAGE_SERVER,
   startStation,
   stationLog,
-  stationStatus,
   stem,
   TYPES,
   writeFlow,
@@ -195,7 +193,6 @@ import {
   type OpenedFile,
   type Place,
   type Root,
-  type Status,
   type Which,
 } from "./hubs.ts";
 import {
@@ -227,6 +224,7 @@ import { MODE_KEYS, PANE_NAME, rowOf, sketch } from "./windowLayout.ts";
 import { editLock, linkedLock, READ_ONLY, whyNoRun } from "./locks.ts";
 import { Review } from "./Review.tsx";
 import { splashWords, words } from "./splash.ts";
+import { useStationStart } from "./stationStart.ts";
 import { useLayout, usePage, useWorkflow } from "./state/page.tsx";
 
 /** What the address asks for (stationLink.ts): the station, a flow to open on it (`?open=`), or the flow without one. */
@@ -1084,28 +1082,9 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
       );
     })();
   }, [booted, state.engine, state.starter.graph]); // eslint-disable-line react-hooks/exhaustive-deps -- once
-  // E6: while the window waits for its station, what the station's start says (`/__paperboat/status`): failed, and why.
-  const [startFailed, setStartFailed] = useState<Status | null>(null);
-  const [asked, setAsked] = useState<string[] | null>(null); // the toolkits the wait screen's Install asks for, until the server answers
-  const [installStatus, setInstallStatus] = useState<Status | null>(null); // the page server installing them (#136): its start record
-  const installing = installStatus?.missing ?? asked;
-  const needs = startFailed?.missing?.length ? startFailed.missing : null;
-  useEffect(() => {
-    if (booted || WITHOUT || !PORT) return;
-    const t = window.setInterval(
-      () =>
-        void stationStatus().then(
-          (all) => {
-            const s = all.find((x) => x.port === PORT);
-            setStartFailed(s?.state === "failed" ? s : null);
-            setInstallStatus(s?.state === "installing" ? s : null);
-          },
-          () => {},
-        ),
-      1000,
-    );
-    return () => window.clearInterval(t);
-  }, [booted]);
+  // E6: while the window waits for its station, what the station's start says: failed, and why; installing
+  const start = useStationStart(PORT, !booted && !WITHOUT && !!PORT);
+  const { failed: startFailed, installing, needs } = start;
   const showLog = () => {
     open("console");
     if (PORT)
@@ -1842,7 +1821,7 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
               }
               {...splashWords({
                 installing,
-                stage: installStatus?.stage,
+                stage: start.stage,
                 failed: startFailed,
                 retrying,
                 url: URL_,
@@ -1852,15 +1831,11 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
               <div className="splash-more">
                 <Key
                   kind="primary"
-                  onClick={() => {
-                    setAsked(needs); // the install answers at once and goes on in the background: its status says how it goes
-                    void installMissing(PORT!)
-                      .then(
-                        () => setStartFailed(null),
-                        (e) => failed("simplicial.msg.toolkits-not-installed", e, { toolkits: words(needs) }),
-                      )
-                      .finally(() => setAsked(null));
-                  }}
+                  onClick={() =>
+                    start.installNeeds((e) =>
+                      failed("simplicial.msg.toolkits-not-installed", e, { toolkits: words(needs) }),
+                    )
+                  }
                 >
                   Install {words(needs)}
                 </Key>
