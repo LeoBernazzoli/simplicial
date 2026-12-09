@@ -787,6 +787,28 @@ means and what to do. Both are declared in the page and checked by CI:
 
 The behaviour behind them (F1, toasts, the message format) is the UI kit's, ``@paperboatlab/ui``.
 
+The toolkits' docs
+------------------
+
+The toolkits' docs are a Malachite hub made from their catalogs
+(`malachite#358 <https://github.com/paperboatlab/malachite/issues/358>`_), so a block's page never drifts from its
+descriptor:
+
+.. code-block:: console
+
+   $ npm run docs:toolkits -- <out> --engine engine/build/tools/paperboat-catalog [<package>...]
+   8 toolkits, 101 blocks, to <out>
+   $ malachite hub site <out> <site> --check
+
+Each package's catalog is what ``paperboat-catalog`` prints for a descriptor importing it (or a file, ``--catalog
+<package>=<file.json>``); with no package named, every package of ``engine/toolkit/src`` (``--src``). The hub has a
+note per block, ``<package>/blocks/<type>.md``, at the Sphinx site's paths: its description, its ports and its
+params from the catalog, the prose in its folder's ``doc.md``, and the block drawn by the kit's ``flowPreviewSvg`` on
+a one-block flow with the catalog's ports, as ``<type>-light.svg`` and ``<type>-dark.svg``, which the reader shows as
+one picture in its theme. A package's ``docs/index.md`` is its page when it has one. It fails, writing nothing, when
+a drawing's ports aren't its catalog's. CI's engine job makes it from every built-in package and checks its export;
+``web/test/toolkitDocs.test.ts`` keeps a fixture toolkit's hub (``web/test/fixtures/toolkit``).
+
 Working on the code
 -------------------
 

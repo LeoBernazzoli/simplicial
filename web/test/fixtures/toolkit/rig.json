@@ -1,0 +1,60 @@
+{
+  "type": "catalog",
+  "blocks": [
+    {
+      "type": "pump",
+      "label": "Pump",
+      "kind": "function",
+      "group": "rig",
+      "description": "Moves water at a rate, in litres a second.",
+      "inputs": [{ "id": "rate", "type": "signal", "unit": "L/s" }, { "id": "on", "type": "signal" }],
+      "outputs": [{ "id": "flow", "type": "signal", "unit": "L/s" }],
+      "params": [
+        { "id": "max", "type": "number", "default": 2.5, "unit": "L/s" },
+        { "id": "mode", "type": "enum", "default": "smooth", "options": ["smooth", "pulse"] }
+      ],
+      "feedthrough": false,
+      "elementwise": true
+    },
+    {
+      "type": "tank_level",
+      "label": "Tank level | gauge",
+      "kind": "function",
+      "group": "rig",
+      "description": "The level of a <tank>, from its *inflow* and outflow.",
+      "inputs": [{ "id": "in", "type": "signal" }, { "id": "out", "type": "signal" }],
+      "outputs": [{ "id": "level", "type": "vector", "components": [{ "id": "h" }, { "id": "v" }] }],
+      "params": [{ "id": "area", "type": "number", "default": 1.0, "unit": "m²" }]
+    },
+    {
+      "type": "valves",
+      "label": "Valves",
+      "kind": "function",
+      "group": "rig",
+      "description": "One output per valve named.",
+      "inputs": [{ "id": "u", "type": "signal" }],
+      "outputs": [{ "id": "a", "type": "signal" }, { "id": "b", "type": "signal" }],
+      "params": [
+        { "id": "form", "type": "enum", "default": "signal", "options": ["signal", "step"] },
+        { "id": "names", "type": "text", "default": "a b" }
+      ],
+      "outputs_from": "names",
+      "forms": [{ "name": "signal" }, { "name": "step" }]
+    },
+    {
+      "type": "start",
+      "label": "Start",
+      "kind": "source",
+      "group": "rig",
+      "description": "Where a run begins.",
+      "outputs": [{ "id": "next", "type": "step" }]
+    },
+    {
+      "type": "inport",
+      "kind": "function",
+      "group": "group",
+      "inputs": [{ "id": "u" }],
+      "outputs": [{ "id": "y" }]
+    }
+  ]
+}

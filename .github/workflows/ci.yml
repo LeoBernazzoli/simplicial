@@ -99,6 +99,18 @@ jobs:
       - run: npm ci && npm run build
       - run: npm run e2e
         timeout-minutes: 20  # each test has its own limit (--test-timeout), and a file ends with its tests (--test-force-exit)
+      # the toolkits' docs (malachite#358): a Malachite hub made from every built-in package's catalog, each block drawn
+      # with its catalog's ports (it fails on one that isn't), then exported and checked as an app's docs are, by
+      # Malachite's docs action on a build of Malachite at a pinned commit
+      - run: npm run docs:toolkits -- "$RUNNER_TEMP/toolkits" --engine engine/build/tools/paperboat-catalog
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with: { repository: paperboatlab/malachite, ref: 79eafe3aacfaf9c55b282000b8d51f6480d0c5ef, path: .malachite-build }
+      - run: cd .malachite-build && npm ci && npm run build
+      - uses: paperboatlab/malachite/.github/actions/hub-site@79eafe3aacfaf9c55b282000b8d51f6480d0c5ef
+        with:
+          malachite: .malachite-build
+          hub: ${{ runner.temp }}/toolkits
+          artifact: toolkit-docs
 
   # the run core for WebAssembly (#255): run, toolkit, solvers and SUNDIALS for wasm32-wasip1 with the pinned
   # wasi-sdk (scripts/wasm_toolchain.sh), and its tests under Wasmtime; the host stays native. On a pull request only

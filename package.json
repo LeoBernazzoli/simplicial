@@ -19,6 +19,7 @@
     "test": "scripts/sandbox.sh -- nice -n 15 node --test-concurrency=2 --import ./web/scripts/kit.ts --test web/test/*.test.ts engine/toolkit/src/*/*/web/*.test.ts",
     "e2e": "scripts/sandbox.sh -- nice -n 15 node --test --test-concurrency=2 --test-timeout=300000 --test-force-exit web/e2e/*.test.ts",
     "docs:export": "node web/scripts/docs-export.ts",
+    "docs:toolkits": "node --import ./web/scripts/kit.ts web/scripts/toolkit-docs.ts",
     "format": "biome format --write && scripts/clang_format.sh",
     "format:check": "biome format && scripts/clang_format.sh --check",
     "lint": "biome lint",
@@ -27,7 +28,7 @@
   },
   "devDependencies": {
     "@biomejs/biome": "2.6.9",
-    "@paperboatlab/ui": "github:paperboatlab/paperboat-ui#fca9f5b524c5d0735d36067a6447d46e39731929",
+    "@paperboatlab/ui": "github:paperboatlab/paperboat-ui#621e593df1ddb79cc352cd83fbbbad4901f194e8",
     "@types/node": "^22.19.0",
     "@types/react": "^19.3.0",
     "@types/react-dom": "^19.3.0",

@@ -5,7 +5,8 @@ Built-in packages (`base`, `signal`, `math`, `string`, `list`, `board`, `step`, 
 with the engine; optional toolkits (`control`, `optimization`, `opencv`, `meshop`) install into
 `engine/toolkit/<name>/` in a checkout, or `$PAPERBOAT_HOME/toolkits/<name>/` as plugins in an installed app.
 
-**Docs:** <https://paperboatlab.org/#toolkits> (sources in `src/<package>/docs/`) and
+**Docs:** <https://paperboatlab.org/#toolkits> (sources in `src/<package>/docs/`; a block's page is made from its catalog
+and its folder's `doc.md` by `npm run docs:toolkits`, [Technical manual](../../docs/technical_manual.rst)) and
 [Stations](https://paperboatlab.org/apps/simplicial/stations.html) (sources in [`docs/stations.rst`](../../docs/stations.rst))
 
 ## Layout
