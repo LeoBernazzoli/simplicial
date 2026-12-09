@@ -1341,6 +1341,26 @@ int StationManager::run_station(const fs::path& path_or_domain, const StationRun
     }
   }
 
+  // Refused before its start record (below) is written: on a port asked for (the page server's start, a page waiting
+  // on it), a failed record says why, kept a minute as any failed start's, so the page shows it instead of "retrying"
+  // (QA B3). Then as any refusal: `error: …` on stderr, 1.
+  const auto refused = [&](const std::string& message) {
+    std::cerr << "error: " << message << '\n';
+    if (opts.port > 0) {
+      StartingStation r{.name = target.stem().string(),
+                        .dir = target,
+                        .port = opts.port,
+                        .pid = platform::current_pid(),
+                        .state = "failed",
+                        .stage = "prepare",
+                        .started_at_ms = 0,
+                        .updated_at_ms = 0,
+                        .error = message};
+      write_start_record(r);
+    }
+    return 1;
+  };
+
   // If target is an archive (.pst or .paperboat-pkg or .pkk), unpack it first to user_stations_dir
   const fs::path from_package = is_package(target) ? fs::absolute(target) : fs::path{};
   if (is_package(target)) {
@@ -1354,15 +1374,12 @@ int StationManager::run_station(const fs::path& path_or_domain, const StationRun
       std::cout << "\r    " << files << "/" << total << " files, " << bytes / (1 << 20) << " MiB"
                 << (files == total ? "\n" : "") << std::flush;
     });
-    if (!unpack_res.ok && unpack_res.errors.size() == 1 && unpack_res.errors.front().starts_with("It runs an FMU")) {
-      std::cerr << "error: " << unpack_res.errors.front() << '\n';  // fmu_refusal, naming the package
-      return 1;
-    }
+    if (!unpack_res.ok && unpack_res.errors.size() == 1 && unpack_res.errors.front().starts_with("It runs an FMU"))
+      return refused(unpack_res.errors.front());  // fmu_refusal, naming the package
     if (!unpack_res.ok) {
-      std::cerr << "error: failed to unpack package: ";
-      for (const auto& err : unpack_res.errors) std::cerr << err << "; ";
-      std::cerr << '\n';
-      return 1;
+      std::string why = "failed to unpack package: ";
+      for (const auto& err : unpack_res.errors) why += err + "; ";
+      return refused(why);
     }
     target = unpack_res.destination_dir;
   }
@@ -1371,16 +1388,11 @@ int StationManager::run_station(const fs::path& path_or_domain, const StationRun
   const fs::path wb_bin = scratchpad_binary(toolkit::find_repo_root(dir));
   std::error_code wb_ec;
   const bool is_prebuilt_wb = !wb_bin.empty() && fs::is_regular_file(dir, wb_ec) && fs::equivalent(dir, wb_bin, wb_ec);
-  if (!is_prebuilt_wb && !fs::is_directory(dir)) {
-    std::cerr << "error: directory not found: " << path_or_domain << '\n';
-    return 1;
-  }
+  if (!is_prebuilt_wb && !fs::is_directory(dir)) return refused("directory not found: " + path_or_domain.string());
 
   const StationKind kind = is_prebuilt_wb ? StationKind::Cpp : detect_station_kind(dir);
-  if (kind == StationKind::Unknown) {
-    std::cerr << "error: cannot detect station type (neither CMakeLists.txt nor server.py found) in " << dir << '\n';
-    return 1;
-  }
+  if (kind == StationKind::Unknown)
+    return refused("cannot detect station type (neither CMakeLists.txt nor server.py found) in " + dir.string());
 
   if (!opts.record.empty()) {
     std::error_code ec;

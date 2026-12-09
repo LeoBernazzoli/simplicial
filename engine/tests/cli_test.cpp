@@ -1439,6 +1439,12 @@ TEST_CASE(
     ::setenv("HOME", root.c_str(), 1);
     CHECK(core::StationManager::run_station(pst, opts) != 0);
     home ? (void)::setenv("HOME", home->c_str(), 1) : (void)::unsetenv("HOME");
+    // the page waiting on its port reads why (`/__paperboat/status`), not "retrying" for good (QA B3)
+    const auto starts = core::StationManager::list_starting_stations();
+    const auto refused = std::ranges::find_if(starts, [](const core::StartingStation& s) { return s.port == 18733; });
+    REQUIRE(refused != starts.end());
+    CHECK(refused->state == "failed");
+    CHECK(refused->error == said + pst.string());
     CHECK_FALSE(fs::exists(root / "native.txt"));
     const auto checked = core::StationManager::check_station(pst, /*fast=*/true);
     CHECK_FALSE(checked.ok);
