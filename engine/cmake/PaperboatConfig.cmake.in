@@ -1,6 +1,7 @@
 # find_package(Paperboat CONFIG): paperboat::core (the native host, with the rest), paperboat::run (the run
-# core), paperboat::toolkit, paperboat::toolkit_host, paperboat::solvers, paperboat::warnings. A core-only SDK
-# (PAPERBOAT_CORE_ONLY, the WebAssembly build) has paperboat::run, paperboat::toolkit and paperboat::solvers.
+# core), paperboat::toolkit, paperboat::toolkit_host, paperboat::solvers, paperboat::pbr (the .pbr container and its
+# results kind), paperboat::warnings. A core-only SDK (PAPERBOAT_CORE_ONLY, the WebAssembly build) has paperboat::run,
+# paperboat::toolkit and paperboat::solvers.
 @PACKAGE_INIT@
 
 include(CMakeFindDependencyMacro)

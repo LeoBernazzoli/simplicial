@@ -40,6 +40,9 @@ numbers as one module with the same bits on every platform. The host always stay
      - The ``paperboat/0`` session and server, run records, hubs, the workspace, examples, processes, the
        station manager, remote stations; it links all of the above
      - Native only
+   * - ``paperboat::pbr``
+     - The ``.pbr`` container and its results kind (`Results files`_); needs nothing else of the engine
+     - Native only
 
 A station links ``paperboat::core`` as before. The run core never includes a host header: the ctest
 ``run_core_reaches_no_host`` checks this, and so does the WebAssembly build itself.
@@ -644,6 +647,55 @@ can reach nothing but the test data, while natively ``paperboat_core_tests`` run
 and server, records, processes, installers, plugins, hubs), and those tests stay native. This build only
 checks that the module passes the tests; it doesn't compare its bits with native ones. That proof belongs to
 `simplicial#257 <https://github.com/paperboatlab/simplicial/issues/257>`_.
+
+Results files
+-------------
+
+``engine/pbr/`` is ``paperboat::pbr`` (`simplicial#464 <https://github.com/paperboatlab/simplicial/issues/464>`_):
+the Paperboat container, ``.pbr``, and its first kind, results, as Paperboat's ``docs/pbr/`` specifies them
+(``container.md``, ``results.md``). It is the C++ one of the four libraries (the kit's TypeScript, JulixBase's
+Julia, paperboat's Python) held byte for byte to one set of conformance fixtures, and it needs nothing else of the
+engine: Articula builds it alone, with ``FetchContent`` at a Simplicial tag and ``SOURCE_SUBDIR engine/pbr``. toml++
+reads a manifest, miniz deflates and inflates, and the zip itself is the library's own, so what an entry may be
+(stored or deflated, Zip64, no link, the manifest first) is the container's rule, not a zip library's.
+
+.. code-block:: cpp
+
+   #include <paperboat/pbr/results.hpp>
+   namespace pbr = paperboat::pbr;
+
+   auto r = pbr::Results::open("runs/motor-step.pbr");   // a zip or its folder; pbr::Refused names why not
+   for (const auto& col : r.columns("main")) { /* col.id, col.values: one pbr::Datum a row */ }
+   auto speed = r.series("motor.w");                      // speed.t, speed.value
+
+   pbr::ResultsWriter w("run.pbr", manifest);             // .run.pbr.writing/ while it writes
+   auto& rows = w.open_table("main", {"t", "motor.w"});
+   rows.append({0.0, 1.5});                               // every double in its one spelling
+   w.close();                                             // the manifest complete, zipped, renamed in one step
+
+``pbr.hpp`` is the container: ``Container`` reads, ``Writer`` writes the folder form while it runs and zips it at the
+end, ``rewrite`` writes a file again keeping every part and key it doesn't know, ``format_double`` and
+``parse_double`` are the number spelling, ``Rows`` the CSV dialect read row by row. ``results.hpp`` is the results
+kind on it: ``Results``, ``ResultsWriter`` and ``rewrite_results``. A part is read as a stream, never all at once, so
+a large run's tables don't have to fit in memory.
+
+``paperboat_pbr_tests`` (``engine/tests/pbr_test.cpp``) reads every ``read/`` fixture to its expected values, each
+double compared by its bits, and writes every ``write/`` fixture, comparing each part's bytes and opening the zip
+again (and with ``unzip -t``). The fixtures are the copy in ``engine/tests/pbr/``, at the paperboat commit in its
+``PIN``; CI checks the copy is that commit's, so a fixture changes only in paperboat.
+
+What the spec left to each library, as this one does it:
+
+- **Paths.** A path is checked as UTF-8 but not for Unicode NFC, and a case clash is found by the default
+  lower-case mapping of ASCII, Latin-1, Latin Extended-A, Greek and Cyrillic: the engine carries no Unicode tables.
+  A clash in another script is not found.
+- **A writer with no origin** is a script: ``app = "script"``, and the compiler in ``engine_version``
+  (``"c++ gcc 14.2.0"``), as container.md 2.2 asks a script to name its language.
+- **Dates and times** read with an offset are given in UTC with ``Z``, as the other libraries give them; a local one
+  stays as written.
+- **Numbers** come from ``std::to_chars``' shortest digits and ``std::from_chars``; a libc++ without a
+  floating-point ``from_chars`` (Xcode 16) reads with ``strtod_l`` in the C locale, which rounds the same.
+- **A zip entry's CRC** is checked when its part is read to its end: a mismatch is an error, as a broken deflate is.
 
 Which server a window is on
 ---------------------------
