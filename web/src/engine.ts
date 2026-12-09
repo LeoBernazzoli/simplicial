@@ -274,309 +274,332 @@ function replayAt(s: EngineState, t: number): ReplayState | null {
 /** The replay going on, else one at the run's end: a scrub, Play or a speed starts one. */
 const replayOf = (s: EngineState) => s.replay ?? replayAt(s, runSpan(s.traces, s.sceneHistory)?.[1] ?? 0);
 
-export function reduce(s: EngineState, m: Action): EngineState {
-  switch (m.type) {
-    case "reset":
-      // A new URL may be a different station: drop everything the old one sent, keeping Console logs.
+/** What each message and action does to the state: one handler per type, picked by `reduce`. */
+const handlers: { [K in Action["type"]]?: (s: EngineState, m: Extract<Action, { type: K }>) => EngineState } = {
+  reset: (s) => {
+    // A new URL may be a different station: drop everything the old one sent, keeping Console logs.
+    return {
+      ...initial,
+      logs: s.logs,
+      traces: s.traces,
+      traceVersion: s.traceVersion + 1,
+      pageVariables: s.pageVariables,
+      pageSource: s.pageSource,
+      playback: s.playback,
+    };
+  },
+  connection: (s, m) => {
+    if (m.value !== "closed") return { ...s, connection: m.value };
+    if (s.connection === "open") {
+      // Lost an open connection: a run in flight won't report back.
+      const run = s.run?.status === "running" ? { ...s.run, status: "failed" as const } : s.run;
+      const logs = pushLog(s.logs, { level: "warn", text: "connection lost, reconnecting…" });
+      return { ...s, connection: "closed", run, logs };
+    }
+    if (s.connection === "connecting" && s.logs.at(-1)?.text !== "waiting for station, reconnecting…") {
       return {
-        ...initial,
-        logs: s.logs,
-        traces: s.traces,
-        traceVersion: s.traceVersion + 1,
-        pageVariables: s.pageVariables,
-        pageSource: s.pageSource,
-        playback: s.playback,
+        ...s,
+        connection: "closed",
+        logs: pushLog(s.logs, { level: "warn", text: "waiting for station, reconnecting…" }),
       };
-    case "connection": {
-      if (m.value !== "closed") return { ...s, connection: m.value };
-      if (s.connection === "open") {
-        // Lost an open connection: a run in flight won't report back.
-        const run = s.run?.status === "running" ? { ...s.run, status: "failed" as const } : s.run;
-        const logs = pushLog(s.logs, { level: "warn", text: "connection lost, reconnecting…" });
-        return { ...s, connection: "closed", run, logs };
-      }
-      if (s.connection === "connecting" && s.logs.at(-1)?.text !== "waiting for station, reconnecting…") {
-        return {
+    }
+    return { ...s, connection: "closed" };
+  },
+  hello: (s, m) => {
+    const text = `connected to ${m.engine}`;
+    let logs = s.logs.at(-1)?.text === text ? s.logs : pushLog(s.logs, { level: "info", text });
+    // The same station back (#298): it sends its starter again, which would replace the page's flow, Station and
+    // variables. Another station on the URL takes its own starter.
+    const same = !!s.engine && s.engine === m.engine;
+    const graph = same && s.loaded ? s.loaded : undefined;
+    const station = same && s.station !== s.starter.station && s.station ? s.station : undefined;
+    const variables = same && s.variables !== s.starter.variables ? s.variables : undefined;
+    const kept = [station && "Station", variables && "variables"].filter(Boolean).join(" and ");
+    if (kept)
+      logs = pushLog(logs, { level: "info", text: `kept the page's ${kept} and sent them back to ${m.engine}` });
+    return {
+      ...s,
+      back:
+        kept || graph
+          ? {
+              n: (s.back?.n ?? 0) + 1,
+              ...(graph ? { graph } : {}),
+              ...(station ? { station } : {}),
+              ...(variables ? { variables } : {}),
+            }
+          : undefined,
+      ...(s.engine && !same ? { starter: initial.starter } : {}),
+      engine: m.engine,
+      version: m.version,
+      native: m.native,
+      stationView: m.station ?? { view: "scene" },
+      runDefaults: m.run ?? {},
+      toolkits: m.toolkits ?? s.toolkits,
+      flows: m.flows,
+      workspace: m.workspace,
+      logs,
+    };
+  },
+  "toolkits.status": (s, m) => {
+    return { ...s, toolkits: m.toolkits, ...(m.changed ? { toolkitChange: { ...m.changed } } : {}) };
+  },
+  catalog: (s, m) => {
+    return {
+      ...s,
+      blocks: m.blocks,
+      connectors: m.connectors ?? {},
+      objects: m.objects ?? [],
+      board: m.board,
+      analyses: m.analyses ?? [],
+    };
+  },
+  scene: (s, m) => {
+    const entities = Object.fromEntries(m.entities.map((e) => [e.id, e]));
+    // A run's scene comes after its run.started: its replay starts from it, as its patches say only what changed (#126).
+    if (s.run?.status === "running") s.sceneHistory.reset(entities);
+    return { ...s, entities, view: m.view ?? s.view };
+  },
+  "graph.load": (s, m) => {
+    return { ...s, loaded: s.back?.graph ?? m.graph, starter: { ...s.starter, graph: m.graph } };
+  },
+  "station.load": (s, m) => {
+    return { ...s, station: s.back?.station ?? m.station, starter: { ...s.starter, station: m.station } };
+  },
+  "variables.load": (s, m) => {
+    return { ...s, variables: s.back?.variables ?? m.variables, starter: { ...s.starter, variables: m.variables } };
+  },
+  edit: (s, m) => {
+    return { ...s, ...(m.station ? { station: m.station } : {}), ...(m.variables ? { variables: m.variables } : {}) };
+  },
+  "variables.remote": (s, m) => {
+    // A message without a list (or a malformed one) means none, never `undefined`.
+    return {
+      ...s,
+      remoteVariables: Array.isArray(m.variables) ? m.variables : [],
+      remoteSource: typeof m.source === "string" ? m.source : "",
+    };
+  },
+  "variables.page": (s, m) => {
+    return { ...s, pageVariables: m.variables, pageSource: m.source };
+  },
+  "psf.load": (s, m) => {
+    // the flow file the station was started with (--psf): App opens it on the starter, as File › Open does
+    return { ...s, served: { ...(m.name ? { name: m.name } : {}), psf: m.psf } };
+  },
+  "file.open": (s, m) => {
+    return {
+      ...s,
+      loaded: m.opened.flow,
+      station: m.opened.station ?? s.station,
+      variables: m.opened.variables,
+      opened: s.opened + 1,
+    };
+  },
+  "variables.values": (s, m) => {
+    return { ...s, varValues: m.values, varError: m.error ? { text: m.error, at: m.at } : null };
+  },
+  "variables.patch": (s, m) => {
+    return { ...s, varValues: { ...s.varValues, ...m.values } };
+  },
+  "scene.patch": (s, m) => {
+    // During a run, keep the patch on the run clock: that is what replay puts back (#284).
+    // The run's clock follows it too: a flow with no Scope has no signal to say where the run is (#289).
+    const running = s.run?.status === "running" ? s.run : null;
+    if (running) s.sceneHistory.add(m.t ?? running.simTime ?? 0, m.entities);
+    const entities = { ...s.entities };
+    for (const p of m.entities) if (entities[p.id]) entities[p.id] = { ...entities[p.id], ...p };
+    const run =
+      running && m.t !== undefined && Number.isFinite(m.t)
+        ? { ...running, simTime: Math.max(running.simTime ?? 0, m.t) }
+        : s.run;
+    return { ...s, entities, run };
+  },
+  "run.started": (s, m) => {
+    s.sceneHistory.reset(s.entities);
+    return {
+      ...s,
+      sceneHistory: s.sceneHistory,
+      replay: null,
+      run: { id: m.run, progress: 0, status: "running", startedAt: Date.now(), simTime: 0 },
+      traceVersion: s.traceVersion + 1,
+      latest: {},
+      vectorComponents: {},
+      active: [],
+      failed: [],
+      queued: [],
+      cached: [],
+      progress: {},
+      metrics: {},
+      monitorStates: {},
+      frames: {},
+      sampleTimes: {}, // the run's come in run.sample_times; a run with none (a run-once) leaves none
+    };
+  },
+  "run.progress": (s, m) => {
+    return s.run?.id === m.run ? { ...s, run: { ...s.run, progress: m.fraction } } : s;
+  },
+  "run.finished": (s, m) => {
+    // What never got its turn (the run failed or was cancelled first) is no longer waiting.
+    return s.run?.id === m.run
+      ? {
           ...s,
-          connection: "closed",
-          logs: pushLog(s.logs, { level: "warn", text: "waiting for station, reconnecting…" }),
-        };
-      }
-      return { ...s, connection: "closed" };
+          run: { ...s.run, status: m.status, integrated: m.integrated, error: m.error },
+          active: [],
+          queued: [],
+        }
+      : s;
+  },
+  "run.sample_times": (s, m) => {
+    return s.run?.id === m.run ? { ...s, sampleTimes: m.nodes } : s;
+  },
+  "run.speed": (s, m) => {
+    // The run took a new speed (#219): from here on it paces at it.
+    if (!s.run || s.run.status !== "running" || (m.run !== undefined && m.run !== s.run.id)) return s;
+    return {
+      ...s,
+      run: {
+        ...s.run,
+        speed: m.speed,
+        pacedFrom: { at: Date.now(), simTime: s.run.simTime, progress: s.run.progress },
+      },
+    };
+  },
+  "node.state": (s, m) => {
+    // A block is in one of active, queued and cached at a time (done: none); failed stays.
+    const without = (list: string[]) => list.filter((id) => id !== m.node);
+    const add = (list: string[], state: string) => (m.state === state ? [...without(list), m.node] : without(list));
+    const failed = m.state === "failed" ? add(s.failed, "failed") : s.failed;
+    return {
+      ...s,
+      active: add(s.active, "running"),
+      queued: add(s.queued, "queued"),
+      cached: add(s.cached, "cached"),
+      failed,
+    };
+  },
+  "node.progress": (s, m) => {
+    return { ...s, progress: { ...s.progress, [m.node]: m.fraction } };
+  },
+  metric: (s, m) => {
+    const series = s.metrics[m.node] ?? {};
+    const before = series[m.series]?.points ?? [];
+    const points: [number, number][] = [...before.slice(-(MAX_METRIC_POINTS - 1)), [m.x, m.y]];
+    const one: MetricSeries = m.unit ? { points, unit: m.unit } : { points };
+    return { ...s, metrics: { ...s.metrics, [m.node]: { ...series, [m.series]: one } } };
+  },
+  "monitor.state": (s, m) => {
+    const reading: MonitorReading = m.v === undefined ? { state: m.state, t: m.t } : { state: m.state, t: m.t, v: m.v };
+    const ports = { ...s.monitorStates[m.node], [m.port ?? "in"]: reading };
+    return { ...s, monitorStates: { ...s.monitorStates, [m.node]: ports } };
+  },
+  frame: (s, m) => {
+    return { ...s, frames: { ...s.frames, [m.node]: m } };
+  },
+  signal: (s, m) => {
+    // Its history is in `traces` already (useEngine adds it as it arrives); here only the
+    // latest value, for readouts.
+    const latest = { ...s.latest, [m.node]: m.v };
+    const vectorComponents = m.components ? { ...s.vectorComponents, [m.node]: m.components } : s.vectorComponents;
+    const run = s.run ? { ...s.run, simTime: Math.max(s.run.simTime ?? 0, m.t) } : s.run;
+    return { ...s, run, latest, vectorComponents };
+  },
+  signals: (s, m) => {
+    let out = s;
+    for (const one of m.list) out = reduce(out, one);
+    return { ...out, traceVersion: s.traceVersion + 1 };
+  },
+  log: (s, m) => {
+    const logs = pushLog(s.logs, { level: m.level, text: m.text, node: m.node, ...(m.msg ? { msg: m.msg } : {}) });
+    // an error that names no block, while a run runs: why the run fails, if it does
+    const run = m.level === "error" && !m.node && s.run?.status === "running" ? { ...s.run, logged: m.text } : s.run;
+    return { ...s, logs, run };
+  },
+  "replay.start": (s) => {
+    const replay = replayAt(s, runSpan(s.traces, s.sceneHistory)?.[1] ?? 0);
+    return replay ? { ...s, replay } : s;
+  },
+  "replay.exit": (s) => {
+    return s.replay ? { ...s, replay: null } : s;
+  },
+  "replay.seek": (s, m) => {
+    const r = replayOf(s);
+    return r ? { ...s, replay: { ...r, playing: false, time: clampTime(m.t, r.from, r.to) } } : s;
+  },
+  "replay.step": (s, m) => {
+    const r = replayOf(s);
+    if (!r) return s;
+    // the samples' spacing, else the Station's frames' (a flow with no Scope), else the station's dt
+    const dt = s.traces.step(s.sceneHistory.step() ?? s.runDefaults.dt ?? 0.01);
+    return { ...s, replay: { ...r, playing: false, time: clampTime(r.time + m.direction * dt, r.from, r.to) } };
+  },
+  "replay.play": (s, m) => {
+    const r = replayOf(s);
+    if (!r) return s;
+    // Play from where it is; at the end, play the run again from the start.
+    const atEnd = r.time >= r.to;
+    const time = m.playing && atEnd ? r.from : r.time;
+    return { ...s, replay: { ...r, playing: m.playing, time } };
+  },
+  "replay.speed": (s, m) => {
+    const r = replayOf(s);
+    return r && Number.isFinite(m.speed) && m.speed > 0
+      ? { ...s, replay: r, playback: { ...s.playback, speed: m.speed } }
+      : s;
+  },
+  "replay.loop": (s, m) => {
+    const r = replayOf(s);
+    return r ? { ...s, replay: r, playback: { ...s.playback, loop: m.loop } } : s;
+  },
+  "replay.advance": (s, m) => {
+    if (!s.replay?.playing) return s;
+    const { from, to } = s.replay,
+      { speed, loop } = s.playback;
+    const ahead = s.replay.time + Math.max(0, m.dt) * speed;
+    // looping, at or past the end goes on from the start (by as much as it went past): frames of
+    // 1/60 s at 10× land on the end exactly, and stopping there would end the loop
+    if (loop && ahead >= to)
+      return { ...s, replay: { ...s.replay, time: to > from ? from + ((ahead - from) % (to - from)) : from } };
+    const time = clampTime(ahead, from, to);
+    return { ...s, replay: { ...s.replay, time, playing: time < to } };
+  },
+  "replay.load": (s, m) => {
+    // A saved run takes the place of this session's history, and opens at its end.
+    // A record with no signals (a flow with no Scope, #289) leaves no samples of the last run behind.
+    if (m.record.channels?.length) s.traces.load(m.record.channels);
+    else {
+      s.traces.clear();
+      for (const one of m.record.signals ?? []) s.traces.add(one);
     }
-    case "hello": {
-      const text = `connected to ${m.engine}`;
-      let logs = s.logs.at(-1)?.text === text ? s.logs : pushLog(s.logs, { level: "info", text });
-      // The same station back (#298): it sends its starter again, which would replace the page's flow, Station and
-      // variables. Another station on the URL takes its own starter.
-      const same = !!s.engine && s.engine === m.engine;
-      const graph = same && s.loaded ? s.loaded : undefined;
-      const station = same && s.station !== s.starter.station && s.station ? s.station : undefined;
-      const variables = same && s.variables !== s.starter.variables ? s.variables : undefined;
-      const kept = [station && "Station", variables && "variables"].filter(Boolean).join(" and ");
-      if (kept)
-        logs = pushLog(logs, { level: "info", text: `kept the page's ${kept} and sent them back to ${m.engine}` });
-      return {
-        ...s,
-        back:
-          kept || graph
-            ? {
-                n: (s.back?.n ?? 0) + 1,
-                ...(graph ? { graph } : {}),
-                ...(station ? { station } : {}),
-                ...(variables ? { variables } : {}),
-              }
-            : undefined,
-        ...(s.engine && !same ? { starter: initial.starter } : {}),
-        engine: m.engine,
-        version: m.version,
-        native: m.native,
-        stationView: m.station ?? { view: "scene" },
-        runDefaults: m.run ?? {},
-        toolkits: m.toolkits ?? s.toolkits,
-        flows: m.flows,
-        workspace: m.workspace,
-        logs,
-      };
-    }
-    case "toolkits.status":
-      return { ...s, toolkits: m.toolkits, ...(m.changed ? { toolkitChange: { ...m.changed } } : {}) };
-    case "catalog":
-      return {
-        ...s,
-        blocks: m.blocks,
-        connectors: m.connectors ?? {},
-        objects: m.objects ?? [],
-        board: m.board,
-        analyses: m.analyses ?? [],
-      };
-    case "scene": {
-      const entities = Object.fromEntries(m.entities.map((e) => [e.id, e]));
-      // A run's scene comes after its run.started: its replay starts from it, as its patches say only what changed (#126).
-      if (s.run?.status === "running") s.sceneHistory.reset(entities);
-      return { ...s, entities, view: m.view ?? s.view };
-    }
-    case "graph.load":
-      return { ...s, loaded: s.back?.graph ?? m.graph, starter: { ...s.starter, graph: m.graph } };
-    case "station.load":
-      return { ...s, station: s.back?.station ?? m.station, starter: { ...s.starter, station: m.station } };
-    case "variables.load":
-      return { ...s, variables: s.back?.variables ?? m.variables, starter: { ...s.starter, variables: m.variables } };
-    case "edit":
-      return { ...s, ...(m.station ? { station: m.station } : {}), ...(m.variables ? { variables: m.variables } : {}) };
-    case "variables.remote":
-      // A message without a list (or a malformed one) means none, never `undefined`.
-      return {
-        ...s,
-        remoteVariables: Array.isArray(m.variables) ? m.variables : [],
-        remoteSource: typeof m.source === "string" ? m.source : "",
-      };
-    case "variables.page":
-      return { ...s, pageVariables: m.variables, pageSource: m.source };
-    case "psf.load": // the flow file the station was started with (--psf): App opens it on the starter, as File › Open does
-      return { ...s, served: { ...(m.name ? { name: m.name } : {}), psf: m.psf } };
-    case "file.open":
-      return {
-        ...s,
-        loaded: m.opened.flow,
-        station: m.opened.station ?? s.station,
-        variables: m.opened.variables,
-        opened: s.opened + 1,
-      };
-    case "variables.values":
-      return { ...s, varValues: m.values, varError: m.error ? { text: m.error, at: m.at } : null };
-    case "variables.patch":
-      return { ...s, varValues: { ...s.varValues, ...m.values } };
-    case "scene.patch": {
-      // During a run, keep the patch on the run clock: that is what replay puts back (#284).
-      // The run's clock follows it too: a flow with no Scope has no signal to say where the run is (#289).
-      const running = s.run?.status === "running" ? s.run : null;
-      if (running) s.sceneHistory.add(m.t ?? running.simTime ?? 0, m.entities);
-      const entities = { ...s.entities };
-      for (const p of m.entities) if (entities[p.id]) entities[p.id] = { ...entities[p.id], ...p };
-      const run =
-        running && m.t !== undefined && Number.isFinite(m.t)
-          ? { ...running, simTime: Math.max(running.simTime ?? 0, m.t) }
-          : s.run;
-      return { ...s, entities, run };
-    }
-    case "run.started":
-      s.sceneHistory.reset(s.entities);
-      return {
-        ...s,
-        sceneHistory: s.sceneHistory,
-        replay: null,
-        run: { id: m.run, progress: 0, status: "running", startedAt: Date.now(), simTime: 0 },
-        traceVersion: s.traceVersion + 1,
-        latest: {},
-        vectorComponents: {},
-        active: [],
-        failed: [],
-        queued: [],
-        cached: [],
-        progress: {},
-        metrics: {},
-        monitorStates: {},
-        frames: {},
-        sampleTimes: {}, // the run's come in run.sample_times; a run with none (a run-once) leaves none
-      };
-    case "run.progress":
-      return s.run?.id === m.run ? { ...s, run: { ...s.run, progress: m.fraction } } : s;
-    case "run.finished":
-      // What never got its turn (the run failed or was cancelled first) is no longer waiting.
-      return s.run?.id === m.run
-        ? {
-            ...s,
-            run: { ...s.run, status: m.status, integrated: m.integrated, error: m.error },
-            active: [],
-            queued: [],
-          }
-        : s;
-    case "run.sample_times":
-      return s.run?.id === m.run ? { ...s, sampleTimes: m.nodes } : s;
-    case "run.speed":
-      // The run took a new speed (#219): from here on it paces at it.
-      if (!s.run || s.run.status !== "running" || (m.run !== undefined && m.run !== s.run.id)) return s;
-      return {
-        ...s,
-        run: {
-          ...s.run,
-          speed: m.speed,
-          pacedFrom: { at: Date.now(), simTime: s.run.simTime, progress: s.run.progress },
-        },
-      };
-    case "node.state": {
-      // A block is in one of active, queued and cached at a time (done: none); failed stays.
-      const without = (list: string[]) => list.filter((id) => id !== m.node);
-      const add = (list: string[], state: string) => (m.state === state ? [...without(list), m.node] : without(list));
-      const failed = m.state === "failed" ? add(s.failed, "failed") : s.failed;
-      return {
-        ...s,
-        active: add(s.active, "running"),
-        queued: add(s.queued, "queued"),
-        cached: add(s.cached, "cached"),
-        failed,
-      };
-    }
-    case "node.progress":
-      return { ...s, progress: { ...s.progress, [m.node]: m.fraction } };
-    case "metric": {
-      const series = s.metrics[m.node] ?? {};
-      const before = series[m.series]?.points ?? [];
-      const points: [number, number][] = [...before.slice(-(MAX_METRIC_POINTS - 1)), [m.x, m.y]];
-      const one: MetricSeries = m.unit ? { points, unit: m.unit } : { points };
-      return { ...s, metrics: { ...s.metrics, [m.node]: { ...series, [m.series]: one } } };
-    }
-    case "monitor.state": {
-      const reading: MonitorReading =
-        m.v === undefined ? { state: m.state, t: m.t } : { state: m.state, t: m.t, v: m.v };
-      const ports = { ...s.monitorStates[m.node], [m.port ?? "in"]: reading };
-      return { ...s, monitorStates: { ...s.monitorStates, [m.node]: ports } };
-    }
-    case "frame":
-      return { ...s, frames: { ...s.frames, [m.node]: m } };
-    case "signal": {
-      // Its history is in `traces` already (useEngine adds it as it arrives); here only the
-      // latest value, for readouts.
-      const latest = { ...s.latest, [m.node]: m.v };
-      const vectorComponents = m.components ? { ...s.vectorComponents, [m.node]: m.components } : s.vectorComponents;
-      const run = s.run ? { ...s.run, simTime: Math.max(s.run.simTime ?? 0, m.t) } : s.run;
-      return { ...s, run, latest, vectorComponents };
-    }
-    case "signals": {
-      let out = s;
-      for (const one of m.list) out = reduce(out, one);
-      return { ...out, traceVersion: s.traceVersion + 1 };
-    }
-    case "log": {
-      const logs = pushLog(s.logs, { level: m.level, text: m.text, node: m.node, ...(m.msg ? { msg: m.msg } : {}) });
-      // an error that names no block, while a run runs: why the run fails, if it does
-      const run = m.level === "error" && !m.node && s.run?.status === "running" ? { ...s.run, logged: m.text } : s.run;
-      return { ...s, logs, run };
-    }
-    case "replay.start": {
-      const replay = replayAt(s, runSpan(s.traces, s.sceneHistory)?.[1] ?? 0);
-      return replay ? { ...s, replay } : s;
-    }
-    case "replay.exit":
-      return s.replay ? { ...s, replay: null } : s;
-    case "replay.seek": {
-      const r = replayOf(s);
-      return r ? { ...s, replay: { ...r, playing: false, time: clampTime(m.t, r.from, r.to) } } : s;
-    }
-    case "replay.step": {
-      const r = replayOf(s);
-      if (!r) return s;
-      // the samples' spacing, else the Station's frames' (a flow with no Scope), else the station's dt
-      const dt = s.traces.step(s.sceneHistory.step() ?? s.runDefaults.dt ?? 0.01);
-      return { ...s, replay: { ...r, playing: false, time: clampTime(r.time + m.direction * dt, r.from, r.to) } };
-    }
-    case "replay.play": {
-      const r = replayOf(s);
-      if (!r) return s;
-      // Play from where it is; at the end, play the run again from the start.
-      const atEnd = r.time >= r.to;
-      const time = m.playing && atEnd ? r.from : r.time;
-      return { ...s, replay: { ...r, playing: m.playing, time } };
-    }
-    case "replay.speed": {
-      const r = replayOf(s);
-      return r && Number.isFinite(m.speed) && m.speed > 0
-        ? { ...s, replay: r, playback: { ...s.playback, speed: m.speed } }
-        : s;
-    }
-    case "replay.loop": {
-      const r = replayOf(s);
-      return r ? { ...s, replay: r, playback: { ...s.playback, loop: m.loop } } : s;
-    }
-    case "replay.advance": {
-      if (!s.replay?.playing) return s;
-      const { from, to } = s.replay,
-        { speed, loop } = s.playback;
-      const ahead = s.replay.time + Math.max(0, m.dt) * speed;
-      // looping, at or past the end goes on from the start (by as much as it went past): frames of
-      // 1/60 s at 10× land on the end exactly, and stopping there would end the loop
-      if (loop && ahead >= to)
-        return { ...s, replay: { ...s.replay, time: to > from ? from + ((ahead - from) % (to - from)) : from } };
-      const time = clampTime(ahead, from, to);
-      return { ...s, replay: { ...s.replay, time, playing: time < to } };
-    }
-    case "replay.load": {
-      // A saved run takes the place of this session's history, and opens at its end.
-      // A record with no signals (a flow with no Scope, #289) leaves no samples of the last run behind.
-      if (m.record.channels?.length) s.traces.load(m.record.channels);
-      else {
-        s.traces.clear();
-        for (const one of m.record.signals ?? []) s.traces.add(one);
-      }
-      s.sceneHistory.reset(m.record.scene?.base ?? {});
-      for (const frame of m.record.scene?.frames ?? []) s.sceneHistory.add(frame.t, frame.entities);
-      // a record that thinned says so (#289): the notch's ⋯ tells it as it would have for the run
-      s.sceneHistory.thinned = Math.max(s.sceneHistory.thinned, m.record.scene?.thinned ?? 1);
-      const span = runSpan(s.traces, s.sceneHistory);
-      if (!span) return s;
-      const [from, to] = span;
-      const said = m.record.run?.status;
-      const status: RunState["status"] = said === "failed" || said === "cancelled" ? said : "done";
-      const run: RunState = {
-        id: m.record.run?.id ?? "record",
-        progress: 1,
-        status,
-        startedAt: m.record.run?.started,
-        simTime: to,
-      };
-      return {
-        ...s,
-        run,
-        replay: { active: true, playing: false, time: to, from, to },
-        traceVersion: s.traceVersion + 1,
-      };
-    }
-    default: {
-      const type = (m as { type?: unknown }).type;
-      return { ...s, logs: pushLog(s.logs, { level: "warn", text: `ignored unknown message type "${String(type)}"` }) };
-    }
-  }
+    s.sceneHistory.reset(m.record.scene?.base ?? {});
+    for (const frame of m.record.scene?.frames ?? []) s.sceneHistory.add(frame.t, frame.entities);
+    // a record that thinned says so (#289): the notch's ⋯ tells it as it would have for the run
+    s.sceneHistory.thinned = Math.max(s.sceneHistory.thinned, m.record.scene?.thinned ?? 1);
+    const span = runSpan(s.traces, s.sceneHistory);
+    if (!span) return s;
+    const [from, to] = span;
+    const said = m.record.run?.status;
+    const status: RunState["status"] = said === "failed" || said === "cancelled" ? said : "done";
+    const run: RunState = {
+      id: m.record.run?.id ?? "record",
+      progress: 1,
+      status,
+      startedAt: m.record.run?.started,
+      simTime: to,
+    };
+    return {
+      ...s,
+      run,
+      replay: { active: true, playing: false, time: to, from, to },
+      traceVersion: s.traceVersion + 1,
+    };
+  },
+};
+
+export function reduce(s: EngineState, m: Action): EngineState {
+  // own keys only: a type such as "constructor" is unknown, not Object's
+  if (Object.hasOwn(handlers, m.type)) return (handlers[m.type] as (s: EngineState, m: Action) => EngineState)(s, m);
+  const type = (m as { type?: unknown }).type;
+  return { ...s, logs: pushLog(s.logs, { level: "warn", text: `ignored unknown message type "${String(type)}"` }) };
 }
 
 const RETRY_MS = 1000;

@@ -95,6 +95,12 @@ test("reducer ignores unknown message types without crashing or dropping state",
   assert.equal(s2.engine, "cartpole");
   assert.equal(s2.logs.at(-1)?.text, 'ignored unknown message type "toolkits"');
   assert.equal(s2.logs.at(-1)?.level, "warn");
+  // a type named as one of an object's own properties is unknown too
+  for (const type of ["constructor", "toString", "__proto__"]) {
+    const s3 = reduce(s1, { type } as any);
+    assert.equal(s3.engine, "cartpole");
+    assert.equal(s3.logs.at(-1)?.text, `ignored unknown message type "${type}"`);
+  }
 });
 
 test("run.speed (#219): the running run takes the speed and where it was; another run's, or none running, changes nothing", () => {
