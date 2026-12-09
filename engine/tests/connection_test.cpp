@@ -36,8 +36,8 @@ TEST_CASE("wire_mismatch: types, any, steps and units") {
 TEST_CASE("vector ports keep one wire and check declared shape and component units") {
   auto why = [](tk::PortDef from, tk::PortDef to) { return tk::wire_mismatch(from, to).value_or("ok"); };
   const auto state = tk::vector_port("state", std::vector<tk::VectorComponent>{{"x", "m"}, {"angle", "rad"}});
-  const tk::PortDef same_size{.id = "state", .type = "numbers", .dimension = 2,
-                              .components = {{"position", "m"}, {"heading", "rad"}}};
+  const tk::PortDef same_size{
+      .id = "state", .type = "numbers", .dimension = 2, .components = {{"position", "m"}, {"heading", "rad"}}};
   CHECK(state.type == "vector");
   CHECK(tk::vector_dimension(state) == 2);
   CHECK(why(state, same_size) == "ok");  // names don't constrain compatibility; units are positional
@@ -82,12 +82,15 @@ json wire(const char* a, const char* ap, const char* b, const char* bp) { return
 }  // namespace
 
 TEST_CASE("a graph's wires follow the rules: one per input, matching types and units") {
-  const json nodes = {node("one", "constant"), node("two", "constant"), node("p", "push"), node("q", "push"), node("show", "display")};
+  const json nodes = {node("one", "constant"), node("two", "constant"), node("p", "push"), node("q", "push"),
+                      node("show", "display")};
   CHECK(graph_fails(nodes, {wire("one", "y", "p", "u"), wire("p", "y", "show", "in")}) == "ok");
   CHECK_THAT(graph_fails(nodes, {wire("one", "y", "p", "u"), wire("two", "y", "p", "u")}),
              ContainsSubstring("p: input p.u has two wires; an input takes one"));
-  CHECK_THAT(graph_fails(nodes, json::array({wire("p", "y", "q", "u")})), ContainsSubstring("q: wire p.y -> q.u carries N into a port in m"));
-  CHECK(graph_fails(nodes, json::array({wire("p", "y", "show", "in")})) == "ok");  // a monitor takes any value, any unit
+  CHECK_THAT(graph_fails(nodes, json::array({wire("p", "y", "q", "u")})),
+             ContainsSubstring("q: wire p.y -> q.u carries N into a port in m"));
+  CHECK(graph_fails(nodes, json::array({wire("p", "y", "show", "in")})) ==
+        "ok");  // a monitor takes any value, any unit
 }
 
 TEST_CASE("units from a descriptor go out in the catalog; bad ones are refused") {
@@ -119,5 +122,6 @@ TEST_CASE("a variable bound to a param with a unit must be in that unit (#36)") 
   const tk::ParamDef k{.id = "k", .default_value = 1, .unit = "N/m"};
   CHECK(vars.value_for({{"var", "stiff"}}, k, "p") == 40.0);
   CHECK(vars.value_for({{"var", "plain"}}, k, "p") == 2.0);  // no unit: fits any
-  CHECK_THROWS_WITH(vars.value_for({{"var", "angle"}}, k, "p"), ContainsSubstring("p.k is in N/m, but angle is in rad"));
+  CHECK_THROWS_WITH(vars.value_for({{"var", "angle"}}, k, "p"),
+                    ContainsSubstring("p.k is in N/m, but angle is in rad"));
 }

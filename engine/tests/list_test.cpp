@@ -23,8 +23,8 @@ using Catch::Matchers::WithinAbs;
 namespace {
 
 const tk::Catalog& catalog() {
-  static const tk::Catalog c =
-      tk::load_descriptor("domain = \"l\"\nimport = [\"base\", \"list\", \"math\", \"control\", \"signal\", \"board\"]\n", rig::registry());
+  static const tk::Catalog c = tk::load_descriptor(
+      "domain = \"l\"\nimport = [\"base\", \"list\", \"math\", \"control\", \"signal\", \"board\"]\n", rig::registry());
   return c;
 }
 
@@ -61,8 +61,10 @@ json wire(const std::string& a, const std::string& ap, const std::string& b, con
 
 std::string run(const json& graph, Out& out, core::RunSettings::Mode mode = core::RunSettings::Mode::Once,
                 double duration = 1, const tk::Catalog& cat = catalog()) {
-  const core::Station station{.engine = "test", .catalog = &cat,
-                              .run = {.mode = mode, .dt = 0.01, .duration = duration, .emit_every = 1, .real_time = false}};
+  const core::Station station{
+      .engine = "test",
+      .catalog = &cat,
+      .run = {.mode = mode, .dt = 0.01, .duration = duration, .emit_every = 1, .real_time = false}};
   return core::run("r", graph, nullptr, station, out.emit(), nullptr, {});
 }
 
@@ -109,8 +111,10 @@ TEST_CASE("list ports: numbers join numbers and vectors, points join points, nei
 
   CHECK(why(xz, tk::points_port("q")) == "ok");
   CHECK(why(xz, tk::points_port("q", {{"a"}, {"b"}})) == "ok");  // names are labels
-  CHECK(why(xz, tk::points_port("q", {{"x"}, {"y"}, {"z"}})) == "carries points of 2 coordinates into a port expecting 3");
-  CHECK(why(xz, tk::points_port("q", {{"x", "m"}, {"z", "cm"}})) == "carries point coordinate 1 in m into a port in cm");
+  CHECK(why(xz, tk::points_port("q", {{"x"}, {"y"}, {"z"}})) ==
+        "carries points of 2 coordinates into a port expecting 3");
+  CHECK(why(xz, tk::points_port("q", {{"x", "m"}, {"z", "cm"}})) ==
+        "carries point coordinate 1 in m into a port in cm");
   CHECK(why(xz, numbers) == "joins a points port to a numbers port");
   CHECK(why(xz, tk::vector_port("v", 2)) == "joins a points port to a vector port");
   CHECK(why(xz, {.id = "u", .broadcast = true}) == "joins a points port to a signal port");
@@ -135,7 +139,8 @@ TEST_CASE("Range and Series make lists; a bad count fails on the block") {
   CHECK(vec(make("range", {{"start", 2}, {"stop", 4}, {"count", 3}})->step(ctx, {}).at("y")) == tk::Vector{2, 3, 4});
   CHECK(vec(make("range", {{"start", 2}, {"stop", 4}, {"count", 1}})->step(ctx, {}).at("y")) == tk::Vector{2});
   CHECK(vec(make("range", {{"count", 0}})->step(ctx, {}).at("y")) == tk::Vector{});
-  CHECK(vec(make("series", {{"start", 1}, {"step", -0.5}, {"count", 4}})->step(ctx, {}).at("y")) == tk::Vector{1, 0.5, 0, -0.5});
+  CHECK(vec(make("series", {{"start", 1}, {"step", -0.5}, {"count", 4}})->step(ctx, {}).at("y")) ==
+        tk::Vector{1, 0.5, 0, -0.5});
   CHECK(catalog().find("range")->def.outputs[0].type == "numbers");
   CHECK(catalog().find("range")->def.kind == tk::Kind::Source);
   CHECK_THROWS_WITH(make("range", {{"count", 2.5}}), ContainsSubstring("count must be a whole number"));
@@ -157,12 +162,15 @@ TEST_CASE("List Length, Item and Aggregate on numbers, and on points in their po
   auto with_i = list;
   with_i["i"] = 1.0;  // a wired index wins over the param
   CHECK(make("item", {{"index", 2}})->step(ctx, with_i).at("y") == -1.0);
-  CHECK_THROWS_WITH(make("item", {{"index", 5}})->step(ctx, list), "index 5 is outside a list of 5 items (0 to 4, or -1 for the last)");
+  CHECK_THROWS_WITH(make("item", {{"index", 5}})->step(ctx, list),
+                    "index 5 is outside a list of 5 items (0 to 4, or -1 for the last)");
   CHECK_THROWS_WITH(make("item", {{"index", -6}})->step(ctx, list), ContainsSubstring("outside a list of 5"));
   CHECK_THROWS_WITH(make("item", {{"index", 0.5}})->step(ctx, list), ContainsSubstring("whole number"));
   CHECK_THROWS_WITH(make("item")->step(ctx, {}), ContainsSubstring("the list is empty"));
 
-  const auto reduce = [&](const char* op, const tk::Values& in) { return make("aggregate", {}, {{"op", op}})->step(ctx, in).at("y"); };
+  const auto reduce = [&](const char* op, const tk::Values& in) {
+    return make("aggregate", {}, {{"op", op}})->step(ctx, in).at("y");
+  };
   CHECK(reduce("sum", list) == 12.0);
   CHECK(reduce("mean", list) == 2.4);
   CHECK(reduce("min", list) == -1.0);
@@ -211,7 +219,8 @@ TEST_CASE("Points and Coordinates join lists into points and split them, ports f
   CHECK(why(def.outputs[0], split.inputs[0]) == "carries points of 2 coordinates into a port expecting 3");
 
   const tk::Context ctx;
-  const auto zipped = make("points", {}, {{"names", "x z"}})->step(ctx, {{"x", tk::Vector{0, 1, 2}}, {"z", tk::Vector{5, 6, 7}}});
+  const auto zipped =
+      make("points", {}, {{"names", "x z"}})->step(ctx, {{"x", tk::Vector{0, 1, 2}}, {"z", tk::Vector{5, 6, 7}}});
   CHECK(table(zipped.at("points")) == tk::Table{{0, 5}, {1, 6}, {2, 7}});
   // An unwired coordinate is 0; no lists in, no points.
   CHECK(table(make("points")->step(ctx, {{"y", tk::Vector{1, 2}}}).at("points")) == tk::Table{{0, 1}, {0, 2}});
@@ -227,13 +236,14 @@ TEST_CASE("Points and Coordinates join lists into points and split them, ports f
 
 TEST_CASE("elementwise math maps over a list; Aggregate collects it; Display and Graph show it") {
   // range 0..4 → x² (f(t) on its input x) → gain 2 → sum: 2 · (0 + 1 + 4 + 9 + 16) = 60
-  const json g = {{"nodes",
-                   {node("r", "range", {{"start", 0}, {"stop", 4}, {"count", 5}}), node("sq", "function", {{"f", "x^2"}}),
-                    node("k", "gain", {{"k", 2}}), node("s", "aggregate", {{"op", "sum"}}), node("n", "list_length"),
-                    node("show", "display"), node("list", "display"), node("plot", "graph")}},
-                  {"edges",
-                   {wire("r", "y", "sq", "x"), wire("sq", "y", "k", "u"), wire("k", "y", "s", "list"), wire("k", "y", "n", "list"),
-                    wire("s", "y", "show", "in"), wire("k", "y", "list", "in"), wire("k", "y", "plot", "in")}}};
+  const json g = {
+      {"nodes",
+       {node("r", "range", {{"start", 0}, {"stop", 4}, {"count", 5}}), node("sq", "function", {{"f", "x^2"}}),
+        node("k", "gain", {{"k", 2}}), node("s", "aggregate", {{"op", "sum"}}), node("n", "list_length"),
+        node("show", "display"), node("list", "display"), node("plot", "graph")}},
+      {"edges",
+       {wire("r", "y", "sq", "x"), wire("sq", "y", "k", "u"), wire("k", "y", "s", "list"), wire("k", "y", "n", "list"),
+        wire("s", "y", "show", "in"), wire("k", "y", "list", "in"), wire("k", "y", "plot", "in")}}};
   Out out;
   REQUIRE(run(g, out) == "done");
   CHECK(out.last("show")["v"] == 60.0);
@@ -265,14 +275,16 @@ TEST_CASE("elementwise math maps over a list; Aggregate collects it; Display and
 }
 
 TEST_CASE("a list of points on the Board: a Display counts it, a Graph in a run-once draws y over x") {
-  const json g = {{"nodes",
-                   {node("x", "range", {{"start", -1}, {"stop", 1}, {"count", 5}}), node("y", "function", {{"f", "x^2"}}),
-                    node("p", "points"), node("c", "list_length", {{"form", "points"}}), node("mid", "aggregate", {{"form", "points"}, {"op", "mean"}}),
-                    node("show", "display"), node("count", "display"), node("centre", "display"), node("plot", "graph")}},
-                  {"edges",
-                   {wire("x", "y", "y", "x"), wire("x", "y", "p", "x"), wire("y", "y", "p", "y"), wire("p", "points", "c", "list"),
-                    wire("p", "points", "mid", "list"), wire("p", "points", "show", "in"), wire("c", "n", "count", "in"),
-                    wire("mid", "y", "centre", "in"), wire("p", "points", "plot", "in")}}};
+  const json g = {
+      {"nodes",
+       {node("x", "range", {{"start", -1}, {"stop", 1}, {"count", 5}}), node("y", "function", {{"f", "x^2"}}),
+        node("p", "points"), node("c", "list_length", {{"form", "points"}}),
+        node("mid", "aggregate", {{"form", "points"}, {"op", "mean"}}), node("show", "display"),
+        node("count", "display"), node("centre", "display"), node("plot", "graph")}},
+      {"edges",
+       {wire("x", "y", "y", "x"), wire("x", "y", "p", "x"), wire("y", "y", "p", "y"), wire("p", "points", "c", "list"),
+        wire("p", "points", "mid", "list"), wire("p", "points", "show", "in"), wire("c", "n", "count", "in"),
+        wire("mid", "y", "centre", "in"), wire("p", "points", "plot", "in")}}};
   Out out;
   REQUIRE(run(g, out) == "done");
   CHECK(out.last("show")["v"] == "5 points: (-1, 1), (-0.5, 0.25), (0, 0), (0.5, 0.25), …");

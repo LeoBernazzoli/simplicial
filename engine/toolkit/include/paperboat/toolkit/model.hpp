@@ -143,7 +143,8 @@ class NumericModel : public Model {
   using Model::Model;
 
   // dx/dt at time t in state x under inputs u, into dx (x's size).
-  virtual void derivatives_into(double t, std::span<const double> x, std::span<const double> u, std::span<double> dx) const = 0;
+  virtual void derivatives_into(double t, std::span<const double> x, std::span<const double> u,
+                                std::span<double> dx) const = 0;
   // Its outputs g(t, x, u) into y (zeros on entry). Without feedthrough u is all 0: the outputs come from the time
   // and state alone. The default gives none (zeros).
   virtual void outputs_into(double /*t*/, std::span<const double> /*x*/, std::span<const double> /*u*/,
@@ -153,7 +154,8 @@ class NumericModel : public Model {
   virtual void events_into(double /*t*/, std::span<const double> /*x*/, std::span<const double> /*u*/,
                            std::span<double> /*g*/) const {}
   // Event `which` at time t, in state x (which it may change, as on_event) under inputs u.
-  virtual void take_event(std::size_t /*which*/, double /*t*/, std::span<double> /*x*/, std::span<const double> /*u*/) {}
+  virtual void take_event(std::size_t /*which*/, double /*t*/, std::span<double> /*x*/, std::span<const double> /*u*/) {
+  }
 
   // The adapters: Model's Values forms, by the port ids below. read() is its outputs at the end of its last step(),
   // under the inputs that step held.

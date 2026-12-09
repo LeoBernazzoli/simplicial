@@ -23,7 +23,9 @@ using Catch::Matchers::WithinAbs;
 namespace {
 
 const tk::Catalog& catalog() {
-  static const tk::Catalog c = tk::load_descriptor("domain = \"v\"\nimport = [\"base\", \"math\", \"control\", \"signal\", \"string\", \"board\"]\n", rig::registry());
+  static const tk::Catalog c = tk::load_descriptor(
+      "domain = \"v\"\nimport = [\"base\", \"math\", \"control\", \"signal\", \"string\", \"board\"]\n",
+      rig::registry());
   return c;
 }
 
@@ -52,10 +54,12 @@ json wire(const std::string& a, const std::string& ap, const std::string& b, con
   return {{"from", {a, ap}}, {"to", {b, bp}}};
 }
 
-std::string run(const json& graph, Out& out, core::RunSettings::Mode mode = core::RunSettings::Mode::Once, double duration = 1,
-                const tk::Catalog& cat = catalog(), const json& station = nullptr) {
-  const core::Station spec{.engine = "test", .catalog = &cat,
-                           .run = {.mode = mode, .dt = 0.01, .duration = duration, .emit_every = 1, .real_time = false}};
+std::string run(const json& graph, Out& out, core::RunSettings::Mode mode = core::RunSettings::Mode::Once,
+                double duration = 1, const tk::Catalog& cat = catalog(), const json& station = nullptr) {
+  const core::Station spec{
+      .engine = "test",
+      .catalog = &cat,
+      .run = {.mode = mode, .dt = 0.01, .duration = duration, .emit_every = 1, .real_time = false}};
   return core::run("r", graph, station, spec, out.emit(), nullptr, {});
 }
 
@@ -103,14 +107,14 @@ TEST_CASE("an elementwise block's signal ports take a vector wire; others still 
 
 TEST_CASE("Mux, Gain and Demux: a vector scaled as one and split again; scalar flows unchanged") {
   Out out;
-  const json g = {{"nodes",
-                   {node("x", "constant", {{"value", 1}}), node("v", "constant", {{"value", 2}}),
-                    node("th", "constant", {{"value", 3}}), node("m", "mux", {{"names", "x v th"}}),
-                    node("k", "gain", {{"k", 2}}), node("d", "demux", {{"names", "x v th"}}),
-                    node("all", "display"), node("th2", "display")}},
-                  {"edges",
-                   {wire("x", "y", "m", "x"), wire("v", "y", "m", "v"), wire("th", "y", "m", "th"), wire("m", "y", "k", "u"),
-                    wire("k", "y", "d", "u"), wire("k", "y", "all", "in"), wire("d", "th", "th2", "in")}}};
+  const json g = {
+      {"nodes",
+       {node("x", "constant", {{"value", 1}}), node("v", "constant", {{"value", 2}}),
+        node("th", "constant", {{"value", 3}}), node("m", "mux", {{"names", "x v th"}}), node("k", "gain", {{"k", 2}}),
+        node("d", "demux", {{"names", "x v th"}}), node("all", "display"), node("th2", "display")}},
+      {"edges",
+       {wire("x", "y", "m", "x"), wire("v", "y", "m", "v"), wire("th", "y", "m", "th"), wire("m", "y", "k", "u"),
+        wire("k", "y", "d", "u"), wire("k", "y", "all", "in"), wire("d", "th", "th2", "in")}}};
   REQUIRE(run(g, out) == "done");
   CHECK(numbers(out.last("all")["v"]) == std::vector<double>{2, 4, 6});
   // The vector keeps the names it came in with.
@@ -137,17 +141,19 @@ TEST_CASE("scalars broadcast into an elementwise block; vectors of two lengths f
 TEST_CASE("an Integrator in a vector loop knows its length from the wires: one state per element") {
   // x' = u − x per element, u = [1, 2, 3]: x = u (1 − e^−t).
   Out out;
-  const json g = {{"nodes",
-                   {node("a", "constant", {{"value", 1}}), node("b", "constant", {{"value", 2}}), node("c", "constant", {{"value", 3}}),
-                    node("u", "mux", {{"names", "a b c"}}), node("e", "sum", {{"signs", "+-"}}), node("x", "test_integrator"),
-                    node("show", "display")}},
-                  {"edges",
-                   {wire("a", "y", "u", "a"), wire("b", "y", "u", "b"), wire("c", "y", "u", "c"), wire("u", "y", "e", "a"),
-                    wire("x", "y", "e", "b"), wire("e", "y", "x", "u"), wire("x", "y", "show", "in")}}};
+  const json g = {
+      {"nodes",
+       {node("a", "constant", {{"value", 1}}), node("b", "constant", {{"value", 2}}),
+        node("c", "constant", {{"value", 3}}), node("u", "mux", {{"names", "a b c"}}),
+        node("e", "sum", {{"signs", "+-"}}), node("x", "test_integrator"), node("show", "display")}},
+      {"edges",
+       {wire("a", "y", "u", "a"), wire("b", "y", "u", "b"), wire("c", "y", "u", "c"), wire("u", "y", "e", "a"),
+        wire("x", "y", "e", "b"), wire("e", "y", "x", "u"), wire("x", "y", "show", "in")}}};
   REQUIRE(run(g, out, core::RunSettings::Mode::Clock, 1.0) == "done");
   const auto x = numbers(out.last("show")["v"]);
   REQUIRE(x.size() == 3);
-  for (std::size_t i = 0; i < 3; ++i) CHECK_THAT(x[i], WithinAbs(static_cast<double>(i + 1) * (1 - std::exp(-1.0)), 0.01));
+  for (std::size_t i = 0; i < 3; ++i)
+    CHECK_THAT(x[i], WithinAbs(static_cast<double>(i + 1) * (1 - std::exp(-1.0)), 0.01));
 }
 
 TEST_CASE("a vector of a length known only at run time can't feed a block without feedthrough") {
@@ -161,7 +167,8 @@ TEST_CASE("a vector of a length known only at run time can't feed a block withou
 }
 
 TEST_CASE("a Graph in a clock run draws one trace per component; run-once plots by index") {
-  const json g = {{"nodes", {node("m", "mux", {{"names", "p q"}}), node("plot", "graph")}}, {"edges", {wire("m", "y", "plot", "in")}}};
+  const json g = {{"nodes", {node("m", "mux", {{"names", "p q"}}), node("plot", "graph")}},
+                  {"edges", {wire("m", "y", "plot", "in")}}};
   Out clock;
   REQUIRE(run(g, clock, core::RunSettings::Mode::Clock, 0.05) == "done");
   CHECK(clock.last("plot")["v"].is_array());
@@ -200,15 +207,22 @@ struct Plant final : tk::StationObject {
 
 TEST_CASE("a linked block takes a vector as one wire, from a Mux or an elementwise block") {
   tk::Registry registry = tk::builtins();
-  registry.add(tk::define_object<Plant>("plant", {.type = "plant", .label = "Plant",
-                                                  .block = tk::BlockDef{.type = "plant", .label = "Plant", .kind = tk::Kind::Source,
-                                                                        .inputs = {tk::vector_port("u", 3)}, .outputs = {{"sum"}}}}));
-  static const tk::Catalog cat = tk::load_descriptor("domain = \"plant\"\nimport = [\"base\", \"math\", \"board\"]\n", registry);
+  registry.add(tk::define_object<Plant>("plant", {.type = "plant",
+                                                  .label = "Plant",
+                                                  .block = tk::BlockDef{.type = "plant",
+                                                                        .label = "Plant",
+                                                                        .kind = tk::Kind::Source,
+                                                                        .inputs = {tk::vector_port("u", 3)},
+                                                                        .outputs = {{"sum"}}}}));
+  static const tk::Catalog cat =
+      tk::load_descriptor("domain = \"plant\"\nimport = [\"base\", \"math\", \"board\"]\n", registry);
   const json station = {{"objects", {{{"id", "p"}, {"type", "plant"}}}}};
-  const json g = {{"nodes", {node("m", "mux", {{"names", "a b c"}}), node("one", "constant", {{"value", 1}}), node("k", "gain", {{"k", 2}}),
-                             node("p", "plant"), node("show", "display")}},
-                  {"edges", {wire("one", "y", "m", "a"), wire("one", "y", "m", "c"), wire("m", "y", "k", "u"), wire("k", "y", "p", "u"),
-                             wire("p", "sum", "show", "in")}}};
+  const json g = {{"nodes",
+                   {node("m", "mux", {{"names", "a b c"}}), node("one", "constant", {{"value", 1}}),
+                    node("k", "gain", {{"k", 2}}), node("p", "plant"), node("show", "display")}},
+                  {"edges",
+                   {wire("one", "y", "m", "a"), wire("one", "y", "m", "c"), wire("m", "y", "k", "u"),
+                    wire("k", "y", "p", "u"), wire("p", "sum", "show", "in")}}};
   Out out;
   REQUIRE(run(g, out, core::RunSettings::Mode::Clock, 0.05, cat, station) == "done");
   CHECK(out.last("show")["v"] == 4.0);  // 2 · (1 + 0 + 1)
@@ -249,8 +263,9 @@ TEST_CASE("dynamic ports: the engine and the UI agree on the shared fixture") {
 }
 
 TEST_CASE("a Scope sends one sample per wired input, tagged with it; a vector stays whole") {
-  const json g = {{"nodes", {node("one", "constant", {{"value", 1}}), node("m", "mux", {{"names", "p q"}}),
-                             node("sc", "scope", {{"inputs", 3}})}},
+  const json g = {{"nodes",
+                   {node("one", "constant", {{"value", 1}}), node("m", "mux", {{"names", "p q"}}),
+                    node("sc", "scope", {{"inputs", 3}})}},
                   {"edges", {wire("one", "y", "sc", "a"), wire("m", "y", "sc", "c")}}};
   for (const auto mode : {core::RunSettings::Mode::Once, core::RunSettings::Mode::Clock}) {
     Out out;
@@ -264,9 +279,11 @@ TEST_CASE("a Scope sends one sample per wired input, tagged with it; a vector st
     CHECK(by_port["c"]["components"][1]["id"] == "q");
   }
   // A station's default layout may carry an instrument's settings (a table; the toolkit's UI reads them).
-  CHECK_NOTHROW(tk::load_descriptor("import = [\"board\"]\n[board]\ninstruments = [{ block = \"sc\", settings = { mode = \"xy\", window = 2 } }]\n"));
-  CHECK_THROWS_WITH(tk::load_descriptor("import = [\"board\"]\n[board]\ninstruments = [{ block = \"sc\", settings = 3 }]\n"),
-                    ContainsSubstring("settings must be a table"));
+  CHECK_NOTHROW(tk::load_descriptor(
+      "import = [\"board\"]\n[board]\ninstruments = [{ block = \"sc\", settings = { mode = \"xy\", window = 2 } }]\n"));
+  CHECK_THROWS_WITH(
+      tk::load_descriptor("import = [\"board\"]\n[board]\ninstruments = [{ block = \"sc\", settings = 3 }]\n"),
+      ContainsSubstring("settings must be a table"));
 
   // Setting inputs to 1 gives a single input "a" (pb#189)
   const auto* sc = catalog().find("scope");

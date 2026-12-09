@@ -12,21 +12,30 @@ process.env.PAPERBOAT_NO_SCRATCHPAD = "1";
 export const ROOT = path.resolve(import.meta.dirname, "../..");
 // every e2e: a station's runtime starts paperboatd (and its podman) when none runs, so a sandbox's own, never the
 // user's; refused outside one (`npm run e2e` runs in one: scripts/sandbox.sh --)
-if (spawnSync(path.join(ROOT, "scripts/sandbox.sh"), ["--check"], { stdio: "inherit" }).status !== 0) throw new Error("web/e2e: not in a sandbox: npm run e2e");
-export const BUILD = process.env.SIMPLICIAL_BUILD ?? path.join(ROOT, "engine/build");  // another checkout's, say
+if (spawnSync(path.join(ROOT, "scripts/sandbox.sh"), ["--check"], { stdio: "inherit" }).status !== 0)
+  throw new Error("web/e2e: not in a sandbox: npm run e2e");
+export const BUILD = process.env.SIMPLICIAL_BUILD ?? path.join(ROOT, "engine/build"); // another checkout's, say
 export const ENGINE = path.join(BUILD, "tools/simplicial-engine");
 export const STATION = path.join(BUILD, "scratchpad/paperboat-scratchpad");
 export const PAGE = path.join(ROOT, "web/dist/index.html");
-const onPath = (b: string) => (process.env.PATH ?? "").split(path.delimiter).some((d) => fs.existsSync(path.join(d, b)));
+const onPath = (b: string) =>
+  (process.env.PATH ?? "").split(path.delimiter).some((d) => fs.existsSync(path.join(d, b)));
 /** The browser's command, and whether it is the Flatpak (its sandbox sees only the folders it is given). */
 export const browser = (): [string, string[]] | null => {
   if (process.env.CHROME) return [process.env.CHROME, []];
   for (const b of ["chromium", "chromium-browser", "google-chrome"]) if (onPath(b)) return [b, []];
-  if (onPath("flatpak") && spawnSync("flatpak", ["info", "org.chromium.Chromium"], { stdio: "ignore" }).status === 0) return ["flatpak", ["run", "org.chromium.Chromium"]];
+  if (onPath("flatpak") && spawnSync("flatpak", ["info", "org.chromium.Chromium"], { stdio: "ignore" }).status === 0)
+    return ["flatpak", ["run", "org.chromium.Chromium"]];
   return null;
 };
-export const missing = !fs.existsSync(ENGINE) || !fs.existsSync(STATION) ? "no engine build (cmake --build engine/build)"
-  : !fs.existsSync(PAGE) ? "no page build (npm run build)" : !browser() ? "no Chromium" : false;
+export const missing =
+  !fs.existsSync(ENGINE) || !fs.existsSync(STATION)
+    ? "no engine build (cmake --build engine/build)"
+    : !fs.existsSync(PAGE)
+      ? "no page build (npm run build)"
+      : !browser()
+        ? "no Chromium"
+        : false;
 
 export const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 /** The longest a browser call may take (a page's navigation, an evaluation): past it the call fails. */
@@ -41,12 +50,25 @@ type Reply = { result?: { result?: { value?: unknown }; exceptionDetails?: unkno
 export function cdpCalls(send: (message: string) => void, ms = CMD_MS) {
   let n = 0;
   const waiting = new Map<number, { done: (m: Reply) => void; fail: (e: Error) => void }>();
-  const cmd = (method: string, params: object = {}) => new Promise<Reply>((done, fail) => {
-    const id = ++n;
-    const timer = setTimeout(() => { waiting.delete(id); fail(new Error(`${method} got no answer in ${ms / 1000} s: ${JSON.stringify(params).slice(0, 200)}`)); }, ms);
-    waiting.set(id, { done: (m) => { clearTimeout(timer); done(m); }, fail: (e) => { clearTimeout(timer); fail(e); } });
-    send(JSON.stringify({ id, method, params }));
-  });
+  const cmd = (method: string, params: object = {}) =>
+    new Promise<Reply>((done, fail) => {
+      const id = ++n;
+      const timer = setTimeout(() => {
+        waiting.delete(id);
+        fail(new Error(`${method} got no answer in ${ms / 1000} s: ${JSON.stringify(params).slice(0, 200)}`));
+      }, ms);
+      waiting.set(id, {
+        done: (m) => {
+          clearTimeout(timer);
+          done(m);
+        },
+        fail: (e) => {
+          clearTimeout(timer);
+          fail(e);
+        },
+      });
+      send(JSON.stringify({ id, method, params }));
+    });
   return {
     cmd,
     receive: (m: { id?: number } & Reply) => {
@@ -56,7 +78,12 @@ export function cdpCalls(send: (message: string) => void, ms = CMD_MS) {
       w.done(m);
       return true;
     },
-    closed: () => { for (const [id, w] of waiting) { waiting.delete(id); w.fail(new Error("the browser closed its connection")); } },
+    closed: () => {
+      for (const [id, w] of waiting) {
+        waiting.delete(id);
+        w.fail(new Error("the browser closed its connection"));
+      }
+    },
   };
 }
 // 20000-29999: below Linux's ephemeral range (32768-60999), where a port may be an outgoing connection's and a server
@@ -67,41 +94,65 @@ export const port = () => 20000 + Math.floor(Math.random() * 10000);
 /** A page over CDP: evaluate, wait for, type, press. */
 export async function connect(debug: number) {
   let url = "";
-  for (let i = 0; i < 240 && !url; i++) {  // a minute: a loaded machine starts Chromium slowly
+  for (let i = 0; i < 240 && !url; i++) {
+    // a minute: a loaded machine starts Chromium slowly
     await sleep(250);
-    try { url = ((await (await fetch(`http://127.0.0.1:${debug}/json`)).json()) as { type: string; webSocketDebuggerUrl: string }[]).find((t) => t.type === "page")?.webSocketDebuggerUrl ?? ""; } catch { /* not up yet */ }
+    try {
+      url =
+        (
+          (await (await fetch(`http://127.0.0.1:${debug}/json`)).json()) as {
+            type: string;
+            webSocketDebuggerUrl: string;
+          }[]
+        ).find((t) => t.type === "page")?.webSocketDebuggerUrl ?? "";
+    } catch {
+      /* not up yet */
+    }
   }
   assert.ok(url, "the browser didn't start");
   const ws = new WebSocket(url);
-  await new Promise((r, j) => { ws.onopen = r; ws.onerror = j; });
+  await new Promise((r, j) => {
+    ws.onopen = r;
+    ws.onerror = j;
+  });
   const errors: string[] = [];
   const calls = cdpCalls((m) => ws.send(m));
   ws.onmessage = (e) => {
     const m = JSON.parse(String(e.data));
-    if (!calls.receive(m) && m.method === "Runtime.exceptionThrown") errors.push(m.params.exceptionDetails.exception?.description ?? m.params.exceptionDetails.text);
+    if (!calls.receive(m) && m.method === "Runtime.exceptionThrown")
+      errors.push(m.params.exceptionDetails.exception?.description ?? m.params.exceptionDetails.text);
   };
   ws.onclose = () => calls.closed();
   const cmd = calls.cmd;
-  const run = async <T,>(expr: string): Promise<T> => {
+  const run = async <T>(expr: string): Promise<T> => {
     const r = await cmd("Runtime.evaluate", { expression: expr, awaitPromise: true, returnByValue: true });
     assert.equal(r.result?.exceptionDetails, undefined, `${expr}: ${JSON.stringify(r.result?.exceptionDetails)}`);
     return r.result?.result?.value as T;
   };
   const until = async (what: string, expr: string, ms = 20000) => {
     // a check that throws is "not yet": right after a navigation the new document may have no body
-    for (const end = Date.now() + ms; Date.now() < end; await sleep(150)) if (await run<boolean>(`!!(${expr})`).catch(() => false)) return;
-    assert.fail(`waited for ${what}; the page says: ${await run<string>(`document.body?.innerText.replace(/\\s+/g, " ").slice(0, 400)`).catch((e) => String(e))}`);
+    for (const end = Date.now() + ms; Date.now() < end; await sleep(150))
+      if (await run<boolean>(`!!(${expr})`).catch(() => false)) return;
+    assert.fail(
+      `waited for ${what}; the page says: ${await run<string>(`document.body?.innerText.replace(/\\s+/g, " ").slice(0, 400)`).catch((e) => String(e))}`,
+    );
   };
   /** Click the first element matching `sel` whose text starts with `text`. */
-  const click = (sel: string, text = "") => run<boolean>(`(() => { const e = [...document.querySelectorAll(${JSON.stringify(sel)})].find((x) => x.textContent.trim().startsWith(${JSON.stringify(text)})); e?.click(); return !!e; })()`)
-    .then((ok) => assert.ok(ok, `no ${sel} ${text}`));
+  const click = (sel: string, text = "") =>
+    run<boolean>(
+      `(() => { const e = [...document.querySelectorAll(${JSON.stringify(sel)})].find((x) => x.textContent.trim().startsWith(${JSON.stringify(text)})); e?.click(); return !!e; })()`,
+    ).then((ok) => assert.ok(ok, `no ${sel} ${text}`));
   const key = async (key: string, code: string, vk: number, modifiers = 0) => {
-    for (const type of ["keyDown", "keyUp"]) await cmd("Input.dispatchKeyEvent", { type, key, code, windowsVirtualKeyCode: vk, modifiers });
+    for (const type of ["keyDown", "keyUp"])
+      await cmd("Input.dispatchKeyEvent", { type, key, code, windowsVirtualKeyCode: vk, modifiers });
   };
   /** Where `expr`'s element is, `fx` and `fy` of the way across it, once it holds still (a notch glides to its new room
    *  after a page slides, say: a person clicks where a thing is, not where it was); null when there's nothing. */
   const still = async (expr: string, fx = 0.5, fy = 0.5) => {
-    const where = () => run<[number, number] | null>(`(() => { const b = (${expr})?.getBoundingClientRect(); return b ? [b.x + b.width * ${fx}, b.y + b.height * ${fy}] : null; })()`);
+    const where = () =>
+      run<[number, number] | null>(
+        `(() => { const b = (${expr})?.getBoundingClientRect(); return b ? [b.x + b.width * ${fx}, b.y + b.height * ${fy}] : null; })()`,
+      );
     let at = await where();
     for (let i = 0; i < 30 && at; i++) {
       await sleep(100);
@@ -117,7 +168,8 @@ export async function connect(debug: number) {
     assert.ok(at, `nothing at ${expr}`);
     await cmd("Input.dispatchMouseEvent", { type: "mouseMoved", x: at[0], y: at[1] });
     for (let i = 1; i <= count; i++) {
-      for (const type of ["mousePressed", "mouseReleased"]) await cmd("Input.dispatchMouseEvent", { type, x: at[0], y: at[1], button: "left", clickCount: i });
+      for (const type of ["mousePressed", "mouseReleased"])
+        await cmd("Input.dispatchMouseEvent", { type, x: at[0], y: at[1], button: "left", clickCount: i });
     }
   };
   await cmd("Runtime.enable");
@@ -127,9 +179,16 @@ export async function connect(debug: number) {
 }
 
 /** Picks `item` in the kit Select labelled `label` (the first in `within`), as a person does: its well, then the menu's item. */
-export async function choose(page: Awaited<ReturnType<typeof connect>>, label: string, item: string, within = "document") {
+export async function choose(
+  page: Awaited<ReturnType<typeof connect>>,
+  label: string,
+  item: string,
+  within = "document",
+) {
   await page.mouse(`${within}.querySelector('button.select[aria-label="${label}"]')`);
   await page.until(`${label}'s menu`, `document.querySelector(".select-menu")`);
-  await page.mouse(`[...document.querySelectorAll(".select-menu .menu-item")].find((i) => i.firstElementChild.textContent.trim() === ${JSON.stringify(item)})`);
+  await page.mouse(
+    `[...document.querySelectorAll(".select-menu .menu-item")].find((i) => i.firstElementChild.textContent.trim() === ${JSON.stringify(item)})`,
+  );
   await page.until(`${label}'s menu closed`, `!document.querySelector(".select-menu")`);
 }

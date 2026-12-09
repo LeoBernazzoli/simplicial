@@ -7,7 +7,12 @@ import type { StationFlow } from "./protocol.ts";
 import { clearAutosave, loadAutosave, saveAutosave, type Stored } from "./project.ts";
 
 /** A question before something is replaced, and its answers; the last is the safe one (Esc). `looked`: where it looked (E1). */
-export type Notice = { title: string; text: string[]; looked?: [string, string][]; actions: { label: string; primary?: boolean; run?: () => void }[] };
+export type Notice = {
+  title: string;
+  text: string[];
+  looked?: [string, string][];
+  actions: { label: string; primary?: boolean; run?: () => void }[];
+};
 
 /** How long an opened project's parts stay unchanged before it counts as settled: its own renders take a few ms, an
  *  edit by hand comes later. */
@@ -29,7 +34,7 @@ export function useProject(
   const [key, setKey] = useState("");
   const [baseline, setBaseline] = useState<string | null>(null);
   const [notice, setNotice] = useState<Notice | null>(null);
-  const checked = useRef("");  // the station whose kept work was looked for
+  const checked = useRef(""); // the station whose kept work was looked for
   const dirty = baseline !== null && key !== "" && key !== baseline;
   const take = useRef(snapshot);
   take.current = snapshot;
@@ -42,7 +47,10 @@ export function useProject(
   // A file opened (or the starter put back): what it settles to is taken as soon as the canvas is still, not after the
   // debounced `key` (#55: an edit in that wait was taken as what was opened, and never marked unsaved).
   const [opening, setOpening] = useState(false);
-  useEffect(() => { setBaseline(null); setOpening(false); }, [engine]);
+  useEffect(() => {
+    setBaseline(null);
+    setOpening(false);
+  }, [engine]);
   useEffect(() => {
     if (baseline !== null || key === "" || opening) return;
     // the station's starter settles (graph.load, linked blocks, places); taken afresh
@@ -52,7 +60,10 @@ export function useProject(
   useEffect(() => {
     if (baseline !== null || !opening) return;
     // the open settles in a few renders (the canvas from the file, linked blocks, loose wires): quiet for a moment
-    const t = window.setTimeout(() => { setBaseline(JSON.stringify(take.current())); setOpening(false); }, SETTLED_MS);
+    const t = window.setTimeout(() => {
+      setBaseline(JSON.stringify(take.current()));
+      setOpening(false);
+    }, SETTLED_MS);
     return () => window.clearTimeout(t);
   }, [baseline, opening, ...parts]); // eslint-disable-line react-hooks/exhaustive-deps -- the parts are the snapshot's
 
@@ -80,7 +91,8 @@ export function useProject(
   }, [key, dirty]); // eslint-disable-line react-hooks/exhaustive-deps -- when the project changes
 
   return {
-    dirty, notice,
+    dirty,
+    notice,
     close: () => setNotice(null),
     /** Ask something of the page's own (E1, E5). */
     tell: setNotice,
@@ -89,7 +101,7 @@ export function useProject(
     opened: (changed = false) => {
       setBaseline(changed ? "changed" : null);
       setOpening(!changed);
-      checked.current = engine;  // a file opened on purpose: no offer to restore what was there before
+      checked.current = engine; // a file opened on purpose: no offer to restore what was there before
     },
     /** It was saved: saved from here on. */
     saved: () => {

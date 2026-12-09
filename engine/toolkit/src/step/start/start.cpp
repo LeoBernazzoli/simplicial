@@ -31,9 +31,10 @@ class Start final : public Step {
 }  // namespace
 
 void add_start(Registry& registry) {
-  registry.add(make_step_template("start", "Start", {}, {step_port("next")}, {},
-                                  [](const Values&, const Config&) { return std::make_unique<Start>(); },
-                                  "Starts a path once, when the run begins."));
+  registry.add(make_step_template(
+      "start", "Start", {}, {step_port("next")}, {},
+      [](const Values&, const Config&) { return std::make_unique<Start>(); },
+      "Starts a path once, when the run begins."));
 }
 
 }  // namespace paperboat::toolkit::step

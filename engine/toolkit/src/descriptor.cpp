@@ -20,9 +20,7 @@ namespace {
 // and catalog_message work on; ordered so params and ports keep the file's order.
 using json = nlohmann::ordered_json;
 
-std::string at_line(const toml::source_region& where) {
-  return "line " + integer_text(where.begin.line);
-}
+std::string at_line(const toml::source_region& where) { return "line " + integer_text(where.begin.line); }
 
 json to_json(const toml::node& node) {
   if (const auto* table = node.as_table()) {
@@ -82,7 +80,8 @@ std::vector<ParamDef> new_params(const json& obj, const std::string& at) {
       else p.default_text = v.at("default").get<std::string>();
       if (p.type != "number" && p.type != "boolean" && p.type != "text" && p.type != "key" && p.type != "file" &&
           p.type != "enum" && p.type != "variable" && p.type != "matrix")
-        throw DescriptorError(at + ": param " + id + " has type \"" + p.type + "\" (number, boolean, text, key, file, enum, variable or matrix)");
+        throw DescriptorError(at + ": param " + id + " has type \"" + p.type +
+                              "\" (number, boolean, text, key, file, enum, variable or matrix)");
       if (p.type == "matrix") {
         try {
           parse_matrix_rows(p.default_text, id);
@@ -94,11 +93,13 @@ std::vector<ParamDef> new_params(const json& obj, const std::string& at) {
         p.options = v.value("options", std::vector<std::string>{});
         if (p.options.empty()) throw DescriptorError(at + ": enum param " + id + " needs options");
         if (p.option(p.default_text) < 0)
-          throw DescriptorError(at + ": enum param " + id + "'s default \"" + p.default_text + "\" isn't one of its options");
+          throw DescriptorError(at + ": enum param " + id + "'s default \"" + p.default_text +
+                                "\" isn't one of its options");
       }
       out.push_back(p);
     } else {
-      throw DescriptorError(at + ": param " + id + " needs a default: a number, true / false, text or { default, type }");
+      throw DescriptorError(at + ": param " + id +
+                            " needs a default: a number, true / false, text or { default, type }");
     }
   }
   return out;
@@ -140,7 +141,8 @@ std::vector<std::string> flows_from(const json& v, const std::string& at) {
 
 // `units = { force = "N", kp = "N/rad" }`: the units of a block's ports and number params
 // (or a station object's props), by id. A wire between two ports with units must keep them.
-void apply_units(const json& e, std::vector<ParamDef>& params, BlockDef* block, const std::string& at, const std::string& name) {
+void apply_units(const json& e, std::vector<ParamDef>& params, BlockDef* block, const std::string& at,
+                 const std::string& name) {
   if (!e.contains("units")) return;
   const json units = e.at("units");  // a copy: keep it alive while iterating
   if (!units.is_object()) throw DescriptorError(at + ": units is a table: { port or param = \"unit\" }");
@@ -149,14 +151,16 @@ void apply_units(const json& e, std::vector<ParamDef>& params, BlockDef* block, 
     const auto unit = value.get<std::string>();
     bool found = false;
     if (auto p = std::ranges::find(params, id, &ParamDef::id); p != params.end()) {
-      if (p->type != "number") throw DescriptorError(at + ": " + id + " is a " + p->type + " param: only numbers have units");
+      if (p->type != "number")
+        throw DescriptorError(at + ": " + id + " is a " + p->type + " param: only numbers have units");
       p->unit = unit;
       found = true;
     }
     if (block)
       for (auto* ports : {&block->inputs, &block->outputs})
         if (auto port = std::ranges::find(*ports, id, &PortDef::id); port != ports->end()) {
-          if (port->type == "step") throw DescriptorError(at + ": " + id + " is a step port: it carries no value, so no unit");
+          if (port->type == "step")
+            throw DescriptorError(at + ": " + id + " is a step port: it carries no value, so no unit");
           port->unit = unit;
           found = true;
         }
@@ -184,7 +188,8 @@ CatalogEntry from_template(const json& e, const std::string& at, const Registry&
   if (e.contains("flows")) entry.def.flows = flows_from(e.at("flows"), at);
   // A definition on a parent (TOML inheriting C++): its own params come after the parent's.
   if (e.contains("params")) {
-    if (!t->extendable) throw DescriptorError(at + ": " + name + " takes no new params (it isn't a parent for definitions)");
+    if (!t->extendable)
+      throw DescriptorError(at + ": " + name + " takes no new params (it isn't a parent for definitions)");
     for (auto& p : new_params(e.at("params"), at)) {
       if (std::ranges::find(entry.def.params, p.id, &ParamDef::id) != entry.def.params.end())
         throw DescriptorError(at + ": param " + p.id + " is already " + name + "'s");
@@ -210,11 +215,13 @@ CatalogEntry from_template(const json& e, const std::string& at, const Registry&
     }
   }
   for (const auto& [key, value] : config.items()) {
-    if (!t->config.contains(key) && !t->extendable) throw DescriptorError(at + ": " + name + " has no config \"" + key + "\"");
+    if (!t->config.contains(key) && !t->extendable)
+      throw DescriptorError(at + ": " + name + " has no config \"" + key + "\"");
     entry.config[key] = value.get<std::string>();
   }
   if (t->name == "signal/generator") {
-    if (auto f = std::ranges::find(entry.def.params, std::string("f"), &ParamDef::id); f != entry.def.params.end() && f->type == "text")
+    if (auto f = std::ranges::find(entry.def.params, std::string("f"), &ParamDef::id);
+        f != entry.def.params.end() && f->type == "text")
       entry.def.inputs_from = "f";
   }
   if (!entry.def.inputs_from.empty()) {
@@ -283,7 +290,8 @@ void load_board(const json& doc, Catalog& catalog) {
     if (!d["tabs"].is_array()) throw DescriptorError("board.tabs must be a list of names");
     for (const auto& t : d["tabs"]) {
       if (!t.is_string() || t.get<std::string>().empty()) throw DescriptorError("board.tabs: each tab needs a name");
-      if (!tabs.insert(t.get<std::string>()).second) throw DescriptorError("board.tabs: \"" + t.get<std::string>() + "\" is twice");
+      if (!tabs.insert(t.get<std::string>()).second)
+        throw DescriptorError("board.tabs: \"" + t.get<std::string>() + "\" is twice");
     }
     out["tabs"] = d["tabs"];
   }
@@ -293,7 +301,8 @@ void load_board(const json& doc, Catalog& catalog) {
       throw DescriptorError(at + ": tab must be one of board.tabs" + (tabs.empty() ? " (there are none)" : ""));
   };
   const auto check_at = [&](const json& a, const std::string& at) {
-    if (!a.is_array() || a.size() != 2 || !a[0].is_number_integer() || !a[1].is_number_integer() || a[0] < 0 || a[1] < 0)
+    if (!a.is_array() || a.size() != 2 || !a[0].is_number_integer() || !a[1].is_number_integer() || a[0] < 0 ||
+        a[1] < 0)
       throw DescriptorError(at + ": at must be [column, row], whole numbers from 0");
   };
   json instruments = json::array();
@@ -303,7 +312,8 @@ void load_board(const json& doc, Catalog& catalog) {
     const auto& e = list[i];
     const auto at = "board.instruments[" + integer_text(i) + "]";
     only_fields(e, {"block", "size", "at", "span", "tab", "settings"}, at);
-    if (!e.contains("block") || !e["block"].is_string()) throw DescriptorError(at + ": needs \"block\", a monitor block's id");
+    if (!e.contains("block") || !e["block"].is_string())
+      throw DescriptorError(at + ": needs \"block\", a monitor block's id");
     if (!seen.insert(e["block"].get<std::string>()).second)
       throw DescriptorError(at + ": block \"" + e["block"].get<std::string>() + "\" is placed twice");
     json item = {{"block", e["block"]}};
@@ -319,13 +329,15 @@ void load_board(const json& doc, Catalog& catalog) {
     }
     if (e.contains("span")) {  // a custom size in cells, [columns, rows]
       const json& sp = e["span"];
-      if (!sp.is_array() || sp.size() != 2 || !sp[0].is_number_integer() || !sp[1].is_number_integer() || sp[0].get<int>() < 1 || sp[1].get<int>() < 1)
+      if (!sp.is_array() || sp.size() != 2 || !sp[0].is_number_integer() || !sp[1].is_number_integer() ||
+          sp[0].get<int>() < 1 || sp[1].get<int>() < 1)
         throw DescriptorError(at + ": span must be [columns, rows], whole numbers from 1");
       item["span"] = sp;
     }
     check_tab(e, at);
     if (e.contains("tab")) item["tab"] = e["tab"];
-    if (e.contains("settings")) {  // an instrument's own settings: the toolkit's UI reads them; only the shape is checked here
+    if (e.contains(
+            "settings")) {  // an instrument's own settings: the toolkit's UI reads them; only the shape is checked here
       if (!e["settings"].is_object()) throw DescriptorError(at + ": settings must be a table");
       item["settings"] = e["settings"];
     }
@@ -344,8 +356,8 @@ void load_board(const json& doc, Catalog& catalog) {
       const auto at = "board.decorations[" + integer_text(i) + "]";
       only_fields(e, {"kind", "text", "at", "span", "style", "tab"}, at);
       const std::string kind = e.contains("kind") && e["kind"].is_string() ? e["kind"].get<std::string>() : "";
-      if (kind != "section" && kind != "hline" && kind != "vline" && kind != "label" &&
-          kind != "console" && kind != "station" && kind != "controls")
+      if (kind != "section" && kind != "hline" && kind != "vline" && kind != "label" && kind != "console" &&
+          kind != "station" && kind != "controls")
         throw DescriptorError(at + ": kind must be section, hline, vline, label, console, station or controls");
       if (!e.contains("at")) throw DescriptorError(at + ": needs \"at\": [column, row]");
       check_at(e["at"], at);
@@ -357,23 +369,28 @@ void load_board(const json& doc, Catalog& catalog) {
       if (e.contains("span")) {
         const auto& span = e["span"];
         if (line) {
-          if (!span.is_number_integer() || span < 1) throw DescriptorError(at + ": a separator's span is a whole number of cells, from 1");
-        } else if (!span.is_array() || span.size() != 2 || !span[0].is_number_integer() || !span[1].is_number_integer() || span[0] < 1 ||
-                   span[1] < 1) {
+          if (!span.is_number_integer() || span < 1)
+            throw DescriptorError(at + ": a separator's span is a whole number of cells, from 1");
+        } else if (!span.is_array() || span.size() != 2 || !span[0].is_number_integer() ||
+                   !span[1].is_number_integer() || span[0] < 1 || span[1] < 1) {
           throw DescriptorError(at + ": a " + kind + "'s span is [columns, rows], whole numbers from 1");
         }
         const int c = e["at"][0].get<int>();
         const int w = line ? (kind == "hline" ? span.get<int>() : 1) : span[0].get<int>();
         if (c + w > columns)
-          throw DescriptorError(at + ": spans past the last column (" + integer_text(columns) + "): at column " + integer_text(c) + " it can take " +
-                                integer_text(columns - c));
+          throw DescriptorError(at + ": spans past the last column (" + integer_text(columns) + "): at column " +
+                                integer_text(c) + " it can take " + integer_text(columns - c));
         item["span"] = span;
       } else if (line) {
         throw DescriptorError(at + ": a separator needs a span: how many cells it runs");
       }
       if (e.contains("text")) {
         if (line || kind == "console" || kind == "station" || kind == "controls" || !e["text"].is_string())
-          throw DescriptorError(at + (line ? ": a separator has no text" : kind == "console" ? ": the console has no text" : kind == "station" ? ": the station has no text" : kind == "controls" ? ": the controls tile has no text" : ": text must be text"));
+          throw DescriptorError(at + (line                 ? ": a separator has no text"
+                                      : kind == "console"  ? ": the console has no text"
+                                      : kind == "station"  ? ": the station has no text"
+                                      : kind == "controls" ? ": the controls tile has no text"
+                                                           : ": text must be text"));
         item["text"] = e["text"];
       } else if (kind == "label") {
         throw DescriptorError(at + ": a label needs its text");
@@ -403,7 +420,10 @@ void load_variables(const json& doc, Catalog& catalog) {
   for (std::size_t i = 0; i < list.size(); ++i) {
     json v = list[i];
     const auto at = "variables[" + integer_text(i) + "]";
-    only_fields(v, {"name", "type", "value", "expr", "unit", "min", "max", "step", "whole", "options", "note", "group", "exposed", "dock", "tunable"}, at);
+    only_fields(v,
+                {"name", "type", "value", "expr", "unit", "min", "max", "step", "whole", "options", "note", "group",
+                 "exposed", "dock", "tunable"},
+                at);
     if (!v.contains("type")) {
       const json& value = v.value("value", json());
       v["type"] = v.contains("expr") || value.is_number() ? "number" : value.is_boolean() ? "boolean" : "text";
@@ -453,11 +473,13 @@ void load_starters(const json& doc, Catalog& catalog) {
   for (std::size_t i = 0; i < groups.size(); ++i) {
     const auto& g = groups[i];
     const auto at = "graph.groups[" + integer_text(i) + "]";
-    only_fields(g, {"id", "kind", "label", "nodes", "parent", "collapsed", "pos", "params", "ports", "release", "expose"}, at);
+    only_fields(
+        g, {"id", "kind", "label", "nodes", "parent", "collapsed", "pos", "params", "ports", "release", "expose"}, at);
     if (g.contains("ports")) only_fields(g["ports"], {"left", "right", "top", "bottom"}, at + ".ports");
     if (!g.contains("id") || !g.contains("nodes")) throw DescriptorError(at + ": needs an id and nodes");
     const auto kind = g.value("kind", std::string{"visual"});
-    if (kind != "visual" && kind != "subsystem" && kind != "story") throw DescriptorError(at + ": kind must be subsystem, story or visual");
+    if (kind != "visual" && kind != "subsystem" && kind != "story")
+      throw DescriptorError(at + ": kind must be subsystem, story or visual");
     if (!ids.insert(g["id"].get<std::string>()).second) throw DescriptorError(at + ": duplicate id");
     for (const auto& n : g["nodes"])
       if (!ids.contains(n.get<std::string>())) throw DescriptorError(at + ": no node \"" + n.get<std::string>() + "\"");
@@ -467,7 +489,8 @@ void load_starters(const json& doc, Catalog& catalog) {
       only_fields(x, {"side", "to"}, at + ".expose");
       const auto side = x.value("side", std::string{});
       if (side != "in" && side != "out") throw DescriptorError(at + ".expose: side must be in or out");
-      if (!x.contains("to") || !x["to"].is_array() || x["to"].size() != 2 || !x["to"][0].is_string() || !x["to"][1].is_string())
+      if (!x.contains("to") || !x["to"].is_array() || x["to"].size() != 2 || !x["to"][0].is_string() ||
+          !x["to"][1].is_string())
         throw DescriptorError(at + ".expose: to is [node, port]");
       if (!ids.contains(x["to"][0].get<std::string>()))
         throw DescriptorError(at + ".expose: no node \"" + x["to"][0].get<std::string>() + "\"");
@@ -555,7 +578,8 @@ void load_starters(const json& doc, Catalog& catalog) {
       const auto at = "station object " + o["id"].get<std::string>();
       if (std::ranges::find(slots, slot) == slots.end()) throw DescriptorError(at + ": no link slot \"" + slot + "\"");
       if (!object_ids.contains(target.get<std::string>()))
-        throw DescriptorError(at + ": link " + slot + " names " + target.get<std::string>() + ", which isn't on the station");
+        throw DescriptorError(at + ": link " + slot + " names " + target.get<std::string>() +
+                              ", which isn't on the station");
     }
   }
   catalog.station = station.dump();
@@ -646,7 +670,10 @@ Catalog load_descriptor(std::string_view toml_text, const Registry& registry, co
   } catch (const toml::parse_error& err) {
     throw DescriptorError("not valid TOML: " + at_line(err.source()) + ": " + std::string(err.description()));
   }
-  only_fields(doc, {"domain", "import", "toolkit", "toolkits", "blocks", "objects", "graph", "station", "board", "variables", "connectors", "flows"}, "descriptor");
+  only_fields(doc,
+              {"domain", "import", "toolkit", "toolkits", "blocks", "objects", "graph", "station", "board", "variables",
+               "connectors", "flows"},
+              "descriptor");
 
   Catalog catalog;
   catalog.domain = doc.value("domain", std::string{});
@@ -656,8 +683,9 @@ Catalog load_descriptor(std::string_view toml_text, const Registry& registry, co
     const auto at = where(i, e);
     try {
       if (!e.contains("use"))
-        throw DescriptorError(at + ": needs \"use\": a domain defines its own blocks in code and registers them "
-                                   "(GUIDELINES §6); a descriptor only picks and customises templates");
+        throw DescriptorError(at +
+                              ": needs \"use\": a domain defines its own blocks in code and registers them "
+                              "(GUIDELINES §6); a descriptor only picks and customises templates");
       auto entry = from_template(e, at, registry);
       if (e.contains("params")) entry.group = catalog.domain;  // a definition of the domain's own
       if (catalog.find(entry.def.type)) throw DescriptorError(at + ": duplicate type \"" + entry.def.type + "\"");
@@ -669,7 +697,8 @@ Catalog load_descriptor(std::string_view toml_text, const Registry& registry, co
 
   // Station objects, and the linked block each one spawns.
   auto add_object = [&](ObjectEntry object, const std::string& at) {
-    if (catalog.find_object(object.def.type)) throw DescriptorError(at + ": duplicate object type \"" + object.def.type + "\"");
+    if (catalog.find_object(object.def.type))
+      throw DescriptorError(at + ": duplicate object type \"" + object.def.type + "\"");
     if (object.def.block) {
       if (catalog.find(object.def.block->type))
         throw DescriptorError(at + ": linked block type \"" + object.def.block->type + "\" is already a block");
@@ -680,8 +709,9 @@ Catalog load_descriptor(std::string_view toml_text, const Registry& registry, co
   const json objects = doc.value("objects", json::array());
   for (std::size_t i = 0; i < objects.size(); ++i) {
     const auto& e = objects[i];
-    const auto at = "objects[" + integer_text(i) + "]" +
-                    (e.contains("use") || e.contains("type") ? " (" + e.value("type", e.value("use", std::string{})) + ")" : "");
+    const auto at =
+        "objects[" + integer_text(i) + "]" +
+        (e.contains("use") || e.contains("type") ? " (" + e.value("type", e.value("use", std::string{})) + ")" : "");
     try {
       if (!e.contains("use"))
         throw DescriptorError(at + ": needs \"use\": a domain defines its own station objects in code (GUIDELINES §6)");
@@ -731,7 +761,8 @@ Catalog load_descriptor(std::string_view toml_text, const Registry& registry, co
   }
   // A subsystem's or story's In and Out blocks: any flow can group blocks, so every catalog that
   // has blocks has them, last.
-  if (!imports.empty() && !registry.package("group").empty() && std::ranges::find(imports, "group") == imports.end()) imports.push_back("group");
+  if (!imports.empty() && !registry.package("group").empty() && std::ranges::find(imports, "group") == imports.end())
+    imports.push_back("group");
   // The built-in continuous and discrete blocks (#126: Integrator, PID, Zero-order hold, Relay…), first
   // whatever the import order: a toolkit's block of the same type (the control toolkit had these) is
   // skipped, and says so.
@@ -760,7 +791,8 @@ Catalog load_descriptor(std::string_view toml_text, const Registry& registry, co
       if (const auto* had = catalog.find(t->def.type)) {
         if ((had->group == "continuous" || had->group == "discrete") && package != had->group)
           // nan-ok: names only, no number
-      std::cerr << package << "'s " << t->def.type << " is built in now: the engine's is used (" << t->name << " is skipped)\n";
+          std::cerr << package << "'s " << t->def.type << " is built in now: the engine's is used (" << t->name
+                    << " is skipped)\n";
         continue;
       }
       catalog.entries.push_back({.def = t->def, .from = t, .config = t->config, .group = package});
@@ -797,16 +829,19 @@ Catalog load_descriptor(std::string_view toml_text, const Registry& registry, co
     return it == group_order.end() ? group_order.size() : static_cast<std::size_t>(it - group_order.begin());
   });
   if (catalog.entries.empty() && catalog.objects.empty())
-    throw DescriptorError("descriptor: the catalog is empty: import packages, use templates, or register the domain's "
-                          "own under the package \"" + catalog.domain + "\"");
+    throw DescriptorError(
+        "descriptor: the catalog is empty: import packages, use templates, or register the domain's "
+        "own under the package \"" +
+        catalog.domain + "\"");
   // The flow types a sheet may be (#9): the descriptor's, else a Signal flow and every one
   // a block names.
   if (doc.contains("flows")) {
     catalog.flows = flows_from(doc.at("flows"), "descriptor");
   } else {
     // A story in the starter graph runs as a step, so the starter may be a Step flow too.
-    const bool starter_story = std::ranges::any_of(doc.value("graph", json::object()).value("groups", json::array()),
-                                                   [](const json& g) { return g.value("kind", std::string{}) == "story"; });
+    const bool starter_story =
+        std::ranges::any_of(doc.value("graph", json::object()).value("groups", json::array()),
+                            [](const json& g) { return g.value("kind", std::string{}) == "story"; });
     for (const auto& flow : flow_types())
       if (flow == "signal" || (flow == "step" && starter_story) ||
           std::ranges::any_of(catalog.entries, [&](const CatalogEntry& e) {
@@ -833,17 +868,19 @@ void define_blocks(Registry& registry, const std::string& package, std::string_v
   try {
     doc = to_json(toml::parse(toml_text));
   } catch (const toml::parse_error& err) {
-    throw DescriptorError(package + " definitions: not valid TOML: " + at_line(err.source()) + ": " + std::string(err.description()));
+    throw DescriptorError(package + " definitions: not valid TOML: " + at_line(err.source()) + ": " +
+                          std::string(err.description()));
   }
   only_fields(doc, {"blocks"}, package + " definitions");
   const json blocks = doc.value("blocks", json::array());
   for (std::size_t i = 0; i < blocks.size(); ++i) {
     const auto at = package + " " + where(i, blocks[i]);
-    if (!blocks[i].contains("use") || !blocks[i].contains("type")) throw DescriptorError(at + ": needs \"use\" (its parent) and \"type\"");
+    if (!blocks[i].contains("use") || !blocks[i].contains("type"))
+      throw DescriptorError(at + ": needs \"use\" (its parent) and \"type\"");
     const auto entry = from_template(blocks[i], at, registry);
     Template child = *entry.from;  // the parent's behaviour…
     child.name = package + "/" + entry.def.type;
-    child.def = entry.def;         // …with this definition
+    child.def = entry.def;  // …with this definition
     child.config = entry.config;
     child.abstract = false;
     registry.add(std::move(child));
@@ -868,7 +905,8 @@ std::optional<std::string>& handed_in() {
 
 void set_descriptor_text(std::optional<std::string> text) { handed_in() = std::move(text); }
 
-Catalog load_descriptor_file(const std::filesystem::path& path, const Registry& registry, const DescriptorOptions& options) {
+Catalog load_descriptor_file(const std::filesystem::path& path, const Registry& registry,
+                             const DescriptorOptions& options) {
   if (const auto& text = handed_in()) {  // a station module's (#256): no file, no page
     Catalog catalog = load_descriptor(*text, registry, options);
     catalog.dir = path.parent_path();
@@ -926,9 +964,9 @@ std::optional<FlowMismatch> flow_mismatch(const nlohmann::json& graph, const Cat
     const std::string sheet = story.empty() ? flow : "signal";
     // A signal/step sheet is mixed: it takes the other layer too (step paths on a Signal flow,
     // signal helpers on a Step flow). A story is its own Signal flow and does not.
-    const bool mixed = story.empty() &&
-                       ((flow == "signal" && std::ranges::find(entry->def.flows, "step") != entry->def.flows.end()) ||
-                        (flow == "step" && std::ranges::find(entry->def.flows, "signal") != entry->def.flows.end()));
+    const bool mixed =
+        story.empty() && ((flow == "signal" && std::ranges::find(entry->def.flows, "step") != entry->def.flows.end()) ||
+                          (flow == "step" && std::ranges::find(entry->def.flows, "signal") != entry->def.flows.end()));
     if (works_in(entry->def, sheet) || mixed) continue;
     const auto& works = entry->def.flows;
     const std::string what = "block " + id + " (" + entry->def.label + ") works only in a " + flows_label(works);
@@ -965,8 +1003,10 @@ std::string catalog_message(const Catalog& catalog, int indent) {
     json out = json::array();
     for (const auto& p : list) {
       if (p.type == "number") out.push_back({{"id", p.id}, {"type", "number"}, {"default", p.default_value}});
-      else if (p.type == "boolean") out.push_back({{"id", p.id}, {"type", "boolean"}, {"default", p.default_value != 0}});
-      else if (p.type == "enum") out.push_back({{"id", p.id}, {"type", "enum"}, {"default", p.default_text}, {"options", p.options}});
+      else if (p.type == "boolean")
+        out.push_back({{"id", p.id}, {"type", "boolean"}, {"default", p.default_value != 0}});
+      else if (p.type == "enum")
+        out.push_back({{"id", p.id}, {"type", "enum"}, {"default", p.default_text}, {"options", p.options}});
       else out.push_back({{"id", p.id}, {"type", p.type}, {"default", p.default_text}});
       if (!p.unit.empty()) out.back()["unit"] = p.unit;
     }
@@ -1025,8 +1065,11 @@ std::string catalog_message(const Catalog& catalog, int indent) {
   if (!catalog.objects.empty()) {
     json objects = json::array();
     for (const auto& o : catalog.objects) {
-      json object = {{"type", o.def.type}, {"label", o.def.label}, {"role", o.def.role},
-                     {"props", param_list(o.def.props)}, {"links", o.def.links}};
+      json object = {{"type", o.def.type},
+                     {"label", o.def.label},
+                     {"role", o.def.role},
+                     {"props", param_list(o.def.props)},
+                     {"links", o.def.links}};
       if (!o.group.empty()) object["group"] = o.group;
       if (o.def.block) object["block"] = o.def.block->type;
       if (!o.def.description.empty()) object["description"] = o.def.description;

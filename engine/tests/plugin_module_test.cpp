@@ -83,10 +83,12 @@ void listen(Heard& heard) {
   };
   host.progress = [](void* u, double f) { static_cast<Heard*>(u)->progress.push_back(f); };
   host.metric = [](void* u, const char* s, size_t ss, int32_t has_x, double x, double y, const char* unit, size_t us) {
-    static_cast<Heard*>(u)->metrics.push_back(std::string(s, ss) + " " + (has_x ? std::to_string(x) : "-") + " " + std::to_string(y) + " " +
-                                              std::string(unit, us));
+    static_cast<Heard*>(u)->metrics.push_back(std::string(s, ss) + " " + (has_x ? std::to_string(x) : "-") + " " +
+                                              std::to_string(y) + " " + std::string(unit, us));
   };
-  host.monitor_state = [](void* u, int32_t state, double, const char*, size_t) { static_cast<Heard*>(u)->states.push_back(state); };
+  host.monitor_state = [](void* u, int32_t state, double, const char*, size_t) {
+    static_cast<Heard*>(u)->states.push_back(state);
+  };
   host.set_variable = [](void* u, const char* name, size_t ns, const uint8_t* value, size_t vs) -> int32_t {
     wire::Reader r(value, vs);
     static_cast<Heard*>(u)->variables.push_back(std::string(name, ns) + "=" + tk::value_to_text(r.value()));
@@ -99,7 +101,11 @@ void listen(Heard& heard) {
 
 TEST_CASE("plugin wire: values, config and a context read back as written") {
   wire::Writer w;
-  w.values({{"n", 1.5}, {"v", tk::Vector{1, -0.0, 3}}, {"m", tk::Table{{1, 2}, {}, {3}}}, {"s", "text ü"}, {"nan", std::nan("")}});
+  w.values({{"n", 1.5},
+            {"v", tk::Vector{1, -0.0, 3}},
+            {"m", tk::Table{{1, 2}, {}, {3}}},
+            {"s", "text ü"},
+            {"nan", std::nan("")}});
   w.config({{"form", "b"}, {"file", ""}});
   w.u64(0xF0F0F0F0F0F0F0F0u);
   wire::Reader r(w.bytes());
@@ -135,7 +141,8 @@ TEST_CASE("plugin wire: every built-in template's definition reads back as it wa
     INFO(t->name);
     const json j = wire::template_json(*t);
     const json back = wire::template_json(wire::template_from_json(j));
-    for (const char* field : {"name", "def", "config", "extendable", "abstract"}) CHECK(back.at(field).dump() == j.at(field).dump());
+    for (const char* field : {"name", "def", "config", "extendable", "abstract"})
+      CHECK(back.at(field).dump() == j.at(field).dump());
   }
 }
 

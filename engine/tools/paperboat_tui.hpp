@@ -79,12 +79,9 @@ inline void render_banner(bool animated = true) {
 
   // The 8-line compact brand boat (23 columns wide)
   const std::vector<std::string> logo_lines = {
-      "          " + W + "▄█" + S + "▄" + RST + "          ",
-      "        " + W + "▄███" + S + "██▄" + RST + "        ",
-      "      " + W + "▄█████" + S + "████▄" + RST + "      ",
-      W + "▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄" + RST,
-      " " + W + "▀███████████████████▀" + RST + " ",
-      "   " + W + "▀███████████████▀" + RST + "   ",
+      "          " + W + "▄█" + S + "▄" + RST + "          ", "        " + W + "▄███" + S + "██▄" + RST + "        ",
+      "      " + W + "▄█████" + S + "████▄" + RST + "      ", W + "▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄" + RST,
+      " " + W + "▀███████████████████▀" + RST + " ",          "   " + W + "▀███████████████▀" + RST + "   ",
   };
 
   const std::vector<std::string> text_lines = {

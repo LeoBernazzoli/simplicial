@@ -57,7 +57,6 @@
 namespace paperboat::core {
 namespace {
 
-
 // Sockets, the same calls on POSIX and Winsock.
 #ifdef _WIN32
 using sock_t = SOCKET;
@@ -129,8 +128,7 @@ std::vector<std::pair<std::string, std::string>> isolated_julia_env(const fs::pa
 using toolkit::sdk_dir;
 
 int64_t current_timestamp() {
-  return std::chrono::duration_cast<std::chrono::seconds>(
-      std::chrono::system_clock::now().time_since_epoch()).count();
+  return std::chrono::duration_cast<std::chrono::seconds>(std::chrono::system_clock::now().time_since_epoch()).count();
 }
 
 double seconds_since(std::chrono::steady_clock::time_point start) {
@@ -232,17 +230,14 @@ void append_vars(std::vector<std::string>& args, const StationRunOptions& opts) 
 }
 
 // What a failed helper process said: its stdout, else its stderr.
-const std::string& output_of(const ProcessResult& r) {
-  return !r.stdout_text.empty() ? r.stdout_text : r.stderr_text;
-}
+const std::string& output_of(const ProcessResult& r) { return !r.stdout_text.empty() ? r.stdout_text : r.stderr_text; }
 
 // Why a cmake step failed: what it wrote to stderr, else stdout. With neither it most likely never
 // started (a package install with no CMake on PATH), which used to print an empty reason.
 std::string cmake_failure(const ProcessResult& r) {
   if (!r.stderr_text.empty()) return r.stderr_text;
   if (!r.stdout_text.empty()) return r.stdout_text;
-  return "cmake gave no output (exit " + std::to_string(r.exit_code) +
-         "); is CMake 3.25+ installed and on PATH?";
+  return "cmake gave no output (exit " + std::to_string(r.exit_code) + "); is CMake 3.25+ installed and on PATH?";
 }
 
 }  // namespace
@@ -299,7 +294,8 @@ int StationManager::find_pid_by_port(int port) {
   if (GetExtendedTcpTable(buf.data(), &size, FALSE, AF_INET, TCP_TABLE_OWNER_PID_LISTENER, 0) != NO_ERROR) return 0;
   const auto* table = reinterpret_cast<const MIB_TCPTABLE_OWNER_PID*>(buf.data());
   for (DWORD i = 0; i < table->dwNumEntries; ++i)
-    if (ntohs(static_cast<u_short>(table->table[i].dwLocalPort)) == port) return static_cast<int>(table->table[i].dwOwningPid);
+    if (ntohs(static_cast<u_short>(table->table[i].dwLocalPort)) == port)
+      return static_cast<int>(table->table[i].dwOwningPid);
   return 0;
 #elif defined(__APPLE__)
   // no /proc on macOS: walk each process's file descriptors with libproc and find the TCP
@@ -316,13 +312,15 @@ int StationManager::find_pid_by_port(int port) {
     const int fd_bytes = proc_pidinfo(pid, PROC_PIDLISTFDS, 0, nullptr, 0);
     if (fd_bytes <= 0) continue;
     std::vector<proc_fdinfo> fds(static_cast<std::size_t>(fd_bytes) / sizeof(proc_fdinfo));
-    const int fd_got = proc_pidinfo(pid, PROC_PIDLISTFDS, 0, fds.data(), static_cast<int>(fds.size() * sizeof(proc_fdinfo)));
+    const int fd_got =
+        proc_pidinfo(pid, PROC_PIDLISTFDS, 0, fds.data(), static_cast<int>(fds.size() * sizeof(proc_fdinfo)));
     if (fd_got <= 0) continue;
     fds.resize(static_cast<std::size_t>(fd_got) / sizeof(proc_fdinfo));
     for (const auto& fd : fds) {
       if (fd.proc_fdtype != PROX_FDTYPE_SOCKET) continue;
       socket_fdinfo si{};
-      if (proc_pidfdinfo(pid, fd.proc_fd, PROC_PIDFDSOCKETINFO, &si, sizeof(si)) != static_cast<int>(sizeof(si))) continue;
+      if (proc_pidfdinfo(pid, fd.proc_fd, PROC_PIDFDSOCKETINFO, &si, sizeof(si)) != static_cast<int>(sizeof(si)))
+        continue;
       if (si.psi.soi_kind != SOCKINFO_TCP) continue;
       const auto& tcp = si.psi.soi_proto.pri_tcp;
       if (tcp.tcpsi_state == TSI_S_LISTEN && ntohs(static_cast<uint16_t>(tcp.tcpsi_ini.insi_lport)) == port) return pid;
@@ -410,7 +408,8 @@ int StationManager::find_pid_by_port(int port) {
 // when a test or a worker runs this) is never stopped: never a blanket `systemctl --user stop`.
 bool StationManager::stop_user_service(const std::string& unit_name, int ours) {
   if (unit_name.empty() || ours <= 0) return false;
-  const auto main = ProcessRunner::run_sync({"systemctl", "--user", "show", "--property=MainPID", "--value", unit_name});
+  const auto main =
+      ProcessRunner::run_sync({"systemctl", "--user", "show", "--property=MainPID", "--value", unit_name});
   std::string pid = main.stdout_text;
   while (!pid.empty() && std::isspace(static_cast<unsigned char>(pid.back()))) pid.pop_back();
   if (!main.ok() || pid != std::to_string(ours)) return false;
@@ -457,8 +456,7 @@ bool StationManager::free_port(int port, int timeout_ms) {
 
   auto start = std::chrono::steady_clock::now();
   while (is_port_listening(port)) {
-    auto elapsed = std::chrono::duration_cast<std::chrono::milliseconds>(
-        std::chrono::steady_clock::now() - start);
+    auto elapsed = std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now() - start);
     if (elapsed.count() >= timeout_ms) {
       ProcessRunner::kill_pid(pid, SIGKILL, 200);
       return !is_port_listening(port);
@@ -489,7 +487,7 @@ static bool trusted_dir(const fs::path& dir) {
 #ifdef _WIN32
   return fs::is_directory(dir);  // in the user's own temp dir
 #else
-  struct stat st {};
+  struct stat st{};
   if (::lstat(dir.c_str(), &st) != 0 || !S_ISDIR(st.st_mode) || st.st_uid != getuid()) return false;
   if ((st.st_mode & 022) == 0) return true;
   const int fd = ::open(dir.c_str(), O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC);
@@ -524,7 +522,7 @@ static bool read_record(const fs::path& path, std::string& text) {
 #else
   const int fd = ::open(path.c_str(), O_RDONLY | O_NOFOLLOW | O_CLOEXEC);
   if (fd < 0) return false;
-  struct stat st {};
+  struct stat st{};
   bool ok = ::fstat(fd, &st) == 0 && S_ISREG(st.st_mode) && st.st_uid == getuid();
   text.clear();
   char buf[4096];
@@ -579,11 +577,14 @@ static int recorded_pid(int port) {
     std::string text;
     if (!read_record(dir / ("station-" + std::to_string(port) + ".json"), text)) continue;
     const json doc = json::parse(text, nullptr, false);
-    const auto number = [&](const char* key) { return doc.is_object() && doc.contains(key) && doc[key].is_number_integer() ? doc[key].get<int>() : 0; };
+    const auto number = [&](const char* key) {
+      return doc.is_object() && doc.contains(key) && doc[key].is_number_integer() ? doc[key].get<int>() : 0;
+    };
     const int pid = number("pid");
     if (number("port") != port || pid <= 0 || !ProcessRunner::is_alive(pid)) continue;
     // a record that knows when its process started: the PID must still be that process, not a reuse of it
-    const long long started = doc.contains("pid_start") && doc["pid_start"].is_number_integer() ? doc["pid_start"].get<long long>() : 0;
+    const long long started =
+        doc.contains("pid_start") && doc["pid_start"].is_number_integer() ? doc["pid_start"].get<long long>() : 0;
     if (started == 0 || process_start(pid) == started) return pid;
   }
   return 0;
@@ -597,16 +598,15 @@ void StationManager::register_running_station(const RunningStation& station) {
   made_runtime_dir();
   const auto p = runtime_record_path(station.port);
 
-  json doc = {
-      {"port", station.port},
-      {"pid", station.pid},
-      {"engine", station.engine},
-      {"domain", station.domain},
-      {"cwd", station.cwd.string()},
-      {"station_dir", station.station_dir.string()},
-      {"executable", station.executable},
-      {"ws_url", local_ws(station.ws_url) ? station.ws_url : ws_url(station.port)},
-      {"started_at", station.started_at > 0 ? station.started_at : current_timestamp()}};
+  json doc = {{"port", station.port},
+              {"pid", station.pid},
+              {"engine", station.engine},
+              {"domain", station.domain},
+              {"cwd", station.cwd.string()},
+              {"station_dir", station.station_dir.string()},
+              {"executable", station.executable},
+              {"ws_url", local_ws(station.ws_url) ? station.ws_url : ws_url(station.port)},
+              {"started_at", station.started_at > 0 ? station.started_at : current_timestamp()}};
   if (station.page) doc["page"] = true;
   if (const long long started = process_start(station.pid)) doc["pid_start"] = started;
 
@@ -728,15 +728,14 @@ std::vector<RunningStation> StationManager::list_running_stations() {
     }
   }
 
-  std::ranges::sort(result, [](const RunningStation& a, const RunningStation& b) {
-    return a.port < b.port;
-  });
+  std::ranges::sort(result, [](const RunningStation& a, const RunningStation& b) { return a.port < b.port; });
   return result;
 }
 
 namespace {
 int64_t now_ms() {
-  return std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::system_clock::now().time_since_epoch()).count();
+  return std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::system_clock::now().time_since_epoch())
+      .count();
 }
 constexpr int64_t kFailedKeptMs = 60'000;  // a failed start stays this long for a wait screen to read
 
@@ -764,13 +763,19 @@ void StationManager::write_start_record(StartingStation& b) {
   std::error_code ec;
   made_runtime_dir();
   b.updated_at_ms = now_ms();
-  if (b.started_at_ms == 0) {  // a new start: it replaces what earlier ones on its port left (a failure kept for its Install)
+  if (b.started_at_ms ==
+      0) {  // a new start: it replaces what earlier ones on its port left (a failure kept for its Install)
     b.started_at_ms = b.updated_at_ms;
     for (const auto& old : list_starting_stations())
       if (old.port == b.port && old.pid != b.pid) remove_start_record(old.pid);
   }
-  json doc = {{"name", b.name}, {"dir", b.dir.string()}, {"port", b.port}, {"pid", b.pid},
-              {"state", b.state}, {"stage", b.stage}, {"started_at_ms", b.started_at_ms},
+  json doc = {{"name", b.name},
+              {"dir", b.dir.string()},
+              {"port", b.port},
+              {"pid", b.pid},
+              {"state", b.state},
+              {"stage", b.stage},
+              {"started_at_ms", b.started_at_ms},
               {"updated_at_ms", b.updated_at_ms}};
   if (!b.error.empty()) doc["error"] = b.error;
   if (!b.missing.empty()) doc["missing"] = b.missing;
@@ -847,12 +852,20 @@ std::string StationManager::status_json(std::string_view filter) {
   for (std::size_t i = 0; i < starting.size(); ++i) {
     const auto& b = starting[i];
     // A later start on the same port replaces this one (a retry after a failure, say).
-    if (std::any_of(starting.begin() + static_cast<std::ptrdiff_t>(i) + 1, starting.end(), [&](const StartingStation& later) { return later.port == b.port; })) continue;
+    if (std::any_of(starting.begin() + static_cast<std::ptrdiff_t>(i) + 1, starting.end(),
+                    [&](const StartingStation& later) { return later.port == b.port; }))
+      continue;
     // Once the station serves, it is running: its own record says so, below.
-    if (b.state != "failed" && std::ranges::any_of(running, [&](const RunningStation& r) { return r.port == b.port; })) continue;
+    if (b.state != "failed" && std::ranges::any_of(running, [&](const RunningStation& r) { return r.port == b.port; }))
+      continue;
     if (!matches(b.name, b.port)) continue;
-    json one = {{"name", b.name}, {"state", b.state}, {"stage", b.stage}, {"port", b.port}, {"pid", b.pid},
-                {"dir", b.dir.string()}, {"elapsed", std::round(static_cast<double>(now - b.started_at_ms) / 100.0) / 10.0}};
+    json one = {{"name", b.name},
+                {"state", b.state},
+                {"stage", b.stage},
+                {"port", b.port},
+                {"pid", b.pid},
+                {"dir", b.dir.string()},
+                {"elapsed", std::round(static_cast<double>(now - b.started_at_ms) / 100.0) / 10.0}};
     if (!b.error.empty()) one["error"] = b.error;
     if (!b.missing.empty()) one["missing"] = b.missing;
     list.push_back(std::move(one));
@@ -862,7 +875,11 @@ std::string StationManager::status_json(std::string_view filter) {
     const std::string name = r.domain.empty() ? r.engine : r.domain;
     // Asked for by the name its start used (its folder), or by its own.
     if (!matches(name, r.port) && !matches(r.station_dir.filename().string(), r.port)) continue;
-    json one = {{"name", name}, {"state", "running"}, {"port", r.port}, {"pid", r.pid}, {"url", r.ws_url.empty() ? ws_url(r.port) : r.ws_url}};
+    json one = {{"name", name},
+                {"state", "running"},
+                {"port", r.port},
+                {"pid", r.pid},
+                {"url", r.ws_url.empty() ? ws_url(r.port) : r.ws_url}};
     if (r.started_at > 0) one["elapsed"] = static_cast<double>(now_s - r.started_at);
     list.push_back(std::move(one));
   }
@@ -926,14 +943,13 @@ fs::path StationManager::scratchpad_binary(const fs::path& root) {
   return {};
 }
 
-bool StationManager::ensure_built(const fs::path& station_dir,
-                                  bool clean,
-                                  bool verbose,
-                                  std::string* error_msg,
+bool StationManager::ensure_built(const fs::path& station_dir, bool clean, bool verbose, std::string* error_msg,
                                   double* elapsed_seconds,
                                   const std::function<void(std::string_view stage)>& on_stage) {
   auto start_time = std::chrono::steady_clock::now();
-  const auto stage = [&](std::string_view what) { if (on_stage) on_stage(what); };
+  const auto stage = [&](std::string_view what) {
+    if (on_stage) on_stage(what);
+  };
   // One build at a time: a toolkit install may be rebuilding the same folder (and vice versa).
   const auto build_guard = toolkit::lock_build();
   fs::path root = toolkit::find_repo_root(station_dir);
@@ -941,7 +957,8 @@ bool StationManager::ensure_built(const fs::path& station_dir,
     root = toolkit::find_repo_root();
   }
 
-  if (station_dir.filename() == "scratchpad" && !root.empty() && fs::is_regular_file(root / "engine" / "CMakeLists.txt")) {
+  if (station_dir.filename() == "scratchpad" && !root.empty() &&
+      fs::is_regular_file(root / "engine" / "CMakeLists.txt")) {
     const fs::path engine_build = root / "engine" / "build";
     const fs::path bin = scratchpad_binary(root);
     std::error_code ec;
@@ -963,8 +980,8 @@ bool StationManager::ensure_built(const fs::path& station_dir,
     if (verbose) std::cout << "[build] building paperboat-scratchpad…" << std::endl;
     stage("compile");
     // --config: a multi-config generator (Visual Studio) would build Debug; single-config ones ignore it.
-    auto res = ProcessRunner::run_sync(
-        {platform::cmake_command(engine_build), "--build", engine_build.string(), "--target", "paperboat-scratchpad", "--config", "Release"});
+    auto res = ProcessRunner::run_sync({platform::cmake_command(engine_build), "--build", engine_build.string(),
+                                        "--target", "paperboat-scratchpad", "--config", "Release"});
     if (!res.ok()) {
       if (error_msg) *error_msg = cmake_failure(res);
       return false;
@@ -1005,7 +1022,8 @@ bool StationManager::ensure_built(const fs::path& station_dir,
   if (!fs::exists(build_dir / "CMakeCache.txt")) {
     if (verbose) std::cout << "[build] configuring with cmake…" << std::endl;
     stage("configure");
-    std::vector<std::string> config_cmd = {platform::cmake_command(cmake_dir), "-S", station_dir.string(), "-B", cmake_dir.string()};
+    std::vector<std::string> config_cmd = {platform::cmake_command(cmake_dir), "-S", station_dir.string(), "-B",
+                                           cmake_dir.string()};
 #ifndef _WIN32
     // Ninja when it is there, as the toolkit plugins build: faster, and a machine may have it and no make.
     if (ProcessRunner::run_sync({"ninja", "--version"}).ok()) config_cmd.push_back("-GNinja");
@@ -1031,7 +1049,8 @@ bool StationManager::ensure_built(const fs::path& station_dir,
 
   if (verbose) std::cout << "[build] compiling station…" << std::endl;
   stage("compile");
-  auto build_res = ProcessRunner::run_sync({platform::cmake_command(cmake_dir), "--build", cmake_dir.string(), "--config", "Release"});
+  auto build_res = ProcessRunner::run_sync(
+      {platform::cmake_command(cmake_dir), "--build", cmake_dir.string(), "--config", "Release"});
   if (!build_res.ok()) {
     if (error_msg) *error_msg = "cmake build failed: " + cmake_failure(build_res);
     return false;
@@ -1100,8 +1119,7 @@ fs::path StationManager::python_package_dir(const fs::path& root) {
   return {};
 }
 
-StationManager::PythonEnv StationManager::prepare_python_env(const fs::path& repo_root,
-                                                            const fs::path& station_dir) {
+StationManager::PythonEnv StationManager::prepare_python_env(const fs::path& repo_root, const fs::path& station_dir) {
   PythonEnv env;
   const fs::path root = repo_root.empty() ? toolkit::find_repo_root(station_dir) : repo_root;
 
@@ -1167,7 +1185,8 @@ StationManager::PythonEnv StationManager::prepare_python_env(const fs::path& rep
 
     if (need_bindings_build) {
       fs::path py_build = root / "python" / "build";
-      ProcessRunner::run_sync({platform::cmake_command(py_build), "-S", (root / "python").string(), "-B", py_build.string()});
+      ProcessRunner::run_sync(
+          {platform::cmake_command(py_build), "-S", (root / "python").string(), "-B", py_build.string()});
       ProcessRunner::run_sync({platform::cmake_command(py_build), "--build", py_build.string(), "--config", "Release"});
     }
   }
@@ -1196,7 +1215,8 @@ StationKind StationManager::detect_station_kind(const fs::path& path) {
         std::string eng = tbl["station"]["engine"].value_or(tbl["engine"].value_or(""));
         if (eng.find("python") != std::string::npos) return StationKind::Python;
         if (eng.find("cpp") != std::string::npos) return StationKind::Cpp;
-      } catch (...) {}
+      } catch (...) {
+      }
     }
   }
   return StationKind::Unknown;
@@ -1211,12 +1231,9 @@ fs::path StationManager::user_stations_dir() {
 
 fs::path StationManager::resolve_station_dir(const fs::path& path_or_domain) {
   auto is_valid_station_dir = [](const fs::path& p) {
-    return fs::is_directory(p) && (
-        fs::is_regular_file(p / "descriptor.toml") ||
-        fs::is_regular_file(p / "station.toml") ||
-        fs::is_regular_file(p / "server.py") ||
-        fs::is_regular_file(p / "CMakeLists.txt")
-    );
+    return fs::is_directory(p) &&
+           (fs::is_regular_file(p / "descriptor.toml") || fs::is_regular_file(p / "station.toml") ||
+            fs::is_regular_file(p / "server.py") || fs::is_regular_file(p / "CMakeLists.txt"));
   };
 
   if (path_or_domain.empty() || path_or_domain == ".") {
@@ -1272,7 +1289,8 @@ fs::path StationManager::resolve_station_dir(const fs::path& path_or_domain) {
   }
   for (const auto& dir : toolkit_examples(root)) {
     const std::string fn = dir.filename().string();
-    if ((fn == prefix || fn.starts_with(prefix + "-") || (fn.find(prefix) != std::string::npos && fn.find('-') != std::string::npos)) &&
+    if ((fn == prefix || fn.starts_with(prefix + "-") ||
+         (fn.find(prefix) != std::string::npos && fn.find('-') != std::string::npos)) &&
         is_valid_station_dir(dir)) {
       return dir;
     }
@@ -1289,14 +1307,16 @@ std::vector<fs::path> StationManager::toolkit_examples(const fs::path& repo_root
   const auto add = [&](const fs::path& examples) {
     if (!fs::is_directory(examples, ec)) return;
     for (const auto& e : fs::directory_iterator(examples, ec)) {
-      if (e.is_directory(ec) && (fs::is_regular_file(e.path() / "station.toml", ec) || fs::is_regular_file(e.path() / "descriptor.toml", ec)))
+      if (e.is_directory(ec) &&
+          (fs::is_regular_file(e.path() / "station.toml", ec) || fs::is_regular_file(e.path() / "descriptor.toml", ec)))
         out.push_back(e.path());
     }
   };
   for (const auto& t : fs::directory_iterator(toolkit::toolkits_dir(root), ec)) add(t.path() / "examples");
   for (const auto& repo : fs::directory_iterator(root.parent_path(), ec)) {
     const std::string n = repo.path().filename().string();
-    if (n.starts_with("simplicial-toolkit-") || n.starts_with("paperboat-toolkit-")) add(repo.path() / "examples");  // the old name: checkouts made before the rename
+    if (n.starts_with("simplicial-toolkit-") || n.starts_with("paperboat-toolkit-"))
+      add(repo.path() / "examples");  // the old name: checkouts made before the rename
   }
   std::ranges::sort(out);
   return out;
@@ -1331,8 +1351,8 @@ int StationManager::run_station(const fs::path& path_or_domain, const StationRun
     fs::path dest = udir / stem;
     std::cout << "==> Unpacking package " << target.filename().string() << " to " << dest.string() << "…\n";
     auto unpack_res = unpack_station(target, dest, /*verify=*/true, [](int files, int total, uint64_t bytes) {
-      std::cout << "\r    " << files << "/" << total << " files, " << bytes / (1 << 20) << " MiB" << (files == total ? "\n" : "")
-                << std::flush;
+      std::cout << "\r    " << files << "/" << total << " files, " << bytes / (1 << 20) << " MiB"
+                << (files == total ? "\n" : "") << std::flush;
     });
     if (!unpack_res.ok && unpack_res.errors.size() == 1 && unpack_res.errors.front().starts_with("It runs an FMU")) {
       std::cerr << "error: " << unpack_res.errors.front() << '\n';  // fmu_refusal, naming the package
@@ -1383,7 +1403,8 @@ int StationManager::run_station(const fs::path& path_or_domain, const StationRun
         try {
           auto tbl = toml::parse_file(desc.string());
           if (auto p = tbl["port"].value<int>()) port = *p;
-        } catch (...) {}
+        } catch (...) {
+        }
       }
     }
     if (port <= 0) port = 51301;
@@ -1409,13 +1430,22 @@ int StationManager::run_station(const fs::path& path_or_domain, const StationRun
   // Where this start is, for `paperboat status` (pb#332): each stage as it begins, gone when this
   // process ends (the station has registered as running long before), a failure kept a minute.
   const bool building = kind == StationKind::Cpp && opts.build;
-  StartingStation start{.name = domain_name, .dir = dir, .port = port, .pid = platform::current_pid(),
-                        .state = building ? "building" : "starting", .stage = "prepare", .started_at_ms = 0, .updated_at_ms = 0, .error = {}};
+  StartingStation start{.name = domain_name,
+                        .dir = dir,
+                        .port = port,
+                        .pid = platform::current_pid(),
+                        .state = building ? "building" : "starting",
+                        .stage = "prepare",
+                        .started_at_ms = 0,
+                        .updated_at_ms = 0,
+                        .error = {}};
   write_start_record(start);
   struct Forget {
     int pid;
     bool keep = false;
-    ~Forget() { if (!keep) remove_start_record(pid); }
+    ~Forget() {
+      if (!keep) remove_start_record(pid);
+    }
   } forget{start.pid};
   const auto now_at = [&](std::string_view state, std::string_view stage) {
     start.state = state;
@@ -1423,7 +1453,8 @@ int StationManager::run_station(const fs::path& path_or_domain, const StationRun
     write_start_record(start);
   };
   const auto failed = [&](const std::string& message) {
-    if (!message.starts_with("build failed")) std::cerr << "error: " << message << '\n';  // a build failure printed its whole output already
+    if (!message.starts_with("build failed"))
+      std::cerr << "error: " << message << '\n';  // a build failure printed its whole output already
     start.state = "failed";
     start.error = message;
     write_start_record(start);
@@ -1438,7 +1469,7 @@ int StationManager::run_station(const fs::path& path_or_domain, const StationRun
   // The optional toolkits it declares (toolkit_requirements.toml, its descriptor's imports): one not installed
   // fails here, named, before a build fails on it in CMake's output, and the page offers to install it. A C++ station
   // whose module links them from Paperboat's build image (paperboat#392) needs none installed: it starts from its module.
-  std::string native_why;      // why a C++ station runs natively, not from its module (native_reason): its page says so
+  std::string native_why;  // why a C++ station runs natively, not from its module (native_reason): its page says so
   if (!is_prebuilt_wb) {
     fs::path root = toolkit::find_repo_root(dir);
     if (root.empty()) root = toolkit::find_repo_root();
@@ -1454,7 +1485,8 @@ int StationManager::run_station(const fs::path& path_or_domain, const StationRun
         names += (names.empty() ? "" : n == start.missing.back() ? " and " : ", ") + n;
         commands += (commands.empty() ? "" : "; ") + ("simplicial toolkit install " + n);
       }
-      return failed("needs the " + names + " toolkit" + (start.missing.size() > 1 ? "s" : "") + ", not installed (" + commands + ")");
+      return failed("needs the " + names + " toolkit" + (start.missing.size() > 1 ? "s" : "") + ", not installed (" +
+                    commands + ")");
     }
   }
 
@@ -1479,7 +1511,8 @@ int StationManager::run_station(const fs::path& path_or_domain, const StationRun
       if (opts.build && !is_prebuilt_wb) {
         std::string err;
         double elapsed = 0.0;
-        if (!ensure_built(dir, opts.clean, opts.verbose, &err, &elapsed, [&](std::string_view stage) { now_at("building", stage); })) {
+        if (!ensure_built(dir, opts.clean, opts.verbose, &err, &elapsed,
+                          [&](std::string_view stage) { now_at("building", stage); })) {
           std::cerr << "error: build failed: " << err << '\n';
           return failed("build failed: " + headline(err));
         }
@@ -1490,15 +1523,18 @@ int StationManager::run_station(const fs::path& path_or_domain, const StationRun
       // Locate binary in build/ (or use installed prebuilt scratchpad executable directly)
       const fs::path build = is_prebuilt_wb ? fs::path{} : examples::build_dir(dir);
       const fs::path run = manifest.run.empty() ? fs::path{} : fs::path(manifest.run).lexically_normal();
-      const fs::path named = !run.empty() && *run.begin() == "build" ? build / run.lexically_relative("build") : dir / run;
-      fs::path bin = is_prebuilt_wb
-                         ? wb_bin
-                         : (manifest.has_manifest && !run.empty() && fs::is_regular_file(named) ? named : built_binary(build));
+      const fs::path named =
+          !run.empty() && *run.begin() == "build" ? build / run.lexically_relative("build") : dir / run;
+      fs::path bin =
+          is_prebuilt_wb
+              ? wb_bin
+              : (manifest.has_manifest && !run.empty() && fs::is_regular_file(named) ? named : built_binary(build));
       if (bin.empty() && dir.filename() == "scratchpad") {
         const fs::path root = toolkit::find_repo_root(dir);
         if (!root.empty()) bin = scratchpad_binary(root);
       }
-      if (bin.empty()) return failed("compiled binary not found in " + (is_prebuilt_wb ? dir / "build" : build).string());
+      if (bin.empty())
+        return failed("compiled binary not found in " + (is_prebuilt_wb ? dir / "build" : build).string());
       run_cwd = is_prebuilt_wb ? dir.parent_path() : dir;
       args = {bin.string()};
       shown = bin.filename().string();
@@ -1555,7 +1591,8 @@ int StationManager::run_station(const fs::path& path_or_domain, const StationRun
     std::vector<std::pair<std::string, std::string>> env = run_env(manifest, opts);
     env.emplace_back(core::kSupervisedEnv, "1");
     env.emplace_back(core::kServerIdEnv, core::fresh_server_id());  // the same through its restarts, as above
-    std::cout << "paperboat running " << manifest.run << " (" << manifest.language << ") on " << ws_url(port) << std::endl;
+    std::cout << "paperboat running " << manifest.run << " (" << manifest.language << ") on " << ws_url(port)
+              << std::endl;
     now_at("starting", "waiting");
     for (;;) {
       const int code = ProcessRunner::run_stream(args, dir, env, log_cb);
@@ -1602,7 +1639,8 @@ bool StationManager::stop_station(const std::string& target, bool all) {
         std::cerr << "error: port " << p << " is held by another program, not a station of Paperboat's\n";
         return false;
       }
-    } catch (...) {}
+    } catch (...) {
+    }
     std::cerr << "error: no running station matched \"" << target << "\"\n";
     return false;
   }
@@ -1637,12 +1675,14 @@ bool StationManager::restart_station(const std::string& target, const StationRun
     station_dir = resolve_station_dir(target);
     try {
       port = std::stoi(target);
-    } catch (...) {}
+    } catch (...) {
+    }
   }
 
   std::error_code ec;
   const fs::path wb_bin = scratchpad_binary(toolkit::find_repo_root());
-  const bool is_prebuilt_wb = !wb_bin.empty() && fs::is_regular_file(station_dir, ec) && fs::equivalent(station_dir, wb_bin, ec);
+  const bool is_prebuilt_wb =
+      !wb_bin.empty() && fs::is_regular_file(station_dir, ec) && fs::equivalent(station_dir, wb_bin, ec);
   if (!is_prebuilt_wb && !fs::is_directory(station_dir)) {
     std::cerr << "error: cannot locate station to restart for \"" << target << "\"\n";
     return false;
@@ -1662,7 +1702,8 @@ bool StationManager::start_app(int port, const std::string& host, bool daemon, c
     fs::path web = root.empty() ? fs::path{} : root / "web" / "dist";  // the page, built (npm run build)
     if (!fs::is_regular_file(web / "index.html")) web = exe.parent_path().parent_path() / "share" / "paperboat" / "web";
     if (!fs::is_regular_file(web / "index.html")) {
-      std::cerr << "error: no web app here: run it from a Paperboat checkout (npm install), or install a release package\n";
+      std::cerr
+          << "error: no web app here: run it from a Paperboat checkout (npm install), or install a release package\n";
       return false;
     }
     if (!free_port(port, 2000)) {
@@ -1675,7 +1716,8 @@ bool StationManager::start_app(int port, const std::string& host, bool daemon, c
       if (!folder.empty()) argv.insert(argv.end(), {"--folder", folder.string()});
       const int pid = ProcessRunner::run_detached(argv, web, {}, log_path);
       if (pid <= 0) return false;
-      std::cout << "Web app on http://localhost:" << port << "/ in the background (PID " << pid << ", log: " << log_path << ")\n";
+      std::cout << "Web app on http://localhost:" << port << "/ in the background (PID " << pid << ", log: " << log_path
+                << ")\n";
       return true;
     }
     return serve_files(web, port, host, folder) == 0;
@@ -1699,8 +1741,8 @@ bool StationManager::start_app(int port, const std::string& host, bool daemon, c
     return false;
   } else {
     return ProcessRunner::run_stream(args, root, {}, [](std::string_view stream, std::string_view line) {
-      (stream == "stderr" ? std::cerr : std::cout) << line << std::endl;
-    }) == 0;
+             (stream == "stderr" ? std::cerr : std::cout) << line << std::endl;
+           }) == 0;
   }
 }
 
@@ -1760,7 +1802,8 @@ StationManifest StationManager::load_manifest(const fs::path& station_dir, std::
     }
     m.format = static_cast<int>(doc["station"]["format"].value_or(-1));
     if (m.format != 0) {
-      if (error_msg) *error_msg = "unsupported station.toml format version " + std::to_string(m.format) + " (expected 0)";
+      if (error_msg)
+        *error_msg = "unsupported station.toml format version " + std::to_string(m.format) + " (expected 0)";
       return m;
     }
 
@@ -1852,8 +1895,8 @@ StationManifest StationManager::load_manifest(const fs::path& station_dir, std::
     m.has_manifest = true;
   } catch (const toml::parse_error& err) {
     if (error_msg) {
-      *error_msg = "station.toml parse error at line " + std::to_string(err.source().begin.line) +
-                   ":" + std::to_string(err.source().begin.column) + ": " + std::string(err.description());
+      *error_msg = "station.toml parse error at line " + std::to_string(err.source().begin.line) + ":" +
+                   std::to_string(err.source().begin.column) + ": " + std::string(err.description());
     }
     return m;
   } catch (const std::exception& err) {
@@ -2005,8 +2048,9 @@ CheckResult StationManager::check_station(const fs::path& path, bool fast, const
   std::vector<std::string> required_toolkits;
   const auto known = toolkit::list_toolkits(repo_root);
   for (const auto& r : toolkit::load_toolkit_requirements(dir, known)) add_unique(required_toolkits, r);
-  const bool from_image = manifest.language == "cpp" && !required_toolkits.empty() && fs::is_regular_file(dir / "main.cpp") &&
-                          (fast || !station_host().empty()) && native_reason(dir, manifest).empty();
+  const bool from_image = manifest.language == "cpp" && !required_toolkits.empty() &&
+                          fs::is_regular_file(dir / "main.cpp") && (fast || !station_host().empty()) &&
+                          native_reason(dir, manifest).empty();
   for (const auto& tk : required_toolkits) {
     if (from_image) break;
     const fs::path tk_dir = toolkit::toolkit_dir(repo_root, tk);
@@ -2094,7 +2138,8 @@ CheckResult StationManager::check_station(const fs::path& path, bool fast, const
 
       bool is_domain_block = false;
       if (!type_name.empty()) {
-        if (type_name == res.domain || type_name.starts_with(res.domain + "-") || type_name.starts_with(res.domain + "_")) {
+        if (type_name == res.domain || type_name.starts_with(res.domain + "-") ||
+            type_name.starts_with(res.domain + "_")) {
           is_domain_block = true;
         } else {
           // Scan domain source files for type_name
@@ -2141,7 +2186,9 @@ CheckResult StationManager::check_station(const fs::path& path, bool fast, const
           } catch (const std::exception&) {
           }
         }
-        if (!counted) res.warnings.push_back("domain block/station template provided by runtime (counts need a built station): " + msg);
+        if (!counted)
+          res.warnings.push_back("domain block/station template provided by runtime (counts need a built station): " +
+                                 msg);
         catalog_success = true;
       } else {
         step_catalog.message = msg;
@@ -2172,21 +2219,31 @@ CheckResult StationManager::check_station(const fs::path& path, bool fast, const
       desc_opts.optional_imports = available_toolkits;
       const auto cat = toolkit::load_descriptor_file(desc_file, registry, desc_opts);
       for (const auto& entry : cat.entries) {
-        if (entry.def.type == "integrator" || entry.def.type == "lag") { uses_solvers = true; break; }
+        if (entry.def.type == "integrator" || entry.def.type == "lag") {
+          uses_solvers = true;
+          break;
+        }
         for (const auto& p : entry.def.params) {
-          if (p.id == "solver") { uses_solvers = true; break; }
+          if (p.id == "solver") {
+            uses_solvers = true;
+            break;
+          }
         }
         if (uses_solvers) break;
       }
       if (!uses_solvers) {
         for (const auto& obj : cat.objects) {
           for (const auto& p : obj.def.props) {
-            if (p.id == "solver") { uses_solvers = true; break; }
+            if (p.id == "solver") {
+              uses_solvers = true;
+              break;
+            }
           }
           if (uses_solvers) break;
         }
       }
-    } catch (...) {}
+    } catch (...) {
+    }
   }
   if (!uses_solvers) {
     std::error_code ec;
@@ -2221,8 +2278,8 @@ CheckResult StationManager::check_station(const fs::path& path, bool fast, const
   }
 
   step_catalog.ok = true;
-  step_catalog.message = std::to_string(res.block_count) + " blocks, " +
-                         std::to_string(res.object_count) + " station objects";
+  step_catalog.message =
+      std::to_string(res.block_count) + " blocks, " + std::to_string(res.object_count) + " station objects";
   if (!res.solver.empty()) {
     step_catalog.message += ", solver " + res.solver;
   }
@@ -2337,9 +2394,9 @@ CheckResult StationManager::check_station(const fs::path& path, bool fast, const
   }
 
   fs::path smoke_script = repo_root / "protocol" / "smoke_test.py";
-  auto smoke_res = ProcessRunner::run_sync(
-      {py_env.python_bin.string(), smoke_script.string(), "--port", std::to_string(smoke_port)},
-      repo_root, py_env.env, std::chrono::milliseconds(20000));
+  auto smoke_res =
+      ProcessRunner::run_sync({py_env.python_bin.string(), smoke_script.string(), "--port", std::to_string(smoke_port)},
+                              repo_root, py_env.env, std::chrono::milliseconds(20000));
 
   step_smoke.duration_seconds = seconds_since(t_start);
 
@@ -2371,14 +2428,16 @@ CheckResult StationManager::check_station(const fs::path& path, bool fast, const
     fs::path golden_script = repo_root / "protocol" / "golden.py";
     std::vector<std::string> golden_cmd = {py_env.python_bin.string(), golden_script.string(), dir.string()};
     // what the smoke test ran: a C++ station's module in the station host, or its native build
-    if (manifest.language == "cpp") golden_cmd.insert(golden_cmd.end(), {"--command", nlohmann::json(host.command).dump()});
+    if (manifest.language == "cpp")
+      golden_cmd.insert(golden_cmd.end(), {"--command", nlohmann::json(host.command).dump()});
     auto golden_res = ProcessRunner::run_sync(golden_cmd, repo_root, py_env.env, std::chrono::milliseconds(30000));
 
     step_golden.duration_seconds = seconds_since(t_start);
 
     if (!golden_res.ok()) {
       std::string failure_msg = output_of(golden_res);
-      if (failure_msg.empty()) failure_msg = "golden test failed (exit code " + std::to_string(golden_res.exit_code) + ")";
+      if (failure_msg.empty())
+        failure_msg = "golden test failed (exit code " + std::to_string(golden_res.exit_code) + ")";
       return fail(step_golden, failure_msg);
     }
 
@@ -2398,8 +2457,8 @@ namespace {
 // as it takes): its stderr progress lines go to `progress` as they come, if given, and its other stderr lines (what a
 // module build says, paperboat#300) to `message`, and are kept as error text too.
 ProcessResult run_packer(const std::vector<std::string>& args, const fs::path& cwd,
-                         const std::vector<std::pair<std::string, std::string>>& env,
-                         const PackProgress& progress, const PackMessage& message = {}) {
+                         const std::vector<std::pair<std::string, std::string>>& env, const PackProgress& progress,
+                         const PackMessage& message = {}) {
   ProcessResult r;
   r.exit_code = ProcessRunner::run_stream(args, cwd, env, [&](std::string_view stream, std::string_view line) {
     std::string& text = stream == "stdout" ? r.stdout_text : r.stderr_text;
@@ -2410,7 +2469,8 @@ ProcessResult run_packer(const std::vector<std::string>& args, const fs::path& c
         const auto bytes = j.at("bytes").get<uint64_t>();
         if (progress) progress(files, total, bytes);
         return;
-      } catch (const std::exception&) {}  // not a progress line: keep it as error text
+      } catch (const std::exception&) {
+      }  // not a progress line: keep it as error text
       if (message) message(std::string(line));
     }
     text.append(line);
@@ -2449,10 +2509,12 @@ fs::path StationManager::station_host() {
   if (fs::path found = on_path(kStationHost); !found.empty()) return found;
   // beside the paperboat CLI: its packages put both in one bin/
   fs::path cli;
-  if (const char* bin = std::getenv("PAPERBOAT_BIN"); bin && *bin) cli = fs::path(bin).has_parent_path() ? fs::path(bin) : on_path(bin);
+  if (const char* bin = std::getenv("PAPERBOAT_BIN"); bin && *bin)
+    cli = fs::path(bin).has_parent_path() ? fs::path(bin) : on_path(bin);
   else cli = on_path(kPaperboat);
   std::error_code ec;
-  if (!cli.empty() && fs::is_regular_file(cli.parent_path() / kStationHost, ec)) return cli.parent_path() / kStationHost;
+  if (!cli.empty() && fs::is_regular_file(cli.parent_path() / kStationHost, ec))
+    return cli.parent_path() / kStationHost;
   return {};
 }
 
@@ -2484,14 +2546,17 @@ std::string StationManager::fmu_refusal(const fs::path& dir, const fs::path& pst
     for (const char c : from) quoted += c == '\'' ? std::string("'\\''") : std::string(1, c);
     from = quoted + "'";
   }
-  return "It runs an FMU (" + fmu + "), which Simplicial doesn't run: a station runs from its WebAssembly module, and an "
+  return "It runs an FMU (" + fmu +
+         "), which Simplicial doesn't run: a station runs from its WebAssembly module, and an "
          "FMU is native code. Export it again on the equations path, with Articula 0.4.0 or newer: "
-         "articula export --from-pst " + from;
+         "articula export --from-pst " +
+         from;
 }
 
 std::string StationManager::paperboat_version() {
   fs::path cli;
-  if (const char* bin = std::getenv("PAPERBOAT_BIN"); bin && *bin) cli = fs::path(bin).has_parent_path() ? fs::path(bin) : on_path(bin);
+  if (const char* bin = std::getenv("PAPERBOAT_BIN"); bin && *bin)
+    cli = fs::path(bin).has_parent_path() ? fs::path(bin) : on_path(bin);
   else cli = on_path(kPaperboat);
   std::error_code ec;
   if (cli.empty() || !fs::is_regular_file(cli, ec)) return {};
@@ -2522,7 +2587,8 @@ bool StationManager::at_least(std::string_view version, std::string_view minimum
   return numbers(version) >= numbers(minimum);
 }
 
-StationManager::HostCommand StationManager::host_command(const fs::path& dir, const StationManifest& manifest, bool build,
+StationManager::HostCommand StationManager::host_command(const fs::path& dir, const StationManifest& manifest,
+                                                         bool build,
                                                          const std::function<void(std::string_view line)>& said) {
   HostCommand out;
   const fs::path host = station_host();
@@ -2530,22 +2596,26 @@ StationManager::HostCommand StationManager::host_command(const fs::path& dir, co
     // a Paperboat older than this Simplicial's minimum has none (0.4.0): too old, not missing
     const std::string version = paperboat_version();
     if (!version.empty() && !at_least(version, kMinPaperboat)) {
-      out.error = "Paperboat " + version + " is too old for this Simplicial, which runs a C++ station in Paperboat's station host "
-                  "(paperboat-station): install Paperboat " + std::string(kMinPaperboat) + " or newer";
+      out.error = "Paperboat " + version +
+                  " is too old for this Simplicial, which runs a C++ station in Paperboat's station host "
+                  "(paperboat-station): install Paperboat " +
+                  std::string(kMinPaperboat) + " or newer";
       return out;
     }
-    out.error = "a C++ station runs in Paperboat's station host (paperboat-station), and it isn't installed: install Paperboat "
-                "(or set PAPERBOAT_STATION to it)";
+    out.error =
+        "a C++ station runs in Paperboat's station host (paperboat-station), and it isn't installed: install Paperboat "
+        "(or set PAPERBOAT_STATION to it)";
     return out;
   }
   // Its module, as pack finds it (scripts/package_station.py module): current, else built now
   const fs::path repo_root = toolkit::find_repo_root(dir);
   auto py_env = prepare_python_env(repo_root, dir);
-  std::vector<std::string> args = {py_env.python_bin.string(), (repo_root / "scripts" / "package_station.py").string(), "module",
-                                   "--dir", dir.string()};
+  std::vector<std::string> args = {py_env.python_bin.string(), (repo_root / "scripts" / "package_station.py").string(),
+                                   "module", "--dir", dir.string()};
   if (build) args.emplace_back("--build");
   // an example's (read-only) is built and kept in the cache, never in its folder (paperboat's QA of P8, B2)
-  if (const fs::path kept = examples::module_dir(dir); kept != dir / "build-wasm") args.insert(args.end(), {"--out", kept.string()});
+  if (const fs::path kept = examples::module_dir(dir); kept != dir / "build-wasm")
+    args.insert(args.end(), {"--out", kept.string()});
   const auto r = run_packer(args, repo_root, py_env.env, {}, [&](const std::string& line) {
     if (said) said(line);
   });
@@ -2559,7 +2629,8 @@ StationManager::HostCommand StationManager::host_command(const fs::path& dir, co
     out.command = {host.string(), "--module", j.at("module").get<std::string>(), "--descriptor",
                    (dir / (manifest.descriptor.empty() ? "descriptor.toml" : manifest.descriptor)).string()};
   } catch (const std::exception& e) {
-    out.error = "can't find the station's module: " + (r.stderr_text.empty() ? std::string(e.what()) : headline(r.stderr_text));
+    out.error =
+        "can't find the station's module: " + (r.stderr_text.empty() ? std::string(e.what()) : headline(r.stderr_text));
   }
   return out;
 }
@@ -2578,35 +2649,41 @@ std::string StationManager::native_reason(const fs::path& dir, const StationMani
   };
   const fs::path repo_root = toolkit::find_repo_root(dir);
   auto py_env = prepare_python_env(repo_root, dir);
-  const auto r = run_packer({py_env.python_bin.string(), (repo_root / "scripts" / "package_station.py").string(), "toolkits", "--dir",
-                             dir.string()},
+  const auto r = run_packer({py_env.python_bin.string(), (repo_root / "scripts" / "package_station.py").string(),
+                             "toolkits", "--dir", dir.string()},
                             repo_root, py_env.env, {}, {});
   try {
     const auto j = json::parse(r.stdout_text);
     if (!j.value("ok", false))
-      return "It runs natively, not from its module: it needs the " + list(needs) + ", and Paperboat can't say whether its build "
-             "image carries " + (needs.size() > 1 ? "them" : "it") + " (" + j.value("error", std::string("no answer")) + ")";
+      return "It runs natively, not from its module: it needs the " + list(needs) +
+             ", and Paperboat can't say whether its build "
+             "image carries " +
+             (needs.size() > 1 ? "them" : "it") + " (" + j.value("error", std::string("no answer")) + ")";
     if (j.contains("absent"))
-      return "It runs natively, not from its module: it needs the " + list(needs) + ", and Paperboat isn't installed here ("
-             + j.value("absent", std::string("paperboat")) + " can't be run): Paperboat's build image links " +
-             (needs.size() > 1 ? "them" : "it") + " into the station's module";
+      return "It runs natively, not from its module: it needs the " + list(needs) +
+             ", and Paperboat isn't installed here (" + j.value("absent", std::string("paperboat")) +
+             " can't be run): Paperboat's build image links " + (needs.size() > 1 ? "them" : "it") +
+             " into the station's module";
     if (j.value("unknown", false))
-      return "It runs natively, not from its module: it needs the " + list(needs) + ", and this Paperboat's build image links "
+      return "It runs natively, not from its module: it needs the " + list(needs) +
+             ", and this Paperboat's build image links "
              "no toolkits (from the release after Paperboat 0.4.0)";
     const auto missing = j.value("missing", std::vector<std::string>{});
     if (!missing.empty())
-      return "It runs natively, not from its module: it needs the " + list(missing) + ", which Paperboat's build image doesn't "
+      return "It runs natively, not from its module: it needs the " + list(missing) +
+             ", which Paperboat's build image doesn't "
              "carry yet";
     return {};
   } catch (const std::exception&) {
-    return "It runs natively, not from its module: it needs the " + list(needs) + ", and Paperboat can't say whether its build "
-           "image carries " + (needs.size() > 1 ? "them" : "it");
+    return "It runs natively, not from its module: it needs the " + list(needs) +
+           ", and Paperboat can't say whether its build "
+           "image carries " +
+           (needs.size() > 1 ? "them" : "it");
   }
 }
 
 PackResult StationManager::pack_station(const fs::path& path, const fs::path& out_path, bool /*fast*/,
-                                        const PackProgress& progress, bool bundle_deps,
-                                        const PackMessage& message) {
+                                        const PackProgress& progress, bool bundle_deps, const PackMessage& message) {
   PackResult res;
   const fs::path dir = resolve_station_dir(path);
   if (!fs::is_directory(dir)) {
@@ -2635,8 +2712,8 @@ PackResult StationManager::pack_station(const fs::path& path, const fs::path& ou
   auto py_env = prepare_python_env(repo_root, dir);
   fs::path script = repo_root / "scripts" / "package_station.py";
 
-  std::vector<std::string> pack_args = {py_env.python_bin.string(), script.string(), "pack", "--dir", dir.string(),
-                                       "--out", package_out.string()};
+  std::vector<std::string> pack_args = {
+      py_env.python_bin.string(), script.string(), "pack", "--dir", dir.string(), "--out", package_out.string()};
   if (bundle_deps) pack_args.emplace_back("--bundle-deps");
   // A C++ station that runs natively (native_reason, as its start decides) has no module to build: packed without one,
   // with its reason in PACKAGE.json
@@ -2690,10 +2767,8 @@ UnpackResult StationManager::unpack_station(const fs::path& archive_in, const fs
     target_dir = fs::current_path() / stem;
   }
 
-  std::vector<std::string> args = {
-      py_env.python_bin.string(), script.string(), "unpack",
-      "--pkg", archive_path.string(), "--dir", target_dir.string()
-  };
+  std::vector<std::string> args = {py_env.python_bin.string(), script.string(), "unpack",           "--pkg",
+                                   archive_path.string(),      "--dir",         target_dir.string()};
   if (verify) args.push_back("--verify");
 
   auto unpack_proc = run_packer(args, repo_root, py_env.env, progress);

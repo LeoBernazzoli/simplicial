@@ -109,20 +109,24 @@ struct Vars {
   return p_;
 }
 
-State start([[maybe_unused]] const Values& in, [[maybe_unused]] const Params& p_) { return {0.0, 0.0, get_or(in, "L1_i_start")}; }
+State start([[maybe_unused]] const Values& in, [[maybe_unused]] const Params& p_) {
+  return {0.0, 0.0, get_or(in, "L1_i_start")};
+}
 
 class MotorMSDLumped final : public paperboat::NumericModel {
  public:
   explicit MotorMSDLumped(const Values& props) : MotorMSDLumped(props, params_of(props)) {}
 
-  void derivatives_into(double t, std::span<const double> x, std::span<const double> u, std::span<double> dx) const override {
+  void derivatives_into(double t, std::span<const double> x, std::span<const double> u,
+                        std::span<double> dx) const override {
     const Vars v = eval(t, x, u);
     dx[0] = v.der_sd_v_rel;
     dx[1] = v.der_sd_s_rel;
     dx[2] = v.der_L1_i;
   }
 
-  void outputs_into(double t, std::span<const double> x, std::span<const double> u, std::span<double> y) const override {
+  void outputs_into(double t, std::span<const double> x, std::span<const double> u,
+                    std::span<double> y) const override {
     const Vars v = eval(t, x, u);
     y[0] = v.x;
     y[1] = v.v;
@@ -131,9 +135,11 @@ class MotorMSDLumped final : public paperboat::NumericModel {
   std::vector<paperboat::Entity> entities(const std::string&, double) const override { return {}; }
 
  private:
-  MotorMSDLumped(const Values& props, Params p) : NumericModel(start(props, p)), p_(p) {}  // the run's solver (Run menu)
+  MotorMSDLumped(const Values& props, Params p)
+      : NumericModel(start(props, p)), p_(p) {}  // the run's solver (Run menu)
 
-  Vars eval([[maybe_unused]] double t, [[maybe_unused]] std::span<const double> x, [[maybe_unused]] std::span<const double> u) const {
+  Vars eval([[maybe_unused]] double t, [[maybe_unused]] std::span<const double> x,
+            [[maybe_unused]] std::span<const double> u) const {
     Vars v;
     v.u = u[0];
     v.R1_v = (p_.R1_R_actual * x[2]);
@@ -176,15 +182,19 @@ class MotorMSDLumped final : public paperboat::NumericModel {
 }  // namespace
 
 void register_motor_msd_lumped(paperboat::Registry& registry) {
-  registry.add_connector("motor-msd-lumped", "RealInput", nlohmann::json::parse("{\"handle\":\"triangle\",\"kind\":\"input\",\"size\":8,\"weight\":1.2}"));
-  registry.add_connector("motor-msd-lumped", "RealOutput", nlohmann::json::parse("{\"alt\":\"filled\",\"handle\":\"circle\",\"kind\":\"output\",\"size\":8,\"weight\":1.2}"));
+  registry.add_connector(
+      "motor-msd-lumped", "RealInput",
+      nlohmann::json::parse("{\"handle\":\"triangle\",\"kind\":\"input\",\"size\":8,\"weight\":1.2}"));
+  registry.add_connector(
+      "motor-msd-lumped", "RealOutput",
+      nlohmann::json::parse(
+          "{\"alt\":\"filled\",\"handle\":\"circle\",\"kind\":\"output\",\"size\":8,\"weight\":1.2}"));
   registry.add(paperboat::define_object<MotorMSDLumped>(
       "motor-msd-lumped",
       {.type = "motor-msd-lumped",
        .label = "MotorMSDLumped",
        .role = "body",
-       .props = {
-                 {.id = "R", .default_value = 1.0, .unit = "Ohm"},
+       .props = {{.id = "R", .default_value = 1.0, .unit = "Ohm"},
                  {.id = "L", .default_value = 0.01, .unit = "H"},
                  {.id = "kt", .default_value = 0.05, .unit = "N.m/A"},
                  {.id = "J", .default_value = 1e-04, .unit = "kg.m2"},
@@ -194,14 +204,18 @@ void register_motor_msd_lumped(paperboat::Registry& registry) {
                  {.id = "b", .default_value = 2.0, .unit = "N.s/m"},
                  {.id = "L1_i_start", .default_value = 0.0, .unit = "A"}},
        .links = {},
-       .block = paperboat::BlockDef{.type = "motor-msd-lumped",
-                                    .label = "MotorMSDLumped",
-                                    .kind = paperboat::Kind::Source,
-                                    .inputs = {{"u", "signal", "V"}},
-                                    .outputs = {{"x", "signal", "m"}, {"v", "signal", "m/s"}},
-                                    .params = {},
-                                    .feedthrough = false,
-                                    .view = {.icon = nlohmann::json::parse("{\"g\":[],\"ports\":[{\"at\":50,\"class\":\"RealInput\",\"id\":\"u\",\"side\":\"left\"},{\"at\":35,\"class\":\"RealOutput\",\"id\":\"x\",\"side\":\"right\"},{\"at\":65,\"class\":\"RealOutput\",\"id\":\"v\",\"side\":\"right\"}]}")}},
+       .block = paperboat::
+           BlockDef{.type = "motor-msd-lumped",
+                    .label = "MotorMSDLumped",
+                    .kind = paperboat::Kind::Source,
+                    .inputs = {{"u", "signal", "V"}},
+                    .outputs = {{"x", "signal", "m"}, {"v", "signal", "m/s"}},
+                    .params = {},
+                    .feedthrough =
+                        false,
+                    .view =
+                        {.icon = nlohmann::json::parse(
+                             "{\"g\":[],\"ports\":[{\"at\":50,\"class\":\"RealInput\",\"id\":\"u\",\"side\":\"left\"},{\"at\":35,\"class\":\"RealOutput\",\"id\":\"x\",\"side\":\"right\"},{\"at\":65,\"class\":\"RealOutput\",\"id\":\"v\",\"side\":\"right\"}]}")}},
        .description = "DC motor driving a mass-spring-damper through a rack and pinion"}));
 }
 

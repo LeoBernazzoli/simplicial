@@ -4,7 +4,17 @@
 // making room for it. Other blocks are always their card. In and Out blocks are the pills of a group's ports.
 import { formatNumber, Key } from "@paperboatlab/ui";
 import {
-  BlockCard, CompactBlock, Glyph, ParamRow, PortHandle, captionValue, iconValid, isRef, rotateIcon, signOf, usePortLayout,
+  BlockCard,
+  CompactBlock,
+  Glyph,
+  ParamRow,
+  PortHandle,
+  captionValue,
+  iconValid,
+  isRef,
+  rotateIcon,
+  signOf,
+  usePortLayout,
 } from "@paperboatlab/ui/canvas";
 import { Position, useReactFlow, useStore, useUpdateNodeInternals, type NodeProps } from "@xyflow/react";
 import { useContext, useEffect, useLayoutEffect, useRef, useState } from "react";
@@ -40,7 +50,10 @@ function BlockFace({ id, data, selected }: NodeProps<BlockNode>) {
   // Ports that follow a param come and go: have the canvas measure the handles again.
   const updateInternals = useUpdateNodeInternals();
   const portKey = [...def.inputs, ...def.outputs].map((p) => p.id).join(",");
-  useEffect(() => updateInternals(id), [portKey, id, updateInternals, data.rotation, data.mirror, data.ports, unfolded]);
+  useEffect(
+    () => updateInternals(id),
+    [portKey, id, updateInternals, data.rotation, data.mirror, data.ports, unfolded],
+  );
   const hasPlate = (!!def.view?.compact || iconValid(def.view?.icon)) && !missing && !hasStepPorts(def);
   const plate = hasPlate && !unfolded;
   const ports = usePortLayout({
@@ -58,7 +71,13 @@ function BlockFace({ id, data, selected }: NodeProps<BlockNode>) {
   // what it grew over moves aside. Fold: the plate back where the card's body was.
   const moved = useRef<Rect | "fold" | null>(null);
   const move = (dx: number, dy: number, change: Partial<BlockNode["data"]> = {}) =>
-    setNodes((ns) => ns.map((n) => (n.id === id ? { ...n, position: { x: n.position.x + dx, y: n.position.y + dy }, data: { ...n.data, ...change } } : n)));
+    setNodes((ns) =>
+      ns.map((n) =>
+        n.id === id
+          ? { ...n, position: { x: n.position.x + dx, y: n.position.y + dy }, data: { ...n.data, ...change } }
+          : n,
+      ),
+    );
   const toggleUnfold = () => {
     const node = getNode(id);
     if (!node) return;
@@ -68,7 +87,12 @@ function BlockFace({ id, data, selected }: NodeProps<BlockNode>) {
       return;
     }
     const p = nodeEl(id)?.querySelector<HTMLElement>(".plate");
-    const was = { x: node.position.x + (p?.offsetLeft ?? 0), y: node.position.y + (p?.offsetTop ?? 0), w: p?.offsetWidth ?? 64, h: p?.offsetHeight ?? 56 };
+    const was = {
+      x: node.position.x + (p?.offsetLeft ?? 0),
+      y: node.position.y + (p?.offsetTop ?? 0),
+      w: p?.offsetWidth ?? 64,
+      h: p?.offsetHeight ?? 56,
+    };
     moved.current = was;
     move(was.x - node.position.x, was.y - node.position.y - HEAD, { unfolded: true });
   };
@@ -80,7 +104,11 @@ function BlockFace({ id, data, selected }: NodeProps<BlockNode>) {
     if (was === "fold") {
       const off = el.querySelector<HTMLElement>(".plate")?.offsetLeft ?? 0; // a caption wider than the plate centres it
       if (off) move(-off, 0);
-    } else setNodes((ns) => makeRoom(ns, id, was, { x: was.x, y: was.y - HEAD, w: el.offsetWidth, h: el.offsetHeight }) as BlockNode[]);
+    } else
+      setNodes(
+        (ns) =>
+          makeRoom(ns, id, was, { x: was.x, y: was.y - HEAD, w: el.offsetWidth, h: el.offsetHeight }) as BlockNode[],
+      );
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [unfolded]);
 
@@ -101,14 +129,31 @@ function BlockFace({ id, data, selected }: NodeProps<BlockNode>) {
     <>
       {boundParam && isRef(boundRef) && (
         <div className="binding">
-          <span>{boundParam.id} = {"var" in boundRef ? <b>{boundRef.var}</b> : <b>ƒ {boundRef.expr}</b>}</span>
-          {"var" in boundRef && <Key size="sm" kind="quiet" onClick={() => vars.show(boundRef.var)}>Show</Key>}
-          <span title={lock || "Keep its value here, not the variable's"}><Key size="sm" kind="quiet" disabled={!!lock} onClick={() => unbind(boundParam)}>Unbind</Key></span>
+          <span>
+            {boundParam.id} = {"var" in boundRef ? <b>{boundRef.var}</b> : <b>ƒ {boundRef.expr}</b>}
+          </span>
+          {"var" in boundRef && (
+            <Key size="sm" kind="quiet" onClick={() => vars.show(boundRef.var)}>
+              Show
+            </Key>
+          )}
+          <span title={lock || "Keep its value here, not the variable's"}>
+            <Key size="sm" kind="quiet" disabled={!!lock} onClick={() => unbind(boundParam)}>
+              Unbind
+            </Key>
+          </span>
         </div>
       )}
       {noteOpen && (
-        <textarea aria-label={`Note on ${def.label}`} placeholder="Notes or formulas…" autoFocus value={comment ?? ""} readOnly={!!lock} title={lock || undefined}
-          onChange={(e) => updateNodeData(id, { comment: e.target.value || undefined })} />
+        <textarea
+          aria-label={`Note on ${def.label}`}
+          placeholder="Notes or formulas…"
+          autoFocus
+          value={comment ?? ""}
+          readOnly={!!lock}
+          title={lock || undefined}
+          onChange={(e) => updateNodeData(id, { comment: e.target.value || undefined })}
+        />
       )}
     </>
   );
@@ -128,17 +173,37 @@ function BlockFace({ id, data, selected }: NodeProps<BlockNode>) {
       fold={hasPlate ? (unfolded ? "fold" : "unfold") : undefined}
       onFold={toggleUnfold}
       under={under || undefined}
-      title={missing ? `This station has no "${def.type}" block: its params and wires are kept. Replace or delete it.` : def.linked ? `Linked to station object ${id}: set its properties, or remove it, on the Station` : undefined}
+      title={
+        missing
+          ? `This station has no "${def.type}" block: its params and wires are kept. Replace or delete it.`
+          : def.linked
+            ? `Linked to station object ${id}: set its properties, or remove it, on the Station`
+            : undefined
+      }
       glyph={def.view?.glyph && !def.view.icon ? <Glyph name={captionValue(def.view.glyph, params)} /> : undefined}
       ports={ports}
-      params={def.params.length > 0 && def.params.map((p) => (
-        <ParamRow key={p.id} def={p} value={params[p.id]} disabled={missing || !!lock} computed={valueOf(params[p.id])} vars={vars.hints}
-          onChange={(v) => setParam(p.id, v)} onBound={() => setBound((b) => (b === p.id ? null : p.id))} />
-      ))}
+      params={
+        def.params.length > 0 &&
+        def.params.map((p) => (
+          <ParamRow
+            key={p.id}
+            def={p}
+            value={params[p.id]}
+            disabled={missing || !!lock}
+            computed={valueOf(params[p.id])}
+            vars={vars.hints}
+            onChange={(v) => setParam(p.id, v)}
+            onBound={() => setBound((b) => (b === p.id ? null : p.id))}
+          />
+        ))
+      }
     />
   );
   if (!plate) return card;
-  const placedIcon = (data.rotation || data.mirror) && def.view?.icon ? rotateIcon(def.view.icon, { rotation: data.rotation, mirror: data.mirror }) : def.view?.icon;
+  const placedIcon =
+    (data.rotation || data.mirror) && def.view?.icon
+      ? rotateIcon(def.view.icon, { rotation: data.rotation, mirror: data.mirror })
+      : def.view?.icon;
   return (
     <CompactBlock
       id={id}
@@ -169,7 +234,9 @@ function PortPill({ id, data, selected }: NodeProps<BlockNode>) {
   // Its number among the In (or Out) blocks beside it: re-read only when that number changes.
   const index = useStore((s) => {
     const me = s.nodeLookup.get(id);
-    const kin = [...s.nodeLookup.values()].filter((n) => n.parentId === me?.parentId && (n.data as BlockNode["data"]).def?.type === data.def.type);
+    const kin = [...s.nodeLookup.values()].filter(
+      (n) => n.parentId === me?.parentId && (n.data as BlockNode["data"]).def?.type === data.def.type,
+    );
     return portBlocksOf(kin).find((p) => p.node.id === id)?.index ?? 1;
   });
   const [editing, setEditing] = useState(false);
@@ -182,7 +249,12 @@ function PortPill({ id, data, selected }: NodeProps<BlockNode>) {
       onDoubleClick={(e) => (e.stopPropagation(), !lock && setEditing(true))}
     >
       {/* The port facing outside the group is the group's own: there, not drawn here. */}
-      <PortHandle type={into ? "target" : "source"} position={into ? Position.Left : Position.Right} id={OUTER} className="outer" />
+      <PortHandle
+        type={into ? "target" : "source"}
+        position={into ? Position.Left : Position.Right}
+        id={OUTER}
+        className="outer"
+      />
       {!into && <PortHandle type="target" position={Position.Left} id="u" />}
       <span className="port-pill-tag">{tag}</span>
       {editing ? (

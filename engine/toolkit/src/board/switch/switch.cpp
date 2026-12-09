@@ -53,14 +53,20 @@ Template switch_template() {
       .kind = Kind::Monitor,
       .inputs = {},
       .outputs = {{"y", "signal"}},
-      .params = {
-          {.id = "mode", .type = "enum", .default_text = "toggle", .options = {"toggle", "momentary"}},
-          {.id = "initial", .default_value = 1.0, .type = "boolean"},
-          ParamDef{.id = "key", .default_value = 0.0, .type = "text", .default_text = ""},
-      },
+      .params =
+          {
+              {.id = "mode", .type = "enum", .default_text = "toggle", .options = {"toggle", "momentary"}},
+              {.id = "initial", .default_value = 1.0, .type = "boolean"},
+              ParamDef{.id = "key", .default_value = 0.0, .type = "text", .default_text = ""},
+          },
       .instrument = "switch",
       .description = "A board switch: toggle (click to flip) or momentary (press and hold).",
-      .view = {.compact = true, .glyph = "switch", .value = "{mode}", .icon = nlohmann::json::parse(R"({"w":1,"h":1,"g":[{"t":"line","p":[[5,65],[25,65]]},{"t":"ellipse","x":25,"y":60,"w":10,"h":10},{"t":"line","p":[[35,60],[70,30]]},{"t":"ellipse","x":70,"y":60,"w":10,"h":10},{"t":"line","p":[[80,65],[95,65]]}]})")},  // an open knife switch
+      .view =
+          {.compact = true,
+           .glyph = "switch",
+           .value = "{mode}",
+           .icon = nlohmann::json::parse(
+               R"({"w":1,"h":1,"g":[{"t":"line","p":[[5,65],[25,65]]},{"t":"ellipse","x":25,"y":60,"w":10,"h":10},{"t":"line","p":[[35,60],[70,30]]},{"t":"ellipse","x":70,"y":60,"w":10,"h":10},{"t":"line","p":[[80,65],[95,65]]}]})")},  // an open knife switch
   };
   t.def.interactive = true;
   t.make = [](const Values& p, const Config& config) {
@@ -74,8 +80,6 @@ Template switch_template() {
 
 }  // namespace
 
-void add_switch(Registry& registry) {
-  registry.add(switch_template());
-}
+void add_switch(Registry& registry) { registry.add(switch_template()); }
 
 }  // namespace paperboat::toolkit::board

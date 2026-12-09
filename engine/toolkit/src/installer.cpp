@@ -81,7 +81,9 @@ std::string shell_quote(std::string_view arg) {
   out += "\"";
   return out;
 }
-FILE* open_pipe(const std::string& cmd) { return _popen(("\"" + cmd + "\"").c_str(), "r"); }  // cmd /c drops one outer pair of quotes
+FILE* open_pipe(const std::string& cmd) {
+  return _popen(("\"" + cmd + "\"").c_str(), "r");
+}  // cmd /c drops one outer pair of quotes
 int close_pipe(FILE* f) { return _pclose(f); }
 constexpr const char* kCommandPrefix = "";
 constexpr const char* kCd = "cd /d ";
@@ -108,11 +110,8 @@ std::string trim_line(std::string s) {
   return s.substr(i);
 }
 
-int run_cmd(const std::vector<std::string>& args,
-            const fs::path& cwd,
-            const ToolkitLog& log,
-            std::string* last_line = nullptr,
-            std::string* all_output = nullptr) {
+int run_cmd(const std::vector<std::string>& args, const fs::path& cwd, const ToolkitLog& log,
+            std::string* last_line = nullptr, std::string* all_output = nullptr) {
   std::string cmd = kCommandPrefix;
   if (!cwd.empty()) cmd += kCd + shell_quote(cwd.string()) + " && ";
   for (std::size_t i = 0; i < args.size(); ++i) {
@@ -168,7 +167,8 @@ const ToolkitEntry* find_entry(const std::vector<ToolkitEntry>& list, std::strin
 std::vector<std::pair<fs::path, fs::path>> move_running_programs_aside(const fs::path& build) {
   std::vector<std::pair<fs::path, fs::path>> moved;
   std::error_code ec;
-  for (auto it = fs::recursive_directory_iterator(build, ec); !ec && it != fs::recursive_directory_iterator(); it.increment(ec)) {
+  for (auto it = fs::recursive_directory_iterator(build, ec); !ec && it != fs::recursive_directory_iterator();
+       it.increment(ec)) {
     const fs::path& p = it->path();
     if (it->is_directory(ec)) {
       const std::string name = p.filename().string();
@@ -209,8 +209,9 @@ ToolkitResult rebuild_host(const HostBuild& host, const fs::path& root, const To
   const std::string cmake = platform::cmake_command(bld);
   std::string last;
   // Only a build folder (a running station's): reconfigure it from its own cache.
-  const std::vector<std::string> configure = src.empty() ? std::vector<std::string>{cmake, bld.string()}
-                                                         : std::vector<std::string>{cmake, "-S", src.string(), "-B", bld.string()};
+  const std::vector<std::string> configure =
+      src.empty() ? std::vector<std::string>{cmake, bld.string()}
+                  : std::vector<std::string>{cmake, "-S", src.string(), "-B", bld.string()};
   if (run_cmd(configure, root, log, &last) != 0) {
     return {false, "cmake configure failed" + (last.empty() ? "" : ": " + last)};
   }
@@ -254,7 +255,8 @@ std::string link_out(const fs::path& root) {
     const fs::path link = fs::read_symlink(it->path(), lec);
     const fs::path to = fs::weakly_canonical(it->path().parent_path() / link, lec);
     const fs::path rel = to.lexically_relative(base);
-    if (lec || rel.empty() || *rel.begin() == "..") return it->path().lexically_relative(base).generic_string() + " -> " + link.generic_string();
+    if (lec || rel.empty() || *rel.begin() == "..")
+      return it->path().lexically_relative(base).generic_string() + " -> " + link.generic_string();
   }
   return {};
 }
@@ -286,7 +288,8 @@ ToolkitResult materialize_toolkit(const fs::path& clone_dir, std::string_view na
     // toolkit so the CLI finds them under engine/toolkit/<name>/examples.
     std::error_code examples_ec;
     if (!ec && fs::is_directory(clone_dir / "examples", examples_ec)) {
-      fs::copy(clone_dir / "examples", target_dir / "examples", fs::copy_options::recursive | fs::copy_options::copy_symlinks, ec);
+      fs::copy(clone_dir / "examples", target_dir / "examples",
+               fs::copy_options::recursive | fs::copy_options::copy_symlinks, ec);
     }
     fs::remove_all(clone_dir);
   }
@@ -296,7 +299,8 @@ ToolkitResult materialize_toolkit(const fs::path& clone_dir, std::string_view na
   // a link that was inside the repository can point outside the toolkit's own folder once that folder is copied alone
   if (const std::string out = link_out(target_dir); !out.empty()) {
     fs::remove_all(target_dir, ec);
-    return {false, "the toolkit links outside itself (" + out + "), so it was not installed: it links outside its folder"};
+    return {false,
+            "the toolkit links outside itself (" + out + "), so it was not installed: it links outside its folder"};
   }
   return {true, {}};
 }
@@ -322,7 +326,8 @@ std::string read_marker_version(const fs::path& toolkit_dir) {
   }
 }
 
-void write_marker(const fs::path& toolkit_dir, std::string_view version, std::string_view ref, std::string_view commit) {
+void write_marker(const fs::path& toolkit_dir, std::string_view version, std::string_view ref,
+                  std::string_view commit) {
   const fs::path marker = toolkit_dir / ".paperboat-toolkit.json";
   try {
     json j = {{"version", std::string(version)}, {"ref", std::string(ref)}, {"commit", std::string(commit)}};
@@ -334,7 +339,9 @@ void write_marker(const fs::path& toolkit_dir, std::string_view version, std::st
 
 // SemVer §11: dot-separated identifiers, numeric ones compared as numbers and before alphanumeric ones.
 std::strong_ordering compare_prerelease(std::string_view a, std::string_view b) {
-  const auto numeric = [](std::string_view s) { return !s.empty() && std::ranges::all_of(s, [](char c) { return c >= '0' && c <= '9'; }); };
+  const auto numeric = [](std::string_view s) {
+    return !s.empty() && std::ranges::all_of(s, [](char c) { return c >= '0' && c <= '9'; });
+  };
   while (!a.empty() && !b.empty()) {
     const auto da = a.find('.'), db = b.find('.');
     const std::string_view x = a.substr(0, da), y = b.substr(0, db);
@@ -347,7 +354,9 @@ std::strong_ordering compare_prerelease(std::string_view a, std::string_view b) 
     else c = x.compare(y) <=> 0;
     if (c != 0) return c;
   }
-  return a.empty() == b.empty() ? std::strong_ordering::equal : a.empty() ? std::strong_ordering::less : std::strong_ordering::greater;
+  return a.empty() == b.empty() ? std::strong_ordering::equal
+         : a.empty()            ? std::strong_ordering::less
+                                : std::strong_ordering::greater;
 }
 
 // 1 to `max` dot-separated numbers ("0", "0.1", "0.1.2"); empty when it is not that.
@@ -411,7 +420,8 @@ static std::unique_lock<std::mutex> lock_install() {
 // And across processes (#212): two stations, or a station and the page server, install into the same toolkits folder.
 // An flock on <toolkits>/.install.lock, held while this lives; the lock goes with the process if it dies.
 constexpr auto kInstallWait = std::chrono::minutes(30);  // a slow machine's clone and build of a big toolkit
-const char* const kInstallBusy = "another toolkit install has run for 30 minutes and still holds the toolkits folder: try again when it ends";
+const char* const kInstallBusy =
+    "another toolkit install has run for 30 minutes and still holds the toolkits folder: try again when it ends";
 
 class InstallFileLock {
  public:
@@ -436,7 +446,8 @@ class InstallFileLock {
       std::this_thread::sleep_for(std::chrono::milliseconds(200));
     }
 #else
-    (void)toolkits, (void)log;  // shortcut: the process lock only on Windows; LockFileEx when two Windows processes install at once
+    (void)toolkits,
+        (void)log;  // shortcut: the process lock only on Windows; LockFileEx when two Windows processes install at once
 #endif
   }
   [[nodiscard]] bool timed_out() const { return timed_out_; }
@@ -502,7 +513,8 @@ std::vector<std::string> list_releases(const ToolkitEntry& entry, const ToolkitL
   }
   auto versions = parse_release_tags(out);
   if (url == entry.repo && !entry.commits.empty())  // a tag not pinned yet would only be refused at install
-    std::erase_if(versions, [&](const std::string& v) { return !entry.commits.contains("v" + v) && !entry.commits.contains(v); });
+    std::erase_if(versions,
+                  [&](const std::string& v) { return !entry.commits.contains("v" + v) && !entry.commits.contains(v); });
   return versions;
 }
 
@@ -510,11 +522,11 @@ std::string pin_error(const ToolkitEntry& entry, std::string_view url, std::stri
   if (url != entry.repo || entry.commits.empty() || ref == "main" || ref == "dev" || ref == "local") return {};
   const auto pin = entry.commits.find(std::string(ref));
   if (pin == entry.commits.end())
-    return "toolkit \"" + entry.name + "\" " + std::string(ref) + " isn't pinned in toolkits.toml: update paperboat for newer " +
-           "releases, or install it from --repo";
+    return "toolkit \"" + entry.name + "\" " + std::string(ref) +
+           " isn't pinned in toolkits.toml: update paperboat for newer " + "releases, or install it from --repo";
   if (pin->second != commit)
-    return "toolkit \"" + entry.name + "\" " + std::string(ref) + " is commit " + std::string(commit) + ", but toolkits.toml pins " +
-           pin->second + ": the tag moved, so it was not installed";
+    return "toolkit \"" + entry.name + "\" " + std::string(ref) + " is commit " + std::string(commit) +
+           ", but toolkits.toml pins " + pin->second + ": the tag moved, so it was not installed";
   return {};
 }
 
@@ -546,8 +558,9 @@ static std::vector<fs::path> paperboat_clis() {
     std::error_code ec;
     std::istringstream dirs(path);
     for (std::string dir; std::getline(dirs, dir, sep);)
-      if (const fs::path f = fs::path(dir) / name; fs::path(dir).is_absolute() && fs::is_regular_file(f, ec) &&
-                                                   (fs::status(f, ec).permissions() & fs::perms::owner_exec) != fs::perms::none)
+      if (const fs::path f = fs::path(dir) / name;
+          fs::path(dir).is_absolute() && fs::is_regular_file(f, ec) &&
+          (fs::status(f, ec).permissions() & fs::perms::owner_exec) != fs::perms::none)
         out.push_back(f);
   }
   return out;
@@ -556,7 +569,8 @@ static std::vector<fs::path> paperboat_clis() {
 fs::path toolkit_registry(const fs::path& repo_root) {
   std::error_code ec;
   const auto in = [&](const fs::path& dir) { return !dir.empty() && fs::is_regular_file(dir / "toolkits.toml", ec); };
-  if (const char* d = std::getenv("PAPERBOAT_DATA_DIR"); d && *d) return in(d) ? fs::path(d) / "toolkits.toml" : fs::path{};
+  if (const char* d = std::getenv("PAPERBOAT_DATA_DIR"); d && *d)
+    return in(d) ? fs::path(d) / "toolkits.toml" : fs::path{};
   // a paperboat CLI's registry: <prefix>/share/paperboat when installed, its own folder when built
   const auto beside = [&](const fs::path& exe) -> fs::path {
     const fs::path bin = fs::weakly_canonical(exe, ec).parent_path();
@@ -565,7 +579,8 @@ fs::path toolkit_registry(const fs::path& repo_root) {
     return {};
   };
   if (const fs::path exe = platform::exe_path(); !exe.empty())
-    if (const fs::path dir = exe.parent_path().parent_path() / "share" / "paperboat"; in(dir)) return dir / "toolkits.toml";
+    if (const fs::path dir = exe.parent_path().parent_path() / "share" / "paperboat"; in(dir))
+      return dir / "toolkits.toml";
   for (const fs::path& cli : paperboat_clis())
     if (auto p = beside(cli); !p.empty()) return p;
   const fs::path root = repo_root.empty() ? find_repo_root() : repo_root;
@@ -585,8 +600,8 @@ static bool valid_toolkit_name(std::string_view n) {
 static std::atomic<pid_t> g_asking{0};
 static struct sigaction g_old_int{}, g_old_term{};
 static std::atomic<bool> g_spawning{false};  // from just before posix_spawn until g_asking names it
-static std::atomic<int> g_deferred{0};       // a signal that came meanwhile, on any thread: taken by exchange, once
-static siginfo_t g_deferred_info{};          // and its siginfo, passed on with it
+static std::atomic<int> g_deferred{0};  // a signal that came meanwhile, on any thread: taken by exchange, once
+static siginfo_t g_deferred_info{};  // and its siginfo, passed on with it
 
 // What was there before ours: the default (re-raised, so this process ends by it as it would have), or the handler that
 // was installed, given the same siginfo. Never SIG_IGN: ours isn't installed over an ignored signal.
@@ -634,7 +649,9 @@ void end_paperboat_ask() {
 static std::optional<std::string> run_capped(const fs::path& cli, std::chrono::seconds limit, std::size_t cap) {
   static std::once_flag hooks;
   std::call_once(hooks, [] {
-    std::atexit([] { if (const pid_t p = g_asking.load()) kill(-p, SIGKILL); });
+    std::atexit([] {
+      if (const pid_t p = g_asking.load()) kill(-p, SIGKILL);
+    });
     for (const auto& [sig, old] : {std::pair{SIGINT, &g_old_int}, std::pair{SIGTERM, &g_old_term}}) {
       if (sigaction(sig, nullptr, old) != 0 || old->sa_handler == SIG_IGN) continue;  // ignored stays ignored
       struct sigaction sa{};
@@ -687,7 +704,8 @@ static std::optional<std::string> run_capped(const fs::path& cli, std::chrono::s
   }
   const auto deadline = std::chrono::steady_clock::now() + limit;
   const auto left = [&] {
-    return static_cast<int>(std::max<std::int64_t>(0, std::chrono::duration_cast<std::chrono::milliseconds>(deadline - std::chrono::steady_clock::now()).count()));
+    return static_cast<int>(std::max<std::int64_t>(
+        0, std::chrono::duration_cast<std::chrono::milliseconds>(deadline - std::chrono::steady_clock::now()).count()));
   };
   std::string out;
   bool ok = true;
@@ -740,8 +758,8 @@ static std::optional<std::string> run_capped(const fs::path& cli, std::chrono::s
   // thread starts meanwhile (a _popen) never holds the pipe open
   HANDLE out_r = nullptr, out_w = nullptr;
   if (!CreatePipe(&out_r, &out_w, nullptr, 0)) return std::nullopt;
-  HANDLE nul = CreateFileW(L"NUL", GENERIC_READ | GENERIC_WRITE, FILE_SHARE_READ | FILE_SHARE_WRITE, nullptr, OPEN_EXISTING,
-                           FILE_ATTRIBUTE_NORMAL, nullptr);
+  HANDLE nul = CreateFileW(L"NUL", GENERIC_READ | GENERIC_WRITE, FILE_SHARE_READ | FILE_SHARE_WRITE, nullptr,
+                           OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, nullptr);
   HANDLE job = CreateJobObjectW(nullptr, nullptr);
   JOBOBJECT_EXTENDED_LIMIT_INFORMATION limits{};
   limits.BasicLimitInformation.LimitFlags = JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE;
@@ -758,7 +776,8 @@ static std::optional<std::string> run_capped(const fs::path& cli, std::chrono::s
   PROCESS_INFORMATION pi{};
   bool started = job && nul != INVALID_HANDLE_VALUE && InitializeProcThreadAttributeList(attrs, 1, 0, &size);
   if (started) {
-    started = UpdateProcThreadAttribute(attrs, 0, PROC_THREAD_ATTRIBUTE_HANDLE_LIST, inherit, sizeof(inherit), nullptr, nullptr);
+    started = UpdateProcThreadAttribute(attrs, 0, PROC_THREAD_ATTRIBUTE_HANDLE_LIST, inherit, sizeof(inherit), nullptr,
+                                        nullptr);
     STARTUPINFOEXW si{};
     si.StartupInfo.cb = sizeof(si);
     si.StartupInfo.dwFlags = STARTF_USESTDHANDLES;
@@ -771,8 +790,8 @@ static std::optional<std::string> run_capped(const fs::path& cli, std::chrono::s
     SetHandleInformation(out_w, HANDLE_FLAG_INHERIT, HANDLE_FLAG_INHERIT);
     SetHandleInformation(nul, HANDLE_FLAG_INHERIT, HANDLE_FLAG_INHERIT);
     started = started && CreateProcessW(app.c_str(), line.data(), nullptr, nullptr, TRUE,
-                                        CREATE_SUSPENDED | CREATE_NO_WINDOW | EXTENDED_STARTUPINFO_PRESENT, nullptr, nullptr,
-                                        &si.StartupInfo, &pi);
+                                        CREATE_SUSPENDED | CREATE_NO_WINDOW | EXTENDED_STARTUPINFO_PRESENT, nullptr,
+                                        nullptr, &si.StartupInfo, &pi);
     SetHandleInformation(out_w, HANDLE_FLAG_INHERIT, 0);
     SetHandleInformation(nul, HANDLE_FLAG_INHERIT, 0);
     DeleteProcThreadAttributeList(attrs);
@@ -811,7 +830,9 @@ static std::optional<std::string> run_capped(const fs::path& cli, std::chrono::s
       continue;
     }
     DWORD n = 0;
-    if (!ReadFile(out_r, buf.data(), static_cast<DWORD>(std::min<std::size_t>(avail, buf.size())), &n, nullptr) || n == 0) break;
+    if (!ReadFile(out_r, buf.data(), static_cast<DWORD>(std::min<std::size_t>(avail, buf.size())), &n, nullptr) ||
+        n == 0)
+      break;
     out.append(buf.data(), n);
     if (out.size() > cap) {
       ok = false;
@@ -821,7 +842,8 @@ static std::optional<std::string> run_capped(const fs::path& cli, std::chrono::s
   close(out_r);
   DWORD code = 1;
   if (ok) {
-    const auto left = std::chrono::duration_cast<std::chrono::milliseconds>(deadline - std::chrono::steady_clock::now()).count();
+    const auto left =
+        std::chrono::duration_cast<std::chrono::milliseconds>(deadline - std::chrono::steady_clock::now()).count();
     ok = WaitForSingleObject(pi.hProcess, static_cast<DWORD>(std::max<long long>(0, left))) == WAIT_OBJECT_0 &&
          GetExitCodeProcess(pi.hProcess, &code);
   }
@@ -847,9 +869,12 @@ static std::optional<std::vector<ToolkitEntry>> ask_paperboat(const fs::path& cl
   };
   const json doc = json::parse(*out, only_used, /*allow_exceptions=*/false);
   out.reset();
-  if (!doc.is_array() || doc.empty() || !std::ranges::all_of(doc, [](const json& t) { return t.is_object() && t.contains("commits"); }))
+  if (!doc.is_array() || doc.empty() ||
+      !std::ranges::all_of(doc, [](const json& t) { return t.is_object() && t.contains("commits"); }))
     return std::nullopt;
-  const auto text = [](const json& t, const char* f) { return t.contains(f) && t[f].is_string() ? t[f].get<std::string>() : std::string(); };
+  const auto text = [](const json& t, const char* f) {
+    return t.contains(f) && t[f].is_string() ? t[f].get<std::string>() : std::string();
+  };
   const auto list = [](const json& t, const char* f) {
     std::vector<std::string> v;
     if (t.contains(f) && t[f].is_array())
@@ -909,7 +934,9 @@ static std::optional<std::vector<ToolkitEntry>> paperboat_entries(bool wait) {
     st->asking = true;
     const auto ask = [cli = clis.front(), key] {
       auto got = ask_paperboat(cli);  // ends by kPaperboatWait, its process killed if it hasn't
-      if (!got) std::cerr << "simplicial: no toolkit list from paperboat (it failed, or didn't answer in 10 s): toolkits.toml is used\n";
+      if (!got)
+        std::cerr
+            << "simplicial: no toolkit list from paperboat (it failed, or didn't answer in 10 s): toolkits.toml is used\n";
       std::lock_guard l(st->mutex);
       st->asking = false;
       st->key = key;
@@ -925,7 +952,8 @@ static std::optional<std::vector<ToolkitEntry>> paperboat_entries(bool wait) {
       std::thread(ask).detach();
     }
   }
-  if (wait || !g_in_background) st->done.wait(lock, [&] { return !st->asking; });  // another caller's ask: it ends by 10 s too
+  if (wait || !g_in_background)
+    st->done.wait(lock, [&] { return !st->asking; });  // another caller's ask: it ends by 10 s too
   return key == st->key ? st->last : std::nullopt;
 }
 
@@ -964,9 +992,12 @@ fs::path toolkits_dir(const fs::path& root) {
   // app's release folder (no engine sources, simplicial#124), keeps them per user and builds each one as a
   // plugin against its SDK (pb#354), where the SDK's find_package and the scratchpad's loader look.
   std::error_code ec;
-  const auto sdk = [&](const char* lib) { return fs::is_regular_file(root / lib / "cmake" / "Paperboat" / "PaperboatConfig.cmake", ec); };
-  if (const fs::path installed = install_root(); !root.empty() && ((!installed.empty() && fs::equivalent(root, installed, ec)) ||
-                                                                   (!fs::exists(root / "engine" / "CMakeLists.txt", ec) && (sdk("lib") || sdk("lib64")))))
+  const auto sdk = [&](const char* lib) {
+    return fs::is_regular_file(root / lib / "cmake" / "Paperboat" / "PaperboatConfig.cmake", ec);
+  };
+  if (const fs::path installed = install_root();
+      !root.empty() && ((!installed.empty() && fs::equivalent(root, installed, ec)) ||
+                        (!fs::exists(root / "engine" / "CMakeLists.txt", ec) && (sdk("lib") || sdk("lib64")))))
     return paperboat_home() / "toolkits";
   return root / "engine" / "toolkit";
 }
@@ -975,8 +1006,9 @@ fs::path toolkit_dir(const fs::path& root, std::string_view name) { return toolk
 
 namespace {
 bool web_part_name(std::string_view n) {
-  return !n.empty() && std::isalnum(static_cast<unsigned char>(n.front())) &&
-         std::ranges::all_of(n, [](char c) { return std::isalnum(static_cast<unsigned char>(c)) || c == '-' || c == '_'; });
+  return !n.empty() && std::isalnum(static_cast<unsigned char>(n.front())) && std::ranges::all_of(n, [](char c) {
+    return std::isalnum(static_cast<unsigned char>(c)) || c == '-' || c == '_';
+  });
 }
 // "0.10.0" after "0.3.0": numbers by number, the rest as text
 bool version_before(const std::string& a, const std::string& b) {
@@ -988,7 +1020,8 @@ bool version_before(const std::string& a, const std::string& b) {
       while (ej < b.size() && std::isdigit(static_cast<unsigned char>(b[ej]))) ++ej;
       const std::string_view x = std::string_view(a).substr(i, ei - i), y = std::string_view(b).substr(j, ej - j);
       const auto xs = x.find_first_not_of('0'), ys = y.find_first_not_of('0');
-      const std::string_view xt = xs == std::string_view::npos ? "" : x.substr(xs), yt = ys == std::string_view::npos ? "" : y.substr(ys);
+      const std::string_view xt = xs == std::string_view::npos ? "" : x.substr(xs),
+                             yt = ys == std::string_view::npos ? "" : y.substr(ys);
       if (xt.size() != yt.size()) return xt.size() < yt.size();
       if (xt != yt) return xt < yt;
       i = ei, j = ej;
@@ -1006,7 +1039,8 @@ std::vector<WebPart> web_parts(const fs::path& root) {
   std::error_code ec;
   for (const auto& d : fs::directory_iterator(toolkits_dir(root), ec)) {
     const std::string name = d.path().filename().string();
-    if (web_part_name(name) && fs::is_regular_file(d.path() / "web-dist" / "index.js", ec)) found[name] = {name, d.path() / "web-dist", ""};
+    if (web_part_name(name) && fs::is_regular_file(d.path() / "web-dist" / "index.js", ec))
+      found[name] = {name, d.path() / "web-dist", ""};
   }
   std::map<std::string, WebPart> built;  // module builds' (paperboat#452), for names not installed
   for (const auto& d : fs::directory_iterator(paperboat_home() / "web-parts", ec)) {
@@ -1014,8 +1048,11 @@ std::vector<WebPart> web_parts(const fs::path& root) {
     const auto at = folder.find('@');
     if (at == std::string::npos) continue;
     const std::string name = folder.substr(0, at), version = folder.substr(at + 1);
-    if (!web_part_name(name) || version.empty() || found.contains(name) || !fs::is_regular_file(d.path() / "index.js", ec)) continue;
-    if (auto it = built.find(name); it == built.end() || version_before(it->second.version, version)) built[name] = {name, d.path(), version};
+    if (!web_part_name(name) || version.empty() || found.contains(name) ||
+        !fs::is_regular_file(d.path() / "index.js", ec))
+      continue;
+    if (auto it = built.find(name); it == built.end() || version_before(it->second.version, version))
+      built[name] = {name, d.path(), version};
   }
   found.merge(built);
   std::vector<WebPart> out;
@@ -1053,11 +1090,15 @@ fs::path sdk_dir() {
   const fs::path prefix = exe.parent_path().parent_path();
   std::error_code ec;
   for (const char* lib : {"lib", "lib64"}) {
-    if (const fs::path dir = prefix / lib / "cmake" / "Paperboat"; fs::is_regular_file(dir / "PaperboatConfig.cmake", ec)) return dir;
+    if (const fs::path dir = prefix / lib / "cmake" / "Paperboat";
+        fs::is_regular_file(dir / "PaperboatConfig.cmake", ec))
+      return dir;
   }
   // Debian puts libraries in lib/<multiarch>.
   for (const auto& entry : fs::directory_iterator(prefix / "lib", ec)) {
-    if (const fs::path dir = entry.path() / "cmake" / "Paperboat"; fs::is_regular_file(dir / "PaperboatConfig.cmake", ec)) return dir;
+    if (const fs::path dir = entry.path() / "cmake" / "Paperboat";
+        fs::is_regular_file(dir / "PaperboatConfig.cmake", ec))
+      return dir;
   }
   return {};
 }
@@ -1101,7 +1142,8 @@ std::vector<ToolkitEntry> parse_toolkits_manifest(std::string_view toml_text) {
       throw DescriptorError("toolkits[" + std::to_string(i) + "]: needs name");
     }
     if (!valid_toolkit_name(e.name))
-      throw DescriptorError("toolkits[" + std::to_string(i) + "]: '" + e.name + "' isn't a toolkit name (a-z, 0-9 and -)");
+      throw DescriptorError("toolkits[" + std::to_string(i) + "]: '" + e.name +
+                            "' isn't a toolkit name (a-z, 0-9 and -)");
     if ((*tbl)["kind"].value_or(std::string{"optional"}) == "base") continue;  // built in: list_toolkits' first entry
     out.push_back(std::move(e));
   }
@@ -1128,7 +1170,8 @@ std::vector<std::string> load_toolkit_requirements(const fs::path& station_dir,
   const auto packages = builtins().packages();
   std::vector<std::string> reqs;
   auto add = [&](const std::string& name) {
-    if (name.empty() || name == "builtin" || name == "__all__" || std::ranges::find(packages, name) != packages.end()) return;
+    if (name.empty() || name == "builtin" || name == "__all__" || std::ranges::find(packages, name) != packages.end())
+      return;
     if (!known_names.empty() && !known_names.contains(name)) return;
     if (std::ranges::find(reqs, name) == reqs.end()) reqs.push_back(name);
   };
@@ -1198,9 +1241,7 @@ std::vector<std::string> load_toolkit_requirements(const fs::path& station_dir,
   return reqs;
 }
 
-std::vector<ToolkitEntry> list_toolkits(const fs::path& repo_root,
-                                        const fs::path& station_dir,
-                                        bool fetch_versions) {
+std::vector<ToolkitEntry> list_toolkits(const fs::path& repo_root, const fs::path& station_dir, bool fetch_versions) {
   ToolkitEntry builtin_entry;
   builtin_entry.packages = builtins().packages();
   std::string pkg_list;
@@ -1247,8 +1288,7 @@ std::vector<ToolkitEntry> list_toolkits(const fs::path& repo_root,
   return entries;
 }
 
-std::string toolkits_json(const std::vector<ToolkitEntry>& list,
-                          std::string_view busy_name,
+std::string toolkits_json(const std::vector<ToolkitEntry>& list, std::string_view busy_name,
                           std::string_view busy_state) {
   json arr = json::array();
   for (const auto& e : list) {
@@ -1294,7 +1334,9 @@ ToolkitResult install_files(const ToolkitEntry& entry, std::string_view requeste
     // QA's N2), kept instead of "local" so the Toolkits dialog and the update check see it; only a plain version
     if (const char* given = std::getenv("PAPERBOAT_ADDON_VERSION"); version.empty() && given) {
       const std::string_view v(given);
-      if (!v.empty() && v.size() <= 64 && v.find_first_not_of("0123456789.+-abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ") == std::string_view::npos &&
+      if (!v.empty() && v.size() <= 64 &&
+          v.find_first_not_of("0123456789.+-abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ") ==
+              std::string_view::npos &&
           parse_version(v))
         version = std::string(v);
     }
@@ -1324,7 +1366,9 @@ ToolkitResult install_files(const ToolkitEntry& entry, std::string_view requeste
     version = version.starts_with('v') ? version.substr(1) : version;
   }
 
-  if (log) log("info", "installing toolkit \"" + entry.name + "\" version " + version + " (" + git_ref + ") from " + source_text + "…");
+  if (log)
+    log("info", "installing toolkit \"" + entry.name + "\" version " + version + " (" + git_ref + ") from " +
+                    source_text + "…");
 
   const fs::path target_dir = toolkit_dir(root, entry.name);
   const fs::path stage_dir = toolkits_dir(root) / ".toolkit-cache" / ("stage-" + entry.name);
@@ -1351,12 +1395,16 @@ ToolkitResult install_files(const ToolkitEntry& entry, std::string_view requeste
     if (clone_rc != 0 && (git_ref == "main" || git_ref == "dev")) {
       // Try master or default clone
       fs::remove_all(stage_dir, ec);
-      clone_rc = run_cmd({"git", "-c", "advice.detachedHead=false", "clone", "--depth", "1", source_text, stage_dir.string()}, root, log, &last);
+      clone_rc =
+          run_cmd({"git", "-c", "advice.detachedHead=false", "clone", "--depth", "1", source_text, stage_dir.string()},
+                  root, log, &last);
     } else if (clone_rc != 0 && git_ref.starts_with('v')) {
       // Try without 'v' prefix
       std::string fallback_ref = git_ref.substr(1);
       fs::remove_all(stage_dir, ec);
-      clone_rc = run_cmd({"git", "-c", "advice.detachedHead=false", "clone", "--depth", "1", "--branch", fallback_ref, source_text, stage_dir.string()}, root, log, &last);
+      clone_rc = run_cmd({"git", "-c", "advice.detachedHead=false", "clone", "--depth", "1", "--branch", fallback_ref,
+                          source_text, stage_dir.string()},
+                         root, log, &last);
       if (clone_rc == 0) git_ref = fallback_ref;
     }
     if (clone_rc != 0) {
@@ -1376,7 +1424,8 @@ ToolkitResult install_files(const ToolkitEntry& entry, std::string_view requeste
   // checked before anything installed is moved: a refused update leaves the installed toolkit as it was
   if (const std::string out = link_out(stage_dir); !out.empty()) {
     fs::remove_all(stage_dir, ec);
-    return {false, "\"" + entry.name + "\" links outside itself (" + out + "), so it was not installed: it links outside its folder"};
+    return {false, "\"" + entry.name + "\" links outside itself (" + out +
+                       "), so it was not installed: it links outside its folder"};
   }
   const fs::path prev_backup = toolkits_dir(root) / ".toolkit-cache" / ("prev-" + entry.name);
   fs::remove_all(prev_backup, ec);
@@ -1454,13 +1503,16 @@ std::string plugin_build_tools_missing(const std::string& cmake) {
   const char* cxx = std::getenv("CXX");
   const bool compiler = cxx && *cxx ? runnable(std::string(cxx).substr(0, std::string(cxx).find(' ')))
                                     : runnable("c++") || runnable("g++") || runnable("clang++");
-  if (!compiler) missing.emplace_back(cxx && *cxx ? "a C++ compiler (CXX is " + std::string(cxx) + ")" : "a C++ compiler (c++, g++ or clang++)");
+  if (!compiler)
+    missing.emplace_back(cxx && *cxx ? "a C++ compiler (CXX is " + std::string(cxx) + ")"
+                                     : "a C++ compiler (c++, g++ or clang++)");
   std::string out;
   for (const auto& m : missing) out += (out.empty() ? "" : " and ") + m;
   return out;
 }
 
-std::string plugin_build_tools_command(bool cmake, bool compiler, std::string_view system, std::string_view os_release) {
+std::string plugin_build_tools_command(bool cmake, bool compiler, std::string_view system,
+                                       std::string_view os_release) {
   if (!cmake && !compiler) return {};
   if (system.empty()) {
 #if defined(_WIN32)
@@ -1475,8 +1527,10 @@ std::string plugin_build_tools_command(bool cmake, bool compiler, std::string_vi
     if (!cmake) return "xcode-select --install";
     return compiler ? "xcode-select --install, then brew install cmake" : "brew install cmake";
   }
-  const std::string vs = "Visual Studio Build Tools with \"Desktop development with C++\" (winget install Microsoft.VisualStudio.2022.BuildTools)";
-  if (system == "windows") return cmake ? "winget install Kitware.CMake" + (compiler ? ", then " + vs : std::string()) : vs;
+  const std::string vs =
+      "Visual Studio Build Tools with \"Desktop development with C++\" (winget install Microsoft.VisualStudio.2022.BuildTools)";
+  if (system == "windows")
+    return cmake ? "winget install Kitware.CMake" + (compiler ? ", then " + vs : std::string()) : vs;
   // Linux: the package manager of the distribution or the one it is like (ID, then ID_LIKE)
   std::string text(os_release);
   if (text.empty()) {
@@ -1500,17 +1554,19 @@ std::string plugin_build_tools_command(bool cmake, bool compiler, std::string_vi
   for (const auto& id : ids) {
     if (id == "fedora" || id == "rhel" || id == "centos") return command("sudo dnf install", "cmake", "gcc-c++");
     if (id == "debian" || id == "ubuntu") return command("sudo apt install", "cmake", "g++");
-    if (id == "suse" || id == "opensuse" || id.starts_with("opensuse-")) return command("sudo zypper install", "cmake", "gcc-c++");
+    if (id == "suse" || id == "opensuse" || id.starts_with("opensuse-"))
+      return command("sudo zypper install", "cmake", "gcc-c++");
     if (id == "arch") return command("sudo pacman -S", "cmake", "gcc");
     if (id == "alpine") return command("sudo apk add", "cmake", "g++");
   }
   return command("sudo dnf install", "cmake", "gcc-c++") + " (Fedora), " + command("sudo apt install", "cmake", "g++") +
-         " (Debian, Ubuntu), or your system's packages for " + (cmake && compiler ? "CMake and a C++ compiler" : cmake ? "CMake" : "a C++ compiler");
+         " (Debian, Ubuntu), or your system's packages for " +
+         (cmake && compiler ? "CMake and a C++ compiler"
+          : cmake           ? "CMake"
+                            : "a C++ compiler");
 }
 
 namespace {
-
-
 
 // An installed paperboat (no engine sources): build `entry` as a plugin, libpaperboat_plugin_<name> in
 // <toolkit>/lib, against the installed SDK, with the toolkits it requires built in beside it. Also
@@ -1555,11 +1611,13 @@ ToolkitResult build_plugin(const ToolkitEntry& entry, const std::vector<ToolkitE
     cm << "add_library(" << plugin << " SHARED plugin.cpp)\n"
        << "target_link_libraries(" << plugin << " PRIVATE " << tk << ")\n"
        << "set_target_properties(" << plugin << " PROPERTIES LIBRARY_OUTPUT_DIRECTORY " << quoted(dir / "lib")
-       << " RUNTIME_OUTPUT_DIRECTORY " << quoted(dir / "lib") << ")\n"
+       << " RUNTIME_OUTPUT_DIRECTORY " << quoted(dir / "lib")
+       << ")\n"
        // The package a station links (PaperboatConfig includes it): the plugin, the toolkit's headers, and the
        // imported libraries it uses (OpenCV for opencv), which a station including its header needs too.
        << "set(_incs \"\")\nset(_libs \"\")\n"
-       << "get_target_property(_ll " << tk << " LINK_LIBRARIES)\nget_target_property(_il " << tk << " INTERFACE_LINK_LIBRARIES)\n"
+       << "get_target_property(_ll " << tk << " LINK_LIBRARIES)\nget_target_property(_il " << tk
+       << " INTERFACE_LINK_LIBRARIES)\n"
        << "foreach(_l IN LISTS _ll _il)\n"
        << "  string(REGEX REPLACE \"^\\\\$<LINK_ONLY:(.*)>$\" \"\\\\1\" _l \"${_l}\")\n"
        << "  if(TARGET \"${_l}\" AND NOT _l MATCHES \"^paperboat\")\n"
@@ -1568,22 +1626,30 @@ ToolkitResult build_plugin(const ToolkitEntry& entry, const std::vector<ToolkitE
        << "      if(NOT _type STREQUAL \"INTERFACE_LIBRARY\")\n        list(APPEND _libs \"$<TARGET_FILE:${_l}>\")\n      endif()\n"
        << "    endif()\n  endif()\nendforeach()\n"
        << "list(REMOVE_DUPLICATES _incs)\nlist(REMOVE_DUPLICATES _libs)\nlist(JOIN _incs \";\" _incs)\nlist(JOIN _libs \";\" _libs)\n"
-       << "file(GENERATE OUTPUT " << quoted(dir / "lib" / "paperboat-toolkit.cmake") << " CONTENT \"if(NOT TARGET paperboat::toolkit_"
-       << entry.name << ")\n  add_library(paperboat::toolkit_" << entry.name << " SHARED IMPORTED)\n"
-       << "  set_target_properties(paperboat::toolkit_" << entry.name << " PROPERTIES IMPORTED_LOCATION \\\"$<TARGET_FILE:" << plugin << ">\\\"\n"
+       << "file(GENERATE OUTPUT " << quoted(dir / "lib" / "paperboat-toolkit.cmake")
+       << " CONTENT \"if(NOT TARGET paperboat::toolkit_" << entry.name << ")\n  add_library(paperboat::toolkit_"
+       << entry.name << " SHARED IMPORTED)\n"
+       << "  set_target_properties(paperboat::toolkit_" << entry.name
+       << " PROPERTIES IMPORTED_LOCATION \\\"$<TARGET_FILE:" << plugin << ">\\\"\n"
        << "    INTERFACE_INCLUDE_DIRECTORIES \\\"" << (dir / "include").generic_string() << ";${_incs}\\\"\n"
        << "    INTERFACE_LINK_LIBRARIES \\\"paperboat::toolkit" << reqs << ";${_libs}\\\")\nendif()\n\")\n";
-    std::ofstream(project / "plugin.cpp") << "#include <paperboat/toolkit/plugin.hpp>\n#include <paperboat/toolkit/" << entry.name
-                                         << ".hpp>\nPAPERBOAT_TOOLKIT_PLUGIN(paperboat::toolkit::" << entry.name
-                                         << "::register_" << entry.name << ")\n";
+    std::ofstream(project / "plugin.cpp")
+        << "#include <paperboat/toolkit/plugin.hpp>\n#include <paperboat/toolkit/" << entry.name
+        << ".hpp>\nPAPERBOAT_TOOLKIT_PLUGIN(paperboat::toolkit::" << entry.name << "::register_" << entry.name << ")\n";
   }
   const fs::path bld = project / "build";
   const std::string cmake = platform::cmake_command(bld);
   std::string last;
   if (log) log("info", "building toolkit \"" + entry.name + "\" as a plugin…");
-  std::vector<std::string> configure = {cmake, "-S", project.string(), "-B", bld.string(), "-DCMAKE_BUILD_TYPE=Release",
+  std::vector<std::string> configure = {cmake,
+                                        "-S",
+                                        project.string(),
+                                        "-B",
+                                        bld.string(),
+                                        "-DCMAKE_BUILD_TYPE=Release",
                                         "-DPaperboat_DIR=" + sdk.string()};
-  if (!fs::exists(bld / "CMakeCache.txt") && run_cmd({"ninja", "--version"}, project, {}) == 0) configure.push_back("-GNinja");
+  if (!fs::exists(bld / "CMakeCache.txt") && run_cmd({"ninja", "--version"}, project, {}) == 0)
+    configure.push_back("-GNinja");
   // Quiet unless it fails; then the end of its output, which names the error.
   const auto tail = [](const std::string& out) {
     std::size_t from = out.size();
@@ -1628,24 +1694,22 @@ void bundle_web(const ToolkitEntry& entry, const fs::path& root, const ToolkitLo
     out << "] as { register?: (h: unknown) => void }[]) m.register?.(host);\n}\n";
   }
   std::string out;
-  const int rc = run_cmd({"npx", "--yes", "esbuild@0.25.12", entry_file.string(), "--bundle", "--format=esm", "--jsx=automatic",
-                          "--minify", "--log-level=error", "--external:react", "--external:react/jsx-runtime",
-                          "--external:react-dom", "--external:@paperboatlab/ui", "--external:@paperboatlab/ui/*",
-                          "--outfile=" + (dir / "web-dist" / "index.js").string()},
+  const int rc = run_cmd({"npx", "--yes", "esbuild@0.25.12", entry_file.string(), "--bundle", "--format=esm",
+                          "--jsx=automatic", "--minify", "--log-level=error", "--external:react",
+                          "--external:react/jsx-runtime", "--external:react-dom", "--external:@paperboatlab/ui",
+                          "--external:@paperboatlab/ui/*", "--outfile=" + (dir / "web-dist" / "index.js").string()},
                          dir, {}, nullptr, &out);
   fs::remove(entry_file, ec);
   if (rc != 0 && log)
-    log("warn", "toolkit \"" + entry.name + "\": its web part did not bundle; its blocks work, its instruments will not show: " + trim_line(out));
+    log("warn",
+        "toolkit \"" + entry.name +
+            "\": its web part did not bundle; its blocks work, its instruments will not show: " + trim_line(out));
 }
 
 }  // namespace
 
-ToolkitResult install_toolkit(std::string_view name,
-                              std::string_view requested_version,
-                              const fs::path& repo_root,
-                              const HostBuild& host,
-                              const ToolkitLog& log,
-                              std::string_view source) {
+ToolkitResult install_toolkit(std::string_view name, std::string_view requested_version, const fs::path& repo_root,
+                              const HostBuild& host, const ToolkitLog& log, std::string_view source) {
   const auto one = lock_install();
   if (name == "builtin") {
     return {false, "cannot install built-in toolkit"};
@@ -1664,14 +1728,14 @@ ToolkitResult install_toolkit(std::string_view name,
 #ifdef _WIN32
   // A plugin needs the engine as shared libraries; the Windows build is static for now (#222).
   if (!checkout && host.source_dir.empty())
-    return {false, "toolkits install as plugins on Linux and macOS; on Windows they need paperboat built from source for now (#222)"};
+    return {
+        false,
+        "toolkits install as plugins on Linux and macOS; on Windows they need paperboat built from source for now (#222)"};
 #endif
 
   // The toolkit and what it requires, each requirement first: control cannot be built without
   // optimization, and asking for that build step by hand is a trap.
-  const auto installed = [&](const ToolkitEntry& e) {
-    return ready(toolkit_dir(root, e.name));
-  };
+  const auto installed = [&](const ToolkitEntry& e) { return ready(toolkit_dir(root, e.name)); };
   std::vector<const ToolkitEntry*> order;
   std::set<std::string> seen;
   std::string error;
@@ -1695,18 +1759,24 @@ ToolkitResult install_toolkit(std::string_view name,
 
   // An installed paperboat builds each one as a plugin with the host's CMake: say what is missing before writing anything
   if (!checkout && host.source_dir.empty() && !host.skip_rebuild && !order.empty()) {
-    if (const std::string missing = plugin_build_tools_missing(platform::cmake_command(toolkits_dir(root) / ".build" / order.front()->name / "build")); !missing.empty())
-      return {false, "toolkit \"" + std::string(name) + "\" was not installed: it is built here as a plugin, which needs " + missing +
-                         ", not found on this computer. Install " + (missing.find(" and ") != std::string::npos ? "them" : "it") + ": " +
-                         plugin_build_tools_command(missing.starts_with("CMake"), missing.find("compiler") != std::string::npos) +
-                         "; then install the toolkit again. The plugin gives its blocks to the scratchpad and to Python and Julia "
-                         "stations; a C++ station gets the toolkit from Paperboat's build image and needs neither"};
+    if (const std::string missing = plugin_build_tools_missing(
+            platform::cmake_command(toolkits_dir(root) / ".build" / order.front()->name / "build"));
+        !missing.empty())
+      return {
+          false,
+          "toolkit \"" + std::string(name) + "\" was not installed: it is built here as a plugin, which needs " +
+              missing + ", not found on this computer. Install " +
+              (missing.find(" and ") != std::string::npos ? "them" : "it") + ": " +
+              plugin_build_tools_command(missing.starts_with("CMake"), missing.find("compiler") != std::string::npos) +
+              "; then install the toolkit again. The plugin gives its blocks to the scratchpad and to Python and Julia "
+              "stations; a C++ station gets the toolkit from Paperboat's build image and needs neither"};
   }
 
   std::string names;
   for (const ToolkitEntry* e : order) {
     const bool asked = e->name == name;
-    const auto res = install_files(*e, asked ? requested_version : std::string_view{}, asked ? source : std::string_view{}, root, log);
+    const auto res = install_files(*e, asked ? requested_version : std::string_view{},
+                                   asked ? source : std::string_view{}, root, log);
     if (!res.ok) return res;
     std::ofstream(toolkit_dir(root, e->name) / kInstalling) << "the build has not finished\n";
     if (!names.empty()) names += ", ";
@@ -1716,7 +1786,8 @@ ToolkitResult install_toolkit(std::string_view name,
   if (checkout || !host.source_dir.empty()) {
     const auto rb = rebuild_host(host, root, log);
     if (!rb.ok) {
-      return {false, "toolkit" + std::string(order.size() > 1 ? "s " : " ") + names + " installed but rebuild failed: " + rb.message};
+      return {false, "toolkit" + std::string(order.size() > 1 ? "s " : " ") + names +
+                         " installed but rebuild failed: " + rb.message};
     }
   } else if (!host.skip_rebuild) {
     // Each one installed now, then every installed toolkit built on one of them (control carries
@@ -1729,20 +1800,20 @@ ToolkitResult install_toolkit(std::string_view name,
         return {false, "toolkit \"" + todo[i]->name + "\" installed but its plugin did not build: " + r.message};
       bundle_web(*todo[i], root, log);
       for (const auto& other : entries)
-        if (installed(other) && std::ranges::find(other.needs, todo[i]->name) != other.needs.end()) todo.push_back(&other);
+        if (installed(other) && std::ranges::find(other.needs, todo[i]->name) != other.needs.end())
+          todo.push_back(&other);
     }
   }
 
   std::error_code done_ec;
   for (const ToolkitEntry* e : order) fs::remove(toolkit_dir(root, e->name) / kInstalling, done_ec);
-  const std::string msg = "installed toolkit" + std::string(order.size() > 1 ? "s " : " ") + names + "; restart station to load changes";
+  const std::string msg =
+      "installed toolkit" + std::string(order.size() > 1 ? "s " : " ") + names + "; restart station to load changes";
   if (log) log("info", msg);
   return {true, msg};
 }
 
-ToolkitResult uninstall_toolkit(std::string_view name,
-                                const fs::path& repo_root,
-                                const HostBuild& host,
+ToolkitResult uninstall_toolkit(std::string_view name, const fs::path& repo_root, const HostBuild& host,
                                 const ToolkitLog& log) {
   const auto one = lock_install();
   if (name == "builtin") {
@@ -1786,8 +1857,7 @@ ToolkitResult uninstall_toolkit(std::string_view name,
   return {true, msg};
 }
 
-std::vector<std::string> list_toolkit_versions(std::string_view name,
-                                               const fs::path& repo_root) {
+std::vector<std::string> list_toolkit_versions(std::string_view name, const fs::path& repo_root) {
   const fs::path root = repo_root.empty() ? find_repo_root() : repo_root;
   if (root.empty()) return {};
   const auto entries = registry_entries(root, nullptr, true);
@@ -1823,9 +1893,7 @@ std::vector<std::string> list_toolkit_versions(std::string_view name,
   return versions;
 }
 
-ToolkitInspectResult inspect_toolkit(std::string_view name,
-                                     const Registry& registry,
-                                     const fs::path& repo_root) {
+ToolkitInspectResult inspect_toolkit(std::string_view name, const Registry& registry, const fs::path& repo_root) {
   ToolkitInspectResult res;
   auto collect_package = [&](std::string_view pkg) {
     for (const auto* st : registry.objects(pkg)) {
@@ -1896,7 +1964,8 @@ std::string toolkit_inspect_json(const ToolkitInspectResult& res) {
   }
   json in_arr = json::array();
   for (const auto& i : res.board_instruments) {
-    in_arr.push_back({{"type", i.type}, {"label", i.label}, {"instrument", i.instrument}, {"description", i.description}});
+    in_arr.push_back(
+        {{"type", i.type}, {"label", i.label}, {"instrument", i.instrument}, {"description", i.description}});
   }
   json doc = {
       {"name", res.name},
@@ -1911,8 +1980,8 @@ std::string toolkit_inspect_json(const ToolkitInspectResult& res) {
 
 std::string toolkit_inspect_text(const ToolkitInspectResult& res) {
   std::ostringstream out;
-  out << "Toolkit: " << res.name << " ("
-      << (res.builtin ? "built-in" : (res.installed ? "installed" : "not installed")) << ")\n";
+  out << "Toolkit: " << res.name << " (" << (res.builtin ? "built-in" : (res.installed ? "installed" : "not installed"))
+      << ")\n";
 
   out << "\nStation blocks (" << res.station_blocks.size() << "):\n";
   if (res.station_blocks.empty()) {

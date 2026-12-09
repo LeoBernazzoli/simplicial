@@ -36,7 +36,8 @@ void Registry::add_connector(std::string package, std::string name, nlohmann::js
 
 void Registry::add(AnalysisTemplate t) {
   if (find_analysis(t.name)) throw std::invalid_argument("duplicate analysis: " + t.name);
-  if (t.name.find('/') == std::string::npos) throw std::invalid_argument("analysis \"" + t.name + "\": name it <package>/<analysis>");
+  if (t.name.find('/') == std::string::npos)
+    throw std::invalid_argument("analysis \"" + t.name + "\": name it <package>/<analysis>");
   analyses_.push_back(std::move(t));
 }
 

@@ -12,9 +12,7 @@ namespace {
 
 using toolkit::same_number;  // NaNs of any sign or payload are the same (#255)
 
-bool same_numbers(const toolkit::Vector& a, const toolkit::Vector& b) {
-  return std::ranges::equal(a, b, same_number);
-}
+bool same_numbers(const toolkit::Vector& a, const toolkit::Vector& b) { return std::ranges::equal(a, b, same_number); }
 
 }  // namespace
 
@@ -34,11 +32,13 @@ bool same_value(const toolkit::Value& a, const toolkit::Value& b) {
 }
 
 bool same_values(const toolkit::Values& a, const toolkit::Values& b) {
-  return std::ranges::equal(a, b, [](const auto& x, const auto& y) { return x.first == y.first && same_value(x.second, y.second); });
+  return std::ranges::equal(
+      a, b, [](const auto& x, const auto& y) { return x.first == y.first && same_value(x.second, y.second); });
 }
 
 std::shared_ptr<const RunCache::Entry> RunCache::find(std::string_view node, std::string_view signature,
-                                                      const toolkit::Values& inputs, const toolkit::Values& variables) const {
+                                                      const toolkit::Values& inputs,
+                                                      const toolkit::Values& variables) const {
   std::shared_ptr<const Entry> entry;
   {
     std::lock_guard lock(mutex_);

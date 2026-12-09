@@ -41,7 +41,8 @@ std::vector<StateDef> Model::states() const {
 
 void Model::set_d(const solve::State& d) {
   if (d.size() != d_.size())
-    throw std::invalid_argument("a discrete state of " + integer_text(d.size()) + " values for " + integer_text(d_.size()));
+    throw std::invalid_argument("a discrete state of " + integer_text(d.size()) + " values for " +
+                                integer_text(d_.size()));
   d_.assign(d.begin(), d.end());
 }
 
@@ -86,7 +87,9 @@ solve::State NumericModel::events(double t, const solve::State& x, const Values&
   return g;
 }
 
-void NumericModel::on_event(std::size_t which, double t, solve::State& x, const Values& in) { take_event(which, t, x, numbers_of(in)); }
+void NumericModel::on_event(std::size_t which, double t, solve::State& x, const Values& in) {
+  take_event(which, t, x, numbers_of(in));
+}
 
 Values NumericModel::read() const {
   std::vector<double> u = held_, y(outputs_.size(), 0.0);

@@ -7,7 +7,7 @@ import { appDocs } from "@paperboatlab/ui";
 import type { HelpEntry } from "@paperboatlab/ui/export";
 import { MESSAGES } from "./messages.ts";
 
-declare const __DOCS__: string;   // web/scripts/build.ts: a release's version, else "next"
+declare const __DOCS__: string; // web/scripts/build.ts: a release's version, else "next"
 
 /** The app's name in the docs' URLs. */
 export const APP = "simplicial";
@@ -56,7 +56,12 @@ export const INTERFACE = [
 /** What F1 does, for its entry in Settings › Shortcuts and keys.json. */
 export const F1_DOES = "On a panel or dialog: its page in the Interface reference. Elsewhere: Simplicial's docs";
 
-const docs = appDocs({ app: APP, version: typeof __DOCS__ === "string" ? __DOCS__ : undefined, ids: INTERFACE, messages: MESSAGES });
+const docs = appDocs({
+  app: APP,
+  version: typeof __DOCS__ === "string" ? __DOCS__ : undefined,
+  ids: INTERFACE,
+  messages: MESSAGES,
+});
 
 /** The ids by name (`HELP.flow`), the docs at this version (a release's own, else "next": __DOCS__, the kit's
  *  docsVersion in web/scripts/build.ts), a catalogue message as a toast with Learn more (`toast`; `news` for one said

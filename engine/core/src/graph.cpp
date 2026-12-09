@@ -18,7 +18,8 @@ std::vector<std::string> ids_of(const std::vector<toolkit::PortDef>& ports) {
 
 // A numeric block's ports as the node's BlockDef has them (a Sum's as its signs make them); others as they are.
 std::unique_ptr<toolkit::Block> with_ports(std::unique_ptr<toolkit::Block> block, const toolkit::BlockDef& def) {
-  if (auto* numeric = dynamic_cast<toolkit::NumericBlock*>(block.get())) numeric->set_ports(ids_of(def.inputs), ids_of(def.outputs));
+  if (auto* numeric = dynamic_cast<toolkit::NumericBlock*>(block.get()))
+    numeric->set_ports(ids_of(def.inputs), ids_of(def.outputs));
   return block;
 }
 }  // namespace
@@ -29,7 +30,8 @@ const toolkit::PortDef& port_def(const Node& node, const std::string& port, bool
   const auto& ports = output ? node.def.outputs : node.def.inputs;
   auto it = std::ranges::find(ports, port, &toolkit::PortDef::id);
   if (it == ports.end())
-    throw GraphError(node.id, node.id + " (" + node.def.type + ") has no " + (output ? "output" : "input") + " \"" + port + "\"");
+    throw GraphError(
+        node.id, node.id + " (" + node.def.type + ") has no " + (output ? "output" : "input") + " \"" + port + "\"");
   return *it;
 }
 
@@ -41,8 +43,8 @@ namespace {
 // algebraic loop: a cycle of wires through blocks with feedthrough) run together, as a Loop
 // of `g`: when no block is ready, the lowest such cycle is torn open at a block (its inputs
 // from the cycle become unknowns the run solves for) until its blocks have an order.
-std::vector<std::string> sorted(const std::vector<std::string>& ids, std::map<std::string, std::vector<std::string>>& deps,
-                                Graph& g) {
+std::vector<std::string> sorted(const std::vector<std::string>& ids,
+                                std::map<std::string, std::vector<std::string>>& deps, Graph& g) {
   std::vector<std::string> order;
   std::set<std::string> done;
   // ponytail: O(n^3) cycle search, fine for hand-drawn graphs; Tarjan if graphs get large.
@@ -83,7 +85,8 @@ std::vector<std::string> sorted(const std::vector<std::string>& ids, std::map<st
                  std::ranges::all_of(deps[id], [&](const std::string& d) { return done.contains(d); });
         });
         if (next == ids.end()) {  // tear the first block left: what feeds it from the cycle is unknown
-          next = std::ranges::find_if(ids, [&](const std::string& id) { return cycle.contains(id) && !done.contains(id); });
+          next = std::ranges::find_if(ids,
+                                      [&](const std::string& id) { return cycle.contains(id) && !done.contains(id); });
           for (const auto& [to, from] : g.wires)
             if (to.first == *next && cycle.contains(from.first) && !done.contains(from.first) &&
                 std::ranges::find(loop.torn, from) == loop.torn.end())
@@ -143,9 +146,10 @@ void lift_elementwise(Graph& g, const json& edges) {
         d = {.vector = true, .n = s.n, .components = s.components, .port = port};
         changed = true;
       } else if (s.n > 0 && d.n > 0 && s.n != d.n) {
-        throw GraphError(to, to + ": input " + port + " gets a vector of " + toolkit::integer_text(s.n) + " values, but " +
-                                 (d.port.empty() ? std::string("its vectors have ") : d.port + " gets ") + toolkit::integer_text(d.n) +
-                                 ": the vectors into an element-wise block are one length");
+        throw GraphError(to,
+                         to + ": input " + port + " gets a vector of " + toolkit::integer_text(s.n) + " values, but " +
+                             (d.port.empty() ? std::string("its vectors have ") : d.port + " gets ") +
+                             toolkit::integer_text(d.n) + ": the vectors into an element-wise block are one length");
       } else if (d.n == 0 && s.n > 0) {
         d.n = s.n;
         if (d.components.empty()) d.components = s.components;
@@ -157,8 +161,10 @@ void lift_elementwise(Graph& g, const json& edges) {
     if (!shape.vector) continue;
     Node& node = g.nodes.at(id);
     if (shape.n == 0 && !node.def.feedthrough)
-      throw GraphError(id, id + " (" + node.def.label + ") gets a vector whose length is known only at run time, and it "
-                           "gives its outputs before its first input: feed it from a Mux or another block of fixed length");
+      throw GraphError(
+          id, id + " (" + node.def.label +
+                  ") gets a vector whose length is known only at run time, and it "
+                  "gives its outputs before its first input: feed it from a Mux or another block of fixed length");
     node.def = toolkit::lifted(node.def, shape.n, shape.components);
     node.lanes = shape.n;
     node.block = make_block(node);
@@ -195,7 +201,8 @@ Graph prepare_graph(const json& graph, const toolkit::Catalog& catalog, StationO
       throw GraphError(gid, "two groups are called " + gid);
     story_reset[gid] = number_param(gp, "reset", 0.0) != 0;
     for (const auto& r : g.value("release", json::array())) {
-      if (!r.is_array() || r.size() != 2) throw GraphError(gid, "story " + gid + ": release lists outputs as [node, port]");
+      if (!r.is_array() || r.size() != 2)
+        throw GraphError(gid, "story " + gid + ": release lists outputs as [node, port]");
       story_release[gid].emplace_back(r[0].get<std::string>(), r[1].get<std::string>());
     }
     for (const auto& n : g.value("nodes", json::array())) {
@@ -204,8 +211,13 @@ Graph prepare_graph(const json& graph, const toolkit::Catalog& catalog, StationO
     }
   }
   for (const auto& n : graph.at("nodes")) {
-    Node node{.id = n.at("id").get<std::string>(), .entry = nullptr, .def = {}, .block = nullptr, .step = nullptr,
-              .object = nullptr, .monitor = nullptr};
+    Node node{.id = n.at("id").get<std::string>(),
+              .entry = nullptr,
+              .def = {},
+              .block = nullptr,
+              .step = nullptr,
+              .object = nullptr,
+              .monitor = nullptr};
     if (out.nodes.contains(node.id)) throw GraphError(node.id, "two blocks are called " + node.id);
     node.commented = n.value("commented", false);
     node.comment_mode = n.value("comment_mode", "out");
@@ -241,7 +253,8 @@ Graph prepare_graph(const json& graph, const toolkit::Catalog& catalog, StationO
     }
     // A block whose expression param decides its inputs (f(t)'s f) has one per free name in it.
     const auto& inputs_from = node.entry->def.inputs_from;
-    node.def = toolkit::with_inputs(node.def, inputs_from.empty() || !text.contains(inputs_from) ? "" : text.at(inputs_from));
+    node.def =
+        toolkit::with_inputs(node.def, inputs_from.empty() || !text.contains(inputs_from) ? "" : text.at(inputs_from));
     // An elementwise block's signal inputs take vectors too (its outputs follow, below).
     if (node.def.elementwise)
       for (auto& p : node.def.inputs)
@@ -266,11 +279,13 @@ Graph prepare_graph(const json& graph, const toolkit::Catalog& catalog, StationO
       auto it = std::ranges::find(station, node.id, &StationItem::id);
       if (it == station.end() || !it->entry->def.block || it->entry->def.block->type != type) {
         if (!commented_out)
-          throw GraphError(node.id, "block " + node.id + " is linked to a station object that isn't there; add it on the Station page");
+          throw GraphError(node.id, "block " + node.id +
+                                        " is linked to a station object that isn't there; add it on the Station page");
       } else {
         node.object = it->instance.get();
         node.model = dynamic_cast<const toolkit::Model*>(node.object);
-        if (auto* numeric = dynamic_cast<toolkit::NumericModel*>(node.object)) {  // u and y as this block's ports (#258)
+        if (auto* numeric =
+                dynamic_cast<toolkit::NumericModel*>(node.object)) {  // u and y as this block's ports (#258)
           numeric->set_ports(ids_of(node.def.inputs), ids_of(node.def.outputs));
           node.numeric_model = numeric;
         }
@@ -279,7 +294,8 @@ Graph prepare_graph(const json& graph, const toolkit::Catalog& catalog, StationO
       // The core samples monitors; one from a template may turn its input into what it
       // shows (output "value", such as an image as a picture). A Monitor that declares
       // outputs (a Switch) is an ordinary block instead, sampled on its first output.
-      if (node.entry->from && node.entry->from->make) node.monitor = made([&] { return node.entry->make(params, text); });
+      if (node.entry->from && node.entry->from->make)
+        node.monitor = made([&] { return node.entry->make(params, text); });
     } else if (toolkit::has_step_ports(def)) {
       if (!node.entry->from || !node.entry->from->make_step) {
         if (!commented_out) throw GraphError(node.id, "no implementation for step block type: " + type);
@@ -304,7 +320,8 @@ Graph prepare_graph(const json& graph, const toolkit::Catalog& catalog, StationO
 
   // Each story becomes a step node of its own.
   const auto until_wired = [&](const std::string& gid) {
-    return std::ranges::any_of(graph.at("edges"), [&](const json& e) { return e.at("to")[0] == gid && e.at("to")[1] == "until"; });
+    return std::ranges::any_of(graph.at("edges"),
+                               [&](const json& e) { return e.at("to")[0] == gid && e.at("to")[1] == "until"; });
   };
   for (const auto& [gid, seconds] : story_seconds) {
     if (out.nodes.contains(gid)) throw GraphError(gid, "group " + gid + " has the id of a block");
@@ -315,20 +332,28 @@ Graph prepare_graph(const json& graph, const toolkit::Catalog& catalog, StationO
     for (const auto& [node, port] : story_release[gid]) {
       auto it = out.story_of.find(node);
       if (it == out.story_of.end() || it->second != gid)
-        throw GraphError(gid, "story " + gid + " releases " + node + "." + port + ", but " + node + " isn't one of its blocks");
+        throw GraphError(
+            gid, "story " + gid + " releases " + node + "." + port + ", but " + node + " isn't one of its blocks");
       const auto& outputs = out.nodes.at(node).def.outputs;
       if (std::ranges::find(outputs, port, &toolkit::PortDef::id) == outputs.end())
         throw GraphError(gid, "story " + gid + " releases " + node + "." + port + ", which " + node + " doesn't have");
     }
     out.stories[gid].release = story_release[gid];
-    out.nodes.emplace(gid, Node{.id = gid, .entry = &out.own.back(), .def = story_def(), .block = nullptr,
-                                .step = std::move(step), .object = nullptr, .monitor = nullptr});
+    out.nodes.emplace(gid, Node{.id = gid,
+                                .entry = &out.own.back(),
+                                .def = story_def(),
+                                .block = nullptr,
+                                .step = std::move(step),
+                                .object = nullptr,
+                                .monitor = nullptr});
     out.has_steps = true;
   }
   for (const auto& [block, gid] : out.story_of) {
     auto it = out.nodes.find(block);
-    if (it == out.nodes.end()) throw GraphError(gid, "story " + gid + " lists " + block + ", which isn't a block of the graph");
-    if (it->second.step) throw GraphError(block, "step block " + block + " can't be inside a story: a story runs signal blocks");
+    if (it == out.nodes.end())
+      throw GraphError(gid, "story " + gid + " lists " + block + ", which isn't a block of the graph");
+    if (it->second.step)
+      throw GraphError(block, "step block " + block + " can't be inside a story: a story runs signal blocks");
   }
 
   lift_elementwise(out, graph.at("edges"));
@@ -349,11 +374,13 @@ Graph prepare_graph(const json& graph, const toolkit::Catalog& catalog, StationO
     // step), in one unit if both ends have one.
     const auto& out_port = port_def(src, from.second, true);
     if (auto why = toolkit::wire_mismatch(out_port, port_def(dst, to.second, false)))
-      throw GraphError(to.first, "wire " + from.first + "." + from.second + " -> " + to.first + "." + to.second + " " + *why);
+      throw GraphError(to.first,
+                       "wire " + from.first + "." + from.second + " -> " + to.first + "." + to.second + " " + *why);
     const bool step = out_port.type == "step";
     if (step) {
       if (!out.nexts.emplace(from, to.first).second)
-        throw GraphError(from.first, "step output " + from.first + "." + from.second + " has two wires; it can lead to one block");
+        throw GraphError(from.first,
+                         "step output " + from.first + "." + from.second + " has two wires; it can lead to one block");
       continue;
     }
     if (!out.wires.emplace(to, from).second)
@@ -376,7 +403,8 @@ Graph prepare_graph(const json& graph, const toolkit::Catalog& catalog, StationO
     const bool waits = dst.object ? dst.model && dst.model->feedthrough() : !dst.step && dst.def.feedthrough;
     const bool src_out = src.commented && src.comment_mode == "out";
     const bool dst_out = dst.commented && dst.comment_mode == "out";
-    if (!src_out && !dst_out && !src.step && waits && story(from.first) == story(to.first)) deps[to.first].push_back(from.first);
+    if (!src_out && !dst_out && !src.step && waits && story(from.first) == story(to.first))
+      deps[to.first].push_back(from.first);
   }
 
   std::vector<std::string> outside;
@@ -393,15 +421,14 @@ Graph prepare_graph(const json& graph, const toolkit::Catalog& catalog, StationO
   return out;
 }
 
-
 std::unique_ptr<toolkit::Block> make_block(const Node& node) {
   if (!node.lanes) return with_ports(node.entry->make(node.params, node.text), node.def);
   std::vector<std::string> numbers;
   for (const auto& port : node.def.outputs)
     if (port.type == "signal" || port.type == "vector" || port.type == "numbers") numbers.push_back(port.id);
-  return toolkit::make_lanes(
-      [entry = node.entry, text = node.text, def = node.def](const toolkit::Values& params) { return with_ports(entry->make(params, text), def); },
-      node.params, *node.lanes, std::move(numbers));
+  return toolkit::make_lanes([entry = node.entry, text = node.text, def = node.def](
+                                 const toolkit::Values& params) { return with_ports(entry->make(params, text), def); },
+                             node.params, *node.lanes, std::move(numbers));
 }
 
 toolkit::NumericBlock* numeric_of(Node& node) {

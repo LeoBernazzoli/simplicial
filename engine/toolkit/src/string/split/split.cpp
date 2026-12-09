@@ -80,7 +80,8 @@ void add_split(Registry& registry) {
   split.def.label = "Split";
   split.def.kind = Kind::Function;
   split.def.inputs = {{.id = "text", .type = "text"}, {.id = "delimiter", .type = "text"}};
-  split.def.outputs = {{.id = "y", .type = "text"}, {.id = "vector", .type = "vector"}, {.id = "count", .type = "signal"}};
+  split.def.outputs = {
+      {.id = "y", .type = "text"}, {.id = "vector", .type = "vector"}, {.id = "count", .type = "signal"}};
   split.def.params = {{.id = "delimiter", .type = "text", .default_text = ","},
                       {.id = "index", .default_value = -1.0, .type = "number"}};
   split.def.description = "Splits text by delimiter into tokens, a numeric vector, and count.";

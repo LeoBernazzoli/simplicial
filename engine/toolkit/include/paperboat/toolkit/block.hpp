@@ -340,12 +340,12 @@ std::string_view monitor_state_name(MonitorState state);  // "ok", "warn", "trip
 // field image, in the block's own coordinates (y up), shown as a live view. Styles are the
 // view.icon tokens, never colours.
 struct FrameShape {
-  std::string t = "line";                     // line (open), poly (closed), circle (at p[0], radius r), text (at p[0])
+  std::string t = "line";  // line (open), poly (closed), circle (at p[0], radius r), text (at p[0])
   std::vector<std::array<double, 2>> p = {};  // points [x, y]
-  double r = 0;                               // a circle's radius
-  std::string s = {};                         // a text's text
-  std::string stroke = {};                    // ink (default), muted, signal or danger
-  std::string fill = {};                      // none (default), ink, raised, sunken or signal
+  double r = 0;  // a circle's radius
+  std::string s = {};  // a text's text
+  std::string stroke = {};  // ink (default), muted, signal or danger
+  std::string fill = {};  // none (default), ink, raised, sunken or signal
 };
 // w × h values row by row from the top, drawn over the view on a sequential scale from `min`
 // to `max` (absent: the values' own range). A NaN is a cell with no value (a wall, outside).
@@ -369,18 +369,19 @@ inline constexpr int kFrameMaxShapes = 2000;
 using MetricFn = std::function<void(std::string_view node, std::string_view series, std::optional<double> x, double y,
                                     std::string_view unit)>;
 // Where Context::monitor_state writes: the run sends `monitor.state` when it changes.
-using MonitorStateFn = std::function<void(std::string_view node, MonitorState state, double value, std::string_view port)>;
+using MonitorStateFn =
+    std::function<void(std::string_view node, MonitorState state, double value, std::string_view port)>;
 // Where Context::frame writes: the run sends a `frame` event, at most ~20 a second per block.
 using FrameFn = std::function<void(std::string_view node, const Frame& frame)>;
 
 // What a block sees on each step.
 struct Context {
-  double t = 0.0;   // run clock, s (0 in a run that evaluates once)
+  double t = 0.0;  // run clock, s (0 in a run that evaluates once)
   double dt = 0.0;  // step size, s
   const KeySet* keys_down = nullptr;  // from the UI's `input` messages; null when none
-  DomainState* state = nullptr;       // the domain's shared state for this run, if it has one
-  std::string_view node = {};         // the id of the block being stepped ("" outside a block)
-  const LogFn* log_fn = nullptr;      // set by the run; null in tests that don't collect logs
+  DomainState* state = nullptr;  // the domain's shared state for this run, if it has one
+  std::string_view node = {};  // the id of the block being stepped ("" outside a block)
+  const LogFn* log_fn = nullptr;  // set by the run; null in tests that don't collect logs
   const ProgressFn* progress_fn = nullptr;  // set by the run; null in tests
   // The run's variables (#36) by name, as the Variable block reads them: a number, a
   // boolean as 1 / 0, a matrix as a Table, text for the rest. Set by the run; null in tests. A tunable variable
@@ -388,9 +389,9 @@ struct Context {
   const Values* variables = nullptr;
   const SetVariableFn* set_variable_fn = nullptr;  // set by the run; null in tests
   const VariableReadFn* variable_read_fn = nullptr;  // set by the run; null in tests
-  const MetricFn* metric_fn = nullptr;               // set by the run; null in tests
+  const MetricFn* metric_fn = nullptr;  // set by the run; null in tests
   const MonitorStateFn* monitor_state_fn = nullptr;  // set by the run; null in tests
-  const FrameFn* frame_fn = nullptr;                 // set by the run; null in tests
+  const FrameFn* frame_fn = nullptr;  // set by the run; null in tests
 
   // The variable called `name` now, or null.
   const Value* variable(std::string_view name) const {
@@ -406,7 +407,9 @@ struct Context {
   // pass: Variable blocks and bound params see it from the next one, the UI keeps it in the
   // project. Returns false (and warns in the Console) if refused: unknown, not tunable, a
   // formula, the wrong type, or outside its min / max.
-  bool set_variable(std::string_view name, const Value& value) const { return set_variable_fn && (*set_variable_fn)(name, value); }
+  bool set_variable(std::string_view name, const Value& value) const {
+    return set_variable_fn && (*set_variable_fn)(name, value);
+  }
 
   // Write a line to the Console, tagged with the block's id: level "info", "warn" or "error".
   void log(std::string_view text, std::string_view level = "info") const {
@@ -546,10 +549,12 @@ class NumericBlock : public Block {
   // What step_into would give for `in` now, without changing its state (Block::outputs_for); false: it can't.
   virtual bool outputs_for_into(const Context& /*ctx*/, Ports /*ports*/) const { return false; }
   // Its continuous states' derivatives at its state for `in` (Block::derivatives), states() of them.
-  virtual void derivatives_into(const Context& /*ctx*/, std::span<const double> /*in*/, std::span<double> /*dx*/) const {}
+  virtual void derivatives_into(const Context& /*ctx*/, std::span<const double> /*in*/,
+                                std::span<double> /*dx*/) const {}
   // Its zero crossings (Block::zero_crossings): zero_crossing_count() of them, the same on every call.
   virtual std::size_t zero_crossing_count() const { return 0; }
-  virtual void zero_crossings_into(const Context& /*ctx*/, std::span<const double> /*in*/, std::span<double> /*g*/) const {}
+  virtual void zero_crossings_into(const Context& /*ctx*/, std::span<const double> /*in*/,
+                                   std::span<double> /*g*/) const {}
 
   // Its ports' ids, for the Values forms: set by whoever makes it (the engine, from the instance's BlockDef).
   void set_ports(std::vector<std::string> inputs, std::vector<std::string> outputs) {

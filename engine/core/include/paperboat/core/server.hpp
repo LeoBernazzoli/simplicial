@@ -73,7 +73,8 @@ std::string run_starter(const Station& station, std::ostream& out,
                         std::optional<double> duration = std::nullopt);
 // The same for `page` (page.hpp): what a station host runs for a station's module. The flow file is the page's
 // info().initial_psf.
-std::string run_starter(Page& page, std::ostream& out, const std::vector<std::pair<std::string, std::string>>& vars = {},
+std::string run_starter(Page& page, std::ostream& out,
+                        const std::vector<std::pair<std::string, std::string>>& vars = {},
                         std::optional<double> duration = std::nullopt);
 
 // with_vars, FlowStart and flow_start: page.hpp
@@ -137,7 +138,8 @@ int serve(std::function<std::unique_ptr<Page>()> pages, int port);
 // paperboat's `start` with no checkout (share/paperboat/web). Unknown paths get index.html, as a
 // single-page app wants. `folder`, when given, is the workspace the page starts in (the folder, or the
 // hub that holds it), as `paperboat app open simplicial <folder>` asks. Returns 1 when the port can't be taken.
-int serve_files(const std::filesystem::path& dir, int port, const std::string& host, const std::filesystem::path& folder = {});
+int serve_files(const std::filesystem::path& dir, int port, const std::string& host,
+                const std::filesystem::path& folder = {});
 
 // The same server, started and stopped by the caller (a host such as the Python
 // bindings, which must keep its own main loop for Ctrl+C).

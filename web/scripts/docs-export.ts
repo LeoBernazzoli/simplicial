@@ -35,5 +35,9 @@ export const files = docsExport({ app: APP, version, commands, menus: MENUS, ids
   messages: [...MESSAGES], kitMessages: KIT_MESSAGES, pages: { simplicial: "Simplicial", editor: false } });  // no code editor: no Editor page
 `;
 // the engine's words, from the catalogue's `server` messages (the kit's cppMessages): checked with the rest
-const cpp = { file: "engine/core/include/paperboat/core/said.hpp", namespace: "paperboat::core", source: "web/src/messages.ts" };
+const cpp = {
+  file: "engine/core/include/paperboat/core/said.hpp",
+  namespace: "paperboat::core",
+  source: "web/src/messages.ts",
+};
 process.exit(await runDocsExport({ root, entry, cpp }));

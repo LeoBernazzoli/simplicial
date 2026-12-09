@@ -100,7 +100,8 @@ TEST_CASE("process: run_sync passes the working directory and the environment") 
   fs::create_directories(dir);
   const auto cwd = ProcessRunner::run_sync(sh("pwd", "cd"), dir);
   CHECK(fs::equivalent(fs::path(trimmed(cwd.stdout_text)), dir));
-  const auto env = ProcessRunner::run_sync(sh("echo $PB_PROCESS_TEST", "echo %PB_PROCESS_TEST%"), {}, {{"PB_PROCESS_TEST", "yes"}});
+  const auto env =
+      ProcessRunner::run_sync(sh("echo $PB_PROCESS_TEST", "echo %PB_PROCESS_TEST%"), {}, {{"PB_PROCESS_TEST", "yes"}});
   CHECK(trimmed(env.stdout_text) == "yes");
   fs::remove_all(dir);
 }
@@ -172,7 +173,8 @@ TEST_CASE("process: a child of run_sync or run_stream does not inherit our other
   const auto r = ProcessRunner::run_sync({"/bin/sh", "-c", held}, {}, {}, 10s);
   CHECK(r.stdout_text == "closed\n");
   std::string streamed;
-  CHECK(ProcessRunner::run_stream({"/bin/sh", "-c", held}, {}, {}, [&](std::string_view, std::string_view line) { streamed += line; }) == 0);
+  CHECK(ProcessRunner::run_stream({"/bin/sh", "-c", held}, {}, {},
+                                  [&](std::string_view, std::string_view line) { streamed += line; }) == 0);
   CHECK(streamed == "closed");
   ::close(fds[0]);
   ::close(fds[1]);
@@ -202,9 +204,14 @@ TEST_CASE("process: a detached process does not inherit our other handles") {
 // The console launch (_spawnvp "node <main.js>") under C:\Users\<name with a space>: node got the path cut
 // at the space. Each argument, quoted and joined, must read back as itself.
 TEST_CASE("process: quote_command_arg survives the Windows command-line parser") {
-  const std::vector<std::string> args = {
-      "node", R"(C:\Users\Jane Doe\paperboat\apps\cli\dist\main.js)", "plain", "", R"(ends in a backslash\)",
-      R"(say "hi")", R"(C:\dir with space\\)", "tab\there"};
+  const std::vector<std::string> args = {"node",
+                                         R"(C:\Users\Jane Doe\paperboat\apps\cli\dist\main.js)",
+                                         "plain",
+                                         "",
+                                         R"(ends in a backslash\)",
+                                         R"(say "hi")",
+                                         R"(C:\dir with space\\)",
+                                         "tab\there"};
   std::string line;
   for (const auto& a : args) line += (line.empty() ? "" : " ") + paperboat::core::quote_command_arg(a);
   const int n = MultiByteToWideChar(CP_UTF8, 0, line.c_str(), -1, nullptr, 0);
@@ -246,12 +253,14 @@ TEST_CASE("process: is_alive is false for nothing") {
   CHECK_FALSE(ProcessRunner::is_alive(-5));
 }
 
-TEST_CASE("run_sync feeds `input` to its stdin as it reads it: past a pipe's 64 KiB, and a child that never reads ends") {
+TEST_CASE(
+    "run_sync feeds `input` to its stdin as it reads it: past a pipe's 64 KiB, and a child that never reads ends") {
   const std::string big(300000, 'x');
   const auto r = paperboat::core::ProcessRunner::run_sync({"cat"}, {}, {}, std::chrono::seconds(10), big);
   CHECK(r.ok());
   CHECK(r.stdout_text == big);
-  const auto deaf = paperboat::core::ProcessRunner::run_sync({"sleep", "30"}, {}, {}, std::chrono::milliseconds(500), big);
+  const auto deaf =
+      paperboat::core::ProcessRunner::run_sync({"sleep", "30"}, {}, {}, std::chrono::milliseconds(500), big);
   CHECK(deaf.timed_out);
 }
 
@@ -261,7 +270,8 @@ TEST_CASE("run_sync's pipes are close-on-exec: a child another thread starts mea
   const auto fds = [] { return ProcessRunner::run_sync({"ls", "/proc/self/fd"}).stdout_text; };
   const std::string alone = fds();
   // one run holding its three pipes open (stdin fed, sleeping) while another thread starts a child
-  std::thread held([] { ProcessRunner::run_sync({"sh", "-c", "sleep 1"}, {}, {}, std::chrono::seconds(5), std::string(10, 'x')); });
+  std::thread held(
+      [] { ProcessRunner::run_sync({"sh", "-c", "sleep 1"}, {}, {}, std::chrono::seconds(5), std::string(10, 'x')); });
   std::this_thread::sleep_for(300ms);
   const std::string meanwhile = fds();
   held.join();

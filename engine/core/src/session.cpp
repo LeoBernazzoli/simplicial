@@ -119,7 +119,8 @@ struct Session::State {
     patched_t.reset();
   }
   void flush() {
-    if (!batch.empty() && !closed) send(batch.size() == 1 ? batch.front().dump() : json{{"type", "signals"}, {"list", std::move(batch)}}.dump());
+    if (!batch.empty() && !closed)
+      send(batch.size() == 1 ? batch.front().dump() : json{{"type", "signals"}, {"list", std::move(batch)}}.dump());
     batch.clear();
     close_patch();
     for (auto& p : patches)
@@ -141,7 +142,8 @@ struct Session::State {
       } else if (type == "run.progress") {
         progress = msg;
       } else {
-        const std::optional<double> t = msg.contains("t") && msg["t"].is_number() ? std::optional(msg["t"].get<double>()) : std::nullopt;
+        const std::optional<double> t =
+            msg.contains("t") && msg["t"].is_number() ? std::optional(msg["t"].get<double>()) : std::nullopt;
         if (t && patched_from && *t - *patched_from >= kFrame) close_patch();
         if (t && !patched_from) patched_from = t;
         if (t) patched_t = t;
@@ -166,9 +168,7 @@ struct Session::State {
   }
   // An error of the catalogue's (web/src/messages.ts): its words, and its id as `msg`, which the page toasts with
   // Learn more on its page
-  void log(const Said& said) {
-    emit({{"type", "log"}, {"level", "error"}, {"text", said.what()}, {"msg", said.id}});
-  }
+  void log(const Said& said) { emit({{"type", "log"}, {"level", "error"}, {"text", said.what()}, {"msg", said.id}}); }
   // The build this station runs from: the nearest folder above its executable with a CMakeCache.txt,
   // found at run time (no build-machine path is compiled in, pb#177).
   toolkit::HostBuild host_build() const {
@@ -180,7 +180,8 @@ struct Session::State {
     return {};
   }
   std::filesystem::path repo_root() const { return toolkit::find_repo_root(info.dir); }
-  json current_toolkits(std::string_view busy_name = {}, std::string_view busy_state = {}, bool fetch_versions = false) {
+  json current_toolkits(std::string_view busy_name = {}, std::string_view busy_state = {},
+                        bool fetch_versions = false) {
     std::string bname(busy_name);
     std::string bstate(busy_state);
     if (bname.empty()) {
@@ -233,9 +234,7 @@ Session::Session(std::unique_ptr<Page> page, Send send, Remote remote, Live live
   // last: the starter is complete once it is here (the page opens a ?open= flow on it, #94)
   s.emit({{"type", "graph.load"}, {"graph", parts.graph}});
   if (!s.info.initial_psf.is_null() && s.info.initial_psf.is_object()) {
-    s.emit({{"type", "psf.load"},
-            {"name", s.info.initial_psf_name},
-            {"psf", s.info.initial_psf}});
+    s.emit({{"type", "psf.load"}, {"name", s.info.initial_psf_name}, {"psf", s.info.initial_psf}});
   }
 }
 
@@ -247,7 +246,8 @@ void Session::send_message(const json& message) { state_->emit(message); }
 
 bool Session::on_own_thread() const {
   const auto me = std::this_thread::get_id();
-  return state_->run.get_id() == me || state_->toolkit_task.get_id() == me || state_->flusher.get_id() == me || state_->sender == me;
+  return state_->run.get_id() == me || state_->toolkit_task.get_id() == me || state_->flusher.get_id() == me ||
+         state_->sender == me;
 }
 
 void Session::close() { state_->closed = true; }
@@ -276,8 +276,8 @@ void Session::on_message(const std::string& text) try {
       station = s.station;
       variables = s.variables;
       s.pressed.clear();  // presses from before this run don't count
-      s.tuned.reset();    // nor changes to the variables from before it
-      s.speed.reset();    // nor a speed asked of an earlier run
+      s.tuned.reset();  // nor changes to the variables from before it
+      s.speed.reset();  // nor a speed asked of an earlier run
     }
     variables = s.with_live(variables);  // the run takes Julix's values as they are now
     const int number = ++s.runs;
@@ -329,15 +329,18 @@ void Session::on_message(const std::string& text) try {
       }
       record.emplace(std::move(*meta), s.info.engine, std::move(request), std::move(tools));
     }
-    s.run = std::jthread([&s, id, number, graph = msg.value("graph", json::object()), station, variables, keys_now, tune_now,
-                          speed_now, settings = msg.value("settings", json()), record = std::move(record)](std::stop_token stop) mutable {
+    s.run = std::jthread([&s, id, number, graph = msg.value("graph", json::object()), station, variables, keys_now,
+                          tune_now, speed_now, settings = msg.value("settings", json()),
+                          record = std::move(record)](std::stop_token stop) mutable {
       auto emit = [&s, number, &record](const json& m) {
         if (m.value("type", "") == "variables.patch") {  // a block set variables (#166): later runs start from them
           std::lock_guard lock(s.mutex);
           for (json* list : {&s.variables, s.tuned ? &*s.tuned : nullptr}) {
             if (!list || !list->is_array()) continue;
             for (auto& v : *list)
-              if (const auto it = m.at("values").find(v.value("name", std::string{})); it != m.at("values").end() && !v.contains("expr")) v["value"] = *it;
+              if (const auto it = m.at("values").find(v.value("name", std::string{}));
+                  it != m.at("values").end() && !v.contains("expr"))
+                v["value"] = *it;
           }
         }
         if (record) {
@@ -354,7 +357,8 @@ void Session::on_message(const std::string& text) try {
         }
         s.emit(m);
       };
-      s.page->run(id, graph, station, variables, settings, emit, nullptr, {.keys = keys_now, .tune = tune_now, .speed = speed_now}, stop);
+      s.page->run(id, graph, station, variables, settings, emit, nullptr,
+                  {.keys = keys_now, .tune = tune_now, .speed = speed_now}, stop);
     });
   } else if (type == "station.set") {
     // An edit on the Station page: check it, keep it, and show it.
@@ -470,7 +474,8 @@ void Session::on_message(const std::string& text) try {
         s.log(std::string(level), std::string(line));
       };
       toolkit::ToolkitResult res;
-      if (type == "toolkit.install") res = toolkit::install_toolkit(name, version, s.repo_root(), s.host_build(), logger);
+      if (type == "toolkit.install")
+        res = toolkit::install_toolkit(name, version, s.repo_root(), s.host_build(), logger);
       else res = toolkit::uninstall_toolkit(name, s.repo_root(), s.host_build(), logger);
       if (!res.ok) s.log(say("simplicial.msg.toolkit-failed", {{"why", res.message}}));
       {
@@ -481,9 +486,7 @@ void Session::on_message(const std::string& text) try {
       s.emit_toolkits();
     });
   } else if (type == "toolkit.versions") {
-    std::thread([&s]() {
-      s.emit_toolkits(/*busy_name=*/{}, /*busy_state=*/{}, /*fetch_versions=*/true);
-    }).detach();
+    std::thread([&s]() { s.emit_toolkits(/*busy_name=*/{}, /*busy_state=*/{}, /*fetch_versions=*/true); }).detach();
   } else {
     s.log("warn", "unknown message: " + type);
   }

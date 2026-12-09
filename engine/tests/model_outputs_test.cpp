@@ -44,7 +44,9 @@ struct Tank final : tk::Model {
 // A Model that says nothing beyond its equations: the defaults.
 struct Plain final : tk::Model {
   Plain() : Model({1.0, 2.0}) {}
-  tk::solve::State derivatives(double, const tk::solve::State& x, const tk::Values&) const override { return {x[1], -x[0]}; }
+  tk::solve::State derivatives(double, const tk::solve::State& x, const tk::Values&) const override {
+    return {x[1], -x[0]};
+  }
   tk::Values read() const override { return {{"p", x()[0]}}; }
   std::vector<tk::Entity> entities(const std::string&, double) const override { return {}; }
 };
@@ -52,16 +54,20 @@ struct Plain final : tk::Model {
 const tk::Catalog& catalog() {
   static const tk::Registry registry = [] {
     tk::Registry r = tk::builtins();
-    r.add(tk::define_object<Tank>(
-        "tanks", {.type = "tank",
-                  .label = "Tank",
-                  .props = {{.id = "x0", .default_value = 0}, {.id = "d", .default_value = 0}, {.id = "through", .default_value = 0}},
-                  .block = tk::BlockDef{.type = "tank", .label = "Tank", .kind = tk::Kind::Source, .inputs = {{"u"}},
-                                        .outputs = {{"x"}, {"y"}, {"u"}, {"t"}}}}));
+    r.add(tk::define_object<Tank>("tanks", {.type = "tank",
+                                            .label = "Tank",
+                                            .props = {{.id = "x0", .default_value = 0},
+                                                      {.id = "d", .default_value = 0},
+                                                      {.id = "through", .default_value = 0}},
+                                            .block = tk::BlockDef{.type = "tank",
+                                                                  .label = "Tank",
+                                                                  .kind = tk::Kind::Source,
+                                                                  .inputs = {{"u"}},
+                                                                  .outputs = {{"x"}, {"y"}, {"u"}, {"t"}}}}));
     return r;
   }();
-  static const tk::Catalog c =
-      tk::load_descriptor("domain = \"tanks\"\nimport = [\"base\", \"math\", \"signal\", \"continuous\", \"board\"]\n", registry);
+  static const tk::Catalog c = tk::load_descriptor(
+      "domain = \"tanks\"\nimport = [\"base\", \"math\", \"signal\", \"continuous\", \"board\"]\n", registry);
   return c;
 }
 
@@ -77,14 +83,16 @@ using Series = std::map<std::string, std::vector<std::pair<double, double>>>;
 
 Series run(const json& graph, const json& tank_props, const std::string& solver = "rk4", double duration = 1.0) {
   const json station = {{"objects", {{{"id", "tank"}, {"type", "tank"}, {"props", tank_props}}}}};
-  const core::Station cfg{.engine = "tanks",
-                          .catalog = &catalog(),
-                          .run = {.dt = 0.01, .duration = duration, .emit_every = 1, .real_time = false, .solver = solver}};
+  const core::Station cfg{
+      .engine = "tanks",
+      .catalog = &catalog(),
+      .run = {.dt = 0.01, .duration = duration, .emit_every = 1, .real_time = false, .solver = solver}};
   Series out;
   std::vector<std::string> errors;
   const core::Records records = [&](std::span<const core::Sample> samples) {
     for (const auto& s : samples)
-      if (const double* v = std::get_if<double>(&s.v)) out[std::string(s.node) + "." + std::string(s.port)].emplace_back(s.t, *v);
+      if (const double* v = std::get_if<double>(&s.v))
+        out[std::string(s.node) + "." + std::string(s.port)].emplace_back(s.t, *v);
   };
   const auto status = core::run(
       "r", graph, station, cfg,
@@ -99,10 +107,11 @@ Series run(const json& graph, const json& tank_props, const std::string& solver 
 
 // A ramp (u = t + 1: no breakpoint inside the run) into the tank, and the tank's four outputs on a Scope.
 json ramp_into_tank() {
-  return {{"nodes", {node("ramp", "ramp", {{"start", -1}}), node("tank", "tank"), node("scope", "scope", {{"inputs", 4}})}},
-          {"edges",
-           {wire("ramp", "y", "tank", "u"), wire("tank", "x", "scope", "a"), wire("tank", "y", "scope", "b"),
-            wire("tank", "u", "scope", "c"), wire("tank", "t", "scope", "d")}}};
+  return {
+      {"nodes", {node("ramp", "ramp", {{"start", -1}}), node("tank", "tank"), node("scope", "scope", {{"inputs", 4}})}},
+      {"edges",
+       {wire("ramp", "y", "tank", "u"), wire("tank", "x", "scope", "a"), wire("tank", "y", "scope", "b"),
+        wire("tank", "u", "scope", "c"), wire("tank", "t", "scope", "d")}}};
 }
 
 }  // namespace
@@ -152,8 +161,9 @@ TEST_CASE("a Model without feedthrough gets no inputs for its outputs, and a wir
 
 TEST_CASE("a wire from a feedthrough Model's output back to its input is an algebraic loop, solved") {
   // u = 1 − y, y = x + d·u: u = (1 − x) / (1 + d)
-  const json graph = {{"nodes", {node("one", "constant", {{"value", 1}}), node("sum", "sum", {{"signs", "+-"}}), node("tank", "tank"),
-                                 node("scope", "scope")}},
+  const json graph = {{"nodes",
+                       {node("one", "constant", {{"value", 1}}), node("sum", "sum", {{"signs", "+-"}}),
+                        node("tank", "tank"), node("scope", "scope")}},
                       {"edges",
                        {wire("one", "y", "sum", "a"), wire("tank", "y", "sum", "b"), wire("sum", "y", "tank", "u"),
                         wire("tank", "x", "scope", "a"), wire("tank", "u", "scope", "b")}}};
@@ -166,8 +176,9 @@ TEST_CASE("a wire from a feedthrough Model's output back to its input is an alge
 
 TEST_CASE("a feedthrough Model on the run's solver gives its outputs at the minor steps' states and inputs") {
   // x' = t − x from 0: x = t − 1 + e^−t; y = x + t/2. Its integral to T: T²/2 − T + 1 − e^−T + T²/4.
-  const json graph = {{"nodes", {node("ramp", "ramp"), node("tank", "tank"), node("int", "integrator"), node("scope", "scope")}},
-                      {"edges", {wire("ramp", "y", "tank", "u"), wire("tank", "y", "int", "u"), wire("int", "y", "scope", "a")}}};
+  const json graph = {
+      {"nodes", {node("ramp", "ramp"), node("tank", "tank"), node("int", "integrator"), node("scope", "scope")}},
+      {"edges", {wire("ramp", "y", "tank", "u"), wire("tank", "y", "int", "u"), wire("int", "y", "scope", "a")}}};
   const auto out = run(graph, {{"d", 0.5}, {"through", 1}});
   const auto& [T, integral] = out.at("scope.a").back();
   REQUIRE(T == Catch::Approx(1.0));

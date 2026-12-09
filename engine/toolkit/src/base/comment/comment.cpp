@@ -10,7 +10,11 @@ namespace paperboat::toolkit::base {
 void add_comment(Registry& registry) {
   Template note;
   note.name = "base/comment";
-  note.def = {.type = "comment", .label = "Note", .kind = Kind::Function, .inputs = {}, .outputs = {},
+  note.def = {.type = "comment",
+              .label = "Note",
+              .kind = Kind::Function,
+              .inputs = {},
+              .outputs = {},
               .params = {{.id = "text", .type = "text", .default_text = "Note..."}},
               .description = "A canvas note or annotation card."};
   note.make = [](const Values&, const Config&) {

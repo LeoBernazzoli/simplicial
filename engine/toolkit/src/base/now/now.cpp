@@ -11,9 +11,7 @@ namespace {
 
 class Now final : public Block {
  public:
-  Values step(const Context& ctx, const Values&) override {
-    return {{"y", ctx.t * 1000.0}};
-  }
+  Values step(const Context& ctx, const Values&) override { return {{"y", ctx.t * 1000.0}}; }
 };
 
 }  // namespace

@@ -12,7 +12,9 @@ void add_series(Registry& registry) {
   t.def.label = "Series";
   t.def.kind = Kind::Source;
   t.def.outputs = {numbers_port("y")};
-  t.def.params = {{.id = "start", .default_value = 0.0}, {.id = "step", .default_value = 1.0}, {.id = "count", .default_value = 10.0}};
+  t.def.params = {{.id = "start", .default_value = 0.0},
+                  {.id = "step", .default_value = 1.0},
+                  {.id = "count", .default_value = 10.0}};
   t.def.description = "A list of count numbers: start, then each one step more.";
   t.def.view = {.compact = true, .glyph = "1 2 3", .value = "{start} +{step}"};
   t.make = [](const Values& p, const Config&) {

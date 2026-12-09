@@ -46,14 +46,16 @@ TEST_CASE("a package's .pss files are kept under its name, listed, and removed")
   Home h("pb_subsystems_install");
   const fs::path from = h.root / "mytools" / "subsystem-library";
   put(from / "tank.pss", tank);
-  put(from / "level-controller.pss", R"({"paperboat": 1, "kind": "subsystem", "name": "level-controller", "flow": {"nodes": [], "edges": []}})");
+  put(from / "level-controller.pss",
+      R"({"paperboat": 1, "kind": "subsystem", "name": "level-controller", "flow": {"nodes": [], "edges": []}})");
   put(from / "notes.txt", "not a subsystem");
 
   CHECK(ss::install("mytools", from).empty());
   CHECK(ss::dir() == h.root / "home" / "subsystems");
   CHECK(fs::is_regular_file(ss::dir() / "mytools" / "tank.pss"));
   CHECK_FALSE(fs::exists(ss::dir() / "mytools" / "notes.txt"));  // only its .pss files
-  CHECK(ss::list() == json::parse(R"([{"name": "mytools", "installed": true, "files": ["level-controller.pss", "tank.pss"]}])"));
+  CHECK(ss::list() ==
+        json::parse(R"([{"name": "mytools", "installed": true, "files": ["level-controller.pss", "tank.pss"]}])"));
 
   // the shelf: each file with what it holds, under the package's name
   const json shelf = ss::shelf();
@@ -83,7 +85,8 @@ TEST_CASE("an install that can't be done says why and changes nothing") {
   put(h.root / "bad" / "broken.pss", "{ not json");
   CHECK(ss::install("mytools", h.root / "bad") == "broken.pss isn't a subsystem file (.pss): nothing was changed");
   put(h.root / "empty" / "a.txt", "");
-  CHECK(ss::install("mytools", h.root / "empty") == "no .pss files in " + (h.root / "empty").string() + ": nothing was changed");
+  CHECK(ss::install("mytools", h.root / "empty") ==
+        "no .pss files in " + (h.root / "empty").string() + ": nothing was changed");
   CHECK(ss::install("mytools", h.root / "nowhere") == "no folder " + (h.root / "nowhere").string());
   CHECK(ss::install("../up", from) == "'../up' isn't a package name");
   CHECK(ss::list()[0]["files"] == json{"tank.pss"});  // as it was

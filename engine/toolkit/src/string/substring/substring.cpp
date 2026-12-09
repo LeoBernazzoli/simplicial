@@ -51,7 +51,8 @@ void add_substring(Registry& registry) {
   sub.def.type = "substring";
   sub.def.label = "Substring";
   sub.def.kind = Kind::Function;
-  sub.def.inputs = {{.id = "text", .type = "text"}, {.id = "start", .type = "signal"}, {.id = "length", .type = "signal"}};
+  sub.def.inputs = {
+      {.id = "text", .type = "text"}, {.id = "start", .type = "signal"}, {.id = "length", .type = "signal"}};
   sub.def.outputs = {{.id = "y", .type = "text"}};
   sub.def.params = {{.id = "start", .default_value = 0.0, .type = "number"},
                     {.id = "length", .default_value = -1.0, .type = "number"}};

@@ -30,8 +30,14 @@ export function portBlockName(n: NodeLike, index: number): string {
  * ungrouped), each wire through one joined end to end: the source feeding an In's outside (or an Out's inside) now feeds what
  * the block fed. A port block with nothing feeding it leaves what it fed unwired.
  */
-export function withoutPortBlocks<N extends NodeLike, W extends WireLike>(nodes: N[], wires: W[], only?: Set<string>): { nodes: N[]; wires: W[] } {
-  const through = new Map(nodes.filter((n) => isPortBlock(n) && (!only || only.has(n.id))).map((n) => [n.id, typeOf(n)]));
+export function withoutPortBlocks<N extends NodeLike, W extends WireLike>(
+  nodes: N[],
+  wires: W[],
+  only?: Set<string>,
+): { nodes: N[]; wires: W[] } {
+  const through = new Map(
+    nodes.filter((n) => isPortBlock(n) && (!only || only.has(n.id))).map((n) => [n.id, typeOf(n)]),
+  );
   if (through.size === 0) return { nodes, wires };
   const key = (node: string, handle: string | null | undefined) => `${node}\u0000${handle ?? ""}`;
   const feeding = new Map(wires.map((w) => [key(w.target, w.targetHandle), w]));
@@ -56,13 +62,23 @@ export function withoutPortBlocks<N extends NodeLike, W extends WireLike>(nodes:
  * A group's In and Out blocks as its ports, in the order they stand inside it (top to bottom; a
  * tie, left to right): each with its number among its kind (In 1, In 2… Out 1…) and its name.
  */
-export function portBlocksOf<N extends NodeLike & { position: { x?: number } }>(blocks: N[]): { node: N; side: "inputs" | "outputs"; handle: string; index: number; name: string }[] {
-  const sorted = [...blocks].sort((a, b) => a.position.y - b.position.y || (a.position.x ?? 0) - (b.position.x ?? 0) || a.id.localeCompare(b.id));
+export function portBlocksOf<N extends NodeLike & { position: { x?: number } }>(
+  blocks: N[],
+): { node: N; side: "inputs" | "outputs"; handle: string; index: number; name: string }[] {
+  const sorted = [...blocks].sort(
+    (a, b) => a.position.y - b.position.y || (a.position.x ?? 0) - (b.position.x ?? 0) || a.id.localeCompare(b.id),
+  );
   const count = { [PORT_IN]: 0, [PORT_OUT]: 0 } as Record<string, number>;
   return sorted.map((node) => {
     const type = typeOf(node)!;
     const index = ++count[type];
-    return { node, side: type === PORT_IN ? "inputs" : "outputs", handle: `${node.id}::${OUTER}`, index, name: portBlockName(node, index) };
+    return {
+      node,
+      side: type === PORT_IN ? "inputs" : "outputs",
+      handle: `${node.id}::${OUTER}`,
+      index,
+      name: portBlockName(node, index),
+    };
   });
 }
 
@@ -86,8 +102,13 @@ export function placePortBlock(def: BlockDef, nodes: FlowNode[], group: string, 
   const kids = nodes.filter((n) => n.parentId === group);
   const rest = kids.filter((n) => !isPortBlock(n));
   const same = kids.filter((n) => isBlock(n) && n.data.def.type === type);
-  const x = side === "in" ? Math.min(...rest.map((n) => n.position.x), 160) - 140 : Math.max(...rest.map((n) => n.position.x + (n.measured?.width ?? 64)), 0) + 80;
-  const top = y ?? (same.length ? Math.max(...same.map((n) => n.position.y)) + 80 : Math.min(...rest.map((n) => n.position.y), 60));
+  const x =
+    side === "in"
+      ? Math.min(...rest.map((n) => n.position.x), 160) - 140
+      : Math.max(...rest.map((n) => n.position.x + (n.measured?.width ?? 64)), 0) + 80;
+  const top =
+    y ??
+    (same.length ? Math.max(...same.map((n) => n.position.y)) + 80 : Math.min(...rest.map((n) => n.position.y), 60));
   return { ...makeNode(def, freeId(side, nodes), Math.round(x), Math.round(top)), parentId: group };
 }
 
@@ -96,9 +117,20 @@ export function placePortBlock(def: BlockDef, nodes: FlowNode[], group: string, 
  * and an Out for each port inside that feeds out, the wires going through them: its ports are
  * blocks from the start, so they stay when a wire goes, and can be renamed.
  */
-export function withPortBlocks(nodes: FlowNode[], wires: Wire[], group: string, defs: { in: BlockDef; out: BlockDef }): { nodes: FlowNode[]; wires: Wire[] } {
+export function withPortBlocks(
+  nodes: FlowNode[],
+  wires: Wire[],
+  group: string,
+  defs: { in: BlockDef; out: BlockDef },
+): { nodes: FlowNode[]; wires: Wire[] } {
   const inside = new Set(descendants(group, nodes));
-  const crossing = wires.filter((w) => w.source !== group && w.target !== group && w.data?.type !== "step" && inside.has(w.source) !== inside.has(w.target));
+  const crossing = wires.filter(
+    (w) =>
+      w.source !== group &&
+      w.target !== group &&
+      w.data?.type !== "step" &&
+      inside.has(w.source) !== inside.has(w.target),
+  );
   let ns = nodes;
   let ws = wires.filter((w) => !crossing.includes(w));
   const made = new Map<string, string>(); // a port's source (outside for an In, inside for an Out) → its block
@@ -113,9 +145,17 @@ export function withPortBlocks(nodes: FlowNode[], wires: Wire[], group: string, 
       ns = [...ns, block];
       id = block.id;
       made.set(key, id);
-      ws = connect(ws, { source: w.source, sourceHandle: w.sourceHandle ?? null, target: id, targetHandle: into ? OUTER : "u" }, type);
+      ws = connect(
+        ws,
+        { source: w.source, sourceHandle: w.sourceHandle ?? null, target: id, targetHandle: into ? OUTER : "u" },
+        type,
+      );
     }
-    ws = connect(ws, { source: id, sourceHandle: into ? "y" : OUTER, target: w.target, targetHandle: w.targetHandle ?? null }, type);
+    ws = connect(
+      ws,
+      { source: id, sourceHandle: into ? "y" : OUTER, target: w.target, targetHandle: w.targetHandle ?? null },
+      type,
+    );
   }
   return { nodes: ns, wires: ws };
 }

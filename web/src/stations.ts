@@ -33,15 +33,27 @@ export function candidates(recentUrls: string[], host = "localhost"): string[] {
 export function probe(url: string, ms = 4000): Promise<Found | undefined> {
   return new Promise((done) => {
     let ws: WebSocket;
-    try { ws = new WebSocket(url); } catch { done(undefined); return; }
-    const end = (f?: Found) => { clearTimeout(t); ws.onmessage = ws.onerror = ws.onclose = null; ws.close(); done(f); };
+    try {
+      ws = new WebSocket(url);
+    } catch {
+      done(undefined);
+      return;
+    }
+    const end = (f?: Found) => {
+      clearTimeout(t);
+      ws.onmessage = ws.onerror = ws.onclose = null;
+      ws.close();
+      done(f);
+    };
     const t = setTimeout(() => end(), ms);
     ws.onerror = ws.onclose = () => end();
     ws.onmessage = (e) => {
       try {
         const m = JSON.parse(String(e.data)) as { type?: string; engine?: string; version?: string };
         if (m.type === "hello") end({ url, name: m.engine || url, version: m.version });
-      } catch { /* a binary frame or not ours: wait for the hello */ }
+      } catch {
+        /* a binary frame or not ours: wait for the hello */
+      }
     };
   });
 }

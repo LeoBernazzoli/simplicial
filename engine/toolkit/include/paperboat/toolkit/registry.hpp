@@ -101,12 +101,9 @@ std::unique_ptr<Base> construct(const Values& params, const Config& config) {
 // (block.hpp); one with vector, table, text or handle ports says it needs Values with
 // `static constexpr bool values_ports = true;`, and keeps Block's Values forms.
 template <class B>
-concept values_ports_declared = requires {
-  requires B::values_ports;
-};
+concept values_ports_declared = requires { requires B::values_ports; };
 template <class B>
-concept values_block =
-    std::is_base_of_v<Block, B> && !std::is_base_of_v<NumericBlock, B> && !values_ports_declared<B>;
+concept values_block = std::is_base_of_v<Block, B> && !std::is_base_of_v<NumericBlock, B> && !values_ports_declared<B>;
 // A Model on Values (#258): deprecated, removed at 1.0. A Model derives from NumericModel (model.hpp).
 template <class O>
 concept values_model = std::is_base_of_v<Model, O> && !std::is_base_of_v<NumericModel, O>;

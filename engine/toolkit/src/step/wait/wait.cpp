@@ -32,10 +32,10 @@ class Wait final : public Step {
 }  // namespace
 
 void add_wait(Registry& registry) {
-  registry.add(make_step_template("wait", "Wait", {step_port("in")}, {step_port("next")}, {{"seconds", 1.0}},
-                                   [](const Values& p, const Config&) {
-                                     return std::make_unique<Wait>(get_or(p, "seconds"));
-                                   }, "Holds the path for a while."));
+  registry.add(make_step_template(
+      "wait", "Wait", {step_port("in")}, {step_port("next")}, {{"seconds", 1.0}},
+      [](const Values& p, const Config&) { return std::make_unique<Wait>(get_or(p, "seconds")); },
+      "Holds the path for a while."));
 }
 
 }  // namespace paperboat::toolkit::step

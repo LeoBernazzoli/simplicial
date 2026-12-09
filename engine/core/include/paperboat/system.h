@@ -62,41 +62,41 @@ extern "C" {
 #define PB_E_ARGUMENT (-1)     /* a value that doesn't fit: bad JSON, an index out of range, a null pointer */
 #define PB_E_STATE (-2)        /* not open yet, opened twice, or a run that has finished */
 #define PB_E_NOT_FOUND (-3)    /* no such handle, type or port */
-#define PB_E_FAILED (-4)       /* the station's code threw, or a run failed: pb_error() and the run's messages say why */
-#define PB_E_UNSUPPORTED (-5)  /* pb_run_*: on the clock only, not a Step flow, a run-once or a station's own executor */
-#define PB_CANCELLED 2          /* pb_page_run: the host stopped the run (paperboat_host.poll) */
+#define PB_E_FAILED (-4) /* the station's code threw, or a run failed: pb_error() and the run's messages say why */
+#define PB_E_UNSUPPORTED (-5) /* pb_run_*: on the clock only, not a Step flow, a run-once or a station's own executor */
+#define PB_CANCELLED 2 /* pb_page_run: the host stopped the run (paperboat_host.poll) */
 
 /* What pb_system_count and pb_system_name list. */
 #define PB_STATES 0
 #define PB_INPUTS 1
 #define PB_OUTPUTS 2
 #define PB_PARAMETERS 3
-#define PB_DISCRETE 4  /* pb_system_count, _name, _unit: its discrete states (Model::discrete_states) */
-#define PB_EVENTS 5    /* pb_system_count only: its event functions (the size of Model::events, fixed) */
+#define PB_DISCRETE 4 /* pb_system_count, _name, _unit: its discrete states (Model::discrete_states) */
+#define PB_EVENTS 5 /* pb_system_count only: its event functions (the size of Model::events, fixed) */
 
 /* pb_system_kind. */
-#define PB_KIND_ODE 0     /* dx/dt = f(t, x, u), y = g(t, x, u) */
-#define PB_KIND_LINEAR 1  /* and exactly x' = A x + B u, y = C x + D u (pb_system_matrices); never one with events */
+#define PB_KIND_ODE 0 /* dx/dt = f(t, x, u), y = g(t, x, u) */
+#define PB_KIND_LINEAR 1 /* and exactly x' = A x + B u, y = C x + D u (pb_system_matrices); never one with events */
 
 /* How a table input reads between its rows (before the first and after the last it holds the end row). */
 #define PB_TABLE_LINEAR 0
 #define PB_TABLE_HOLD 1
 
 /* What a record's values are. */
-#define PB_RECORD_NUMBER 0  /* values[first], count 1 */
-#define PB_RECORD_VECTOR 1  /* values[first .. first + count) */
-#define PB_RECORD_TEXT 2    /* text[first .. first + count): UTF-8, not NUL-terminated */
-#define PB_RECORD_INDEX 0x100u  /* or'ed into kind (ABI 2): t is a whole index, not a time (a run-once Graph by index) */
+#define PB_RECORD_NUMBER 0 /* values[first], count 1 */
+#define PB_RECORD_VECTOR 1 /* values[first .. first + count) */
+#define PB_RECORD_TEXT 2 /* text[first .. first + count): UTF-8, not NUL-terminated */
+#define PB_RECORD_INDEX 0x100u /* or'ed into kind (ABI 2): t is a whole index, not a time (a run-once Graph by index) */
 
 #define PB_NONE UINT32_MAX
 
 /* One sample of a monitor, as a flat record: 32 bytes, the same layout in the module and on the host. */
 typedef struct pb_record {
-  uint32_t node;        /* names: the monitor's id */
-  uint32_t port;        /* names: the input it came in by ("" when the monitor has one) */
-  uint32_t kind;        /* PB_RECORD_* */
-  uint32_t components;  /* names: a vector's components as a JSON list of {"id", "unit"}, or PB_NONE */
-  double t;             /* the run clock, s */
+  uint32_t node; /* names: the monitor's id */
+  uint32_t port; /* names: the input it came in by ("" when the monitor has one) */
+  uint32_t kind; /* PB_RECORD_* */
+  uint32_t components; /* names: a vector's components as a JSON list of {"id", "unit"}, or PB_NONE */
+  double t; /* the run clock, s */
   uint32_t first;
   uint32_t count;
 } pb_record;

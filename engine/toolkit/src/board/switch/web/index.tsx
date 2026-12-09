@@ -8,7 +8,15 @@ function Switch({ name, latest, state, send, params }: InstrumentProps) {
   const initialOn = params?.initial === undefined ? true : !!params.initial;
   const on = live && typeof latest === "number" ? latest > 0.5 : initialOn;
   // The engine latches a press until its next pass, so the kit sends a flip as a press and a release.
-  return <SwitchInstrument name={name} on={on} live={live} momentary={params?.mode === "momentary"} onInput={(down) => send?.({ type: "input", key: name, down })} />;
+  return (
+    <SwitchInstrument
+      name={name}
+      on={on}
+      live={live}
+      momentary={params?.mode === "momentary"}
+      onInput={(down) => send?.({ type: "input", key: name, down })}
+    />
+  );
 }
 
 export function register(host: ToolkitWebHost): void {

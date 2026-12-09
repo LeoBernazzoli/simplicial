@@ -19,8 +19,12 @@
       "binaryDir": "${sourceDir}/build/wasm",
       "toolchainFile": "$env{WASI_SDK_PREFIX}/share/cmake/wasi-sdk-p1.cmake",
       "cacheVariables": {
-        "CMAKE_BUILD_TYPE": "Release", "WASI_SDK_PREFIX": "$env{WASI_SDK_PREFIX}", "PAPERBOAT_CORE_ONLY": "ON",
-        "PAPERBOAT_BUILD_TESTS": "OFF", "PAPERBOAT_BUILD_TOOLS": "OFF", "PAPERBOAT_INSTALL": "OFF",
+        "CMAKE_BUILD_TYPE": "Release",
+        "WASI_SDK_PREFIX": "$env{WASI_SDK_PREFIX}",
+        "PAPERBOAT_CORE_ONLY": "ON",
+        "PAPERBOAT_BUILD_TESTS": "OFF",
+        "PAPERBOAT_BUILD_TOOLS": "OFF",
+        "PAPERBOAT_INSTALL": "OFF",
         "FETCHCONTENT_TRY_FIND_PACKAGE_MODE": "NEVER"
       }
     },

@@ -89,13 +89,17 @@ test("a scrub or Play starts a replay of the finished run; a loop plays on from 
     { type: "signal", node: "sc", port: "a", t: 2, v: 3 },
     { type: "run.finished", run: "r1", status: "done" },
   ]);
-  assert.equal(reduce(run, { type: "replay.seek", t: 0.5 }).replay?.time, 0.5);  // a scrub on the timeline
+  assert.equal(reduce(run, { type: "replay.seek", t: 0.5 }).replay?.time, 0.5); // a scrub on the timeline
   const playing = reduce(run, { type: "replay.play", playing: true });
-  assert.deepEqual(playing.replay && [playing.replay.active, playing.replay.playing, playing.replay.time], [true, true, 0]);  // from the start
+  assert.deepEqual(playing.replay && [playing.replay.active, playing.replay.playing, playing.replay.time], [
+    true,
+    true,
+    0,
+  ]); // from the start
   const fast = reduce(reduce(playing, { type: "replay.speed", speed: 10 }), { type: "replay.advance", dt: 0.1 });
-  assert.equal(fast.replay?.time, 1);  // 10×: 1 s of the run in 0.1 s
+  assert.equal(fast.replay?.time, 1); // 10×: 1 s of the run in 0.1 s
   const looped = reduce(reduce(fast, { type: "replay.loop", loop: true }), { type: "replay.advance", dt: 0.15 });
-  assert.ok(Math.abs((looped.replay?.time ?? NaN) - 0.5) < 1e-9);  // past the end by 0.5 s: 0.5 s into the run again
+  assert.ok(Math.abs((looped.replay?.time ?? NaN) - 0.5) < 1e-9); // past the end by 0.5 s: 0.5 s into the run again
   assert.equal(looped.replay?.playing, true);
   // a step that lands exactly on the end goes round too, rather than stopping there
   const atEnd = reduce(reduce(fast, { type: "replay.loop", loop: true }), { type: "replay.advance", dt: 0.1 });
@@ -108,11 +112,24 @@ test("a scrub or Play starts a replay of the finished run; a loop plays on from 
 
 test("a run's replay starts from its own scene, which comes after run.started: patches say only what changed (#126)", () => {
   const arm = (x: number) => ({ id: "arm", shape: "box", pos: [x, 0, 0], size: [1, 1, 1], color: "#888888" });
-  const lamp = (on: boolean) => ({ id: "lamp", shape: "box", pos: [0, 0, 0], size: [1, 1, 1], color: on ? "#ff0000" : "#888888" });
+  const lamp = (on: boolean) => ({
+    id: "lamp",
+    shape: "box",
+    pos: [0, 0, 0],
+    size: [1, 1, 1],
+    color: on ? "#ff0000" : "#888888",
+  });
   const s = play([
     { type: "run.started", run: "r1" },
     { type: "scene", entities: [arm(0), lamp(false)] },
-    { type: "scene.patch", t: 1, entities: [{ id: "arm", pos: [5, 0, 0] }, { id: "lamp", color: "#ff0000" }] },
+    {
+      type: "scene.patch",
+      t: 1,
+      entities: [
+        { id: "arm", pos: [5, 0, 0] },
+        { id: "lamp", color: "#ff0000" },
+      ],
+    },
     { type: "run.finished", run: "r1", status: "done" },
     { type: "run.started", run: "r2" },
     { type: "scene", entities: [arm(0), lamp(false)] },
@@ -165,20 +182,36 @@ test("a flow with no Scope replays: the Station's moves are the run's timeline (
   assert.deepEqual(sceneOf(reduce(playing, { type: "replay.advance", dt: 1 })).bob.pos, [2, 0, 0]);
 
   // a run that neither plotted nor moved the Station has nothing to replay
-  const still = play([{ type: "run.started", run: "r2" }, { type: "run.finished", run: "r2", status: "done" }], run);
+  const still = play(
+    [
+      { type: "run.started", run: "r2" },
+      { type: "run.finished", run: "r2", status: "done" },
+    ],
+    run,
+  );
   assert.equal(reduce(still, { type: "replay.start" }).replay, null);
 });
 
 test("a failed run replays up to where it stopped (#289)", () => {
-  const moves = (status: "failed" | "cancelled", scope: boolean) => play([
-    { type: "run.started", run: "r1" },
-    { type: "scene", entities: [{ id: "bob", shape: "sphere", pos: [0, 0, 0] }] },
-    ...(scope ? [{ type: "signal", node: "sc", port: "a", t: 0, v: 0 }, { type: "signal", node: "sc", port: "a", t: 1, v: 1 }] : []),
-    { type: "scene.patch", t: 0.5, entities: [{ id: "bob", pos: [1, 0, 0] }] },
-    { type: "scene.patch", t: 1.25, entities: [{ id: "bob", pos: [2, 0, 0] }] },
-    { type: "run.finished", run: "r1", status },
-  ] as ServerMsg[]);
-  for (const [status, scope] of [["failed", false], ["cancelled", false], ["failed", true]] as const) {
+  const moves = (status: "failed" | "cancelled", scope: boolean) =>
+    play([
+      { type: "run.started", run: "r1" },
+      { type: "scene", entities: [{ id: "bob", shape: "sphere", pos: [0, 0, 0] }] },
+      ...(scope
+        ? [
+            { type: "signal", node: "sc", port: "a", t: 0, v: 0 },
+            { type: "signal", node: "sc", port: "a", t: 1, v: 1 },
+          ]
+        : []),
+      { type: "scene.patch", t: 0.5, entities: [{ id: "bob", pos: [1, 0, 0] }] },
+      { type: "scene.patch", t: 1.25, entities: [{ id: "bob", pos: [2, 0, 0] }] },
+      { type: "run.finished", run: "r1", status },
+    ] as ServerMsg[]);
+  for (const [status, scope] of [
+    ["failed", false],
+    ["cancelled", false],
+    ["failed", true],
+  ] as const) {
     const r = reduce(moves(status, scope), { type: "replay.start" }).replay;
     assert.deepEqual(r && [r.from, r.to, r.time], [0, 1.25, 1.25], `${status}${scope ? " with a Scope" : ""}`);
   }
@@ -193,7 +226,17 @@ test("an opened record with no signals replays its Station, and leaves no Scope 
   ]);
   const r = reduce(before, {
     type: "replay.load",
-    record: { paperboat: 0, run: { id: "saved", status: "failed" }, scene: { base: { bob: { id: "bob", shape: "sphere", pos: [0, 0, 0] } }, frames: [{ t: 0.5, entities: [{ id: "bob", pos: [1, 0, 0] }] }, { t: 1.5, entities: [{ id: "bob", pos: [2, 0, 0] }] }] } },
+    record: {
+      paperboat: 0,
+      run: { id: "saved", status: "failed" },
+      scene: {
+        base: { bob: { id: "bob", shape: "sphere", pos: [0, 0, 0] } },
+        frames: [
+          { t: 0.5, entities: [{ id: "bob", pos: [1, 0, 0] }] },
+          { t: 1.5, entities: [{ id: "bob", pos: [2, 0, 0] }] },
+        ],
+      },
+    },
   });
   assert.equal(r.run?.status, "failed");
   assert.deepEqual(r.replay && [r.replay.from, r.replay.to, r.replay.time], [0, 1.5, 1.5]);

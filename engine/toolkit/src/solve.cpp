@@ -150,8 +150,8 @@ class Rk45 final : public Arrays {
                             a65 = -5103. / 18656;
     static constexpr double b1 = 35. / 384, b3 = 500. / 1113, b4 = 125. / 192, b5 = -2187. / 6784, b6 = 11. / 84;
     // The 5th-order solution minus the embedded 4th-order one.
-    static constexpr double e1 = 71. / 57600, e3 = -71. / 16695, e4 = 71. / 1920, e5 = -17253. / 339200,
-                            e6 = 22. / 525, e7 = -1. / 40;
+    static constexpr double e1 = 71. / 57600, e3 = -71. / 16695, e4 = 71. / 1920, e5 = -17253. / 339200, e6 = 22. / 525,
+                            e7 = -1. / 40;
 
     const double end = t + dt;
     const double cap = o_.max_step > 0 ? o_.max_step : std::numeric_limits<double>::infinity();
@@ -181,7 +181,8 @@ class Rk45 final : public Arrays {
       f(t + c4 * h, stage({{a41, &k1}, {a42, &k2}, {a43, &k3}}), k4);
       f(t + c5 * h, stage({{a51, &k1}, {a52, &k2}, {a53, &k3}, {a54, &k4}}), k5);
       f(t + h, stage({{a61, &k1}, {a62, &k2}, {a63, &k3}, {a64, &k4}, {a65, &k5}}), k6);
-      for (std::size_t i = 0; i < n; ++i) y[i] = x[i] + h * (b1 * k1[i] + b3 * k3[i] + b4 * k4[i] + b5 * k5[i] + b6 * k6[i]);
+      for (std::size_t i = 0; i < n; ++i)
+        y[i] = x[i] + h * (b1 * k1[i] + b3 * k3[i] + b4 * k4[i] + b5 * k5[i] + b6 * k6[i]);
       f(t + h, y, k7);  // the next step's k1 when this one is taken
       double norm = 0;
       for (std::size_t i = 0; i < n; ++i) {
@@ -211,7 +212,8 @@ class Rk45 final : public Arrays {
       if (o_.min_step > 0 && h < o_.min_step)
         throw std::runtime_error("rk45: the step size fell below min_step " + number_text(o_.min_step) +
                                  " at t = " + number_text(t) + " (a stiff system, or the tolerance too tight)");
-      if (h < 1e-14 * std::max(1.0, std::abs(t))) throw std::runtime_error("rk45: the step size fell to nothing (a singularity?)");
+      if (h < 1e-14 * std::max(1.0, std::abs(t)))
+        throw std::runtime_error("rk45: the step size fell to nothing (a singularity?)");
     }
   }
   void restart() override { h_ = 0; }
@@ -234,7 +236,7 @@ void Solver::step_into(State& x, double t, double dt, const DerivInto& f) {
 }
 
 const std::vector<std::string>& names() {
-  static const std::vector<std::string> list = {"rk4", "rk45", "rk2", "euler", "discrete",
+  static const std::vector<std::string> list = {"rk4",   "rk45", "rk2", "euler", "discrete",
 #ifdef PAPERBOAT_WITH_SUNDIALS
                                                 "cvode", "ida"
 #endif
@@ -287,7 +289,8 @@ std::unique_ptr<Solver> make(std::string_view name, Options options) {
   if (name == "ida") return make_ida(options);
 #else
   if (name == "cvode" || name == "ida")
-    throw std::invalid_argument("solver \"" + std::string(name) + "\" needs an engine built with SUNDIALS (PAPERBOAT_WITH_SUNDIALS)");
+    throw std::invalid_argument("solver \"" + std::string(name) +
+                                "\" needs an engine built with SUNDIALS (PAPERBOAT_WITH_SUNDIALS)");
 #endif
   std::string known;
   for (const auto& n : names()) known += (known.empty() ? "" : ", ") + n;

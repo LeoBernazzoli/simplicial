@@ -12,7 +12,16 @@ import { MAKE_LEAD, makeLicenceHint, makeNeeds } from "./make.ts";
 
 type Show = ReturnType<typeof useToasts>["show"];
 
-export function MakePackage({ paths, root, rootPath, hub, apps, show, pickFolder, onClose }: {
+export function MakePackage({
+  paths,
+  root,
+  rootPath,
+  hub,
+  apps,
+  show,
+  pickFolder,
+  onClose,
+}: {
   /** The chosen files, as paths in the folder or hub. */
   paths: string[];
   root: Root;
@@ -29,15 +38,38 @@ export function MakePackage({ paths, root, rootPath, hub, apps, show, pickFolder
 }) {
   const [needs, setNeeds] = useState<{ what: string; from: string }[]>([]);
   useEffect(() => {
-    void Promise.all(paths.filter((p) => p.toLowerCase().endsWith(".pss")).map((p) => readPss(root, p).then((f) => ({ path: p, toolkits: f.toolkits }), () => ({ path: p }))))
-      .then((pss) => setNeeds(makeNeeds(pss)));
-  }, []);  // eslint-disable-line react-hooks/exhaustive-deps
+    void Promise.all(
+      paths
+        .filter((p) => p.toLowerCase().endsWith(".pss"))
+        .map((p) =>
+          readPss(root, p).then(
+            (f) => ({ path: p, toolkits: f.toolkits }),
+            () => ({ path: p }),
+          ),
+        ),
+    ).then((pss) => setNeeds(makeNeeds(pss)));
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
   const [calls] = useState<MakeCalls>(() => ({
-    make: makePackage, install: installMade, pack: packPackage, openPackages,
+    make: makePackage,
+    install: installMade,
+    pack: packPackage,
+    openPackages,
     others: async () => (await listHub(root)).filter((e) => e.kind === "file").map((e) => e.path),
   }));
   return (
-    <KitMakePackage paths={paths} root={rootPath} hub={hub} apps={apps} lead={MAKE_LEAD} licenceHint={makeLicenceHint} needs={needs}
-      calls={calls} show={show} pickFolder={pickFolder} folderKey="simplicial.make.folder" onClose={onClose} />
+    <KitMakePackage
+      paths={paths}
+      root={rootPath}
+      hub={hub}
+      apps={apps}
+      lead={MAKE_LEAD}
+      licenceHint={makeLicenceHint}
+      needs={needs}
+      calls={calls}
+      show={show}
+      pickFolder={pickFolder}
+      folderKey="simplicial.make.folder"
+      onClose={onClose}
+    />
   );
 }

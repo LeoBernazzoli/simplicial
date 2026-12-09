@@ -7,8 +7,15 @@ import { lampView } from "./lamp.ts";
 function Lamp({ name, latest, params }: InstrumentProps) {
   const v = lampView(latest, params);
   return (
-    <LampInstrument name={v.label || name} detail={`${v.condition}${v.latch ? " · latch" : ""}`} on={v.on} word={v.word}
-      idle={v.idle} tone={v.tone} title={v.latch ? "Latches: stays on until the run ends" : undefined} />
+    <LampInstrument
+      name={v.label || name}
+      detail={`${v.condition}${v.latch ? " · latch" : ""}`}
+      on={v.on}
+      word={v.word}
+      idle={v.idle}
+      tone={v.tone}
+      title={v.latch ? "Latches: stays on until the run ends" : undefined}
+    />
   );
 }
 

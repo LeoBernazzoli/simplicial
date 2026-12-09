@@ -41,7 +41,9 @@ TEST_CASE("recent.json: newest first, one per kind and path, 40 at most, written
   REQUIRE(list.size() == 2);
   CHECK(list[0]["path"] == "/p/tank-level");
   CHECK(list[0]["app"] == "simplicial");
-  CHECK(list[1] == json{{"kind", "file"}, {"path", "/hubs/lab/a.psf"}, {"hub", "h1"}, {"app", "simplicial"}, {"at", list[1]["at"]}});
+  CHECK(
+      list[1] ==
+      json{{"kind", "file"}, {"path", "/hubs/lab/a.psf"}, {"hub", "h1"}, {"app", "simplicial"}, {"at", list[1]["at"]}});
   ws::remember("file", "/p/tank-level");  // another kind, the same path: its own entry
   CHECK(ws::recent()["recent"].size() == 3);
   for (int i = 0; i < 50; ++i) ws::remember("file", "/f/" + std::to_string(i) + ".psf");
@@ -51,9 +53,11 @@ TEST_CASE("recent.json: newest first, one per kind and path, 40 at most, written
   int files = 0;
   for (const auto& e : fs::directory_iterator(home)) files += e.path().extension() == ".tmp" ? 100 : 1;
   CHECK(files == 1);  // recent.json, no temp file left
-  std::ofstream(home / "recent.json") << "{\"recent\": [{\"kind\": \"nope\", \"path\": \"/x\", \"at\": 1}, {\"kind\": \"hub\", \"path\": \"/h\", \"at\": 2}]";
+  std::ofstream(home / "recent.json")
+      << "{\"recent\": [{\"kind\": \"nope\", \"path\": \"/x\", \"at\": 1}, {\"kind\": \"hub\", \"path\": \"/h\", \"at\": 2}]";
   CHECK(ws::recent()["recent"].empty());  // broken: an empty list
-  std::ofstream(home / "recent.json") << "{\"recent\": [{\"kind\": \"nope\", \"path\": \"/x\", \"at\": 1}, {\"kind\": \"hub\", \"path\": \"/h\", \"at\": 2}]}";
+  std::ofstream(home / "recent.json")
+      << "{\"recent\": [{\"kind\": \"nope\", \"path\": \"/x\", \"at\": 1}, {\"kind\": \"hub\", \"path\": \"/h\", \"at\": 2}]}";
   CHECK(ws::recent()["recent"].size() == 1);  // an entry it can't read is left out
   ws::forget();
   CHECK(ws::recent()["recent"].empty());
@@ -67,7 +71,8 @@ TEST_CASE("settings.json as paperboat settings reads it: {} without a CLI or an 
   fs::remove_all(dir);
   fs::create_directories(dir);
   const fs::path cli = dir / "paperboat";
-  std::ofstream(cli) << "#!/bin/sh\n[ \"$*\" = \"settings --json\" ] && echo '{\"version\": 1, \"editor.keymap\": \"vim\", \"launcher\": {\"tray\": true}}'\n";
+  std::ofstream(cli)
+      << "#!/bin/sh\n[ \"$*\" = \"settings --json\" ] && echo '{\"version\": 1, \"editor.keymap\": \"vim\", \"launcher\": {\"tray\": true}}'\n";
   fs::permissions(cli, fs::perms::owner_all);
   CHECK(ws::settings(cli.string())["editor.keymap"] == "vim");   // what the CLI says, every key
   CHECK(ws::settings(cli.string())["launcher"]["tray"] == true);
@@ -84,9 +89,11 @@ TEST_CASE("a folder in a hub is the hub; any other is itself; a typed path") {
   fs::create_directories(dir / "lab-2");
   const json hubs = json::array({{{"id", "h1"}, {"name", "tank-lab"}, {"path", (dir / "lab").string()}}});
   const auto lab = fs::weakly_canonical(dir / "lab").string();
-  CHECK(ws::place_of(dir / "lab" / "flows", hubs) == json{{"kind", "hub"}, {"root", lab}, {"name", "tank-lab"}, {"hub", "h1"}});
+  CHECK(ws::place_of(dir / "lab" / "flows", hubs) ==
+        json{{"kind", "hub"}, {"root", lab}, {"name", "tank-lab"}, {"hub", "h1"}});
   CHECK(ws::place_of(dir / "lab", hubs)["hub"] == "h1");
-  CHECK(ws::place_of(dir / "lab-2", hubs) == json{{"kind", "folder"}, {"root", fs::weakly_canonical(dir / "lab-2").string()}, {"name", "lab-2"}});
+  CHECK(ws::place_of(dir / "lab-2", hubs) ==
+        json{{"kind", "folder"}, {"root", fs::weakly_canonical(dir / "lab-2").string()}, {"name", "lab-2"}});
   CHECK(ws::typed("~/p/x.psf") == fs::path(std::getenv("HOME")) / "p" / "x.psf");
   CHECK(ws::typed("/a/../b") == fs::path("/b"));
   CHECK(ws::typed("~") == fs::path(std::getenv("HOME")));  // no trailing /: the page shows it as ~

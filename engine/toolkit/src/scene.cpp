@@ -13,7 +13,8 @@ Entity box(std::string id, Vec pos, Vec size, std::string color, Vec rot) {
 }
 
 Entity sphere(std::string id, Vec pos, double radius, std::string color) {
-  return {.id = std::move(id), .shape = "sphere", .pos = pos, .size = {radius, radius, radius}, .color = std::move(color)};
+  return {
+      .id = std::move(id), .shape = "sphere", .pos = pos, .size = {radius, radius, radius}, .color = std::move(color)};
 }
 
 Entity line(std::string id, Vec from, Vec to, std::string color) {
@@ -24,7 +25,8 @@ Entity image(std::string id, Vec pos, double width, double height, std::string s
   return {.id = std::move(id), .shape = "image", .pos = pos, .size = {width, height, 1}, .src = std::move(src)};
 }
 
-Entity rect(std::string id, double x, double y, double width, double height, std::string color, double angle, double z) {
+Entity rect(std::string id, double x, double y, double width, double height, std::string color, double angle,
+            double z) {
   // Thin in depth: a card the 2D view sees face on.
   return box(std::move(id), {x, y, z}, {width, height, 0.02}, std::move(color), {0, 0, angle});
 }
@@ -44,11 +46,11 @@ Entity rod(std::string id, Vec a, Vec b, double thickness, std::string color) {
   return box(std::move(id), mid, {length, thickness, thickness}, std::move(color), {0, round, up});
 }
 
-Entity mesh(std::string id, std::vector<double> vertices, std::vector<double> indices, std::string color,
-            Vec pos, std::vector<double> values, std::array<double, 2> range) {
-  if (vertices.size() % 3 != 0 || indices.size() % 3 != 0 ||
-      (!values.empty() && values.size() != vertices.size() / 3))
-    throw std::invalid_argument("mesh " + id + ": needs 3 numbers per vertex, 3 indices per triangle and one value per vertex");
+Entity mesh(std::string id, std::vector<double> vertices, std::vector<double> indices, std::string color, Vec pos,
+            std::vector<double> values, std::array<double, 2> range) {
+  if (vertices.size() % 3 != 0 || indices.size() % 3 != 0 || (!values.empty() && values.size() != vertices.size() / 3))
+    throw std::invalid_argument("mesh " + id +
+                                ": needs 3 numbers per vertex, 3 indices per triangle and one value per vertex");
   return {.id = std::move(id),
           .shape = "mesh",
           .pos = pos,
@@ -70,7 +72,8 @@ std::vector<Entity> spring(const std::string& id, Vec a, Vec b, int coils, doubl
   auto at = [&](int i) {
     const double f = static_cast<double>(i) / (points - 1);
     const double side = (i == 0 || i == points - 1) ? 0 : (i % 2 ? 0.5 : -0.5) * width;
-    return Vec{a[0] + f * d[0] + side * across[0], a[1] + f * d[1] + side * across[1], a[2] + f * d[2] + side * across[2]};
+    return Vec{a[0] + f * d[0] + side * across[0], a[1] + f * d[1] + side * across[1],
+               a[2] + f * d[2] + side * across[2]};
   };
   std::vector<Entity> out;
   for (int i = 0; i + 1 < points; ++i) out.push_back(line(id + "/" + integer_text(i), at(i), at(i + 1), color));

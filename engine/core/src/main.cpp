@@ -53,7 +53,9 @@ class ProtocolOut final : std::streambuf {
     if (file_ && ::dup2(STDERR_FILENO, STDOUT_FILENO) < 0) close();
     if (file_) std::setvbuf(stdout, nullptr, _IOLBF, BUFSIZ);  // what is printed reaches stderr line by line, in order
 #endif
-    if (!file_) std::cerr << "warning: --run could not set stdout apart: what the station prints goes into the protocol's lines\n";
+    if (!file_)
+      std::cerr
+          << "warning: --run could not set stdout apart: what the station prints goes into the protocol's lines\n";
   }
   ~ProtocolOut() override { close(); }
   ProtocolOut(const ProtocolOut&) = delete;
@@ -169,7 +171,8 @@ void exec_remembered_args() {
   STARTUPINFOA startup{};
   startup.cb = sizeof(startup);
   PROCESS_INFORMATION process{};
-  if (CreateProcessA(nullptr, command.data(), nullptr, nullptr, FALSE, DETACHED_PROCESS, nullptr, nullptr, &startup, &process)) {
+  if (CreateProcessA(nullptr, command.data(), nullptr, nullptr, FALSE, DETACHED_PROCESS, nullptr, nullptr, &startup,
+                     &process)) {
     CloseHandle(process.hThread);
     CloseHandle(process.hProcess);
   }
@@ -220,7 +223,8 @@ Options parse_options(int argc, char** argv, int default_port) {
     } else if (arg == "--psf" && i + 1 < argc) {
       options.psf = argv[++i];
     } else {
-      throw std::invalid_argument("unknown option " + arg + " (use --port N, --run, --catalog, --duration S, --psf P, --var name=value)");
+      throw std::invalid_argument("unknown option " + arg +
+                                  " (use --port N, --run, --catalog, --duration S, --psf P, --var name=value)");
     }
   }
   return options;
@@ -256,9 +260,8 @@ __attribute__((constructor(101))) void take_stdout_early(int argc, char** argv, 
 
 }  // namespace
 
-
-std::string run_starter(const Station& station, std::ostream& out, const std::vector<std::pair<std::string, std::string>>& vars,
-                        std::optional<double> duration) {
+std::string run_starter(const Station& station, std::ostream& out,
+                        const std::vector<std::pair<std::string, std::string>>& vars, std::optional<double> duration) {
   return run_starter(*native_page(station), out, vars, duration);
 }
 
@@ -268,7 +271,11 @@ std::string run_starter(Page& page, std::ostream& out, const std::vector<std::pa
   if (!info.missing_imports.empty()) {
     std::string missing;
     for (const auto& m : info.missing_imports) missing += (missing.empty() ? "" : ", ") + m;
-    out << json({{"type", "log"}, {"level", "error"}, {"text", "cannot run starter: missing required toolkits: " + missing}}).dump() << '\n';
+    out << json({{"type", "log"},
+                 {"level", "error"},
+                 {"text", "cannot run starter: missing required toolkits: " + missing}})
+               .dump()
+        << '\n';
     out << json({{"type", "run.finished"}, {"run", "run-1"}, {"status", "failed"}}).dump() << '\n';
     out.flush();
     return "failed";
@@ -288,7 +295,10 @@ std::string run_starter(Page& page, std::ostream& out, const std::vector<std::pa
   if (auto meta = record_meta_from_env()) {
     RunSettings run = info.run;
     run.real_time = false;
-    json request = {{"graph", graph}, {"station", station_objects}, {"variables", variables}, {"settings", settings_json(with_overrides(run, settings))}};
+    json request = {{"graph", graph},
+                    {"station", station_objects},
+                    {"variables", variables},
+                    {"settings", settings_json(with_overrides(run, settings))}};
     if (!start.misfits.empty()) request["left_out"] = start.misfits;
     record.emplace(std::move(*meta), info.engine, std::move(request));
   }
@@ -303,7 +313,8 @@ std::string run_starter(Page& page, std::ostream& out, const std::vector<std::pa
     }
     out << msg.dump() << '\n';
   };
-  const auto status = page.run("run-1", graph, station_objects, variables, settings, emit, nullptr, {.paced = false}, {});
+  const auto status =
+      page.run("run-1", graph, station_objects, variables, settings, emit, nullptr, {.paced = false}, {});
   out.flush();  // a host may end the process right after (the Python bindings do)
   return status;
 }

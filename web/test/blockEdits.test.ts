@@ -3,7 +3,22 @@ import { test } from "node:test";
 import { flipBlock, rotateBlock } from "../src/flow/blockEdits.ts";
 import { makeNode } from "../src/flow/flowModel.ts";
 
-const sum = makeNode({ type: "sum", label: "Sum", kind: "function", inputs: [{ id: "a", type: "signal" }, { id: "b", type: "signal" }], outputs: [{ id: "out", type: "signal" }], params: [] }, "sum-1", 0, 0);
+const sum = makeNode(
+  {
+    type: "sum",
+    label: "Sum",
+    kind: "function",
+    inputs: [
+      { id: "a", type: "signal" },
+      { id: "b", type: "signal" },
+    ],
+    outputs: [{ id: "out", type: "signal" }],
+    params: [],
+  },
+  "sum-1",
+  0,
+  0,
+);
 
 test("a quarter turn moves the ports to the sides they now face", () => {
   assert.deepEqual(rotateBlock(sum, true).data.ports, { top: ["a", "b"], bottom: ["out"] });

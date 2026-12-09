@@ -32,25 +32,19 @@ class ProcessRunner {
  public:
   // Synchronous execution: waits for exit, captures stdout and stderr text.
   // `input`: what its stdin reads (else nothing), fed as it reads it: any size, no argument's limit.
-  static ProcessResult run_sync(
-      const std::vector<std::string>& args,
-      const std::filesystem::path& cwd = {},
-      const std::vector<std::pair<std::string, std::string>>& env = {},
-      std::chrono::milliseconds timeout = std::chrono::milliseconds(0),
-      const std::optional<std::string>& input = std::nullopt);
+  static ProcessResult run_sync(const std::vector<std::string>& args, const std::filesystem::path& cwd = {},
+                                const std::vector<std::pair<std::string, std::string>>& env = {},
+                                std::chrono::milliseconds timeout = std::chrono::milliseconds(0),
+                                const std::optional<std::string>& input = std::nullopt);
 
   // Streaming execution: forwards stdout and stderr lines to callback in real-time.
   // Handles process group isolation and ensures children are cleanly reaped on stop or signal.
   // In the foreground (a command line) it forwards this process's SIGINT and SIGTERM (Ctrl-C) to the child while it
   // runs. `background` (a server's install on a thread of its own) leaves this process's signals alone: the child is
   // listed for end_background instead, which the server's own handler calls before it exits.
-  static int run_stream(
-      const std::vector<std::string>& args,
-      const std::filesystem::path& cwd = {},
-      const std::vector<std::pair<std::string, std::string>>& env = {},
-      ProcessOutputCallback on_output = nullptr,
-      std::stop_token stop = {},
-      bool background = false);
+  static int run_stream(const std::vector<std::string>& args, const std::filesystem::path& cwd = {},
+                        const std::vector<std::pair<std::string, std::string>>& env = {},
+                        ProcessOutputCallback on_output = nullptr, std::stop_token stop = {}, bool background = false);
 
   // Stop every child a background run_stream runs now (SIGTERM to each one's process group, by its pid; Windows: its
   // job). Async-signal-safe: for a server's SIGINT/SIGTERM handler, before it exits.
@@ -58,11 +52,9 @@ class ProcessRunner {
 
   // Detached daemon execution: runs in a new session (setsid), redirecting output to log_file.
   // Returns the spawned child PID, or -1 on error.
-  static int run_detached(
-      const std::vector<std::string>& args,
-      const std::filesystem::path& cwd = {},
-      const std::vector<std::pair<std::string, std::string>>& env = {},
-      const std::filesystem::path& log_file = {});
+  static int run_detached(const std::vector<std::string>& args, const std::filesystem::path& cwd = {},
+                          const std::vector<std::pair<std::string, std::string>>& env = {},
+                          const std::filesystem::path& log_file = {});
 
   // Check if a process PID is currently alive.
   static bool is_alive(int pid);

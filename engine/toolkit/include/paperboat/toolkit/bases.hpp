@@ -28,7 +28,8 @@ class Generator : public NumericBlock {
 };
 
 // A generator's definition: input `t` (optional), output `output`, these params.
-BlockDef generator_def(std::string type, std::string label, std::vector<ParamDef> params = {}, std::string output = "y");
+BlockDef generator_def(std::string type, std::string label, std::vector<ParamDef> params = {},
+                       std::string output = "y");
 
 class Timed : public Step {
  public:

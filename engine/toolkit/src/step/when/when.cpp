@@ -43,9 +43,10 @@ void add_when(Registry& registry) {
       "when", "When", {{"cond"}}, {step_port("next")},
       {{.id = "on", .type = "enum", .default_text = "rise", .options = {"rise", "fall"}},
        {.id = "running", .type = "enum", .default_text = "keep", .options = {"keep", "restart"}}},
-       [](const Values& p, const Config&) {
-         return std::make_unique<When>(get_or(p, "on") == 1, get_or(p, "running") == 1);  // by index in options
-       }, "Starts a path each time its condition rises (or falls): a key, a threshold."));
+      [](const Values& p, const Config&) {
+        return std::make_unique<When>(get_or(p, "on") == 1, get_or(p, "running") == 1);  // by index in options
+      },
+      "Starts a path each time its condition rises (or falls): a key, a threshold."));
 }
 
 }  // namespace paperboat::toolkit::step

@@ -3,13 +3,22 @@
 // its remove key and its movable segments (the kit's styles and bends). Wires out of one port run as one line and
 // branch off it at a dot; Ctrl-drag or right-drag on a wire pulls a new branch out of it.
 import { RemoveKey } from "@paperboatlab/ui";
-import { middleOf, nearestOnRoute, orthoPoints, roundedPolyline, squareUp, useWireBends, type Point } from "@paperboatlab/ui/canvas";
+import {
+  middleOf,
+  nearestOnRoute,
+  orthoPoints,
+  roundedPolyline,
+  squareUp,
+  useWireBends,
+  type Point,
+} from "@paperboatlab/ui/canvas";
 import { BaseEdge, EdgeLabelRenderer, Position, useReactFlow, type EdgeProps } from "@xyflow/react";
 import { useContext, type PointerEvent as ReactPointerEvent } from "react";
 import { Branch, CommentedOutContext, HotWire, IconWires, Lit, Lock, SetBends, WireRoutes } from "./flowContexts.ts";
 import type { Wire } from "./flowModel.ts";
 
-const sideOf = (p: Position): "left" | "right" | "top" | "bottom" => (p === Position.Left ? "left" : p === Position.Top ? "top" : p === Position.Bottom ? "bottom" : "right");
+const sideOf = (p: Position): "left" | "right" | "top" | "bottom" =>
+  p === Position.Left ? "left" : p === Position.Top ? "top" : p === Position.Bottom ? "bottom" : "right";
 
 /** A step wire's arrowhead, a filled triangle just outside its target port: which way control passes. */
 function stepArrow(points: readonly Point[]): string | null {
@@ -35,7 +44,10 @@ export function WireEdge({ id, data, selected, markerEnd, ...geometry }: EdgePro
   const lock = useContext(Lock);
   const look =
     (commentedOut.has(geometry.source) || commentedOut.has(geometry.target) ? " wire-commented" : "") +
-    (missing.has(`${geometry.source}:${geometry.sourceHandleId}`) || missing.has(`${geometry.target}:${geometry.targetHandleId}`) ? " wire-missing" : "");
+    (missing.has(`${geometry.source}:${geometry.sourceHandleId}`) ||
+    missing.has(`${geometry.target}:${geometry.targetHandleId}`)
+      ? " wire-missing"
+      : "");
 
   const setBends = useContext(SetBends);
   // The ports as the router saw them, else as React Flow does.
@@ -56,7 +68,11 @@ export function WireEdge({ id, data, selected, markerEnd, ...geometry }: EdgePro
       if (Math.hypot(m.clientX - down.x, m.clientY - down.y) < 4) return;
       off();
       const at = screenToFlowPosition(down);
-      branch.start(id, { nodeId: geometry.source, handleId: geometry.sourceHandleId ?? null, type: "source" }, nearestOnRoute(points, [at.x, at.y]));
+      branch.start(
+        id,
+        { nodeId: geometry.source, handleId: geometry.sourceHandleId ?? null, type: "source" },
+        nearestOnRoute(points, [at.x, at.y]),
+      );
     };
     const off = () => {
       window.removeEventListener("pointermove", move);
@@ -72,15 +88,36 @@ export function WireEdge({ id, data, selected, markerEnd, ...geometry }: EdgePro
     <>
       {/* Casing: a wider stroke in the canvas colour, so where wires cross, one is seen to pass over the other. */}
       <path d={path} className={`wire-casing${follow}${look}`} />
-      <BaseEdge id={id} path={path} markerEnd={markerEnd} className={`wire-${data?.type ?? "signal"}${hot ? " lit" : ""}${follow}${look}`} />
+      <BaseEdge
+        id={id}
+        path={path}
+        markerEnd={markerEnd}
+        className={`wire-${data?.type ?? "signal"}${hot ? " lit" : ""}${follow}${look}`}
+      />
       {arrow && <polygon className={`wire-arrow${follow}${look}`} points={arrow} />}
-      {dots.map(([cx, cy]) => <circle key={`${cx},${cy}`} cx={cx} cy={cy} r={3.5} className={`wire-dot${follow}${look}`} />)}
+      {dots.map(([cx, cy]) => (
+        <circle key={`${cx},${cy}`} cx={cx} cy={cy} r={3.5} className={`wire-dot${follow}${look}`} />
+      ))}
       {/* Where a branch is grabbed: a wide, invisible stroke (nokey: Ctrl here is a branch, not a selection box). */}
-      <path d={path} className="wire-hit nokey" data-wire={id} onPointerDown={grab} onContextMenu={(e) => branch && e.preventDefault()} />
-      {pulled && <path className="wire-branching" d={roundedPolyline([pulled.from, [pulled.from[0], pulled.to[1]], pulled.to], 8)} />}
+      <path
+        d={path}
+        className="wire-hit nokey"
+        data-wire={id}
+        onPointerDown={grab}
+        onContextMenu={(e) => branch && e.preventDefault()}
+      />
+      {pulled && (
+        <path
+          className="wire-branching"
+          d={roundedPolyline([pulled.from, [pulled.from[0], pulled.to[1]], pulled.to], 8)}
+        />
+      )}
       {selected && !lock && (
         <EdgeLabelRenderer>
-          <span className="wire-remove nodrag nopan" style={{ transform: `translate(-50%, -50%) translate(${x}px, ${y - 16}px)` }}>
+          <span
+            className="wire-remove nodrag nopan"
+            style={{ transform: `translate(-50%, -50%) translate(${x}px, ${y - 16}px)` }}
+          >
             <RemoveKey label="Delete the wire" onClick={() => void deleteElements({ edges: [{ id }] })} />
           </span>
         </EdgeLabelRenderer>

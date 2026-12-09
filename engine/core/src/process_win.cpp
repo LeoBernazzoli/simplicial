@@ -100,7 +100,7 @@ std::vector<std::string> shebang_command(const std::string& path) {
   std::istringstream split(line.substr(2));
   for (std::string w; split >> w;) words.push_back(w);
   if (!words.empty() && fs::path(words[0]).filename() == "env") words.erase(words.begin());  // #!/usr/bin/env node
-  if (!words.empty() && words[0] == "-S") words.erase(words.begin());                          // #!/usr/bin/env -S node --flag
+  if (!words.empty() && words[0] == "-S") words.erase(words.begin());  // #!/usr/bin/env -S node --flag
   if (words.empty()) return {};
   std::string interpreter = fs::path(words[0]).filename().string();  // /bin/bash -> bash
   if (interpreter == "sh" || interpreter == "bash") {
@@ -140,7 +140,8 @@ std::wstring command_line(const std::vector<std::string>& args) {
 }
 
 bool same_name(const std::wstring& a, const std::wstring& b) {
-  return CompareStringOrdinal(a.c_str(), static_cast<int>(a.size()), b.c_str(), static_cast<int>(b.size()), TRUE) == CSTR_EQUAL;
+  return CompareStringOrdinal(a.c_str(), static_cast<int>(a.size()), b.c_str(), static_cast<int>(b.size()), TRUE) ==
+         CSTR_EQUAL;
 }
 
 // `custom_env` first, then every inherited variable it doesn't override, as a double-NUL block.
@@ -157,7 +158,8 @@ std::wstring environment_block(const Env& custom) {
       const auto eq = entry.find(L'=', 1);  // entries like "=C:=C:\" begin with '='
       if (eq == std::wstring::npos) continue;
       const std::wstring name = entry.substr(0, eq);
-      if (std::ranges::none_of(names, [&](const std::wstring& n) { return same_name(n, name); })) entries.push_back(entry);
+      if (std::ranges::none_of(names, [&](const std::wstring& n) { return same_name(n, name); }))
+        entries.push_back(entry);
     }
     FreeEnvironmentStringsW(env);
   }
@@ -201,22 +203,24 @@ void close_handle(HANDLE& h) {
 
 HANDLE open_nul(DWORD access) {
   SECURITY_ATTRIBUTES sa{sizeof(sa), nullptr, TRUE};
-  return CreateFileW(L"NUL", access, FILE_SHARE_READ | FILE_SHARE_WRITE, &sa, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, nullptr);
+  return CreateFileW(L"NUL", access, FILE_SHARE_READ | FILE_SHARE_WRITE, &sa, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL,
+                     nullptr);
 }
 
 // Start `args` with the given standard handles (all inheritable). Returns false on failure.
 // The child inherits those three handles and nothing else (PROC_THREAD_ATTRIBUTE_HANDLE_LIST): with plain
 // bInheritHandles it would get every inheritable handle we hold, such as our own redirected stdout, so a
 // detached server kept a CI step's output pipe open, or another thread's pipe ends, so that pipe never closed.
-bool create(const std::vector<std::string>& args, const fs::path& cwd, const Env& env, HANDLE in, HANDLE out, HANDLE err,
-            DWORD flags, bool in_job, Child& child) {
+bool create(const std::vector<std::string>& args, const fs::path& cwd, const Env& env, HANDLE in, HANDLE out,
+            HANDLE err, DWORD flags, bool in_job, Child& child) {
   const std::wstring dir = cwd.empty() ? std::wstring{} : cwd.wstring();
   std::wstring line = command_line(with_cmd_for_scripts(args));
   const std::wstring block = environment_block(env);
 
   std::vector<HANDLE> inherit;  // each once: the list refuses duplicates (out and err are often the same)
   for (HANDLE h : {in, out, err})
-    if (h && h != INVALID_HANDLE_VALUE && std::find(inherit.begin(), inherit.end(), h) == inherit.end()) inherit.push_back(h);
+    if (h && h != INVALID_HANDLE_VALUE && std::find(inherit.begin(), inherit.end(), h) == inherit.end())
+      inherit.push_back(h);
   SIZE_T size = 0;
   InitializeProcThreadAttributeList(nullptr, 1, 0, &size);
   std::vector<char> storage(size);
@@ -226,8 +230,8 @@ bool create(const std::vector<std::string>& args, const fs::path& cwd, const Env
     LPPROC_THREAD_ATTRIBUTE_LIST a;
     ~Cleanup() { DeleteProcThreadAttributeList(a); }
   } cleanup{attrs};
-  if (!inherit.empty() &&
-      !UpdateProcThreadAttribute(attrs, 0, PROC_THREAD_ATTRIBUTE_HANDLE_LIST, inherit.data(), inherit.size() * sizeof(HANDLE), nullptr, nullptr))
+  if (!inherit.empty() && !UpdateProcThreadAttribute(attrs, 0, PROC_THREAD_ATTRIBUTE_HANDLE_LIST, inherit.data(),
+                                                     inherit.size() * sizeof(HANDLE), nullptr, nullptr))
     return false;
 
   STARTUPINFOEXW si{};
@@ -240,8 +244,8 @@ bool create(const std::vector<std::string>& args, const fs::path& cwd, const Env
   PROCESS_INFORMATION pi{};
   if (in_job) flags |= CREATE_SUSPENDED;  // joins its job before running a line of code
   if (!CreateProcessW(nullptr, line.data(), nullptr, nullptr, !inherit.empty(),
-                      flags | CREATE_UNICODE_ENVIRONMENT | EXTENDED_STARTUPINFO_PRESENT, const_cast<wchar_t*>(block.c_str()),
-                      dir.empty() ? nullptr : dir.c_str(), &si.StartupInfo, &pi))
+                      flags | CREATE_UNICODE_ENVIRONMENT | EXTENDED_STARTUPINFO_PRESENT,
+                      const_cast<wchar_t*>(block.c_str()), dir.empty() ? nullptr : dir.c_str(), &si.StartupInfo, &pi))
     return false;
   child.process = pi.hProcess;
   child.pid = pi.dwProcessId;
@@ -257,7 +261,8 @@ bool create(const std::vector<std::string>& args, const fs::path& cwd, const Env
 }
 
 // `in`: the write end of a pipe its stdin reads (else its stdin is NUL).
-bool spawn_piped(const std::vector<std::string>& args, const fs::path& cwd, const Env& env, Child& child, HANDLE* in = nullptr) {
+bool spawn_piped(const std::vector<std::string>& args, const fs::path& cwd, const Env& env, Child& child,
+                 HANDLE* in = nullptr) {
   // made not inheritable, then only the child's ends made so: this side's ends are never another child's
   SECURITY_ATTRIBUTES sa{sizeof(sa), nullptr, FALSE};
   HANDLE out_r = nullptr, out_w = nullptr, err_r = nullptr, err_w = nullptr, in_w = nullptr;
@@ -329,7 +334,8 @@ void pump(Child& c, const std::function<bool()>& before, const std::function<voi
         continue;
       }
       DWORD n = 0;
-      if (avail > 0 && ReadFile(h, buf.data(), static_cast<DWORD>(std::min<std::size_t>(avail, buf.size())), &n, nullptr) && n > 0) {
+      if (avail > 0 &&
+          ReadFile(h, buf.data(), static_cast<DWORD>(std::min<std::size_t>(avail, buf.size())), &n, nullptr) && n > 0) {
         on_data(i, {buf.data(), n});
         got = true;
       }
@@ -393,14 +399,18 @@ ProcessResult ProcessRunner::run_sync(const std::vector<std::string>& args, cons
   }
   // its stdin fed beside the pump (a pipe's buffer is small); a child that stops reading ends it (the write fails)
   std::thread feed;
-  if (input) feed = std::thread([&in, &text = *input] {
-    for (std::size_t at = 0; at < text.size();) {
-      DWORD n = 0;
-      if (!WriteFile(in, text.data() + at, static_cast<DWORD>(std::min<std::size_t>(text.size() - at, 1 << 16)), &n, nullptr) || n == 0) break;
-      at += n;
-    }
-    close_handle(in);
-  });
+  if (input)
+    feed = std::thread([&in, &text = *input] {
+      for (std::size_t at = 0; at < text.size();) {
+        DWORD n = 0;
+        if (!WriteFile(in, text.data() + at, static_cast<DWORD>(std::min<std::size_t>(text.size() - at, 1 << 16)), &n,
+                       nullptr) ||
+            n == 0)
+          break;
+        at += n;
+      }
+      close_handle(in);
+    });
   const auto start = std::chrono::steady_clock::now();
   pump(
       child,
@@ -412,7 +422,9 @@ ProcessResult ProcessRunner::run_sync(const std::vector<std::string>& args, cons
         }
         return true;
       },
-      [&](int stream, std::string_view chunk) { (stream == 0 ? result.stdout_text : result.stderr_text).append(chunk); },
+      [&](int stream, std::string_view chunk) {
+        (stream == 0 ? result.stdout_text : result.stderr_text).append(chunk);
+      },
       [&] {
         finished(child, result.exit_code);
         return true;
@@ -440,7 +452,10 @@ int ProcessRunner::run_stream(const std::vector<std::string>& args, const fs::pa
   if (background) {
     for (auto& slot : g_background) {
       HANDLE none = nullptr;
-      if (slot.compare_exchange_strong(none, child.job)) { listed = &slot; break; }
+      if (slot.compare_exchange_strong(none, child.job)) {
+        listed = &slot;
+        break;
+      }
     }
   } else {
     g_active_job.store(child.job);
@@ -500,8 +515,8 @@ int ProcessRunner::run_detached(const std::vector<std::string>& args, const fs::
   if (!log_file.empty()) {
     std::error_code ec;
     fs::create_directories(log_file.parent_path(), ec);
-    out = CreateFileW(log_file.wstring().c_str(), FILE_APPEND_DATA, FILE_SHARE_READ | FILE_SHARE_WRITE, &sa, OPEN_ALWAYS,
-                      FILE_ATTRIBUTE_NORMAL, nullptr);
+    out = CreateFileW(log_file.wstring().c_str(), FILE_APPEND_DATA, FILE_SHARE_READ | FILE_SHARE_WRITE, &sa,
+                      OPEN_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr);
     if (out == INVALID_HANDLE_VALUE) out = nullptr;
   }
   if (!out) out = open_nul(GENERIC_WRITE);
@@ -551,6 +566,8 @@ bool ProcessRunner::kill_pgid(int pgid, int sig, int timeout_ms) {
   return wait_gone(pgid, timeout_ms);
 }
 
-std::string ProcessRunner::read_cmdline(int) { return {}; }  // not available without WMI; callers treat empty as unknown
+std::string ProcessRunner::read_cmdline(int) {
+  return {};
+}  // not available without WMI; callers treat empty as unknown
 
 }  // namespace paperboat::core

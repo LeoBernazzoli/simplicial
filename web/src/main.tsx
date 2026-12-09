@@ -14,5 +14,12 @@ import { settingsIO } from "./hubs.ts";
 document.documentElement.dataset.app = "simplicial";
 // the settings first (theme, size: the first frame has them), and the installed toolkits' parts (the Board draws
 // with what they register, #400), then the app
-void Promise.all([loadSettings(settingsIO), installedParts]).then(([settings]) => createRoot(document.getElementById("root")!).render(
-  <StrictMode><ReactFlowProvider><App settings={settings} /></ReactFlowProvider></StrictMode>));
+void Promise.all([loadSettings(settingsIO), installedParts]).then(([settings]) =>
+  createRoot(document.getElementById("root")!).render(
+    <StrictMode>
+      <ReactFlowProvider>
+        <App settings={settings} />
+      </ReactFlowProvider>
+    </StrictMode>,
+  ),
+);

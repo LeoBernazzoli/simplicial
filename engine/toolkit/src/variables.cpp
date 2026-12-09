@@ -105,11 +105,14 @@ Variables::Variables(const json& list) {
       throw VariableError("", "a variable needs a name");
     const auto name = v["name"].get<std::string>();
     if (!valid_variable_name(name))
-      throw VariableError(name, "\"" + name + "\" can't be a variable's name: use letters, digits and _, not starting with a digit, "
-                                "and not t, pi, e or a function's name");
+      throw VariableError(name,
+                          "\"" + name +
+                              "\" can't be a variable's name: use letters, digits and _, not starting with a digit, "
+                              "and not t, pi, e or a function's name");
     if (defs.contains(name)) throw VariableError(name, "two variables are called " + name);
     const auto type = v.value("type", std::string{});
-    if (!kTypes.contains(type)) throw VariableError(name, name + ": type must be number, boolean, enum, text, file or matrix");
+    if (!kTypes.contains(type))
+      throw VariableError(name, name + ": type must be number, boolean, enum, text, file or matrix");
     const bool has_value = v.contains("value"), has_expr = v.contains("expr");
     if (has_value == has_expr) throw VariableError(name, name + ": give it a value or a formula (expr), not both");
     Var var{.type = type, .value = nullptr, .options = {}, .unit = v.value("unit", std::string{})};
@@ -162,7 +165,8 @@ Variables::Variables(const json& list) {
       auto it = vars_.find(used);
       if (it == vars_.end()) continue;  // evaluate() names the unknown one
       if (it->second.type != "number" && it->second.type != "boolean")
-        throw VariableError(name, name + "'s formula uses " + used + ", a " + it->second.type + ": formulas take numbers and booleans");
+        throw VariableError(
+            name, name + "'s formula uses " + used + ", a " + it->second.type + ": formulas take numbers and booleans");
       if (formulas.contains(used)) self(self, used);
     }
     const double x = evaluate(text, name);
@@ -181,9 +185,11 @@ Variables::Variables(const json& list) {
     const double x = var.value.get<double>();
     const json& d = defs.at(name);
     if (d.contains("min") && x < d["min"].get<double>())
-      throw VariableError(name, name + " is " + number_text(x) + ", below its minimum " + number_text(d["min"].get<double>()));
+      throw VariableError(
+          name, name + " is " + number_text(x) + ", below its minimum " + number_text(d["min"].get<double>()));
     if (d.contains("max") && x > d["max"].get<double>())
-      throw VariableError(name, name + " is " + number_text(x) + ", above its maximum " + number_text(d["max"].get<double>()));
+      throw VariableError(
+          name, name + " is " + number_text(x) + ", above its maximum " + number_text(d["max"].get<double>()));
     if (d.value("whole", false) && x != std::round(x))
       throw VariableError(name, name + " is " + number_text(x) + ", not a whole number");
   }
@@ -202,12 +208,13 @@ double Variables::evaluate(const std::string& text, std::string_view where) cons
   for (const auto& used : names_in(text)) {
     if (vars_.contains(used)) continue;
     const std::string near = nearest(used, vars_);
-    throw VariableError(std::string(where), std::string(where) + ": unknown variable \"" + used + "\"" + (near.empty() ? "" : " (" + near + "?)") +
-                                                " in " + text);
+    throw VariableError(std::string(where), std::string(where) + ": unknown variable \"" + used + "\"" +
+                                                (near.empty() ? "" : " (" + near + "?)") + " in " + text);
   }
   try {
     const double x = Expression(text, names)(values);
-    if (!std::isfinite(x)) throw VariableError(std::string(where), std::string(where) + ": " + text + " is not a finite number");
+    if (!std::isfinite(x))
+      throw VariableError(std::string(where), std::string(where) + ": " + text + " is not a finite number");
     return x;
   } catch (const ExpressionError& err) {
     throw VariableError(std::string(where), std::string(where) + ": " + text + ": " + err.what());
@@ -228,10 +235,12 @@ std::string Variables::type_of(std::string_view name) const {
 json Variables::value_for(const json& given, const ParamDef& def, std::string_view where) const {
   if (!is_reference(given)) return given;
   const std::string at = std::string(where) + "." + def.id;
-  if (given.size() != 1) throw VariableError(std::string(where), at + ": a reference is {\"var\": name} or {\"expr\": formula}");
+  if (given.size() != 1)
+    throw VariableError(std::string(where), at + ": a reference is {\"var\": name} or {\"expr\": formula}");
   if (given.contains("expr")) {
     if (def.type != "number" && def.type != "boolean")
-      throw VariableError(std::string(where), at + " is " + def.type + ": only number and boolean params take a formula");
+      throw VariableError(std::string(where),
+                          at + " is " + def.type + ": only number and boolean params take a formula");
     if (!given["expr"].is_string()) throw VariableError(std::string(where), at + ": a formula (expr) is text");
     const double x = evaluate(given["expr"].get<std::string>(), at);
     return def.type == "boolean" ? json(x != 0) : json(x);
@@ -241,7 +250,8 @@ json Variables::value_for(const json& given, const ParamDef& def, std::string_vi
   auto it = vars_.find(name);
   if (it == vars_.end()) {
     const std::string near = nearest(name, vars_);
-    throw VariableError(std::string(where), at + ": unknown variable \"" + name + "\"" + (near.empty() ? "" : " (" + near + "?)"));
+    throw VariableError(std::string(where),
+                        at + ": unknown variable \"" + name + "\"" + (near.empty() ? "" : " (" + near + "?)"));
   }
   const Var& var = it->second;
   const bool fits = def.type == "number"    ? var.type == "number"
@@ -257,7 +267,8 @@ json Variables::value_for(const json& given, const ParamDef& def, std::string_vi
   if (def.type == "enum" && def.option(var.value.get<std::string>()) < 0) {
     std::string known;
     for (const auto& o : def.options) known += (known.empty() ? "" : ", ") + o;
-    throw VariableError(std::string(where), at + ": " + name + " is \"" + var.value.get<std::string>() + "\", not one of: " + known);
+    throw VariableError(std::string(where),
+                        at + ": " + name + " is \"" + var.value.get<std::string>() + "\", not one of: " + known);
   }
   return var.value;
 }
@@ -273,7 +284,8 @@ json resolve_graph(const json& graph, const Catalog& catalog, const Variables& v
     for (auto& [param, value] : n["params"].items()) {
       if (!is_reference(value)) continue;
       auto def = std::ranges::find(entry->def.params, param, &ParamDef::id);
-      if (def == entry->def.params.end()) throw VariableError(id, id + " (" + entry->def.type + ") has no param \"" + param + "\"");
+      if (def == entry->def.params.end())
+        throw VariableError(id, id + " (" + entry->def.type + ") has no param \"" + param + "\"");
       value = vars.value_for(value, *def, id);
     }
   }
@@ -291,7 +303,8 @@ json resolve_station(const json& station, const Catalog& catalog, const Variable
     for (auto& [prop, value] : o["props"].items()) {
       if (!is_reference(value)) continue;
       auto def = std::ranges::find(entry->def.props, prop, &ParamDef::id);
-      if (def == entry->def.props.end()) throw VariableError(id, id + " (" + entry->def.type + ") has no property \"" + prop + "\"");
+      if (def == entry->def.props.end())
+        throw VariableError(id, id + " (" + entry->def.type + ") has no property \"" + prop + "\"");
       value = vars.value_for(value, *def, id);
     }
   }
@@ -305,7 +318,8 @@ json with_live(const json& own, const json& live) {
   for (const auto& v : out)
     if (v.is_object() && v.contains("name") && v["name"].is_string()) taken.insert(v["name"].get<std::string>());
   for (const auto& v : live) {
-    if (!v.is_object() || !v.contains("value") || !v.contains("name") || !v["name"].is_string() || !v.contains("type")) continue;
+    if (!v.is_object() || !v.contains("value") || !v.contains("name") || !v["name"].is_string() || !v.contains("type"))
+      continue;
     const auto name = v["name"].get<std::string>();
     if (taken.contains(name) || !valid_variable_name(name)) continue;
     taken.insert(name);

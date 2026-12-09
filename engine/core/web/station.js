@@ -60,7 +60,10 @@
     window.parent.postMessage({ paperboat: 0, message }, "*");
   }
 
-  for (const [type, down] of [["keydown", true], ["keyup", false]]) {
+  for (const [type, down] of [
+    ["keydown", true],
+    ["keyup", false],
+  ]) {
     window.addEventListener(type, (event) => {
       if (event.repeat) return;
       send({ type: "input", key: event.code, down });

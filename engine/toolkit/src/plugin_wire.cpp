@@ -210,7 +210,8 @@ PortDef port_from(const json& j) {
   p.broadcast = j.at("broadcast").get<bool>();
   p.matrix = j.at("matrix").get<bool>();
   if (!j.at("dimension").is_null()) p.dimension = j.at("dimension").get<std::size_t>();
-  for (const auto& c : j.at("components")) p.components.push_back({c.at("id").get<std::string>(), c.at("unit").get<std::string>()});
+  for (const auto& c : j.at("components"))
+    p.components.push_back({c.at("id").get<std::string>(), c.at("unit").get<std::string>()});
   return p;
 }
 
@@ -227,8 +228,8 @@ std::vector<PortDef> ports_from(const json& j) {
 }
 
 json param_json(const ParamDef& p) {
-  return {{"id", p.id},           {"type", p.type},       {"default", p.default_value},
-          {"text", p.default_text}, {"options", p.options}, {"unit", p.unit}};
+  return {{"id", p.id},           {"type", p.type}, {"default", p.default_value}, {"text", p.default_text},
+          {"options", p.options}, {"unit", p.unit}};
 }
 
 ParamDef param_from(const json& j) {
@@ -254,7 +255,8 @@ json def_json(const BlockDef& d) {
   json params = json::array();
   for (const auto& p : d.params) params.push_back(param_json(p));
   json forms = json::array();
-  for (const auto& f : d.forms) forms.push_back({{"name", f.name}, {"inputs", ports_json(f.inputs)}, {"outputs", ports_json(f.outputs)}});
+  for (const auto& f : d.forms)
+    forms.push_back({{"name", f.name}, {"inputs", ports_json(f.inputs)}, {"outputs", ports_json(f.outputs)}});
   json view = {{"glyph", d.view.glyph}, {"value", d.view.value}, {"icon", d.view.icon}};
   view["compact"] = d.view.compact ? json(*d.view.compact) : json(nullptr);
   json j = {{"type", d.type},
@@ -292,7 +294,8 @@ BlockDef def_from_json(const json& j) {
   d.instrument = j.at("instrument").get<std::string>();
   d.whole_vector = j.at("whole_vector").get<bool>();
   d.sample_per_input = j.at("sample_per_input").get<bool>();
-  for (const auto& f : j.at("forms")) d.forms.push_back({f.at("name").get<std::string>(), ports_from(f.at("inputs")), ports_from(f.at("outputs"))});
+  for (const auto& f : j.at("forms"))
+    d.forms.push_back({f.at("name").get<std::string>(), ports_from(f.at("inputs")), ports_from(f.at("outputs"))});
   d.ports_from = j.at("ports_from").get<std::string>();
   d.inputs_from = j.at("inputs_from").get<std::string>();
   d.outputs_from = j.at("outputs_from").get<std::string>();
@@ -320,7 +323,9 @@ json template_json(const Template& t) {
           {"extendable", t.extendable},
           {"abstract", t.abstract},
           {"checks", static_cast<bool>(t.check)},
-          {"makes", t.make ? "block" : t.make_step ? "step" : ""}};
+          {"makes", t.make        ? "block"
+                    : t.make_step ? "step"
+                                  : ""}};
 }
 
 Template template_from_json(const json& j) {

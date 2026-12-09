@@ -58,8 +58,10 @@ class CannedPage final : public core::Page {
   const core::PageInfo& info() const override { return info_; }
   core::PageHello hello() override {
     asked_.add("hello");
-    return {.station_view = {{"view", "scene"}}, .flows = json::array({"signal"}),
-            .catalog = {{"type", "catalog"}, {"blocks", json::array()}}, .graph = {{"nodes", json::array()}, {"edges", json::array()}}};
+    return {.station_view = {{"view", "scene"}},
+            .flows = json::array({"signal"}),
+            .catalog = {{"type", "catalog"}, {"blocks", json::array()}},
+            .graph = {{"nodes", json::array()}, {"edges", json::array()}}};
   }
   std::vector<json> show(const json& station, const json& variables, bool report) override {
     asked_.add("show");
@@ -80,11 +82,15 @@ class CannedPage final : public core::Page {
   }
   core::FlowStart flow_start(const json& psf) override {
     asked_.add("flow_start");
-    return {.graph = {{"nodes", json::array()}}, .station = info_.station, .variables = info_.variables,
-            .run = psf.is_object() ? psf.value("run", json()) : json(), .misfits = {"objects.x: no object x"}};
+    return {.graph = {{"nodes", json::array()}},
+            .station = info_.station,
+            .variables = info_.variables,
+            .run = psf.is_object() ? psf.value("run", json()) : json(),
+            .misfits = {"objects.x: no object x"}};
   }
-  std::string run(const std::string& id, const json&, const json&, const json&, const json& settings, const core::Emit& emit,
-                  const core::Records&, const core::LiveRun& live, const std::stop_token&) override {
+  std::string run(const std::string& id, const json&, const json&, const json&, const json& settings,
+                  const core::Emit& emit, const core::Records&, const core::LiveRun& live,
+                  const std::stop_token&) override {
     {
       std::lock_guard lock(asked_.mutex);
       asked_.last_run_settings = settings;
@@ -105,7 +111,8 @@ class CannedPage final : public core::Page {
 
 }  // namespace
 
-TEST_CASE("a session over another page: the handshake, a station's show, analyses and runs come from the page (paperboat#301)") {
+TEST_CASE(
+    "a session over another page: the handshake, a station's show, analyses and runs come from the page (paperboat#301)") {
   Asked asked;
   std::vector<json> sent;
   std::mutex mutex;
@@ -132,10 +139,13 @@ TEST_CASE("a session over another page: the handshake, a station's show, analyse
   CHECK(of_type("graph.load").size() == 1);
 
   // variables.set: the page shows them; one it refuses comes back as the error the Variables card shows
-  session.on_message(json({{"type", "variables.set"}, {"variables", {{{"name", "level"}, {"type", "number"}, {"value", "bad"}}}}}).dump());
+  session.on_message(
+      json({{"type", "variables.set"}, {"variables", {{{"name", "level"}, {"type", "number"}, {"value", "bad"}}}}})
+          .dump());
   CHECK(of_type("variables.values").back()["error"] == "level: not a number");
   CHECK(of_type("variables.values").back()["at"] == "level");
-  CHECK_THAT(of_type("log").back()["text"].get<std::string>(), ContainsSubstring("invalid variables: level: not a number"));
+  CHECK_THAT(of_type("log").back()["text"].get<std::string>(),
+             ContainsSubstring("invalid variables: level: not a number"));
   CHECK(of_type("log").back()["msg"] == "simplicial.msg.invalid-variables");  // its entry in the catalogue
 
   // analysis.request: the page's answer
@@ -144,7 +154,8 @@ TEST_CASE("a session over another page: the handshake, a station's show, analyse
 
   // graph.run: on the page, live (paced), with the keys held down
   session.on_message(json({{"type", "input"}, {"key", "KeyW"}, {"down", true}}).dump());
-  session.on_message(json({{"type", "graph.run"}, {"graph", {{"nodes", json::array()}}}, {"settings", {{"duration", 2}}}}).dump());
+  session.on_message(
+      json({{"type", "graph.run"}, {"graph", {{"nodes", json::array()}}}, {"settings", {{"duration", 2}}}}).dump());
   {
     std::unique_lock lock(mutex);
     REQUIRE(got.wait_for(lock, std::chrono::seconds(10), [&] {
@@ -159,7 +170,8 @@ TEST_CASE("a session over another page: the handshake, a station's show, analyse
   CHECK(asked.keys_seen == std::vector<std::string>{"KeyW"});
 }
 
-TEST_CASE("a headless --run on another page: its flow file's start, never paced, --duration under the file's own (paperboat#301)") {
+TEST_CASE(
+    "a headless --run on another page: its flow file's start, never paced, --duration under the file's own (paperboat#301)") {
   Asked asked;
   CannedPage page(asked);
   std::ostringstream out;
@@ -172,14 +184,16 @@ TEST_CASE("a headless --run on another page: its flow file's start, never paced,
   CHECK_THROWS_WITH(core::run_starter(page, out, {{"nope", "1"}}), ContainsSubstring("no such variable"));
 }
 
-TEST_CASE("a station host's main over its pages: the station's command line, PAPERBOAT_RUN, --psf and --catalog (paperboat#301)") {
+TEST_CASE(
+    "a station host's main over its pages: the station's command line, PAPERBOAT_RUN, --psf and --catalog (paperboat#301)") {
   Asked asked;
   std::vector<core::PageStart> starts;
   const core::PageMaker pages = [&](const core::PageStart& start) {
     starts.push_back(start);
     return std::make_unique<CannedPage>(asked);
   };
-  const auto dir = std::filesystem::temp_directory_path() / ("pb-page-main-" + std::to_string(reinterpret_cast<std::uintptr_t>(&asked)));
+  const auto dir = std::filesystem::temp_directory_path() /
+                   ("pb-page-main-" + std::to_string(reinterpret_cast<std::uintptr_t>(&asked)));
   std::filesystem::create_directories(dir);
   const auto psf = dir / "lift.paperboat.psf";
   std::ofstream(psf) << R"({"paperboat": 1, "run": {"duration": 4}})";
@@ -213,15 +227,19 @@ TEST_CASE("a station host's main over its pages: the station's command line, PAP
   CHECK(starts.empty());
   ::unsetenv("PAPERBOAT_RUN");
   CHECK(call({"station", "--psf", (dir / "missing.psf").string()}).first == 1);
-  const core::PageMaker refusing = [](const core::PageStart&) -> std::unique_ptr<core::Page> { throw std::runtime_error("no module"); };
+  const core::PageMaker refusing = [](const core::PageStart&) -> std::unique_ptr<core::Page> {
+    throw std::runtime_error("no module");
+  };
   std::vector<std::string> args = {"station", "--catalog"};
   std::vector<char*> argv = {args[0].data(), args[1].data()};
   CHECK(core::main(refusing, 2, argv.data(), 0) == 1);
   std::filesystem::remove_all(dir);
 }
 
-TEST_CASE("station.restart on a station host's page only relaunches: its station's CMakeLists.txt isn't built (paperboat#301)") {
-  const auto dir = std::filesystem::temp_directory_path() / ("pb-page-restart-" + std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
+TEST_CASE(
+    "station.restart on a station host's page only relaunches: its station's CMakeLists.txt isn't built (paperboat#301)") {
+  const auto dir = std::filesystem::temp_directory_path() /
+                   ("pb-page-restart-" + std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
   std::filesystem::remove_all(dir);
   std::filesystem::create_directories(dir);
   std::ofstream(dir / "CMakeLists.txt") << "project(never_built)\n";

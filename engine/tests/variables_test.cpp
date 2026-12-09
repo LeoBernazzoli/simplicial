@@ -70,17 +70,23 @@ TEST_CASE("a variable list that doesn't hold says why, in words") {
   CHECK_THAT(fails({number("t", 1)}), ContainsSubstring("can't be a variable's name"));
   CHECK_THAT(fails({number("a", 1), number("a", 2)}), ContainsSubstring("two variables are called a"));
   CHECK_THAT(fails({{{"name", "a"}, {"type", "colour"}, {"value", 1}}}), ContainsSubstring("type must be"));
-  CHECK_THAT(fails({{{"name", "a"}, {"type", "number"}, {"value", "1"}}}), ContainsSubstring("a is a number, but its value is text"));
+  CHECK_THAT(fails({{{"name", "a"}, {"type", "number"}, {"value", "1"}}}),
+             ContainsSubstring("a is a number, but its value is text"));
   CHECK_THAT(fails({{{"name", "a"}, {"type", "number"}}}), ContainsSubstring("a value or a formula"));
-  CHECK_THAT(fails({{{"name", "m"}, {"type", "enum"}, {"value", "x"}, {"options", {"pid"}}}}), ContainsSubstring("not one of its options"));
+  CHECK_THAT(fails({{{"name", "m"}, {"type", "enum"}, {"value", "x"}, {"options", {"pid"}}}}),
+             ContainsSubstring("not one of its options"));
   CHECK_THAT(fails({formula("a", "b + 1"), formula("b", "a * 2")}), ContainsSubstring("variables loop: a → b → a"));
-  CHECK_THAT(fails({number("kp_x", 1), formula("kd", "2 * kpx")}), ContainsSubstring("unknown variable \"kpx\" (kp_x?)"));
+  CHECK_THAT(fails({number("kp_x", 1), formula("kd", "2 * kpx")}),
+             ContainsSubstring("unknown variable \"kpx\" (kp_x?)"));
   CHECK_THAT(fails({formula("kd", "2 *")}), ContainsSubstring("kd: 2 *"));
   CHECK_THAT(fails({{{"name", "m"}, {"type", "enum"}, {"value", "a"}, {"options", {"a"}}}, formula("x", "m + 1")}),
              ContainsSubstring("formulas take numbers and booleans"));
-  CHECK_THAT(fails({{{"name", "s"}, {"type", "text"}, {"expr", "1"}}}), ContainsSubstring("only a number or a boolean can be a formula"));
-  CHECK_THAT(fails({{{"name", "A"}, {"type", "matrix"}, {"value", "1 2; 3"}}}), ContainsSubstring("row 1 has 1 columns, expected 2"));
-  CHECK_THAT(fails({{{"name", "A"}, {"type", "matrix"}, {"value", "1 x"}}}), ContainsSubstring("\"x\" is not a finite number"));
+  CHECK_THAT(fails({{{"name", "s"}, {"type", "text"}, {"expr", "1"}}}),
+             ContainsSubstring("only a number or a boolean can be a formula"));
+  CHECK_THAT(fails({{{"name", "A"}, {"type", "matrix"}, {"value", "1 2; 3"}}}),
+             ContainsSubstring("row 1 has 1 columns, expected 2"));
+  CHECK_THAT(fails({{{"name", "A"}, {"type", "matrix"}, {"value", "1 x"}}}),
+             ContainsSubstring("\"x\" is not a finite number"));
   CHECK_THAT(fails({number("len", 5, {{"max", 3}})}), ContainsSubstring("len is 5, above its maximum 3"));
   CHECK_THAT(fails({number("n", 2.5, {{"whole", true}})}), ContainsSubstring("not a whole number"));
   CHECK(fails({number("len", 1), formula("short", "len - 2")}) == "(no error)");  // no range: anything goes
@@ -89,11 +95,13 @@ TEST_CASE("a variable list that doesn't hold says why, in words") {
 }
 
 TEST_CASE("a param refers to a variable, or holds a formula; checked against the param") {
-  const tk::Variables vars(json::array({number("kp", 40), {{"name", "on"}, {"type", "boolean"}, {"value", true}},
-                                        {{"name", "op"}, {"type", "enum"}, {"value", "<"}, {"options", {">", "<", "=="}}},
-                                        {{"name", "eq"}, {"type", "enum"}, {"value", "=="}, {"options", {">", "<", "=="}}},
-                                        {{"name", "label"}, {"type", "text"}, {"value", "θ"}},
-                                        {{"name", "A"}, {"type", "matrix"}, {"value", "1 2; 3 4"}}}));
+  const tk::Variables vars(
+      json::array({number("kp", 40),
+                   {{"name", "on"}, {"type", "boolean"}, {"value", true}},
+                   {{"name", "op"}, {"type", "enum"}, {"value", "<"}, {"options", {">", "<", "=="}}},
+                   {{"name", "eq"}, {"type", "enum"}, {"value", "=="}, {"options", {">", "<", "=="}}},
+                   {{"name", "label"}, {"type", "text"}, {"value", "θ"}},
+                   {{"name", "A"}, {"type", "matrix"}, {"value", "1 2; 3 4"}}}));
   CHECK(vars.value_for(3.5, kNumber, "pid") == 3.5);  // a literal stays
   CHECK(vars.value_for({{"var", "kp"}}, kNumber, "pid") == 40.0);
   CHECK(vars.value_for({{"expr", "kp / 4"}}, kNumber, "pid") == 10.0);
@@ -149,7 +157,8 @@ edges = []
   CHECK(list[0]["type"] == "number");
   CHECK(list[1]["type"] == "number");  // a formula is a number
   CHECK(list[2]["type"] == "boolean");
-  CHECK((list[2]["exposed"] == true && list[2]["dock"] == true && list[2]["tunable"] == true));  // for the UI; the descriptor keeps them
+  CHECK((list[2]["exposed"] == true && list[2]["dock"] == true &&
+         list[2]["tunable"] == true));  // for the UI; the descriptor keeps them
   const json graph = tk::resolve_graph(json::parse(catalog.graph), catalog, tk::Variables(list));
   CHECK(graph["nodes"][0]["params"]["k"] == 4.0);
 
@@ -165,18 +174,20 @@ edges = []
              ContainsSubstring("variables[0]"));
   CHECK_THAT(bad("domain = \"v\"\nimport = [\"math\"]\n[[variables]]\nname = \"a\"\nexpr = \"b\"\n"),
              ContainsSubstring("variables: a: unknown variable \"b\""));
-  CHECK_THAT(bad("domain = \"v\"\nimport = [\"math\"]\n[graph]\nnodes = [{ id = \"g\", type = \"gain\", params = { k = { var = \"nope\" } } }]\nedges = []\n"),
-             ContainsSubstring("starter: g.k: unknown variable \"nope\""));
+  CHECK_THAT(
+      bad("domain = \"v\"\nimport = [\"math\"]\n[graph]\nnodes = [{ id = \"g\", type = \"gain\", params = { k = { var = \"nope\" } } }]\nedges = []\n"),
+      ContainsSubstring("starter: g.k: unknown variable \"nope\""));
 }
 
 TEST_CASE("live variables (Julix) fill in under the flow's own, Simulink's base workspace under the model's") {
   const json own = json::array({{{"name", "k"}, {"type", "number"}, {"value", 2}}});
-  const json live = json::array({{{"name", "k"}, {"type", "number"}, {"value", 99}},                            // the flow's k wins
-                                 {{"name", "m"}, {"type", "number"}, {"value", 1.5}, {"group", "Julix"}},      // fills in
-                                 {{"name", "A"}, {"type", "matrix"}, {"value", "1 2; 3 4"}},
-                                 {{"name", "big"}, {"type", "matrix"}, {"note", "too large to share live"}},  // no value
-                                 {{"name", "θ"}, {"type", "number"}, {"value", 1}},                           // not a variable's name
-                                 {{"name", "pi"}, {"type", "number"}, {"value", 3}}});
+  const json live =
+      json::array({{{"name", "k"}, {"type", "number"}, {"value", 99}},  // the flow's k wins
+                   {{"name", "m"}, {"type", "number"}, {"value", 1.5}, {"group", "Julix"}},  // fills in
+                   {{"name", "A"}, {"type", "matrix"}, {"value", "1 2; 3 4"}},
+                   {{"name", "big"}, {"type", "matrix"}, {"note", "too large to share live"}},  // no value
+                   {{"name", "θ"}, {"type", "number"}, {"value", 1}},  // not a variable's name
+                   {{"name", "pi"}, {"type", "number"}, {"value", 3}}});
   const json all = tk::with_live(own, live);
   REQUIRE(all.size() == 3);
   CHECK(all[0] == own[0]);

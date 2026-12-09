@@ -40,11 +40,10 @@ class Repeat final : public Step {
 }  // namespace
 
 void add_repeat(Registry& registry) {
-  registry.add(make_step_template("repeat", "Repeat", {step_port("in")},
-                                  {step_port("loop"), step_port("done"), {"count"}},
-                                   {{"times", 3.0}}, [](const Values& p, const Config&) {
-                                     return std::make_unique<Repeat>(get_or(p, "times"));
-                                   }, "Leaves by loop a number of times, then by done; count is the lap."));
+  registry.add(make_step_template(
+      "repeat", "Repeat", {step_port("in")}, {step_port("loop"), step_port("done"), {"count"}}, {{"times", 3.0}},
+      [](const Values& p, const Config&) { return std::make_unique<Repeat>(get_or(p, "times")); },
+      "Leaves by loop a number of times, then by done; count is the lap."));
 }
 
 }  // namespace paperboat::toolkit::step

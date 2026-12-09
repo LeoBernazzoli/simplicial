@@ -15,7 +15,9 @@ export function useLitWires(edges: Wire[]) {
     if (handle) {
       const n = handle.getAttribute("data-nodeid");
       const h = handle.getAttribute("data-handleid");
-      ids = edges.filter((w) => (w.source === n && w.sourceHandle === h) || (w.target === n && w.targetHandle === h)).map((w) => w.id);
+      ids = edges
+        .filter((w) => (w.source === n && w.sourceHandle === h) || (w.target === n && w.targetHandle === h))
+        .map((w) => w.id);
     } else if (wire) ids = [wire.getAttribute("data-id") ?? ""];
     else if (node) {
       const n = node.getAttribute("data-id");

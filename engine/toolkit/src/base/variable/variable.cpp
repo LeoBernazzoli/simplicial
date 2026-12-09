@@ -16,7 +16,9 @@ class VariableValue final : public Block {
   explicit VariableValue(std::string name) : name_(std::move(name)) {}
   Values step(const Context& ctx, const Values&) override {
     const Value* v = ctx.variable(name_);
-    if (!v) throw std::runtime_error(name_.empty() ? "pick a variable: its name is empty" : "no variable called \"" + name_ + "\"");
+    if (!v)
+      throw std::runtime_error(name_.empty() ? "pick a variable: its name is empty"
+                                             : "no variable called \"" + name_ + "\"");
     return {{"y", *v}};
   }
 
@@ -27,13 +29,13 @@ class VariableValue final : public Block {
 }  // namespace
 
 void add_variable(Registry& registry) {
-  auto t = make_template(
-      "base", "variable", "Variable", {}, {"y"}, {{.id = "name", .type = "variable"}},
-      [](const Values&, const Config& text) {
-        const auto it = text.find("name");
-        return std::make_unique<VariableValue>(it == text.end() ? "" : it->second);
-      },
-      "A variable's value: constant for the run, or live if the variable is tunable.", {.compact = true, .glyph = "const", .value = "{name}", .icon = constant_icon()});
+  auto t = make_template("base", "variable", "Variable", {}, {"y"}, {{.id = "name", .type = "variable"}},
+                         [](const Values&, const Config& text) {
+                           const auto it = text.find("name");
+                           return std::make_unique<VariableValue>(it == text.end() ? "" : it->second);
+                         },
+                         "A variable's value: constant for the run, or live if the variable is tunable.",
+                         {.compact = true, .glyph = "const", .value = "{name}", .icon = constant_icon()});
   // Reads a variable through Context::variable, which the run records: a run-once reuses it
   // while that variable holds the same value.
   t.def.cacheable = true;

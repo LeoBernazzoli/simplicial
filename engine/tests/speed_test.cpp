@@ -68,8 +68,9 @@ Paced paced_run(core::RunSettings settings, std::function<std::optional<double>(
   Paced out;
   const auto start = Clock::now();
   const core::SpeedNow speed = [&] { return ask(since(start), out); };
-  out.status = core::run("r", json::parse(rig::catalog().graph), json::parse(rig::catalog().station), station,
-                         [&](const json& m) { out.messages.push_back(m); }, nullptr, {}, nullptr, nullptr, nullptr, speed);
+  out.status = core::run(
+      "r", json::parse(rig::catalog().graph), json::parse(rig::catalog().station), station,
+      [&](const json& m) { out.messages.push_back(m); }, nullptr, {}, nullptr, nullptr, nullptr, speed);
   out.wall = since(start);
   return out;
 }
@@ -121,17 +122,18 @@ TEST_CASE("run.speed: max finishes at once; back from max the pace starts where 
     // have slept until t / 1 from the start (20 s) before the run moved again.
     std::optional<double> slowed_at;
     bool done_asking = false;
-    const auto run = paced_run({.dt = 0.01, .duration = 100, .speed = 0}, [&](double wall, const Paced& sofar) -> std::optional<double> {
-      if (done_asking) return std::nullopt;
-      if (!slowed_at) {
-        if (sofar.last_fraction() < 0.2) return std::nullopt;
-        slowed_at = wall;
-        return 1.0;
-      }
-      if (wall - *slowed_at < 0.3) return std::nullopt;
-      done_asking = true;
-      return 0.0;
-    });
+    const auto run = paced_run({.dt = 0.01, .duration = 100, .speed = 0},
+                               [&](double wall, const Paced& sofar) -> std::optional<double> {
+                                 if (done_asking) return std::nullopt;
+                                 if (!slowed_at) {
+                                   if (sofar.last_fraction() < 0.2) return std::nullopt;
+                                   slowed_at = wall;
+                                   return 1.0;
+                                 }
+                                 if (wall - *slowed_at < 0.3) return std::nullopt;
+                                 done_asking = true;
+                                 return 0.0;
+                               });
     CHECK(run.status == "done");
     REQUIRE(run.of("run.speed").size() == 2);
     const double paced = run.t_at_speed(1, 100) - run.t_at_speed(0, 100);
@@ -143,9 +145,8 @@ TEST_CASE("run.speed: max finishes at once; back from max the pace starts where 
 }
 
 TEST_CASE("run.speed: the session refuses what isn't a speed, ignores one between runs, hands the rest to the run") {
-  static const core::Station station{.engine = "test",
-                                     .catalog = &rig::catalog(),
-                                     .run = {.dt = 0.01, .duration = 10, .real_time = true, .speed = 1}};
+  static const core::Station station{
+      .engine = "test", .catalog = &rig::catalog(), .run = {.dt = 0.01, .duration = 10, .real_time = true, .speed = 1}};
   std::vector<json> sent;
   std::mutex mutex;
   auto count = [&] {
@@ -192,7 +193,8 @@ TEST_CASE("run.speed: the session refuses what isn't a speed, ignores one betwee
   CHECK(refusal["level"] == "error");
   std::this_thread::sleep_for(std::chrono::milliseconds(100));
   session.on_message(R"({"type": "run.speed", "speed": 0})");  // max: the 10 s run ends early
-  for (int i = 0; i < 500 && last()["type"] != "run.finished"; ++i) std::this_thread::sleep_for(std::chrono::milliseconds(10));
+  for (int i = 0; i < 500 && last()["type"] != "run.finished"; ++i)
+    std::this_thread::sleep_for(std::chrono::milliseconds(10));
   REQUIRE(last()["type"] == "run.finished");
   CHECK(last()["status"] == "done");
   CHECK(since(start) < 4);

@@ -22,19 +22,17 @@ extern "C" void paperboat_plugin_register(tk::Registry& registry);
 
 #if defined(__wasm__) && !defined(PB_PLUGIN_TEST_HOST)
 extern "C" {
-__attribute__((import_module("paperboat_plugin"), import_name("log"))) void pb_host_log(const char* level, size_t level_size,
-                                                                                       const char* text, size_t text_size);
+__attribute__((import_module("paperboat_plugin"), import_name("log"))) void pb_host_log(const char* level,
+                                                                                        size_t level_size,
+                                                                                        const char* text,
+                                                                                        size_t text_size);
 __attribute__((import_module("paperboat_plugin"), import_name("progress"))) void pb_host_progress(double fraction);
-__attribute__((import_module("paperboat_plugin"), import_name("metric"))) void pb_host_metric(const char* series, size_t series_size,
-                                                                                             int32_t has_x, double x, double y,
-                                                                                             const char* unit, size_t unit_size);
-__attribute__((import_module("paperboat_plugin"), import_name("monitor_state"))) void pb_host_monitor_state(int32_t state, double value,
-                                                                                                           const char* port,
-                                                                                                           size_t port_size);
-__attribute__((import_module("paperboat_plugin"), import_name("set_variable"))) int32_t pb_host_set_variable(const char* name,
-                                                                                                            size_t name_size,
-                                                                                                            const uint8_t* value,
-                                                                                                            size_t value_size);
+__attribute__((import_module("paperboat_plugin"), import_name("metric"))) void pb_host_metric(
+    const char* series, size_t series_size, int32_t has_x, double x, double y, const char* unit, size_t unit_size);
+__attribute__((import_module("paperboat_plugin"), import_name("monitor_state"))) void pb_host_monitor_state(
+    int32_t state, double value, const char* port, size_t port_size);
+__attribute__((import_module("paperboat_plugin"), import_name("set_variable"))) int32_t
+pb_host_set_variable(const char* name, size_t name_size, const uint8_t* value, size_t value_size);
 }
 #else
 namespace {
@@ -45,7 +43,8 @@ void pb_host_log(const char* level, size_t level_size, const char* text, size_t 
 void pb_host_progress(double fraction) {
   if (g_host.progress) g_host.progress(g_host.user, fraction);
 }
-void pb_host_metric(const char* series, size_t series_size, int32_t has_x, double x, double y, const char* unit, size_t unit_size) {
+void pb_host_metric(const char* series, size_t series_size, int32_t has_x, double x, double y, const char* unit,
+                    size_t unit_size) {
   if (g_host.metric) g_host.metric(g_host.user, series, series_size, has_x, x, y, unit, unit_size);
 }
 void pb_host_monitor_state(int32_t state, double value, const char* port, size_t port_size) {
@@ -109,7 +108,8 @@ struct Ctx {
     pb_host_log(level.data(), level.size(), text.data(), text.size());
   };
   tk::ProgressFn progress = [](std::string_view, double fraction) { pb_host_progress(fraction); };
-  tk::MetricFn metric = [](std::string_view, std::string_view series, std::optional<double> x, double y, std::string_view unit) {
+  tk::MetricFn metric = [](std::string_view, std::string_view series, std::optional<double> x, double y,
+                           std::string_view unit) {
     pb_host_metric(series.data(), series.size(), x ? 1 : 0, x.value_or(0.0), y, unit.data(), unit.size());
   };
   tk::MonitorStateFn monitor = [](std::string_view, tk::MonitorState state, double value, std::string_view port) {
@@ -119,7 +119,9 @@ struct Ctx {
     wire::Writer w;
     w.value(value);
     const std::string& bytes = w.bytes();
-    return pb_host_set_variable(name.data(), name.size(), reinterpret_cast<const uint8_t*>(bytes.data()), bytes.size()) != 0;  // nan-ok: the wire's bytes, passed on
+    // nan-ok: the wire's bytes, passed on
+    return pb_host_set_variable(name.data(), name.size(), reinterpret_cast<const uint8_t*>(bytes.data()),
+                                bytes.size()) != 0;
   };
 };
 
@@ -218,7 +220,8 @@ void block_op(Instance& i, int32_t op, wire::Reader& in, wire::Writer& out) {
     }
     default: break;
   }
-  if (!i.numeric) throw Status{PB_PLUGIN_E_UNSUPPORTED, "op " + std::to_string(op) + " is not a block's"};  // nan-ok: an int
+  // nan-ok: an int
+  if (!i.numeric) throw Status{PB_PLUGIN_E_UNSUPPORTED, "op " + std::to_string(op) + " is not a block's"};
   tk::NumericBlock& n = *i.numeric;
   switch (op) {
     case PB_OP_SET_PORTS: {
@@ -277,7 +280,8 @@ void step_op(tk::Step& s, int32_t op, wire::Reader& in, wire::Writer& out) {
     }
     case PB_OP_STEP_OUTPUTS: out.values(s.outputs()); return;
     case PB_OP_STEP_FLAGS:
-      out.u8(static_cast<uint8_t>((s.may_start() ? 1 : 0) | (s.ends_run() ? 2 : 0) | (s.restarts() ? 4 : 0) | (s.shared() ? 8 : 0)));
+      out.u8(static_cast<uint8_t>((s.may_start() ? 1 : 0) | (s.ends_run() ? 2 : 0) | (s.restarts() ? 4 : 0) |
+                                  (s.shared() ? 8 : 0)));
       return;
     default: throw Status{PB_PLUGIN_E_UNSUPPORTED, "op " + std::to_string(op) + " is not a step's"};  // nan-ok: an int
   }
@@ -291,7 +295,8 @@ uint32_t pb_plugin_abi(void) { return PB_PLUGIN_ABI; }
 void* pb_plugin_alloc(size_t size) { return std::malloc(size ? size : 1); }
 void pb_plugin_free(void* p) { std::free(p); }
 const char* pb_plugin_error(void) { return g_error.c_str(); }
-const uint8_t* pb_plugin_result(void) { return reinterpret_cast<const uint8_t*>(g_result.data()); }  // nan-ok: the wire's bytes, passed on
+// nan-ok: the wire's bytes, passed on
+const uint8_t* pb_plugin_result(void) { return reinterpret_cast<const uint8_t*>(g_result.data()); }
 size_t pb_plugin_result_size(void) { return g_result.size(); }
 
 int32_t pb_plugin_catalog(void) {
@@ -299,9 +304,11 @@ int32_t pb_plugin_catalog(void) {
     const tk::Registry& r = registry();
     for (const auto& package : r.packages()) {
       if (const auto objects = r.objects(package); !objects.empty())
-        throw Status{PB_PLUGIN_E_UNSUPPORTED, "station object " + objects.front()->name + ": plugin ABI 1 carries blocks and steps only"};
+        throw Status{PB_PLUGIN_E_UNSUPPORTED,
+                     "station object " + objects.front()->name + ": plugin ABI 1 carries blocks and steps only"};
       if (const auto analyses = r.analyses(package); !analyses.empty())
-        throw Status{PB_PLUGIN_E_UNSUPPORTED, "analysis " + analyses.front()->name + ": plugin ABI 1 carries blocks and steps only"};
+        throw Status{PB_PLUGIN_E_UNSUPPORTED,
+                     "analysis " + analyses.front()->name + ": plugin ABI 1 carries blocks and steps only"};
       if (const auto connectors = r.connectors(package); !connectors.empty())
         throw Status{PB_PLUGIN_E_UNSUPPORTED, "connector " + package + "/" + connectors.front()->name +
                                                   ": plugin ABI 1 carries blocks and steps only"};
@@ -369,7 +376,8 @@ int32_t pb_plugin_call(int32_t handle, int32_t op, const uint8_t* in, size_t siz
   return guarded([&] {
     g_result.clear();
     const auto it = instances().find(handle);
-    if (it == instances().end()) throw Status{PB_PLUGIN_E_NOT_FOUND, "no instance " + std::to_string(handle)};  // nan-ok: an int
+    // nan-ok: an int
+    if (it == instances().end()) throw Status{PB_PLUGIN_E_NOT_FOUND, "no instance " + std::to_string(handle)};
     wire::Reader r = reader(in, size);
     wire::Writer w;
     try {
@@ -389,7 +397,8 @@ int32_t pb_plugin_call(int32_t handle, int32_t op, const uint8_t* in, size_t siz
 
 int32_t pb_plugin_drop(int32_t handle) {
   return guarded([&] {
-    if (instances().erase(handle) == 0) throw Status{PB_PLUGIN_E_NOT_FOUND, "no instance " + std::to_string(handle)};  // nan-ok: an int
+    // nan-ok: an int
+    if (instances().erase(handle) == 0) throw Status{PB_PLUGIN_E_NOT_FOUND, "no instance " + std::to_string(handle)};
     return PB_PLUGIN_OK;
   });
 }

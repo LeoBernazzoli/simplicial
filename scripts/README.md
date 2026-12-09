@@ -3,6 +3,14 @@
 What CI runs, runnable locally with the same flags. Builds and tests are niced (`nice -n 15`) and use two jobs
 unless `JOBS` says otherwise (CI sets `JOBS=4`). A build goes through ccache when it is installed.
 
+## Checks
+
+Run `npm run check` before every commit: the formatters' check, the linter and the type check, in a few seconds and
+offline once `npm ci` has run. CI's `checks` job runs the same command. `npm run format` rewrites the files it
+complains about (Biome for TypeScript, JavaScript, CSS and JSON; clang-format for C++); `npm run lint:fix` applies
+the linter's safe fixes. `npm run format:check` and `npm run lint` run one half. The rules are in `biome.jsonc`,
+`.clang-format` and `.clang-format-ignore`; lint warnings are the baseline still to fix, and only errors fail.
+
 | script | what | when |
 | --- | --- | --- |
 | `build.sh [<cmake args>]` | configure and build the engine into `engine/build` (`BUILD_DIR`, `BUILD_TYPE`, `TARGET`) | before the tests or the e2e: `scripts/build.sh -DPAPERBOAT_BUILD_TESTS=ON` |
@@ -27,6 +35,8 @@ unless `JOBS` says otherwise (CI sets `JOBS=4`). A build goes through ccache whe
 | `test.sh [<ctest args>]` | the engine's tests (ctest), in a sandbox (`sandbox.sh --`); run directly or by ctest, `paperboat_tests` refuses outside one | after `build.sh -DPAPERBOAT_BUILD_TESTS=ON` |
 | `check_bare_host.sh` | `check` on a bare Fedora host: no websockets or jsonschema, the protocol's conformance, a new C++ station | in `fedora:43` (CI); it fails on a machine with either module |
 | `changed.sh <name>=<paths>...` | whether a group of paths changed since the base (`BASE`), as `<name>=true\|false` | CI's `Changed paths`: what a pull request must run |
+| `check.sh` | the C++ part of `npm run check`: `clang_format.sh --check` | `npm run check`, so CI's `checks` job |
+| `clang_format.sh [--check]` | every tracked C++ file through the pinned clang-format (`node_modules/.bin`, after `npm ci`) with `.clang-format`, skipping `.clang-format-ignore`'s; rewrites them, or with `--check` names those that differ | `npm run format`, `npm run format:check` |
 | `check_workflows.py` | every workflow parses as YAML and has jobs, and every `uses:` is pinned to a commit SHA | CI (Protocol types current); before you push a workflow change |
 | `check_version.py [--tag v<version>] [--self-test]` | one version (#300): the engine's (`engine/CMakeLists.txt`, `project(... VERSION)` and `PAPERBOAT_PRERELEASE`) is `package.json`'s, and a release tag is both | CI (Protocol types current); `release.yml` with the tag; after a version bump |
 | `nan_lint.py [--self-test]` | the NaN rule (#255): the run core (what builds for WebAssembly) never reads a NaN's sign or payload (`signbit`, `copysign`, bit casts, `memcpy`, `std::hash<double>`, printf of a double, `"-nan"`); `// nan-ok: <why>` allows one use | CI (Protocol types current) |

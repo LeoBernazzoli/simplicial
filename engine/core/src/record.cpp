@@ -104,7 +104,8 @@ void RunRecord::add(const json& message) {
   }
   if (!started_) return;  // nothing before the run belongs to it
   // The run clock, as the messages that carry one say it (signals, monitor states).
-  if (const auto t = message.find("t"); t != message.end() && t->is_number()) scene_time_ = std::max(scene_time_, t->get<double>());
+  if (const auto t = message.find("t"); t != message.end() && t->is_number())
+    scene_time_ = std::max(scene_time_, t->get<double>());
   if (type == "signal") {
     signals_.push_back(message);
   } else if (type == "scene") {
@@ -117,7 +118,9 @@ void RunRecord::add(const json& message) {
     }
   } else if (type == "scene.patch") {
     // its own run clock (#289): a flow with no Scope sends no signal to say it
-    if (message.contains("entities")) add_frame(message.contains("t") && message.at("t").is_number() ? message.at("t").get<double>() : scene_time_, message.at("entities"));
+    if (message.contains("entities"))
+      add_frame(message.contains("t") && message.at("t").is_number() ? message.at("t").get<double>() : scene_time_,
+                message.at("entities"));
   } else if (type == "run.finished") {
     status_ = message.value("status", "");
     finished_at_ = now_iso8601();
@@ -158,9 +161,9 @@ void RunRecord::thin() {
   out.push_back(std::move(scene_frames_.front()));
   for (std::size_t i = 1; i < scene_frames_.size(); i += 2) {
     if (i + 1 < scene_frames_.size())
-      out.push_back({{"t", scene_frames_[i + 1].at("t")}, {"entities", merged(scene_frames_[i].at("entities"), scene_frames_[i + 1].at("entities"))}});
-    else
-      out.push_back(std::move(scene_frames_[i]));
+      out.push_back({{"t", scene_frames_[i + 1].at("t")},
+                     {"entities", merged(scene_frames_[i].at("entities"), scene_frames_[i + 1].at("entities"))}});
+    else out.push_back(std::move(scene_frames_[i]));
   }
   scene_frames_ = std::move(out);
   thinned_ *= 2;
@@ -181,7 +184,8 @@ json RunRecord::document() const {
   json station = {{"name", engine_}};
   if (!meta_.station_version.empty()) station["version"] = meta_.station_version;
 
-  json tool_versions = {{"paperboat", meta_.tool_version.empty() ? std::string(PAPERBOAT_VERSION) : meta_.tool_version}};
+  json tool_versions = {
+      {"paperboat", meta_.tool_version.empty() ? std::string(PAPERBOAT_VERSION) : meta_.tool_version}};
   if (!meta_.station_version.empty()) tool_versions["station"] = meta_.station_version;
 
   json doc = {
@@ -196,7 +200,8 @@ json RunRecord::document() const {
   };
   if (!meta_.command.empty()) doc["command"] = meta_.command;
   if (request_.contains("station")) doc["station_objects"] = request_.at("station");
-  if (request_.contains("left_out")) doc["left_out"] = request_.at("left_out");  // a flow file's overrides that didn't fit (#253)
+  if (request_.contains("left_out"))
+    doc["left_out"] = request_.at("left_out");  // a flow file's overrides that didn't fit (#253)
   if (toolkits_.is_array() && !toolkits_.empty()) doc["toolkits"] = toolkits_;
   if (have_scene_) {
     doc["scene"] = {{"base", scene_base_}, {"frames", scene_frames_}};

@@ -18,13 +18,20 @@
     "typecheck": "tsc --noEmit",
     "test": "scripts/sandbox.sh -- nice -n 15 node --test-concurrency=2 --import ./web/scripts/kit.ts --test web/test/*.test.ts engine/toolkit/src/*/*/web/*.test.ts",
     "e2e": "scripts/sandbox.sh -- nice -n 15 node --test --test-concurrency=2 --test-timeout=300000 --test-force-exit web/e2e/*.test.ts",
-    "docs:export": "node web/scripts/docs-export.ts"
+    "docs:export": "node web/scripts/docs-export.ts",
+    "format": "biome format --write && scripts/clang_format.sh",
+    "format:check": "biome format && scripts/clang_format.sh --check",
+    "lint": "biome lint",
+    "lint:fix": "biome lint --write",
+    "check": "biome check && scripts/check.sh && tsc --noEmit"
   },
   "devDependencies": {
+    "@biomejs/biome": "2.6.9",
     "@paperboatlab/ui": "github:paperboatlab/paperboat-ui#6a18aa79a5a3b6ad99862af5bc4bc906857e7e88",
     "@types/node": "^22.19.0",
     "@types/react": "^19.3.0",
     "@types/react-dom": "^19.3.0",
+    "@wasm-fmt/clang-format": "23.1.1",
     "@xyflow/react": "^12.12.1",
     "esbuild": "^0.25.0",
     "react": "^19.3.1",

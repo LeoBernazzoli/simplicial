@@ -56,7 +56,8 @@ std::filesystem::path temp_file(const std::string& name) {
 TEST_CASE("opencv geometry resizes, crops, flips and rotates") {
   const cv::Mat source = scene();
 
-  const auto resized = make("opencv/resize", {{"width", 40.0}, {"height", 0.0}, {"scale", 1.0}, {"interpolation", 0.0}});
+  const auto resized =
+      make("opencv/resize", {{"width", 40.0}, {"height", 0.0}, {"scale", 1.0}, {"interpolation", 0.0}});
   CHECK(image_at(resized->step(Context{}, {{"image", opencv::image_out(source)}})).size() == cv::Size(40, 40));
 
   const auto cropped = make("opencv/crop", {{"x", 10.0}, {"y", 20.0}, {"width", 20.0}, {"height", 20.0}});
@@ -89,7 +90,8 @@ TEST_CASE("opencv threshold and contours count the white blobs") {
   const auto threshold = make("opencv/threshold", {{"level", 128.0}, {"otsu", 0.0}, {"invert", 0.0}});
   const cv::Mat mask = image_at(threshold->step(Context{}, {{"image", opencv::image_out(source)}}));
 
-  const auto contours = make("opencv/contours", {{"min_area", 50.0}, {"max_area", 0.0}, {"draw", 0.0}, {"thickness", 1.0}});
+  const auto contours =
+      make("opencv/contours", {{"min_area", 50.0}, {"max_area", 0.0}, {"draw", 0.0}, {"thickness", 1.0}});
   const Values out = contours->step(Context{}, {{"image", opencv::image_out(mask)}});
   CHECK(get_or(out, "count") == 2.0);
   CHECK(get_or(out, "found") == 1.0);
@@ -121,34 +123,42 @@ TEST_CASE("opencv combine and annotate work on two images") {
             .size() == source.size());
 
   const auto blended = make("opencv/blend", {{"alpha", 0.5}});
-  CHECK(image_at(blended->step(Context{}, {{"image", opencv::image_out(source)}, {"image2", opencv::image_out(source)}}))
-            .size() == source.size());
+  CHECK(
+      image_at(blended->step(Context{}, {{"image", opencv::image_out(source)}, {"image2", opencv::image_out(source)}}))
+          .size() == source.size());
 
   const auto difference = make("opencv/absdiff");
-  CHECK(image_at(difference->step(Context{}, {{"image", opencv::image_out(source)}, {"image2", opencv::image_out(source)}}))
+  CHECK(image_at(
+            difference->step(Context{}, {{"image", opencv::image_out(source)}, {"image2", opencv::image_out(source)}}))
             .size() == source.size());
 
-  const auto draw = make("opencv/draw", {{"shape", 0.0}, {"color", 0.0}, {"thickness", 2.0}, {"scale", 0.5}},
-                         {{"text", "part"}});
-  CHECK(image_at(draw->step(Context{}, {{"image", opencv::image_out(source)}, {"u", 50.0}, {"v", 50.0},
-                                       {"width", 20.0}, {"height", 20.0}}))
-            .size() == source.size());
+  const auto draw =
+      make("opencv/draw", {{"shape", 0.0}, {"color", 0.0}, {"thickness", 2.0}, {"scale", 0.5}}, {{"text", "part"}});
+  CHECK(
+      image_at(draw->step(
+                   Context{},
+                   {{"image", opencv::image_out(source)}, {"u", 50.0}, {"v", 50.0}, {"width", 20.0}, {"height", 20.0}}))
+          .size() == source.size());
 }
 
 TEST_CASE("opencv hough lines and circles find a drawn shape") {
   cv::Mat lines = cv::Mat::zeros(100, 100, CV_8U);
   cv::line(lines, {10, 50}, {90, 50}, cv::Scalar(255), 1);
-  const auto hough_lines = make("opencv/hough_lines", {{"threshold", 30.0}, {"min_length", 30.0}, {"max_gap", 5.0},
-                                                       {"thickness", 1.0}});
+  const auto hough_lines =
+      make("opencv/hough_lines", {{"threshold", 30.0}, {"min_length", 30.0}, {"max_gap", 5.0}, {"thickness", 1.0}});
   const Values line_out = hough_lines->step(Context{}, {{"image", opencv::image_out(lines)}});
   CHECK(get_or(line_out, "count") >= 1.0);
   CHECK(get_or(line_out, "length") > 70.0);
 
   cv::Mat circle = cv::Mat::zeros(100, 100, CV_8U);
   cv::circle(circle, {50, 50}, 20, cv::Scalar(255), 1);
-  const auto hough_circles = make("opencv/hough_circles", {{"dp", 1.2}, {"min_dist", 30.0}, {"param1", 100.0},
-                                                           {"param2", 20.0}, {"min_radius", 10.0},
-                                                           {"max_radius", 30.0}, {"thickness", 1.0}});
+  const auto hough_circles = make("opencv/hough_circles", {{"dp", 1.2},
+                                                           {"min_dist", 30.0},
+                                                           {"param1", 100.0},
+                                                           {"param2", 20.0},
+                                                           {"min_radius", 10.0},
+                                                           {"max_radius", 30.0},
+                                                           {"thickness", 1.0}});
   const Values circle_out = hough_circles->step(Context{}, {{"image", opencv::image_out(circle)}});
   CHECK(get_or(circle_out, "count") >= 1.0);
   CHECK(get_or(circle_out, "radius") > 15.0);
@@ -178,8 +188,7 @@ TEST_CASE("opencv template_match finds a template file") {
 TEST_CASE("opencv save writes a file") {
   const cv::Mat source = scene();
   const auto path = temp_file("saved.png");
-  const auto save = make("opencv/save", {{"format", 0.0}, {"quality", 90.0}, {"once", 1.0}},
-                         {{"file", path.string()}});
+  const auto save = make("opencv/save", {{"format", 0.0}, {"quality", 90.0}, {"once", 1.0}}, {{"file", path.string()}});
   const Values out = save->step(Context{}, {{"image", opencv::image_out(source)}});
   CHECK(get_or(out, "saved") == 1.0);
   CHECK(std::filesystem::is_regular_file(path));

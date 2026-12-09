@@ -81,7 +81,9 @@ struct Stopwatch final : tk::Model {
 // (height = 0); falling onto it, it bounces back at `e` times its speed.
 struct Ball final : tk::Model {
   explicit Ball(const tk::Values& p) : Model({tk::get_or(p, "h0", 1), 0.0}), e(tk::get_or(p, "e", 0.8)) {}
-  tk::solve::State derivatives(double, const tk::solve::State& s, const tk::Values&) const override { return {s[1], -9.81}; }
+  tk::solve::State derivatives(double, const tk::solve::State& s, const tk::Values&) const override {
+    return {s[1], -9.81};
+  }
   tk::solve::State events(double, const tk::solve::State& s, const tk::Values&) const override { return {s[0]}; }
   void on_event(std::size_t, double, tk::solve::State& s, const tk::Values&) override {
     if (s[1] < 0) s = {0.0, -e * s[1]};
@@ -149,7 +151,9 @@ struct TestPid final : tk::Block {
     return {{"u", kp * e + ki * integral + kd * derivative}};
   }
   // What step() would give, from a copy: an algebraic loop through it is solved at the hits.
-  std::optional<tk::Values> outputs_for(const tk::Context& ctx, const tk::Values& in) const override { return TestPid(*this).step(ctx, in); }
+  std::optional<tk::Values> outputs_for(const tk::Context& ctx, const tk::Values& in) const override {
+    return TestPid(*this).step(ctx, in);
+  }
   bool set_param(std::string_view id, double value) override {
     double* gain = id == "kp" ? &kp : id == "ki" ? &ki : id == "kd" ? &kd : nullptr;
     if (gain) *gain = value;
@@ -166,7 +170,8 @@ struct TestIntegrator final : tk::Block {
   tk::Values outputs() const override { return {{"y", y}}; }
   tk::Values step(const tk::Context& ctx, const tk::Values& in) override {
     tk::solve::State s = {y};
-    solver->step(s, ctx.t, ctx.dt, [&](double, const tk::solve::State&) { return tk::solve::State{tk::get_or(in, "u")}; });
+    solver->step(s, ctx.t, ctx.dt,
+                 [&](double, const tk::solve::State&) { return tk::solve::State{tk::get_or(in, "u")}; });
     y = s[0];
     return outputs();
   }
@@ -184,7 +189,8 @@ struct TestLag final : tk::Block {
       y = u;
     } else {
       tk::solve::State s = {y};
-      solver->step(s, ctx.t, ctx.dt, [&](double, const tk::solve::State& x) { return tk::solve::State{(u - x[0]) / tau}; });
+      solver->step(s, ctx.t, ctx.dt,
+                   [&](double, const tk::solve::State& x) { return tk::solve::State{(u - x[0]) / tau}; });
       y = s[0];
     }
     return outputs();
@@ -213,7 +219,6 @@ struct TestDelay final : tk::Block {
   std::deque<tk::Value> past;
 };
 
-
 struct Pd final : tk::Block {
   explicit Pd(const tk::Values& p) : kp(tk::get_or(p, "kp", 4)), kd(tk::get_or(p, "kd", 3)) {}
   tk::Values step(const tk::Context& ctx, const tk::Values& in) override {
@@ -229,72 +234,119 @@ struct Pd final : tk::Block {
 inline const tk::Registry& registry() {
   static const tk::Registry r = [] {
     tk::Registry out = tk::builtins();
-    out.add(tk::define_block<Pd>("rig", {.type = "pd", .label = "PD", .inputs = {{"e"}}, .outputs = {{"u"}},
-                                         .params = {{.id = "kp", .default_value = 4}, {.id = "kd", .default_value = 3}}}));
+    out.add(
+        tk::define_block<Pd>("rig", {.type = "pd",
+                                     .label = "PD",
+                                     .inputs = {{"e"}},
+                                     .outputs = {{"u"}},
+                                     .params = {{.id = "kp", .default_value = 4}, {.id = "kd", .default_value = 3}}}));
     // The PD with a sample time of its own (#126): it runs at offset + k·sample_time only.
-    out.add(tk::define_block<Pd>("rig", {.type = "dpd", .label = "Discrete PD", .inputs = {{"e"}}, .outputs = {{"u"}},
-                                         .params = {{.id = "kp", .default_value = 4}, {.id = "kd", .default_value = 3},
-                                                    {.id = "sample_time", .default_value = 0.1}, {.id = "sample_offset", .default_value = 0}}}));
-    auto pid = tk::define_block<TestPid>("control", {.type = "test_pid", .label = "PID", .inputs = {{"e"}}, .outputs = {{"u"}},
-                                                     .params = {{.id = "kp", .default_value = 1}, {.id = "ki", .default_value = 0}, {.id = "kd", .default_value = 0}}});
+    out.add(tk::define_block<Pd>("rig", {.type = "dpd",
+                                         .label = "Discrete PD",
+                                         .inputs = {{"e"}},
+                                         .outputs = {{"u"}},
+                                         .params = {{.id = "kp", .default_value = 4},
+                                                    {.id = "kd", .default_value = 3},
+                                                    {.id = "sample_time", .default_value = 0.1},
+                                                    {.id = "sample_offset", .default_value = 0}}}));
+    auto pid = tk::define_block<TestPid>("control", {.type = "test_pid",
+                                                     .label = "PID",
+                                                     .inputs = {{"e"}},
+                                                     .outputs = {{"u"}},
+                                                     .params = {{.id = "kp", .default_value = 1},
+                                                                {.id = "ki", .default_value = 0},
+                                                                {.id = "kd", .default_value = 0}}});
     pid.def.elementwise = true;
     out.add(std::move(pid));
-    out.add(tk::define_block<ContinuousPid>("control", {.type = "cpid", .label = "Continuous PID", .inputs = {{"e"}}, .outputs = {{"u"}},
-                                                        .params = {{.id = "kp", .default_value = 1}, {.id = "ki", .default_value = 0},
-                                                                   {.id = "kd", .default_value = 0}, {.id = "n", .default_value = 100}}}));
-    auto integ = tk::define_block<TestIntegrator>("control", {.type = "test_integrator", .label = "Integrator", .inputs = {{"u"}}, .outputs = {{"y"}},
-                                                             .params = {{.id = "initial", .default_value = 0}, {.id = "solver", .type = "text", .default_text = "auto"}}});
+    out.add(tk::define_block<ContinuousPid>("control", {.type = "cpid",
+                                                        .label = "Continuous PID",
+                                                        .inputs = {{"e"}},
+                                                        .outputs = {{"u"}},
+                                                        .params = {{.id = "kp", .default_value = 1},
+                                                                   {.id = "ki", .default_value = 0},
+                                                                   {.id = "kd", .default_value = 0},
+                                                                   {.id = "n", .default_value = 100}}}));
+    auto integ = tk::define_block<TestIntegrator>(
+        "control",
+        {.type = "test_integrator",
+         .label = "Integrator",
+         .inputs = {{"u"}},
+         .outputs = {{"y"}},
+         .params = {{.id = "initial", .default_value = 0}, {.id = "solver", .type = "text", .default_text = "auto"}}});
     integ.def.feedthrough = false;
     integ.def.elementwise = true;
     out.add(std::move(integ));
-    auto lag = tk::define_block<TestLag>("control", {.type = "lag", .label = "Lag", .inputs = {{"u"}}, .outputs = {{"y"}},
-                                                     .params = {{.id = "tau", .default_value = 1}, {.id = "solver", .type = "text", .default_text = "auto"}}});
+    auto lag = tk::define_block<TestLag>(
+        "control",
+        {.type = "lag",
+         .label = "Lag",
+         .inputs = {{"u"}},
+         .outputs = {{"y"}},
+         .params = {{.id = "tau", .default_value = 1}, {.id = "solver", .type = "text", .default_text = "auto"}}});
     lag.def.feedthrough = false;
     lag.def.elementwise = true;
     out.add(std::move(lag));
-    auto delay = tk::define_block<TestDelay>("control", {.type = "delay", .label = "Delay", .inputs = {{"u", "any"}}, .outputs = {{"y", "any"}},
-                                                         .params = {{.id = "steps", .default_value = 1}, {.id = "initial", .default_value = 0}}});
+    auto delay = tk::define_block<TestDelay>(
+        "control", {.type = "delay",
+                    .label = "Delay",
+                    .inputs = {{"u", "any"}},
+                    .outputs = {{"y", "any"}},
+                    .params = {{.id = "steps", .default_value = 1}, {.id = "initial", .default_value = 0}}});
     delay.def.feedthrough = false;
     out.add(std::move(delay));
-    out.add(tk::define_object<Slider>(
-        "rig", {.type = "slider",
-                .label = "Slider",
-                .role = "body",
-                .props = {{.id = "mass", .default_value = 1}, {.id = "max_force", .default_value = 50}, {.id = "x0", .default_value = 0}},
-                .links = {},
-                .block = tk::BlockDef{.type = "slider", .label = "Slider", .kind = tk::Kind::Source,
-                                      .inputs = {{"force"}}, .outputs = {{"x"}, {"v"}}}}));
+    out.add(tk::define_object<Slider>("rig", {.type = "slider",
+                                              .label = "Slider",
+                                              .role = "body",
+                                              .props = {{.id = "mass", .default_value = 1},
+                                                        {.id = "max_force", .default_value = 50},
+                                                        {.id = "x0", .default_value = 0}},
+                                              .links = {},
+                                              .block = tk::BlockDef{.type = "slider",
+                                                                    .label = "Slider",
+                                                                    .kind = tk::Kind::Source,
+                                                                    .inputs = {{"force"}},
+                                                                    .outputs = {{"x"}, {"v"}}}}));
     out.add(tk::define_object<Ball>(
-        "rig", {.type = "ball",
-                .label = "Ball",
-                .role = "body",
-                .props = {{.id = "h0", .default_value = 1}, {.id = "e", .default_value = 0.8}},
-                .links = {},
-                .block = tk::BlockDef{.type = "ball", .label = "Ball", .kind = tk::Kind::Source, .outputs = {{"h"}, {"v"}}}}));
-    out.add(tk::define_object<CountingBall>(
-        "rig", {.type = "counting-ball",
-                .label = "Counting ball",
-                .role = "body",
-                .props = {{.id = "h0", .default_value = 1}, {.id = "e", .default_value = 0.8}, {.id = "stop", .default_value = 1e9}},
-                .links = {},
-                .block = tk::BlockDef{.type = "counting-ball", .label = "Counting ball", .kind = tk::Kind::Source,
-                                      .outputs = {{"h"}, {"v"}, {"bounces"}}}}));
-    out.add(tk::define_object<Spring>(
-        "rig", {.type = "spring",
-                .label = "Spring",
-                .role = "body",
-                .props = {{.id = "k", .default_value = 1}, {.id = "x0", .default_value = 1}},
-                .links = {},
-                .block = tk::BlockDef{.type = "spring", .label = "Spring", .kind = tk::Kind::Source,
-                                      .inputs = {{"force"}}, .outputs = {{"x"}, {"v"}}}}));
+        "rig",
+        {.type = "ball",
+         .label = "Ball",
+         .role = "body",
+         .props = {{.id = "h0", .default_value = 1}, {.id = "e", .default_value = 0.8}},
+         .links = {},
+         .block = tk::BlockDef{.type = "ball", .label = "Ball", .kind = tk::Kind::Source, .outputs = {{"h"}, {"v"}}}}));
+    out.add(tk::define_object<CountingBall>("rig", {.type = "counting-ball",
+                                                    .label = "Counting ball",
+                                                    .role = "body",
+                                                    .props = {{.id = "h0", .default_value = 1},
+                                                              {.id = "e", .default_value = 0.8},
+                                                              {.id = "stop", .default_value = 1e9}},
+                                                    .links = {},
+                                                    .block = tk::BlockDef{.type = "counting-ball",
+                                                                          .label = "Counting ball",
+                                                                          .kind = tk::Kind::Source,
+                                                                          .outputs = {{"h"}, {"v"}, {"bounces"}}}}));
+    out.add(
+        tk::define_object<Spring>("rig", {.type = "spring",
+                                          .label = "Spring",
+                                          .role = "body",
+                                          .props = {{.id = "k", .default_value = 1}, {.id = "x0", .default_value = 1}},
+                                          .links = {},
+                                          .block = tk::BlockDef{.type = "spring",
+                                                                .label = "Spring",
+                                                                .kind = tk::Kind::Source,
+                                                                .inputs = {{"force"}},
+                                                                .outputs = {{"x"}, {"v"}}}}));
     out.add(tk::define_object<Stopwatch>(
-        "rig", {.type = "stopwatch",
-                .label = "Stopwatch",
-                .role = "body",
-                .props = {},
-                .links = {},
-                .block = tk::BlockDef{.type = "stopwatch", .label = "Stopwatch", .kind = tk::Kind::Source, .outputs = {{"x"}, {"seen"}}}}));
-    out.add(tk::define_object<Spinner>("rig", {.type = "spinner", .label = "Spinner", .role = "body", .props = {}, .links = {}}));
+        "rig",
+        {.type = "stopwatch",
+         .label = "Stopwatch",
+         .role = "body",
+         .props = {},
+         .links = {},
+         .block = tk::BlockDef{
+             .type = "stopwatch", .label = "Stopwatch", .kind = tk::Kind::Source, .outputs = {{"x"}, {"seen"}}}}));
+    out.add(tk::define_object<Spinner>(
+        "rig", {.type = "spinner", .label = "Spinner", .role = "body", .props = {}, .links = {}}));
     return out;
   }();
   return r;

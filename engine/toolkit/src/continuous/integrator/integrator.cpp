@@ -35,7 +35,9 @@ class Integrator : public NumericBlock {  // inputs u, reset; output y
   std::size_t states() const override { return solver_name_ == "auto" || solver_name_.empty() ? 1 : 0; }
   std::vector<double> state() const override { return {y_}; }
   void set_state(const std::vector<double>& x) override { y_ = std::clamp(x.at(0), lower_, upper_); }
-  void derivatives_into(const Context&, std::span<const double> in, std::span<double> dx) const override { dx[0] = rate(in[0]); }
+  void derivatives_into(const Context&, std::span<const double> in, std::span<double> dx) const override {
+    dx[0] = rate(in[0]);
+  }
   void integrated() override { integrated_ = true; }
   // its reset (the run ends a step where it rises, so it lands there, #156 review) and its limits, when it has
   // them (a step ends where it reaches one, #114)
@@ -93,8 +95,8 @@ void add_integrator(Registry& registry) {
        {.id = "lower", .default_value = -1.0},
        {.id = "upper", .default_value = 1.0}},
       [](const Values& p, const Config&) {
-        return std::make_unique<Integrator>(get_or(p, "initial"), get_text(p, "solver", "auto"), get_or(p, "limit") != 0,
-                                            get_or(p, "lower", -1.0), get_or(p, "upper", 1.0));
+        return std::make_unique<Integrator>(get_or(p, "initial"), get_text(p, "solver", "auto"),
+                                            get_or(p, "limit") != 0, get_or(p, "lower", -1.0), get_or(p, "upper", 1.0));
       },
       "Accumulates its input over time: y' = u from its initial value. Limit holds it between lower and upper; "
       "a rising reset puts it back to its initial value. A feedback loop may pass through it.");

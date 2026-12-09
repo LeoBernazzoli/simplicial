@@ -55,8 +55,14 @@ int main(int argc, char** argv) {
   std::cout << "and its C++ line" << std::endl;
   static const tk::Registry registry = [] {
     tk::Registry r = tk::builtins();
-    r.add(tk::define_object<Chatty>("chatty", {.type = "chatty", .label = "Chatty", .role = "body", .props = {}, .links = {},
-                                               .block = tk::BlockDef{.type = "chatty", .label = "Chatty", .kind = tk::Kind::Source, .outputs = {{"t"}}}}));
+    r.add(tk::define_object<Chatty>(
+        "chatty",
+        {.type = "chatty",
+         .label = "Chatty",
+         .role = "body",
+         .props = {},
+         .links = {},
+         .block = tk::BlockDef{.type = "chatty", .label = "Chatty", .kind = tk::Kind::Source, .outputs = {{"t"}}}}));
     return r;
   }();
   static const paperboat::Catalog catalog = paperboat::load_descriptor(R"(domain = "chatty"
@@ -66,6 +72,8 @@ objects = [{ id = "chatty-1", type = "chatty" }]
 [graph]
 nodes = [{ id = "chatty-1", type = "chatty", pos = [0, 0] }, { id = "show", type = "display", pos = [300, 0] }]
 edges = [{ from = ["chatty-1", "t"], to = ["show", "in"] }]
-)", registry);
-  return paperboat::main({.engine = "chatty-station", .catalog = &catalog, .run = {.dt = 0.01, .duration = 0.05}}, argc, argv, 8783);
+)",
+                                                                       registry);
+  return paperboat::main({.engine = "chatty-station", .catalog = &catalog, .run = {.dt = 0.01, .duration = 0.05}}, argc,
+                         argv, 8783);
 }

@@ -35,7 +35,10 @@ export function useFlowClipboard(
     const c = copied.current;
     if (!c || !can.current) return false;
     c.pastes += 1;
-    const next = pasteClip(c.clip, latest.current.nodes, latest.current.edges, 30 * c.pastes) as { nodes: FlowNode[]; edges: Wire[] };
+    const next = pasteClip(c.clip, latest.current.nodes, latest.current.edges, 30 * c.pastes) as {
+      nodes: FlowNode[];
+      edges: Wire[];
+    };
     setNodes(next.nodes);
     setEdges(next.edges);
     return true;
@@ -46,7 +49,13 @@ export function useFlowClipboard(
       const key = e.key.toLowerCase();
       if (key !== "c" && key !== "x" && key !== "v") return;
       const t = e.target as HTMLElement | null;
-      if (t instanceof HTMLInputElement || t instanceof HTMLTextAreaElement || t instanceof HTMLSelectElement || t?.isContentEditable) return;
+      if (
+        t instanceof HTMLInputElement ||
+        t instanceof HTMLTextAreaElement ||
+        t instanceof HTMLSelectElement ||
+        t?.isContentEditable
+      )
+        return;
       const view = store.getState().domNode;
       if (!view || view.offsetParent === null) return; // another page is showing
       if (key !== "v" && window.getSelection()?.toString()) return; // text selected: the browser's copy

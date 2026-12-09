@@ -70,10 +70,16 @@ struct Trolley final : tk::StationObject {
 TEST_CASE("a domain defines its own station object and linked block in code") {
   tk::Registry registry = tk::builtins();
   registry.add(tk::define_object<Trolley>(
-      "crane", {.type = "trolley", .label = "Trolley", .role = "body",
-                .props = {{.id = "mass", .default_value = 200}, {.id = "x0", .default_value = 0}}, .links = {},
-                .block = tk::BlockDef{.type = "trolley", .label = "Trolley", .kind = tk::Kind::Source,
-                                      .inputs = {{"force"}}, .outputs = {{"x"}}}}));
+      "crane", {.type = "trolley",
+                .label = "Trolley",
+                .role = "body",
+                .props = {{.id = "mass", .default_value = 200}, {.id = "x0", .default_value = 0}},
+                .links = {},
+                .block = tk::BlockDef{.type = "trolley",
+                                      .label = "Trolley",
+                                      .kind = tk::Kind::Source,
+                                      .inputs = {{"force"}},
+                                      .outputs = {{"x"}}}}));
   const auto catalog = tk::load_descriptor("domain = \"crane\"\n", registry);
   const auto* object = catalog.find_object("trolley");
   REQUIRE(object != nullptr);
@@ -108,9 +114,10 @@ struct Rope final : tk::StationObject {
 
 TEST_CASE("station objects link to each other through their slots") {
   tk::Registry registry = tk::builtins();
-  registry.add(tk::define_object<Trolley>("crane", {.type = "trolley", .label = "Trolley",
-                                                    .props = {{.id = "mass", .default_value = 1}, {.id = "x0"}}}));
-  registry.add(tk::define_object<Rope>("crane", {.type = "rope", .label = "Rope", .props = {{.id = "x"}}, .links = {"load"}}));
+  registry.add(tk::define_object<Trolley>(
+      "crane", {.type = "trolley", .label = "Trolley", .props = {{.id = "mass", .default_value = 1}, {.id = "x0"}}}));
+  registry.add(
+      tk::define_object<Rope>("crane", {.type = "rope", .label = "Rope", .props = {{.id = "x"}}, .links = {"load"}}));
   const auto catalog = tk::load_descriptor(R"(
 domain = "crane"
 [station]
@@ -119,16 +126,19 @@ objects = [
   { id = "t", type = "trolley" },
   { id = "r", type = "rope", props = { x = 4 }, links = { load = "t" } },
 ]
-)", registry);
+)",
+                                           registry);
   auto station = paperboat::core::make_station(nlohmann::json::parse(catalog.station), catalog);
   station[1].instance->step({}, {});
   CHECK(tk::get_or(station[0].instance->read(), "x") == 4.0);  // the rope moved what it holds
 
   CHECK_THROWS_WITH(tk::load_descriptor("domain = \"crane\"\n[station]\nobjects = [{ id = \"r\", type = \"rope\", "
-                                        "links = { load = \"nobody\" } }]\n", registry),
+                                        "links = { load = \"nobody\" } }]\n",
+                                        registry),
                     ContainsSubstring("isn't on the station"));
   CHECK_THROWS_WITH(tk::load_descriptor("domain = \"crane\"\n[station]\nobjects = [{ id = \"t\", type = \"trolley\" }, "
-                                        "{ id = \"r\", type = \"rope\", links = { hook = \"t\" } }]\n", registry),
+                                        "{ id = \"r\", type = \"rope\", links = { hook = \"t\" } }]\n",
+                                        registry),
                     ContainsSubstring("no link slot \"hook\""));
   CHECK_THROWS_WITH(tk::load_descriptor("[[objects]]\nuse = \"base/pdi\"\n"),
                     ContainsSubstring("no station template \"base/pdi\""));

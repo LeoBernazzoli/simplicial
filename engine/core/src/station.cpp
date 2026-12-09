@@ -46,7 +46,8 @@ StationObjects make_station(const json& station, const toolkit::Catalog& catalog
         throw GraphError(item.id, item.id + " (" + item.entry->def.type + ") has no link \"" + slot + "\"");
       const auto other = std::ranges::find(out, target.get<std::string>(), &StationItem::id);
       if (other == out.end())
-        throw GraphError(item.id, item.id + "." + slot + " links to " + target.get<std::string>() + ", which isn't on the station");
+        throw GraphError(
+            item.id, item.id + "." + slot + " links to " + target.get<std::string>() + ", which isn't on the station");
       if (other->id == item.id) throw GraphError(item.id, item.id + "." + slot + " links to itself");
       item.instance->link(slot, *other->instance);
     }
@@ -75,7 +76,8 @@ json entity_json(const toolkit::Entity& e) {
 
 void entities_of(const StationObjects& station, std::vector<toolkit::Entity>& out) {
   for (std::size_t i = 0; i < station.size(); ++i)
-    for (auto& e : station[i].instance->entities(station[i].id, -kLane * static_cast<double>(i))) out.push_back(std::move(e));
+    for (auto& e : station[i].instance->entities(station[i].id, -kLane * static_cast<double>(i)))
+      out.push_back(std::move(e));
 }
 
 json scene_of(const StationObjects& station) {

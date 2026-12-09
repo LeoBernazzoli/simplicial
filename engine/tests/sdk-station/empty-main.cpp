@@ -29,16 +29,17 @@ int main(int argc, char** argv) {
          .role = "body",
          .props = {{.id = "celsius", .default_value = 20}},
          .links = {},
-         .block = paperboat::BlockDef{.type = "thermo",
-                                      .label = "Thermometer",
-                                      .kind = paperboat::Kind::Probe,
-                                      .outputs = {{"celsius"}}},
+         .block =
+             paperboat::BlockDef{
+                 .type = "thermo", .label = "Thermometer", .kind = paperboat::Kind::Probe, .outputs = {{"celsius"}}},
          .description = "A reading on the wall."}));
     return r;
   }();
-  static const paperboat::Catalog with_station = paperboat::load_descriptor_file(PAPERBOAT_STATION_DESCRIPTOR, registry);
+  static const paperboat::Catalog with_station =
+      paperboat::load_descriptor_file(PAPERBOAT_STATION_DESCRIPTOR, registry);
   static const paperboat::Catalog empty = paperboat::load_descriptor_file(PAPERBOAT_EMPTY_DESCRIPTOR, registry);
   const char* empty_env = std::getenv("PAPERBOAT_EMPTY_STATION");
   const bool nothing = empty_env && *empty_env;
-  return paperboat::main({.engine = "cpp-sdk-station-empty", .catalog = nothing ? &empty : &with_station}, argc, argv, 8783);
+  return paperboat::main({.engine = "cpp-sdk-station-empty", .catalog = nothing ? &empty : &with_station}, argc, argv,
+                         8783);
 }

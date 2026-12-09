@@ -34,12 +34,12 @@ namespace {
 
 int failures = 0;
 
-#define EXPECT(cond)                                                     \
-  do {                                                                   \
-    if (!(cond)) {                                                       \
-      ++failures;                                                        \
+#define EXPECT(cond)                                                          \
+  do {                                                                        \
+    if (!(cond)) {                                                            \
+      ++failures;                                                             \
       std::fprintf(stderr, "%s:%d: failed: %s\n", __FILE__, __LINE__, #cond); \
-    }                                                                    \
+    }                                                                         \
   } while (0)
 
 std::string read_file(const char* path) {
@@ -70,7 +70,8 @@ bool same_bits(double a, double b) { return std::memcmp(&a, &b, sizeof a) == 0; 
 
 // The host's u(t) (paperboat_host.input): 2·t + the input's index, and how often the module asked.
 int callbacks = 0;
-wasm_trap_t* host_input(void*, wasmtime_caller_t*, const wasmtime_val_t* args, size_t, wasmtime_val_t* results, size_t) {
+wasm_trap_t* host_input(void*, wasmtime_caller_t*, const wasmtime_val_t* args, size_t, wasmtime_val_t* results,
+                        size_t) {
   ++callbacks;
   results[0].kind = WASMTIME_F64;
   results[0].of.f64 = 2 * args[2].of.f64 + args[1].of.i32;
@@ -84,7 +85,8 @@ struct PageHost {
   bool any = false;  // a starter's run (--starter): records of any node, counted and digested, not the scope's levels
   size_t records = 0;
   uint64_t digest = 1469598103934665603ULL;  // FNV-1a over each record's node name, time and values
-  std::vector<std::pair<std::string, double>> last;  // each node's last number (its first value), in the order first seen
+  std::vector<std::pair<std::string, double>>
+      last;  // each node's last number (its first value), in the order first seen
   std::vector<std::string> messages;
   std::vector<double> levels, times;
   int polls = 0;
@@ -93,9 +95,12 @@ struct PageHost {
 };
 PageHost page_host;
 
-wasm_trap_t* host_emit(void* env, wasmtime_caller_t* caller, const wasmtime_val_t* args, size_t, wasmtime_val_t*, size_t);
-wasm_trap_t* host_records(void* env, wasmtime_caller_t* caller, const wasmtime_val_t* args, size_t, wasmtime_val_t*, size_t);
-wasm_trap_t* host_poll(void* env, wasmtime_caller_t* caller, const wasmtime_val_t* args, size_t, wasmtime_val_t* results, size_t);
+wasm_trap_t* host_emit(void* env, wasmtime_caller_t* caller, const wasmtime_val_t* args, size_t, wasmtime_val_t*,
+                       size_t);
+wasm_trap_t* host_records(void* env, wasmtime_caller_t* caller, const wasmtime_val_t* args, size_t, wasmtime_val_t*,
+                          size_t);
+wasm_trap_t* host_poll(void* env, wasmtime_caller_t* caller, const wasmtime_val_t* args, size_t,
+                       wasmtime_val_t* results, size_t);
 
 // A station module, instantiated: its exports by name, its memory.
 class Module {
@@ -110,32 +115,40 @@ class Module {
     engine_ = wasm_engine_new_with_config(config);
     store_ = wasmtime_store_new(engine_, nullptr, nullptr);
     context_ = wasmtime_store_context(store_);
-    check(wasmtime_module_new(engine_, reinterpret_cast<const uint8_t*>(bytes.data()), bytes.size(), &module_), "compile");
+    check(wasmtime_module_new(engine_, reinterpret_cast<const uint8_t*>(bytes.data()), bytes.size(), &module_),
+          "compile");
     // WASI with nothing in it but stderr: no files, no environment, no arguments
     wasi_config_t* wasi = wasi_config_new();
     wasi_config_inherit_stderr(wasi);
     check(wasmtime_context_set_wasi(context_, wasi), "wasi");
     linker_ = wasmtime_linker_new(engine_);
     check(wasmtime_linker_define_wasi(linker_), "define wasi");
-    wasm_functype_t* input = wasm_functype_new_3_1(wasm_valtype_new_i32(), wasm_valtype_new_i32(), wasm_valtype_new_f64(),
-                                                   wasm_valtype_new_f64());
-    check(wasmtime_linker_define_func(linker_, "paperboat_host", 14, "input", 5, input, host_input, nullptr, nullptr), "define input");
+    wasm_functype_t* input = wasm_functype_new_3_1(wasm_valtype_new_i32(), wasm_valtype_new_i32(),
+                                                   wasm_valtype_new_f64(), wasm_valtype_new_f64());
+    check(wasmtime_linker_define_func(linker_, "paperboat_host", 14, "input", 5, input, host_input, nullptr, nullptr),
+          "define input");
     wasm_functype_delete(input);
     // ABI 2: emit(run, text, size), records(run, count), poll(run) -> stop
-    wasm_functype_t* emit = wasm_functype_new_3_0(wasm_valtype_new_i32(), wasm_valtype_new_i32(), wasm_valtype_new_i32());
-    check(wasmtime_linker_define_func(linker_, "paperboat_host", 14, "emit", 4, emit, host_emit, this, nullptr), "define emit");
+    wasm_functype_t* emit =
+        wasm_functype_new_3_0(wasm_valtype_new_i32(), wasm_valtype_new_i32(), wasm_valtype_new_i32());
+    check(wasmtime_linker_define_func(linker_, "paperboat_host", 14, "emit", 4, emit, host_emit, this, nullptr),
+          "define emit");
     wasm_functype_delete(emit);
     wasm_functype_t* records = wasm_functype_new_2_0(wasm_valtype_new_i32(), wasm_valtype_new_i32());
-    check(wasmtime_linker_define_func(linker_, "paperboat_host", 14, "records", 7, records, host_records, this, nullptr), "define records");
+    check(
+        wasmtime_linker_define_func(linker_, "paperboat_host", 14, "records", 7, records, host_records, this, nullptr),
+        "define records");
     wasm_functype_delete(records);
     wasm_functype_t* poll = wasm_functype_new_1_1(wasm_valtype_new_i32(), wasm_valtype_new_i32());
-    check(wasmtime_linker_define_func(linker_, "paperboat_host", 14, "poll", 4, poll, host_poll, this, nullptr), "define poll");
+    check(wasmtime_linker_define_func(linker_, "paperboat_host", 14, "poll", 4, poll, host_poll, this, nullptr),
+          "define poll");
     wasm_functype_delete(poll);
     wasm_trap_t* trap = nullptr;
     check(wasmtime_linker_instantiate(linker_, context_, module_, &instance_, &trap), "instantiate");
     if (trap) throw std::runtime_error("instantiate: " + message_of(nullptr, trap));
     wasmtime_extern_t memory;
-    if (!wasmtime_instance_export_get(context_, &instance_, "memory", 6, &memory) || memory.kind != WASMTIME_EXTERN_MEMORY)
+    if (!wasmtime_instance_export_get(context_, &instance_, "memory", 6, &memory) ||
+        memory.kind != WASMTIME_EXTERN_MEMORY)
       throw std::runtime_error("no memory export");
     memory_ = memory.of.memory;
     call("_initialize", {});  // a reactor: its constructors, the station ABI's entry among them
@@ -151,7 +164,8 @@ class Module {
 
   std::optional<wasmtime_val_t> call(const char* name, std::initializer_list<wasmtime_val_t> args) {
     wasmtime_extern_t f;
-    if (!wasmtime_instance_export_get(context_, &instance_, name, std::strlen(name), &f) || f.kind != WASMTIME_EXTERN_FUNC)
+    if (!wasmtime_instance_export_get(context_, &instance_, name, std::strlen(name), &f) ||
+        f.kind != WASMTIME_EXTERN_FUNC)
       throw std::runtime_error(std::string("no export ") + name);
     wasm_functype_t* type = wasmtime_func_type(context_, &f.of.func);
     const size_t n = wasm_functype_results(type)->size;
@@ -169,7 +183,9 @@ class Module {
   struct Inside {
     Module& m;
     wasmtime_context_t* outer;
-    Inside(Module& module, wasmtime_caller_t* caller) : m(module), outer(module.context_) { m.context_ = wasmtime_caller_context(caller); }
+    Inside(Module& module, wasmtime_caller_t* caller) : m(module), outer(module.context_) {
+      m.context_ = wasmtime_caller_context(caller);
+    }
     ~Inside() { m.context_ = outer; }
   };
 
@@ -185,7 +201,9 @@ class Module {
   int32_t put(const std::vector<double>& v) { return put(v.data(), v.size() * sizeof(double)); }
   int32_t room(size_t doubles) { return put(std::vector<double>(doubles, 0.0)); }
   void free(int32_t at) { call("pb_free", {I(at)}); }
-  std::string text(int32_t at) { return at == 0 ? std::string("(null)") : std::string(reinterpret_cast<const char*>(data() + at)); }
+  std::string text(int32_t at) {
+    return at == 0 ? std::string("(null)") : std::string(reinterpret_cast<const char*>(data() + at));
+  }
   double f64(int32_t at, size_t i = 0) {
     double v;
     std::memcpy(&v, data() + at + i * sizeof(double), sizeof v);
@@ -223,14 +241,17 @@ class Module {
 
 using M = Module;
 
-wasm_trap_t* host_emit(void* env, wasmtime_caller_t* caller, const wasmtime_val_t* args, size_t, wasmtime_val_t*, size_t) {
+wasm_trap_t* host_emit(void* env, wasmtime_caller_t* caller, const wasmtime_val_t* args, size_t, wasmtime_val_t*,
+                       size_t) {
   Module& m = *static_cast<Module*>(env);
   const Module::Inside inside(m, caller);
-  page_host.messages.emplace_back(reinterpret_cast<const char*>(m.data() + args[1].of.i32), static_cast<size_t>(args[2].of.i32));
+  page_host.messages.emplace_back(reinterpret_cast<const char*>(m.data() + args[1].of.i32),
+                                  static_cast<size_t>(args[2].of.i32));
   return nullptr;
 }
 
-wasm_trap_t* host_records(void* env, wasmtime_caller_t* caller, const wasmtime_val_t* args, size_t, wasmtime_val_t*, size_t) {
+wasm_trap_t* host_records(void* env, wasmtime_caller_t* caller, const wasmtime_val_t* args, size_t, wasmtime_val_t*,
+                          size_t) {
   Module& m = *static_cast<Module*>(env);
   const Module::Inside inside(m, caller);
   const int32_t run = args[0].of.i32, n = args[1].of.i32;
@@ -239,20 +260,23 @@ wasm_trap_t* host_records(void* env, wasmtime_caller_t* caller, const wasmtime_v
     const pb_record rec = m.record(records, static_cast<size_t>(i));
     if (page_host.any) {
       const auto mix = [](const void* bytes, size_t size) {
-        for (size_t k = 0; k < size; ++k) page_host.digest = (page_host.digest ^ static_cast<const uint8_t*>(bytes)[k]) * 1099511628211ULL;
+        for (size_t k = 0; k < size; ++k)
+          page_host.digest = (page_host.digest ^ static_cast<const uint8_t*>(bytes)[k]) * 1099511628211ULL;
       };
       const std::string node = m.text(m.i32("pb_run_name", {M::I(run), M::I(static_cast<int32_t>(rec.node))}));
       mix(node.data(), node.size() + 1);
       mix(&rec.t, sizeof rec.t);
-      if (rec.kind == PB_RECORD_NUMBER) for (uint32_t k = 0; k < rec.count; ++k) {
-        const double v = m.f64(values, rec.first + k);
-        mix(&v, sizeof v);
-        if (k == 0) {
-          auto at = std::find_if(page_host.last.begin(), page_host.last.end(), [&](const auto& e) { return e.first == node; });
-          if (at == page_host.last.end()) page_host.last.emplace_back(node, v);
-          else at->second = v;
+      if (rec.kind == PB_RECORD_NUMBER)
+        for (uint32_t k = 0; k < rec.count; ++k) {
+          const double v = m.f64(values, rec.first + k);
+          mix(&v, sizeof v);
+          if (k == 0) {
+            auto at = std::find_if(page_host.last.begin(), page_host.last.end(),
+                                   [&](const auto& e) { return e.first == node; });
+            if (at == page_host.last.end()) page_host.last.emplace_back(node, v);
+            else at->second = v;
+          }
         }
-      }
       ++page_host.records;
       continue;
     }
@@ -264,14 +288,16 @@ wasm_trap_t* host_records(void* env, wasmtime_caller_t* caller, const wasmtime_v
   return nullptr;
 }
 
-wasm_trap_t* host_poll(void* env, wasmtime_caller_t* caller, const wasmtime_val_t* args, size_t, wasmtime_val_t* results, size_t) {
+wasm_trap_t* host_poll(void* env, wasmtime_caller_t* caller, const wasmtime_val_t* args, size_t,
+                       wasmtime_val_t* results, size_t) {
   Module& m = *static_cast<Module*>(env);
   const Module::Inside inside(m, caller);
   ++page_host.polls;
   if (page_host.polls == 1) {  // the keys held down, given back into the module as the run asks
     const std::string keys = R"(["Space"])";
     const int32_t at = m.put(keys);
-    page_host.keys_answer = m.i32("pb_page_keys", {M::I(args[0].of.i32), M::I(at), M::I(static_cast<int32_t>(keys.size()))});
+    page_host.keys_answer =
+        m.i32("pb_page_keys", {M::I(args[0].of.i32), M::I(at), M::I(static_cast<int32_t>(keys.size()))});
     m.free(at);
   }
   results[0].kind = WASMTIME_I32;
@@ -281,7 +307,8 @@ wasm_trap_t* host_poll(void* env, wasmtime_caller_t* caller, const wasmtime_val_
 
 int32_t system_new(Module& m, const std::string& type, const std::string& props) {
   const int32_t t = m.put(type), p = m.put(props);
-  const int32_t s = m.i32("pb_system_new", {M::I(t), M::I(static_cast<int32_t>(type.size())), M::I(p), M::I(static_cast<int32_t>(props.size()))});
+  const int32_t s = m.i32("pb_system_new", {M::I(t), M::I(static_cast<int32_t>(type.size())), M::I(p),
+                                            M::I(static_cast<int32_t>(props.size()))});
   m.free(t);
   m.free(p);
   return s;
@@ -329,18 +356,27 @@ std::string member(const std::string& json, const std::string& key) {
     else if (c == '"') {
       if (depth == 1 && json.compare(i, quoted.size(), quoted) == 0) {
         size_t at = json.find_first_not_of(" \t\n\r", i + quoted.size());
-        if (at == std::string::npos || json[at] != ':') { in_string = true; continue; }
+        if (at == std::string::npos || json[at] != ':') {
+          in_string = true;
+          continue;
+        }
         at = json.find_first_not_of(" \t\n\r", at + 1);
         size_t end = at;
         int d = 0;
         bool s = false;
         for (; end < json.size(); ++end) {
           const char e = json[end];
-          if (s) { if (e == '\\') ++end; else if (e == '"') s = false; continue; }
+          if (s) {
+            if (e == '\\') ++end;
+            else if (e == '"') s = false;
+            continue;
+          }
           if (e == '"') s = true;
           else if (e == '{' || e == '[') ++d;
-          else if (e == '}' || e == ']') { if (d == 0) break; --d; }
-          else if (e == ',' && d == 0) break;
+          else if (e == '}' || e == ']') {
+            if (d == 0) break;
+            --d;
+          } else if (e == ',' && d == 0) break;
         }
         std::string v = json.substr(at, end - at);
         while (!v.empty() && std::isspace(static_cast<unsigned char>(v.back()))) v.pop_back();
@@ -358,7 +394,8 @@ int starter(const char* module_path, const char* descriptor_path) {
   Module m(read_file(module_path));
   const std::string descriptor = read_file(descriptor_path);
   const int32_t d = m.put(descriptor);
-  if (m.i32("pb_open", {M::I(d), M::I(static_cast<int32_t>(descriptor.size()))}) != PB_OK) throw std::runtime_error("pb_open: " + m.error());
+  if (m.i32("pb_open", {M::I(d), M::I(static_cast<int32_t>(descriptor.size()))}) != PB_OK)
+    throw std::runtime_error("pb_open: " + m.error());
   const int32_t page = m.i32("pb_page_new", {M::I(0), M::I(0), M::I(0), M::I(0)});
   if (page <= 0) throw std::runtime_error("pb_page_new: " + m.error());
   const std::string info = m.text(m.i32("pb_page_info", {M::I(page)}));
@@ -371,9 +408,10 @@ int starter(const char* module_path, const char* descriptor_path) {
   page_host.any = true;
   const std::string id = "starter";
   const int32_t pid = m.put(id), g = m.put(graph), st = m.put(station), v = variables.empty() ? 0 : m.put(variables);
-  const int32_t ran = m.i32("pb_page_run", {M::I(page), M::I(pid), M::I(static_cast<int32_t>(id.size())), M::I(g), M::I(static_cast<int32_t>(graph.size())),
-                                            M::I(st), M::I(static_cast<int32_t>(station.size())), M::I(v), M::I(static_cast<int32_t>(variables.size())),
-                                            M::I(0), M::I(0), M::I(0)});
+  const int32_t ran = m.i32(
+      "pb_page_run", {M::I(page), M::I(pid), M::I(static_cast<int32_t>(id.size())), M::I(g),
+                      M::I(static_cast<int32_t>(graph.size())), M::I(st), M::I(static_cast<int32_t>(station.size())),
+                      M::I(v), M::I(static_cast<int32_t>(variables.size())), M::I(0), M::I(0), M::I(0)});
   const std::string last = page_host.messages.empty() ? "(none)" : page_host.messages.back();
   std::printf("module_host: starter ran (%d): %zu records, digest %016llx; last message %s\n", ran, page_host.records,
               static_cast<unsigned long long>(page_host.digest), last.c_str());
@@ -385,7 +423,8 @@ int starter(const char* module_path, const char* descriptor_path) {
   }
   std::printf("module_host: last %s}\n", last_json.c_str());
   if (ran != PB_OK) throw std::runtime_error("pb_page_run: " + std::to_string(ran) + ": " + m.error());
-  if (page_host.records == 0 || last.find("\"done\"") == std::string::npos) throw std::runtime_error("the starter didn't run to the end with records");
+  if (page_host.records == 0 || last.find("\"done\"") == std::string::npos)
+    throw std::runtime_error("the starter didn't run to the end with records");
   return 0;
 }
 
@@ -441,12 +480,15 @@ int main(int argc, char** argv) {
     EXPECT(!m.error().empty());
 
     // the engine's own run: the station's starter (a Number of 0.7 into the tank, its level on a Scope), as a flow
-    const std::string graph = R"({"nodes": [{"id": "one", "type": "constant", "params": {"value": 0.7}}, {"id": "tank-1", "type": "tank"},
+    const std::string graph =
+        R"({"nodes": [{"id": "one", "type": "constant", "params": {"value": 0.7}}, {"id": "tank-1", "type": "tank"},
       {"id": "scope", "type": "scope"}], "edges": [{"from": ["one", "y"], "to": ["tank-1", "u"]}, {"from": ["tank-1", "x"], "to": ["scope", "a"]}]})";
-    const std::string station = R"({"objects": [{"id": "tank-1", "type": "tank", "props": {"x0": 0.2, "tau": 1, "d": 0.5}}]})";
+    const std::string station =
+        R"({"objects": [{"id": "tank-1", "type": "tank", "props": {"x0": 0.2, "tau": 1, "d": 0.5}}]})";
     const int32_t g = m.put(graph), st = m.put(station);
-    const int32_t r = m.i32("pb_run_flow", {M::I(g), M::I(static_cast<int32_t>(graph.size())), M::I(st), M::I(static_cast<int32_t>(station.size())),
-                                            M::I(0), M::I(0), M::I(0), M::I(0)});
+    const int32_t r =
+        m.i32("pb_run_flow", {M::I(g), M::I(static_cast<int32_t>(graph.size())), M::I(st),
+                              M::I(static_cast<int32_t>(station.size())), M::I(0), M::I(0), M::I(0), M::I(0)});
     if (r <= 0) throw std::runtime_error("pb_run_flow: " + m.error());
     std::vector<double> levels, times;
     const int32_t t = m.room(1);
@@ -474,12 +516,13 @@ int main(int argc, char** argv) {
     for (size_t i = 0; i < steps.size() && i < levels.size(); ++i) {
       // a record's time is the run clock rounded to the nanosecond, as the protocol's samples are; a step's is the clock
       if (!same_bits(steps[i].second[0], levels[i]) || !same_bits(std::round(steps[i].first * 1e9) / 1e9, times[i])) {
-        std::fprintf(stderr, "step %zu: the system run's level %.17g at %.17g, the flow's %.17g at %.17g\n", i, steps[i].second[0],
-                     steps[i].first, levels[i], times[i]);
+        std::fprintf(stderr, "step %zu: the system run's level %.17g at %.17g, the flow's %.17g at %.17g\n", i,
+                     steps[i].second[0], steps[i].first, levels[i], times[i]);
         ++failures;
         break;
       }
-      const int32_t sx = m.put(std::vector<double>{steps[i].second[0]}), su = m.put(std::vector<double>{steps[i].second[2]});
+      const int32_t sx = m.put(std::vector<double>{steps[i].second[0]}),
+                    su = m.put(std::vector<double>{steps[i].second[2]});
       EXPECT(m.i32("pb_system_g", {M::I(s), M::F(steps[i].first), M::I(sx), M::I(su), M::I(y)}) == PB_OK);
       EXPECT(same_bits(m.f64(y, 1), steps[i].second[1]));
       m.free(sx);
@@ -501,8 +544,10 @@ int main(int argc, char** argv) {
     const std::string id = "run-page";
     const int32_t pid = m.put(id);
     const auto page_run = [&] {
-      return m.i32("pb_page_run", {M::I(page), M::I(pid), M::I(static_cast<int32_t>(id.size())), M::I(g), M::I(static_cast<int32_t>(graph.size())),
-                                   M::I(st), M::I(static_cast<int32_t>(station.size())), M::I(0), M::I(0), M::I(0), M::I(0), M::I(0)});
+      return m.i32("pb_page_run",
+                   {M::I(page), M::I(pid), M::I(static_cast<int32_t>(id.size())), M::I(g),
+                    M::I(static_cast<int32_t>(graph.size())), M::I(st), M::I(static_cast<int32_t>(station.size())),
+                    M::I(0), M::I(0), M::I(0), M::I(0), M::I(0)});
     };
     const int32_t ran = page_run();
     if (ran != PB_OK) throw std::runtime_error("pb_page_run: " + std::to_string(ran) + ": " + m.error());
@@ -511,8 +556,8 @@ int main(int argc, char** argv) {
     EXPECT(page_host.levels.size() == levels.size());
     for (size_t i = 0; i < levels.size() && i < page_host.levels.size(); ++i)
       if (!same_bits(page_host.levels[i], levels[i]) || !same_bits(page_host.times[i], times[i])) {
-        std::fprintf(stderr, "record %zu: the page run's level %.17g at %.17g, the flow's %.17g at %.17g\n", i, page_host.levels[i],
-                     page_host.times[i], levels[i], times[i]);
+        std::fprintf(stderr, "record %zu: the page run's level %.17g at %.17g, the flow's %.17g at %.17g\n", i,
+                     page_host.levels[i], page_host.times[i], levels[i], times[i]);
         ++failures;
         break;
       }

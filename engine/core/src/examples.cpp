@@ -93,7 +93,9 @@ Listed listed() {
   if (doc.is_array()) {
     for (const auto& e : doc) {
       if (!e.is_object()) continue;
-      const auto text = [&](const char* f) { return e.contains(f) && e[f].is_string() ? e[f].get<std::string>() : std::string(); };
+      const auto text = [&](const char* f) {
+        return e.contains(f) && e[f].is_string() ? e[f].get<std::string>() : std::string();
+      };
       if (const std::string root = text("root"); !root.empty()) {
         const fs::path p = resolved(root);
         if (std::find(out.roots.begin(), out.roots.end(), p) == out.roots.end()) out.roots.push_back(p);
@@ -114,8 +116,10 @@ std::vector<fs::path> roots() {
   if (auto r = listed().roots; !r.empty()) return r;
   std::vector<fs::path> out;  // a paperboat before 0.2.0-beta.9: its rules for where examples are
   std::error_code ec;
-  if (const std::string v = env("PAPERBOAT_EXAMPLES_DIR"); !v.empty() && fs::is_directory(v, ec)) out.push_back(resolved(v));
-  if (const fs::path cache = workspace::home() / "cache" / "examples"; fs::is_directory(cache, ec)) out.push_back(resolved(cache));
+  if (const std::string v = env("PAPERBOAT_EXAMPLES_DIR"); !v.empty() && fs::is_directory(v, ec))
+    out.push_back(resolved(v));
+  if (const fs::path cache = workspace::home() / "cache" / "examples"; fs::is_directory(cache, ec))
+    out.push_back(resolved(cache));
   return out;
 }
 
@@ -165,7 +169,8 @@ bool inside(const fs::path& path) {
 
 fs::path scratch(const fs::path& station_dir) {
   const fs::path p = resolved(station_dir);
-  return workspace::home() / "cache" / "simplicial" / "examples" / (p.filename().string() + "-" + hash(p.generic_string()));
+  return workspace::home() / "cache" / "simplicial" / "examples" /
+         (p.filename().string() + "-" + hash(p.generic_string()));
 }
 
 fs::path build_dir(const fs::path& station_dir) {

@@ -21,8 +21,7 @@ void add_matrix_constant(Registry& registry) {
   t.def.sample_time = "constant";
   t.make = [](const Values&, const Config& text) {
     const Table matrix = parse_matrix(text.contains("values") ? text.at("values") : "1 0; 0 1", "values");
-    return std::make_unique<Stateless>(
-        [matrix](const Context&, const Values&) { return Values{{"y", matrix}}; });
+    return std::make_unique<Stateless>([matrix](const Context&, const Values&) { return Values{{"y", matrix}}; });
   };
   registry.add(std::move(t));
 }

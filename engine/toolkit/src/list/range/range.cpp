@@ -13,7 +13,9 @@ void add_range(Registry& registry) {
   t.def.label = "Range";
   t.def.kind = Kind::Source;
   t.def.outputs = {numbers_port("y")};
-  t.def.params = {{.id = "start", .default_value = 0.0}, {.id = "stop", .default_value = 1.0}, {.id = "count", .default_value = 11.0}};
+  t.def.params = {{.id = "start", .default_value = 0.0},
+                  {.id = "stop", .default_value = 1.0},
+                  {.id = "count", .default_value = 11.0}};
   t.def.description = "A list of count numbers evenly spaced from start to stop, both included.";
   t.def.view = {.compact = true, .value = "{start}…{stop}", .icon = range_icon()};
   t.make = [](const Values& p, const Config&) {

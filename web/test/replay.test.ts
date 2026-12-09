@@ -7,7 +7,10 @@ test("station history puts the scene back at any time (#284)", () => {
   const h = new ReplayStore();
   h.reset({ a: { id: "a", shape: "box", pos: [0, 0, 0] } });
   h.add(1, [{ id: "a", pos: [1, 0, 0] }]);
-  h.add(2, [{ id: "a", pos: [2, 0, 0] }, { id: "b", shape: "sphere", pos: [0, 1, 0] }]);
+  h.add(2, [
+    { id: "a", pos: [2, 0, 0] },
+    { id: "b", shape: "sphere", pos: [0, 1, 0] },
+  ]);
   assert.deepEqual(h.entitiesAt(0).a.pos, [0, 0, 0]);
   assert.deepEqual(h.entitiesAt(1.5).a.pos, [1, 0, 0]);
   assert.deepEqual(h.entitiesAt(2).a.pos, [2, 0, 0]);
@@ -49,12 +52,18 @@ test("a record round-trips its channels and rejects what it cannot replay", () =
       ],
     }),
   );
-  assert.deepEqual(signals.signals?.map((s) => s.v), [1, [2, 3], "done"]);
+  assert.deepEqual(
+    signals.signals?.map((s) => s.v),
+    [1, [2, 3], "done"],
+  );
 
   assert.throws(() => parseRecord("not json"), RecordError);
   assert.throws(() => parseRecord(JSON.stringify({ paperboat: 1, channels: [] })), /unknown record version/);
   assert.throws(() => parseRecord(JSON.stringify({ channels: [] })), /no signals/);
-  assert.throws(() => parseRecord(JSON.stringify({ channels: [{ node: "sc", id: "a", t: [0], v: [] }] })), /matching t and v/);
+  assert.throws(
+    () => parseRecord(JSON.stringify({ channels: [{ node: "sc", id: "a", t: [0], v: [] }] })),
+    /matching t and v/,
+  );
 });
 
 /** A store with every frame, to compare a thinned one with. */
@@ -109,17 +118,34 @@ test("keyframes: the scene at any time is the same as replaying every frame from
 
 test("the note under ⋯ when the Station's history thinned (#289)", () => {
   assert.equal(thinNote(1, [0, 20], 600), undefined);
-  assert.equal(thinNote(8, [0, 3600], 13500), "The Station's replay keeps 1 frame in 8 of this run (3600 s): a frame each 0.27 s.");
+  assert.equal(
+    thinNote(8, [0, 3600], 13500),
+    "The Station's replay keeps 1 frame in 8 of this run (3600 s): a frame each 0.27 s.",
+  );
 });
 
 test("a record with no signals loads when the Station moved: record.json of a flow with no Scope (#289)", () => {
-  const r = parseRecord(JSON.stringify({
-    paperboat: 0, run: { id: "r", status: "done" }, signals: [],
-    scene: { base: { bob: { id: "bob", shape: "sphere", pos: [0, 0, 0] } }, frames: [{ t: 0.5, entities: [{ id: "bob", pos: [1, 0, 0] }] }], thinned: 4 },
-  }));
+  const r = parseRecord(
+    JSON.stringify({
+      paperboat: 0,
+      run: { id: "r", status: "done" },
+      signals: [],
+      scene: {
+        base: { bob: { id: "bob", shape: "sphere", pos: [0, 0, 0] } },
+        frames: [{ t: 0.5, entities: [{ id: "bob", pos: [1, 0, 0] }] }],
+        thinned: 4,
+      },
+    }),
+  );
   assert.equal(r.signals?.length ?? 0, 0);
-  assert.deepEqual(r.scene?.frames?.map((f) => f.t), [0.5]);
+  assert.deepEqual(
+    r.scene?.frames?.map((f) => f.t),
+    [0.5],
+  );
   assert.equal(r.scene?.thinned, 4);
   // still nothing to replay: no signals and no Station moves
-  assert.throws(() => parseRecord(JSON.stringify({ signals: [], scene: { base: {}, frames: [] } })), /nothing to replay/);
+  assert.throws(
+    () => parseRecord(JSON.stringify({ signals: [], scene: { base: {}, frames: [] } })),
+    /nothing to replay/,
+  );
 });

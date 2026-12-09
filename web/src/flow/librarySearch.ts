@@ -23,12 +23,29 @@ export const kindWord = (b: BlockDef) => (hasStepPorts(b) ? "step" : b.kind);
 /** Best matches first (the kit's rank): the name starting with the query, a word of it, the name containing it, then
  *  the rest (description, group, kind, ports and params). */
 export function findBlocks(blocks: BlockDef[], query: string): BlockDef[] {
-  return rank(blocks, query, (b) => [`${b.label} ${b.type}`, [b.description, b.group, kindWord(b), ...b.inputs.map((p) => p.id), ...b.outputs.map((p) => p.id), ...b.params.map((p) => p.id)].filter((x): x is string => !!x)]);
+  return rank(blocks, query, (b) => [
+    `${b.label} ${b.type}`,
+    [
+      b.description,
+      b.group,
+      kindWord(b),
+      ...b.inputs.map((p) => p.id),
+      ...b.outputs.map((p) => p.id),
+      ...b.params.map((p) => p.id),
+    ].filter((x): x is string => !!x),
+  ]);
 }
 
 /** The library's shelves, in order: the headings of its toolkit list. The User toolkit is kept a place for the blocks a
  *  person imports (simplicial#82); nothing lands there yet. */
-export const SHELVES = ["Built in", "This station", "Installed", "User toolkit", "Subsystems", "Not installed"] as const;
+export const SHELVES = [
+  "Built in",
+  "This station",
+  "Installed",
+  "User toolkit",
+  "Subsystems",
+  "Not installed",
+] as const;
 export type Shelf = (typeof SHELVES)[number];
 
 /** A toolkit in the library's list (the kit's Toolkit): a palette group the station offers, or an optional toolkit not
@@ -50,7 +67,11 @@ export type LibraryToolkit = {
 
 /** Every palette group as a toolkit on its shelf: the built-in packages, the station's own blocks, the optional toolkits
  *  installed; then the optional toolkits not installed. In the shelves' order, each shelf in groupsOf's. */
-export function libraryToolkits(blocks: BlockDef[], toolkits: ToolkitStatus[], subsystems: SubsystemCard[] = []): LibraryToolkit[] {
+export function libraryToolkits(
+  blocks: BlockDef[],
+  toolkits: ToolkitStatus[],
+  subsystems: SubsystemCard[] = [],
+): LibraryToolkit[] {
   const optional = new Map(toolkits.filter((t) => !t.builtin).map((t) => [t.name, t]));
   const sent = toolkits.find((t) => t.builtin && t.packages)?.packages;
   // a station from before #195 names none: the preferred order's packages, as before
@@ -60,17 +81,47 @@ export function libraryToolkits(blocks: BlockDef[], toolkits: ToolkitStatus[], s
     const count = blocks.filter((b) => groupOf(b) === g).length;
     const t = optional.get(g);
     if (builtIn.has(g)) return { name: g, kind: "built in", installed: true, group: "Built in", count };
-    if (t) return { name: g, kind: "optional", installed: true, group: "Installed", count, description: t.description, repo: t.repo, version: known(t.version) };
+    if (t)
+      return {
+        name: g,
+        kind: "optional",
+        installed: true,
+        group: "Installed",
+        count,
+        description: t.description,
+        repo: t.repo,
+        version: known(t.version),
+      };
     return { name: g, kind: "this station", installed: true, group: "This station", count };
   });
-  const absent = [...optional.values()].filter((t) => !t.installed && !offered.some((o) => o.name === t.name)).map((t): LibraryToolkit => ({
-    name: t.name, kind: "optional", installed: false, group: "Not installed", count: 0, description: t.description, repo: t.repo, version: t.default ?? t.versions?.[0], blocks: t.blocks,
-  }));
-  const packages = [...new Set(subsystems.map((c) => c.package))].map((p): LibraryToolkit => ({
-    name: p, kind: "subsystems", installed: true, group: "Subsystems", count: subsystems.filter((c) => c.package === p).length,
-  }));
-  return [...offered, ...packages, ...absent].map((t, i) => [t, i] as const)
-    .sort(([a, i], [b, j]) => SHELVES.indexOf(a.group) - SHELVES.indexOf(b.group) || i - j).map(([t]) => t);
+  const absent = [...optional.values()]
+    .filter((t) => !t.installed && !offered.some((o) => o.name === t.name))
+    .map(
+      (t): LibraryToolkit => ({
+        name: t.name,
+        kind: "optional",
+        installed: false,
+        group: "Not installed",
+        count: 0,
+        description: t.description,
+        repo: t.repo,
+        version: t.default ?? t.versions?.[0],
+        blocks: t.blocks,
+      }),
+    );
+  const packages = [...new Set(subsystems.map((c) => c.package))].map(
+    (p): LibraryToolkit => ({
+      name: p,
+      kind: "subsystems",
+      installed: true,
+      group: "Subsystems",
+      count: subsystems.filter((c) => c.package === p).length,
+    }),
+  );
+  return [...offered, ...packages, ...absent]
+    .map((t, i) => [t, i] as const)
+    .sort(([a, i], [b, j]) => SHELVES.indexOf(a.group) - SHELVES.indexOf(b.group) || i - j)
+    .map(([t]) => t);
 }
 
 /** A .pss a package installed, as the page server gives it (/__paperboat/subsystems: the `subsystem-library` add-on's
@@ -78,19 +129,40 @@ export function libraryToolkits(blocks: BlockDef[], toolkits: ToolkitStatus[], s
 export type ShelfPss = { package: string; file: string; pss: SubsystemFile };
 
 /** One on the Subsystems shelf: `id` is its name under the package's (mytools/tank), never a block's type. */
-export type SubsystemCard = { id: string; package: string; file: string; label: string; note?: string; ports: string; pss: SubsystemFile };
+export type SubsystemCard = {
+  id: string;
+  package: string;
+  file: string;
+  label: string;
+  note?: string;
+  ports: string;
+  pss: SubsystemFile;
+};
 
 /** Its In or Out blocks: those at its top, not a nested group's. */
 function portsOf(f: SubsystemFile, type: string) {
   const nested = new Set((f.flow.groups ?? []).flatMap((g) => g.nodes));
-  return f.flow.nodes.filter((n) => n.type === type && !nested.has(n.id)).map((n) => n.id).join(", ") || "–";
+  return (
+    f.flow.nodes
+      .filter((n) => n.type === type && !nested.has(n.id))
+      .map((n) => n.id)
+      .join(", ") || "–"
+  );
 }
 
 /** The cards, by package and then name. */
-export const subsystemCards = (shelf: ShelfPss[]): SubsystemCard[] => shelf
-  .map((s) => ({ id: `${s.package}/${s.file.replace(/\.pss$/i, "")}`, package: s.package, file: s.file, label: s.pss.label ?? s.pss.name,
-    ...(s.pss.note ? { note: s.pss.note } : {}), ports: `${portsOf(s.pss, "inport")} → ${portsOf(s.pss, "outport")}`, pss: s.pss }))
-  .sort((a, b) => a.id.localeCompare(b.id));
+export const subsystemCards = (shelf: ShelfPss[]): SubsystemCard[] =>
+  shelf
+    .map((s) => ({
+      id: `${s.package}/${s.file.replace(/\.pss$/i, "")}`,
+      package: s.package,
+      file: s.file,
+      label: s.pss.label ?? s.pss.name,
+      ...(s.pss.note ? { note: s.pss.note } : {}),
+      ports: `${portsOf(s.pss, "inport")} → ${portsOf(s.pss, "outport")}`,
+      pss: s.pss,
+    }))
+    .sort((a, b) => a.id.localeCompare(b.id));
 
 /** Best matches first, as findBlocks: its name under the package's and its label, then its note and ports. */
 export const findSubsystems = (cards: SubsystemCard[], query: string): SubsystemCard[] =>

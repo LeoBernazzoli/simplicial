@@ -13,8 +13,10 @@ export function objectOfEntity(entityId: string | null, station: Station | null)
 export const entitiesOf = (objectId: string | null, ids: readonly string[]): string[] =>
   objectId ? ids.filter((e) => e === objectId || e.startsWith(`${objectId}/`)) : [];
 
-const change = (station: Station, id: string, f: (o: StationObject) => StationObject): Station =>
-  ({ ...station, objects: station.objects.map((o) => (o.id === id ? f(o) : o)) });
+const change = (station: Station, id: string, f: (o: StationObject) => StationObject): Station => ({
+  ...station,
+  objects: station.objects.map((o) => (o.id === id ? f(o) : o)),
+});
 
 /** An object's prop set (a number, a bound variable…). */
 export const setProp = (station: Station, id: string, prop: string, value: ParamValue): Station =>

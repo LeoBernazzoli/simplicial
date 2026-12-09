@@ -5,7 +5,17 @@ import { DisplayInstrument } from "@paperboatlab/ui/plot";
 
 function Display({ name, latest, vector, idle, size, inputs, sources }: InstrumentProps) {
   const source = sources[inputs[0] ?? "in"];
-  return <DisplayInstrument name={name} detail={source?.label} unit={source?.unit} latest={latest} vector={vector} idle={idle} size={size} />;
+  return (
+    <DisplayInstrument
+      name={name}
+      detail={source?.label}
+      unit={source?.unit}
+      latest={latest}
+      vector={vector}
+      idle={idle}
+      size={size}
+    />
+  );
 }
 
 export function register(host: ToolkitWebHost): void {

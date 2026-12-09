@@ -15,8 +15,9 @@ enum class Op { Sum, Mean, Min, Max };
 
 // `op` over the numbers `v`: the sum of none is 0; the others of none are an error.
 double reduce(Op op, const Vector& v, const char* name) {
-  if (v.empty() && op != Op::Sum) throw std::invalid_argument(std::string("the ") + name + " of an empty list is not defined");
-  double out = op == Op::Min ? std::numeric_limits<double>::infinity()
+  if (v.empty() && op != Op::Sum)
+    throw std::invalid_argument(std::string("the ") + name + " of an empty list is not defined");
+  double out = op == Op::Min   ? std::numeric_limits<double>::infinity()
                : op == Op::Max ? -std::numeric_limits<double>::infinity()
                                : 0.0;
   for (const double x : v) {
@@ -34,8 +35,9 @@ void add_aggregate(Registry& registry) {
   t.name = "list/aggregate";
   t.def = magic_def("aggregate", "Aggregate", list_forms({}, {{"y"}}, {vector_port("y")}),
                     {{.id = "op", .type = "enum", .default_text = "sum", .options = {"sum", "mean", "min", "max"}}});
-  t.def.description = "One number from its list: the sum, mean, min or max. Of points, one per coordinate "
-                      "(the mean is the centroid, min and max the corners of the bounding box).";
+  t.def.description =
+      "One number from its list: the sum, mean, min or max. Of points, one per coordinate "
+      "(the mean is the centroid, min and max the corners of the bounding box).";
   t.def.view = {.compact = true, .glyph = "{op}", .value = "{op}"};
   t.make = [](const Values&, const Config& config) {
     const bool points = points_form(config);

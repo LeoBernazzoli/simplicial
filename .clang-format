@@ -1,0 +1,19 @@
+# C++ style: Google's, as the code was written before a formatter, so the first run changed little.
+BasedOnStyle: Google
+ColumnLimit: 120
+# Includes are grouped by hand (std, third party, ours); sorting would mix the groups.
+SortIncludes: Never
+SortUsingDeclarations: Never
+# Comments are wrapped by hand; reflowing them breaks lists and code in them.
+ReflowComments: false
+AlignTrailingComments:
+  Kind: Leave
+BreakStringLiterals: false
+FixNamespaceComments: false
+AllowShortIfStatementsOnASingleLine: AllIfsAndElse
+AllowShortLoopsOnASingleLine: true
+AllowShortFunctionsOnASingleLine: All
+AllowShortCaseLabelsOnASingleLine: true
+# system.h's PB_API(name) is an export attribute before each declaration.
+Macros:
+  - PB_API(x)=

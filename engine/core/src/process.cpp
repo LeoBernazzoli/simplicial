@@ -150,7 +150,8 @@ bool cloexec_pipe(int fds[2]) {
 }
 
 // `in`: the write end of a pipe its stdin reads (else its stdin is the parent's).
-pid_t spawn_piped(const std::vector<std::string>& args, const fs::path& cwd, const Env& env, Pipes& pipes, int* in = nullptr) {
+pid_t spawn_piped(const std::vector<std::string>& args, const fs::path& cwd, const Env& env, Pipes& pipes,
+                  int* in = nullptr) {
   int pipe_out[2];
   int pipe_err[2];
   int pipe_in[2] = {-1, -1};
@@ -194,9 +195,7 @@ pid_t spawn_piped(const std::vector<std::string>& args, const fs::path& cwd, con
 // Read both pipes until both close. Each round: `before()` (false stops), a poll of up to
 // 100 ms, each chunk read to `on_data` (stream 0 stdout, 1 stderr), then `after()` (false
 // stops). Closes the pipes.
-void pump(Pipes pipes,
-          const std::function<bool()>& before,
-          const std::function<void(int, std::string_view)>& on_data,
+void pump(Pipes pipes, const std::function<bool()>& before, const std::function<void(int, std::string_view)>& on_data,
           const std::function<bool()>& after) {
   std::array<pollfd, 2> fds{};
   fds[0].fd = pipes.out;
@@ -244,8 +243,7 @@ void pump(Pipes pipes,
 bool wait_or_kill(const std::function<bool()>& alive, const std::function<void(int)>& signal, int timeout_ms) {
   auto start = std::chrono::steady_clock::now();
   while (alive()) {
-    auto elapsed = std::chrono::duration_cast<std::chrono::milliseconds>(
-        std::chrono::steady_clock::now() - start);
+    auto elapsed = std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now() - start);
     if (elapsed.count() >= timeout_ms) {
       signal(SIGKILL);
       std::this_thread::sleep_for(std::chrono::milliseconds(50));
@@ -258,12 +256,8 @@ bool wait_or_kill(const std::function<bool()>& alive, const std::function<void(i
 
 }  // namespace
 
-ProcessResult ProcessRunner::run_sync(
-    const std::vector<std::string>& args,
-    const fs::path& cwd,
-    const Env& env,
-    std::chrono::milliseconds timeout,
-    const std::optional<std::string>& input) {
+ProcessResult ProcessRunner::run_sync(const std::vector<std::string>& args, const fs::path& cwd, const Env& env,
+                                      std::chrono::milliseconds timeout, const std::optional<std::string>& input) {
   ProcessResult result;
   if (args.empty()) return result;
 
@@ -277,27 +271,28 @@ ProcessResult ProcessRunner::run_sync(
   // its stdin fed beside the pump (a pipe holds 64 KiB: a bigger input waits for it to read); a child that stops
   // reading ends it (EPIPE, its SIGPIPE held off this thread)
   std::thread feed;
-  if (input) feed = std::thread([in, &text = *input] {
-    sigset_t pipe_sig;
-    sigemptyset(&pipe_sig);
-    sigaddset(&pipe_sig, SIGPIPE);
-    pthread_sigmask(SIG_BLOCK, &pipe_sig, nullptr);
-    for (std::size_t at = 0; at < text.size();) {
-      const ssize_t n = write(in, text.data() + at, text.size() - at);
-      if (n < 0 && errno == EINTR) continue;
-      if (n <= 0) break;
-      at += static_cast<std::size_t>(n);
-    }
-    close(in);
-  });
+  if (input)
+    feed = std::thread([in, &text = *input] {
+      sigset_t pipe_sig;
+      sigemptyset(&pipe_sig);
+      sigaddset(&pipe_sig, SIGPIPE);
+      pthread_sigmask(SIG_BLOCK, &pipe_sig, nullptr);
+      for (std::size_t at = 0; at < text.size();) {
+        const ssize_t n = write(in, text.data() + at, text.size() - at);
+        if (n < 0 && errno == EINTR) continue;
+        if (n <= 0) break;
+        at += static_cast<std::size_t>(n);
+      }
+      close(in);
+    });
 
   auto start_time = std::chrono::steady_clock::now();
   pump(
       pipes,
       [&] {
         if (timeout.count() > 0) {
-          auto elapsed = std::chrono::duration_cast<std::chrono::milliseconds>(
-              std::chrono::steady_clock::now() - start_time);
+          auto elapsed =
+              std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now() - start_time);
           if (elapsed >= timeout) {
             result.timed_out = true;
             kill_pgid(pid, SIGKILL, 500);
@@ -306,7 +301,9 @@ ProcessResult ProcessRunner::run_sync(
         }
         return true;
       },
-      [&](int stream, std::string_view chunk) { (stream == 0 ? result.stdout_text : result.stderr_text).append(chunk); },
+      [&](int stream, std::string_view chunk) {
+        (stream == 0 ? result.stdout_text : result.stderr_text).append(chunk);
+      },
       [&] {
         int status = 0;
         if (waitpid(pid, &status, WNOHANG) == pid) result.exit_code = exit_code_of(status, result.exit_code);
@@ -319,13 +316,8 @@ ProcessResult ProcessRunner::run_sync(
   return result;
 }
 
-int ProcessRunner::run_stream(
-    const std::vector<std::string>& args,
-    const fs::path& cwd,
-    const Env& env,
-    ProcessOutputCallback on_output,
-    std::stop_token stop,
-    bool background) {
+int ProcessRunner::run_stream(const std::vector<std::string>& args, const fs::path& cwd, const Env& env,
+                              ProcessOutputCallback on_output, std::stop_token stop, bool background) {
   if (args.empty()) return -1;
 
   Pipes pipes;
@@ -339,7 +331,10 @@ int ProcessRunner::run_stream(
   if (background) {
     for (auto& slot : g_background) {
       pid_t none = 0;
-      if (slot.compare_exchange_strong(none, pid)) { listed = &slot; break; }
+      if (slot.compare_exchange_strong(none, pid)) {
+        listed = &slot;
+        break;
+      }
     }
   } else {
     g_active_child_pgid.store(pid);
@@ -402,11 +397,8 @@ void ProcessRunner::end_background() {
     if (const pid_t pid = slot.load(); pid > 1) kill(-pid, SIGTERM);  // its group: the CLI and what it started
 }
 
-int ProcessRunner::run_detached(
-    const std::vector<std::string>& args,
-    const fs::path& cwd,
-    const Env& env,
-    const fs::path& log_file) {
+int ProcessRunner::run_detached(const std::vector<std::string>& args, const fs::path& cwd, const Env& env,
+                                const fs::path& log_file) {
   if (args.empty()) return -1;
 
   pid_t pid = fork();
@@ -429,7 +421,8 @@ int ProcessRunner::run_detached(
   if (!log_file.empty()) {
     std::error_code ec;
     fs::create_directories(log_file.parent_path(), ec);
-    out_fd = open(log_file.c_str(), O_WRONLY | O_CREAT | O_APPEND | O_NOFOLLOW, 0600);  // never through a planted link (#176)
+    out_fd = open(log_file.c_str(), O_WRONLY | O_CREAT | O_APPEND | O_NOFOLLOW,
+                  0600);  // never through a planted link (#176)
   }
   if (out_fd < 0) {
     out_fd = open("/dev/null", O_WRONLY);

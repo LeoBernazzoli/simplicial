@@ -24,7 +24,8 @@ void add_compare(Registry& registry) {
                case 4: return a == b;
                default: return a != b;
              }
-           }, "Compares a with b: greater, less, equal…", {.compact = true, .glyph = "cmp", .value = "{op}"});
+           },
+           "Compares a with b: greater, less, equal…", {.compact = true, .glyph = "cmp", .value = "{op}"});
 }
 
 }  // namespace paperboat::toolkit::base

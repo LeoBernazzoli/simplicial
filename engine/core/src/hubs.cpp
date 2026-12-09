@@ -50,7 +50,8 @@ void walk(const fs::path& root, const fs::path& dir, const std::string& rel, jso
     if (hidden(name)) continue;
     std::error_code te;
     if (d.is_directory(te) && !d.is_symlink(te)) kids.emplace_back(false, name);  // a linked folder could loop
-    else if (d.is_regular_file(te) && (!d.is_symlink(te) || inside(root, rel.empty() ? name : rel + "/" + name))) kids.emplace_back(true, name);
+    else if (d.is_regular_file(te) && (!d.is_symlink(te) || inside(root, rel.empty() ? name : rel + "/" + name)))
+      kids.emplace_back(true, name);
   }
   std::sort(kids.begin(), kids.end());
   for (const auto& [file, name] : kids) {
@@ -111,7 +112,10 @@ json found(const char* where, const StationInfo& s, const Elsewhere& outside, co
     const fs::path dir = runs_from(root, s);
     std::error_code ec;
     for (const auto& r : outside.running)
-      if (r.name == s.name && !r.at.empty() && fs::weakly_canonical(r.at, ec) == dir) { out["port"] = r.port; break; }
+      if (r.name == s.name && !r.at.empty() && fs::weakly_canonical(r.at, ec) == dir) {
+        out["port"] = r.port;
+        break;
+      }
   }
   return {{"found", out}};
 }
@@ -195,7 +199,8 @@ Elsewhere elsewhere() {
     // built-in scratchpad has none: its cwd is wherever it was started (#92), so it is found as `stop` finds it
     const bool builtin = r.domain == "scratchpad" && !fs::is_regular_file(r.cwd / "station.toml", ec);
     const fs::path dir = !r.station_dir.empty() ? r.station_dir
-                         : builtin ? StationManager::resolve_station_dir("scratchpad") : r.cwd;
+                         : builtin              ? StationManager::resolve_station_dir("scratchpad")
+                                                : r.cwd;
     const auto m = dir.empty() ? StationManifest{} : StationManager::load_manifest(dir);
     out.running.push_back({dir, r.engine, m.name.empty() ? "" : m.version, "", r.port});
   }
@@ -214,7 +219,8 @@ json entries(const fs::path& root, const Elsewhere& outside) {
     const auto h = header(root / p);
     if (!h) continue;
     e["station"] = *h;
-    const json r = resolve(root, in_hub, p, h->value("name", ""), h->value("version", ""), h->value("path", ""), outside);
+    const json r =
+        resolve(root, in_hub, p, h->value("name", ""), h->value("version", ""), h->value("path", ""), outside);
     if (r.contains("missing")) {
       e["parent"] = nullptr;
       e["warn"] = h->value("name", "") + (h->contains("version") ? " " + h->value("version", "") : "") + " not found";
@@ -250,14 +256,18 @@ json known(const std::string& cli) {
   if (!all.is_array()) return out;
   for (const auto& h : all) {
     // an example's hub (paperboat-examples' hubs/, its Malachite examples) is read-only, not one of the user's
-    if (h.is_object() && h.value("id", "") != "" && h.value("path", "") != "" && !examples::inside(h.value("path", ""))) out.push_back(h);
+    if (h.is_object() && h.value("id", "") != "" && h.value("path", "") != "" && !examples::inside(h.value("path", "")))
+      out.push_back(h);
   }
   return out;
 }
 
 json examples(const std::string& cli) {
-  auto r = ProcessRunner::run_sync({cli, "example", "list", "--app", "simplicial", "--index", "--json"}, {}, {}, std::chrono::seconds(60));
-  if (!r.ok()) r = ProcessRunner::run_sync({cli, "example", "list", "--app", "simplicial", "--json"}, {}, {}, std::chrono::seconds(60));
+  auto r = ProcessRunner::run_sync({cli, "example", "list", "--app", "simplicial", "--index", "--json"}, {}, {},
+                                   std::chrono::seconds(60));
+  if (!r.ok())
+    r = ProcessRunner::run_sync({cli, "example", "list", "--app", "simplicial", "--json"}, {}, {},
+                                std::chrono::seconds(60));
   const json all = r.ok() ? json::parse(r.stdout_text, nullptr, /*allow_exceptions=*/false) : json();
   json out = json::array();
   if (!all.is_array()) return out;
@@ -279,7 +289,8 @@ json run_example(const std::string& cli, std::vector<std::string> argv) {
   if (r.ok() && doc.is_object() && !doc.contains("error")) return doc;
   if (doc.is_object() && doc.contains("error") && doc["error"].is_string()) {
     json out = {{"error", doc["error"]}};
-    if (doc.contains("install") && doc["install"].is_object()) out["install"] = doc["install"];  // a package you don't have
+    if (doc.contains("install") && doc["install"].is_object())
+      out["install"] = doc["install"];  // a package you don't have
     return out;
   }
   std::string why = r.stderr_text;
@@ -302,7 +313,8 @@ json open_example(const std::string& cli, const std::string& id, const std::stri
 json package_plan(const std::string& cli, const std::string& name) {
   static const std::regex kName("[a-z0-9][a-z0-9-]{0,63}");
   if (!std::regex_match(name, kName)) return {{"error", "no package named"}};
-  const auto r = ProcessRunner::run_sync({cli, "package", "install", name, "--dry-run", "--json"}, {}, {}, std::chrono::seconds(120));
+  const auto r = ProcessRunner::run_sync({cli, "package", "install", name, "--dry-run", "--json"}, {}, {},
+                                         std::chrono::seconds(120));
   const json doc = json::parse(r.stdout_text, nullptr, /*allow_exceptions=*/false);
   if (doc.is_object() && !doc.contains("error")) return doc;
   if (doc.is_object() && doc["error"].is_string()) return {{"error", doc["error"]}};
@@ -342,7 +354,8 @@ json list(const std::string& cli) {
       hub["psf"] = psf;
       hub["pst"] = pst;
     }
-    if (h.contains("conflicts") && h["conflicts"].is_array() && !h["conflicts"].empty()) hub["conflicts"] = h["conflicts"].size();
+    if (h.contains("conflicts") && h["conflicts"].is_array() && !h["conflicts"].empty())
+      hub["conflicts"] = h["conflicts"].size();
     out.push_back(hub);
   }
   return out;

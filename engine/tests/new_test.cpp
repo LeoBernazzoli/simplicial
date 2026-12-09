@@ -122,8 +122,9 @@ TEST_CASE("paperboat new's starter graph loads against the toolkit and the domai
   const auto res = cli::new_station({.name = "graph-probe", .language = "cpp", .dir = tmp.path});
   REQUIRE(res.ok);
   tk::Registry registry = tk::builtins();
-  registry.add(tk::define_block<StubScale>("graph-probe", {.type = "scale", .inputs = {{"u"}}, .outputs = {{"y"}},
-                                                           .params = {{.id = "gain", .default_value = 2}}}));
+  registry.add(tk::define_block<StubScale>(
+      "graph-probe",
+      {.type = "scale", .inputs = {{"u"}}, .outputs = {{"y"}}, .params = {{.id = "gain", .default_value = 2}}}));
   const auto catalog = tk::load_descriptor_file(tmp.path / "descriptor.toml", registry);
   CHECK(catalog.domain == "graph-probe");
   CHECK_FALSE(catalog.graph.empty());
@@ -137,7 +138,8 @@ TEST_CASE("paperboat new writes a Python station that check's manifest and catal
   TempDir tmp("python");
   const auto res = cli::new_station({.name = "py-thing", .language = "python", .dir = tmp.path});
   REQUIRE(res.ok);
-  CHECK(written(res) == std::set<std::string>{".gitignore", "station.toml", "descriptor.toml", "expected.json", "station.py"});
+  CHECK(written(res) ==
+        std::set<std::string>{".gitignore", "station.toml", "descriptor.toml", "expected.json", "station.py"});
   const auto m = core::StationManager::load_manifest(tmp.path);
   REQUIRE(m.has_manifest);
   CHECK(m.language == "python");
@@ -157,7 +159,8 @@ TEST_CASE("paperboat new writes a Julia station whose manifest and golden agree"
   TempDir tmp("julia");
   const auto res = cli::new_station({.name = "jl-thing", .language = "julia", .dir = tmp.path});
   REQUIRE(res.ok);
-  CHECK(written(res) == std::set<std::string>{".gitignore", "station.toml", "descriptor.toml", "expected.json", "station.jl"});
+  CHECK(written(res) ==
+        std::set<std::string>{".gitignore", "station.toml", "descriptor.toml", "expected.json", "station.jl"});
   const auto m = core::StationManager::load_manifest(tmp.path);
   REQUIRE(m.has_manifest);
   CHECK(m.language == "julia");

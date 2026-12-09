@@ -54,9 +54,15 @@ export class TraceBuffer {
     this.stride *= 2;
   }
   /** The samples, as views (no copy). */
-  get times(): Float64Array { return this.t.subarray(0, this.n); }
-  get values(): Float64Array { return this.v.subarray(0, this.n); }
-  get last(): number | undefined { return this.n ? this.v[this.n - 1] : undefined; }
+  get times(): Float64Array {
+    return this.t.subarray(0, this.n);
+  }
+  get values(): Float64Array {
+    return this.v.subarray(0, this.n);
+  }
+  get last(): number | undefined {
+    return this.n ? this.v[this.n - 1] : undefined;
+  }
 }
 
 /** One plotted line: an input of a monitor, or one component of a vector on it. */
@@ -83,7 +89,13 @@ function sampleAt(times: Float64Array, n: number, t: number): number {
 }
 
 /** What the store takes: the shape of a protocol `signal` message. */
-export type Sample = { node: string; port?: string; t: number; v: unknown; components?: { id: string; unit?: string }[] };
+export type Sample = {
+  node: string;
+  port?: string;
+  t: number;
+  v: unknown;
+  components?: { id: string; unit?: string }[];
+};
 
 export class TraceStore {
   private byNode = new Map<string, Channel[]>();
@@ -102,7 +114,8 @@ export class TraceStore {
       s.v.forEach((x, i) => {
         const c = s.components?.[i];
         const name = c?.id ?? String(i);
-        if (typeof x === "number") this.channel(s.node, `${port}.${name}`, port === "in" ? name : `${port}.${name}`, c?.unit).buf.push(s.t, x);
+        if (typeof x === "number")
+          this.channel(s.node, `${port}.${name}`, port === "in" ? name : `${port}.${name}`, c?.unit).buf.push(s.t, x);
       });
   }
 
@@ -112,7 +125,16 @@ export class TraceStore {
   }
 
   /** Replace every channel with a saved record's (a replay of a run that is not this session's). */
-  load(channels: readonly { node: string; id: string; label: string; unit?: string; t: readonly number[]; v: readonly number[] }[]): void {
+  load(
+    channels: readonly {
+      node: string;
+      id: string;
+      label: string;
+      unit?: string;
+      t: readonly number[];
+      v: readonly number[];
+    }[],
+  ): void {
     this.clear();
     for (const c of channels) {
       const channel = this.channel(c.node, c.id, c.label, c.unit);
@@ -126,8 +148,11 @@ export class TraceStore {
    */
   until(t: number): TraceStore {
     const cut = Object.create(this) as TraceStore;
-    cut.channels = (node: string) => this.channels(node).map((c) =>
-      ({ ...c, buf: Object.create(c.buf, { n: { value: sampleAt(c.buf.t, c.buf.n, t) + 1 } }) as TraceBuffer }));
+    cut.channels = (node: string) =>
+      this.channels(node).map((c) => ({
+        ...c,
+        buf: Object.create(c.buf, { n: { value: sampleAt(c.buf.t, c.buf.n, t) + 1 } }) as TraceBuffer,
+      }));
     return cut;
   }
 

@@ -45,14 +45,16 @@ inline Eigen::MatrixXd to_eigen(const Table& matrix, std::string_view name) {
   require_rectangular(matrix, name);
   Eigen::MatrixXd out(static_cast<Eigen::Index>(rows(matrix)), static_cast<Eigen::Index>(columns(matrix)));
   for (std::size_t i = 0; i < rows(matrix); ++i)
-    for (std::size_t j = 0; j < columns(matrix); ++j) out(static_cast<Eigen::Index>(i), static_cast<Eigen::Index>(j)) = matrix[i][j];
+    for (std::size_t j = 0; j < columns(matrix); ++j)
+      out(static_cast<Eigen::Index>(i), static_cast<Eigen::Index>(j)) = matrix[i][j];
   return out;
 }
 
 inline Table to_table(const Eigen::MatrixXd& matrix) {
   Table out(static_cast<std::size_t>(matrix.rows()), std::vector<double>(static_cast<std::size_t>(matrix.cols())));
   for (Eigen::Index i = 0; i < matrix.rows(); ++i)
-    for (Eigen::Index j = 0; j < matrix.cols(); ++j) out[static_cast<std::size_t>(i)][static_cast<std::size_t>(j)] = matrix(i, j);
+    for (Eigen::Index j = 0; j < matrix.cols(); ++j)
+      out[static_cast<std::size_t>(i)][static_cast<std::size_t>(j)] = matrix(i, j);
   return out;
 }
 

@@ -50,12 +50,14 @@ class Say final : public Step {
 }  // namespace
 
 void add_say(Registry& registry) {
-  registry.add(make_step_template("say", "Say", {step_port("in"), {"value", "any"}}, {step_port("next")},
-                                  {{.id = "text", .type = "text", .default_text = "hello"}},
-                                  [](const Values&, const Config& c) {
-                                     auto it = c.find("text");
-                                     return std::make_unique<Say>(it == c.end() ? "hello" : it->second);
-                                   }, "Writes a line to the Console as the path passes."));
+  registry.add(make_step_template(
+      "say", "Say", {step_port("in"), {"value", "any"}}, {step_port("next")},
+      {{.id = "text", .type = "text", .default_text = "hello"}},
+      [](const Values&, const Config& c) {
+        auto it = c.find("text");
+        return std::make_unique<Say>(it == c.end() ? "hello" : it->second);
+      },
+      "Writes a line to the Console as the path passes."));
 }
 
 }  // namespace paperboat::toolkit::step

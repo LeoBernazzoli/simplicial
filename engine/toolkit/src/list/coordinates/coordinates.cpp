@@ -13,7 +13,8 @@ void add_coordinates(Registry& registry) {
   t.def.label = "Coordinates";
   t.def.inputs = {points_port("points", {{.id = "x"}, {.id = "y"}})};
   t.def.outputs = {numbers_port("x"), numbers_port("y")};
-  t.def.params = {{.id = "names", .type = "text", .default_text = "x y"}, {.id = "units", .type = "text", .default_text = ""}};
+  t.def.params = {{.id = "names", .type = "text", .default_text = "x y"},
+                  {.id = "units", .type = "text", .default_text = ""}};
   t.def.outputs_from = "names";
   t.def.description = "Splits a list of points into lists of coordinates, one output per name.";
   t.def.view = {.compact = true, .glyph = "x y"};

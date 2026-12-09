@@ -1,6 +1,13 @@
 import { useEffect, type RefObject } from "react";
 import { SEP } from "./groups.ts";
-import { directionName, directionOf, directionTitle, keepAttr as keep, writeAttr as write, typeFromClasses } from "./portDirection.ts";
+import {
+  directionName,
+  directionOf,
+  directionTitle,
+  keepAttr as keep,
+  writeAttr as write,
+  typeFromClasses,
+} from "./portDirection.ts";
 
 const HANDLE = ".react-flow__handle";
 
@@ -24,11 +31,18 @@ export function usePortDirections(root: RefObject<HTMLElement | null>) {
         else r.addedNodes.forEach((n) => n instanceof Element && added.add(n));
       }
       // A changed dot or row is redone (with a row, its dot: the type is the row's); new nodes, all through.
-      changed.forEach((e) => (e.matches(".port") ? annotateWithin(e) : e.matches(HANDLE) && annotateHandle(e as HTMLElement)));
+      changed.forEach((e) =>
+        e.matches(".port") ? annotateWithin(e) : e.matches(HANDLE) && annotateHandle(e as HTMLElement),
+      );
       added.forEach(annotateWithin);
     });
     annotateWithin(el);
-    observer.observe(el, { subtree: true, childList: true, attributes: true, attributeFilter: ["class", "title", "aria-label"] });
+    observer.observe(el, {
+      subtree: true,
+      childList: true,
+      attributes: true,
+      attributeFilter: ["class", "title", "aria-label"],
+    });
     return () => observer.disconnect();
   }, [root]);
 }
@@ -37,11 +51,19 @@ export function usePortDirections(root: RefObject<HTMLElement | null>) {
 function annotateWithin(el: Element) {
   if (el.matches(HANDLE)) annotateHandle(el as HTMLElement);
   else if (el.matches(".port")) annotateRow(el as HTMLElement);
-  el.querySelectorAll<HTMLElement>(`${HANDLE}, .port`).forEach((e) => (e.matches(HANDLE) ? annotateHandle(e) : annotateRow(e)));
+  el.querySelectorAll<HTMLElement>(`${HANDLE}, .port`).forEach((e) =>
+    e.matches(HANDLE) ? annotateHandle(e) : annotateRow(e),
+  );
 }
 
-const dirOfHandle = (h: HTMLElement) => (h.classList.contains("target") ? directionOf("target") : h.classList.contains("source") ? directionOf("source") : null);
-const typeOf = (h: HTMLElement) => typeFromClasses(h.classList) ?? typeFromClasses(h.closest(".port, .boundary")?.classList ?? []);
+const dirOfHandle = (h: HTMLElement) =>
+  h.classList.contains("target")
+    ? directionOf("target")
+    : h.classList.contains("source")
+      ? directionOf("source")
+      : null;
+const typeOf = (h: HTMLElement) =>
+  typeFromClasses(h.classList) ?? typeFromClasses(h.closest(".port, .boundary")?.classList ?? []);
 
 function annotateHandle(h: HTMLElement) {
   const dir = dirOfHandle(h);

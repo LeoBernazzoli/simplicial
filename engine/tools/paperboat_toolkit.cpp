@@ -87,7 +87,8 @@ int main(int argc, char** argv) {
     }
 
     if (pos.size() < 2) {
-      std::cerr << "usage: paperboat-toolkit <list|install|uninstall> [<name>] [--repo <url>|--path <dir>] [--version <ver>] [--no-build] [--json]\n";
+      std::cerr
+          << "usage: paperboat-toolkit <list|install|uninstall> [<name>] [--repo <url>|--path <dir>] [--version <ver>] [--no-build] [--json]\n";
       return 2;
     }
     const std::string_view name = pos[1];

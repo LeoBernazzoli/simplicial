@@ -49,7 +49,8 @@ std::map<std::string, std::string> snapshot(const fs::path& dir) {
 // $PAPERBOAT_HOME, $PAPERBOAT_EXAMPLES_DIR, $PAPERBOAT_EXAMPLE and $PAPERBOAT_BIN for one test, put back after. The CLI
 // is none (an older paperboat's rules) until a test names a stand-in.
 struct Env {
-  static constexpr const char* kNames[] = {"PAPERBOAT_HOME", "PAPERBOAT_EXAMPLES_DIR", "PAPERBOAT_EXAMPLE", "PAPERBOAT_BIN"};
+  static constexpr const char* kNames[] = {"PAPERBOAT_HOME", "PAPERBOAT_EXAMPLES_DIR", "PAPERBOAT_EXAMPLE",
+                                           "PAPERBOAT_BIN"};
   std::map<std::string, std::optional<std::string>> was;
   Env() {
     for (const char* n : kNames) {
@@ -79,7 +80,8 @@ fs::path stand_in(const fs::path& at, const json& list) {
 // A paperboat-examples checkout as the CLI's sibling one is: golden.py at its top, <group>/<example>/example.toml.
 fs::path checkout(const fs::path& at) {
   write(at / "golden.py", "# the golden harness\n");
-  write(at / "simplicial" / "00-tiny" / "example.toml", "kind = \"simplicial\"\napp = \"simplicial\"\nname = \"00 Tiny\"\n");
+  write(at / "simplicial" / "00-tiny" / "example.toml",
+        "kind = \"simplicial\"\napp = \"simplicial\"\nname = \"00 Tiny\"\n");
   write(at / "hubs" / "lab" / "example.toml", "kind = \"hub\"\napp = \"malachite\"\nname = \"Lab\"\n");
   return at;
 }
@@ -124,7 +126,7 @@ TEST_CASE("an example is in $PAPERBOAT_EXAMPLES_DIR, the CLI's cache or a checko
   CHECK(ex::build_dir(tiny).parent_path().parent_path() == dir / "home" / "cache" / "simplicial" / "examples");
   CHECK(ex::build_dir(tiny).filename() == "build");
   CHECK(ex::build_dir(tiny).parent_path().filename().string().starts_with("00-tiny-"));
-  CHECK(ex::build_dir(tiny) == ex::build_dir(tiny / "." ));  // the same folder, the same scratch
+  CHECK(ex::build_dir(tiny) == ex::build_dir(tiny / "."));  // the same folder, the same scratch
   CHECK(ex::build_dir(tiny) != ex::build_dir(dir / "elsewhere" / "simplicial" / "02-y"));
   CHECK(ex::build_dir(dir / "mine" / "00-tiny") == dir / "mine" / "00-tiny" / "build");
   fs::remove_all(dir);
@@ -146,21 +148,27 @@ TEST_CASE("an example opened where it is stays out of Recent; its folder says it
   REQUIRE(list.size() == 1);
   CHECK(list[0]["path"] == (dir / "mine").generic_string());
   // one written before (another app, an older Simplicial) is left out when read
-  ws::write(ws::home() / "recent.json", {{"version", 1}, {"recent", json::array({
-      {{"kind", "folder"}, {"path", tiny.generic_string()}, {"at", 2}},
-      {{"kind", "folder"}, {"path", (dir / "mine").generic_string()}, {"at", 1}}})}});
+  ws::write(ws::home() / "recent.json",
+            {{"version", 1},
+             {"recent", json::array({{{"kind", "folder"}, {"path", tiny.generic_string()}, {"at", 2}},
+                                     {{"kind", "folder"}, {"path", (dir / "mine").generic_string()}, {"at", 1}}})}});
   list = ws::recent()["recent"];
   REQUIRE(list.size() == 1);
   CHECK(list[0]["path"] == (dir / "mine").generic_string());
 
-  CHECK(ws::place_of(tiny, json::array())["example"] == json{{"id", ""}, {"name", "00-tiny"}});  // no id from an older CLI
+  CHECK(ws::place_of(tiny, json::array())["example"] ==
+        json{{"id", ""}, {"name", "00-tiny"}});  // no id from an older CLI
   CHECK_FALSE(ws::place_of(dir / "mine", json::array()).contains("example"));
 
   // Malachite's hub list naming an example's hub (as it did for the ones it opened): not one of the user's
   const fs::path cli = dir / "paperboat";
-  write(cli, "#!/bin/sh\n[ \"$1 $2 $3\" = \"hub list --json\" ] || exit 2\ncat <<'EOF'\n"
-             "[{\"id\": \"h_lab\", \"name\": \"Lab\", \"path\": \"" + (repo / "hubs" / "lab").string() + "\"},\n"
-             " {\"id\": \"h_mine\", \"name\": \"mine\", \"path\": \"" + (dir / "mine").string() + "\"}]\nEOF\n");
+  write(cli,
+        "#!/bin/sh\n[ \"$1 $2 $3\" = \"hub list --json\" ] || exit 2\ncat <<'EOF'\n"
+        "[{\"id\": \"h_lab\", \"name\": \"Lab\", \"path\": \"" +
+            (repo / "hubs" / "lab").string() +
+            "\"},\n"
+            " {\"id\": \"h_mine\", \"name\": \"mine\", \"path\": \"" +
+            (dir / "mine").string() + "\"}]\nEOF\n");
   fs::permissions(cli, fs::perms::owner_all);
   const json known = paperboat::core::hubs::known(cli.string());
   REQUIRE(known.size() == 1);
@@ -176,10 +184,12 @@ TEST_CASE("a C++ example builds in the user's cache: its folder is byte for byte
   fs::remove_all(dir);
   setenv("PAPERBOAT_HOME", (dir / "home").c_str(), 1);
   const fs::path tiny = checkout(dir / "paperboat-examples") / "simplicial" / "00-tiny";
-  write(tiny / "CMakeLists.txt", "cmake_minimum_required(VERSION 3.20)\nproject(tiny LANGUAGES CXX)\n"
-                                 "add_executable(paperboat-tiny main.cpp)\n");
+  write(tiny / "CMakeLists.txt",
+        "cmake_minimum_required(VERSION 3.20)\nproject(tiny LANGUAGES CXX)\n"
+        "add_executable(paperboat-tiny main.cpp)\n");
   write(tiny / "main.cpp", "int main() { return 0; }\n");
-  write(tiny / "station.toml", "[station]\nname = \"00-tiny\"\nversion = \"0.1.0\"\nlanguage = \"cpp\"\nrun = \"build/paperboat-tiny\"\n");
+  write(tiny / "station.toml",
+        "[station]\nname = \"00-tiny\"\nversion = \"0.1.0\"\nlanguage = \"cpp\"\nrun = \"build/paperboat-tiny\"\n");
   const auto before = snapshot(tiny);
 
   std::string err;
@@ -204,8 +214,16 @@ TEST_CASE("the platform says where examples are: `root` from example list, the s
   // a checkout's markers (an older CLI's sibling) and the cache are no longer guessed at when the CLI gives roots
   const fs::path repo = checkout(dir / "paperboat-examples");
   fs::create_directories(dir / "home" / "cache" / "examples" / "simplicial" / "01-x");
-  const json list = json::array({{{"id", "simplicial/00-tiny"}, {"name", "00 Tiny"}, {"app", "simplicial"}, {"path", tiny.string()}, {"root", root.string()}},
-                                 {{"id", "hubs/lab"}, {"name", "Lab"}, {"app", "malachite"}, {"path", (root / "hubs" / "lab").string()}, {"root", root.string()}}});
+  const json list = json::array({{{"id", "simplicial/00-tiny"},
+                                  {"name", "00 Tiny"},
+                                  {"app", "simplicial"},
+                                  {"path", tiny.string()},
+                                  {"root", root.string()}},
+                                 {{"id", "hubs/lab"},
+                                  {"name", "Lab"},
+                                  {"app", "malachite"},
+                                  {"path", (root / "hubs" / "lab").string()},
+                                  {"root", root.string()}}});
   setenv("PAPERBOAT_BIN", stand_in(dir / "pb-list", list).c_str(), 1);
 
   REQUIRE(ex::roots().size() == 1);

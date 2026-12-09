@@ -23,7 +23,13 @@ export function useWireDrag(
   const onConnect = (shown: Connection) => {
     const c = real(shown);
     // Into a new In: the wire's type is its source's; out of a new Out, its reader's.
-    if (ghost(c)) return addPort(c, c.targetHandle === GHOST_IN ? wireType(c) : (portDef(defOf(c.target), c.targetHandle, "inputs")?.type ?? "signal"));
+    if (ghost(c))
+      return addPort(
+        c,
+        c.targetHandle === GHOST_IN
+          ? wireType(c)
+          : (portDef(defOf(c.target), c.targetHandle, "inputs")?.type ?? "signal"),
+      );
     setEdges((ws) => connect(ws, c, wireType(c)));
   };
 
@@ -43,7 +49,8 @@ export function useWireDrag(
   };
   const onReconnectEnd = (_: unknown, wire: Wire, __: unknown, state: { isValid: boolean | null }) => {
     // The drop missed every port that accepts it, but one does within reach: join that one.
-    if (!state.isValid && anchor && targetNow.current) onReconnect(wire, connectionOf(anchor, targetNow.current.nodeId, targetNow.current.handleId));
+    if (!state.isValid && anchor && targetNow.current)
+      onReconnect(wire, connectionOf(anchor, targetNow.current.nodeId, targetNow.current.handleId));
     if (!moved.current) setEdges((ws) => ws.filter((w) => w.id !== wire.id));
     moved.current = true;
     endWire();
@@ -56,7 +63,13 @@ export function useWireDrag(
   useEffect(() => {
     if (!anchor) return;
     const move = (e: PointerEvent) => {
-      const next = nearestAccepting(store.getState(), screenToFlowPosition({ x: e.clientX, y: e.clientY }), SNAP.connect, anchor, isValidConnection);
+      const next = nearestAccepting(
+        store.getState(),
+        screenToFlowPosition({ x: e.clientX, y: e.clientY }),
+        SNAP.connect,
+        anchor,
+        isValidConnection,
+      );
       if (next?.nodeId === targetNow.current?.nodeId && next?.handleId === targetNow.current?.handleId) return;
       targetNow.current = next;
       setTarget(next); // re-render only when the target changes, not on every move
@@ -80,7 +93,9 @@ export function useWireDrag(
         accepts: (nodeId: string, handleId: string | null, side: "source" | "target") =>
           side !== anchor.type && isValidConnection(connectionOf(anchor, nodeId, handleId)),
         why: (nodeId: string, handleId: string | null, side: "source" | "target") =>
-          side !== anchor.type && nodeId !== anchor.nodeId ? refusal(real(connectionOf(anchor, nodeId, handleId))) : null,
+          side !== anchor.type && nodeId !== anchor.nodeId
+            ? refusal(real(connectionOf(anchor, nodeId, handleId)))
+            : null,
       }
     : null;
 
@@ -88,12 +103,20 @@ export function useWireDrag(
   const onReconnectStart = (_: unknown, wire: Wire, end: HandleType) => {
     moved.current = false;
     // The end that stays put is the anchor.
-    startWire(end === "target" ? { nodeId: wire.source, handleId: wire.sourceHandle ?? null, type: "source" } : { nodeId: wire.target, handleId: wire.targetHandle ?? null, type: "target" });
+    startWire(
+      end === "target"
+        ? { nodeId: wire.source, handleId: wire.sourceHandle ?? null, type: "source" }
+        : { nodeId: wire.target, handleId: wire.targetHandle ?? null, type: "target" },
+    );
   };
-  const onConnectStart: OnConnectStart = (_, from) => from.nodeId && from.handleType && startWire({ nodeId: from.nodeId, handleId: from.handleId, type: from.handleType });
+  const onConnectStart: OnConnectStart = (_, from) =>
+    from.nodeId &&
+    from.handleType &&
+    startWire({ nodeId: from.nodeId, handleId: from.handleId, type: from.handleType });
   const onConnectEnd: OnConnectEnd = (_, state) => {
     // Same: nothing accepting was snapped to, but one is within reach.
-    if (!state.isValid && anchor && targetNow.current) onConnect(connectionOf(anchor, targetNow.current.nodeId, targetNow.current.handleId));
+    if (!state.isValid && anchor && targetNow.current)
+      onConnect(connectionOf(anchor, targetNow.current.nodeId, targetNow.current.handleId));
     endWire();
   };
   // ---- A branch: drawn from where the wire was grabbed to the pointer, joined on release ----

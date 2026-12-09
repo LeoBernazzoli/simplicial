@@ -6,7 +6,13 @@ export { renameRef } from "@paperboatlab/ui/canvas";
 
 /** A list with one variable changed: a rename also rewrites the formulas that use it. */
 export function withVariable(list: Variables, name: string, next: Variable): Variables {
-  return list.map((v) => (v.name === name ? next : next.name !== name && v.expr ? { ...v, expr: renameInFormula(v.expr, name, next.name) } : v));
+  return list.map((v) =>
+    v.name === name
+      ? next
+      : next.name !== name && v.expr
+        ? { ...v, expr: renameInFormula(v.expr, name, next.name) }
+        : v,
+  );
 }
 
 /** A new number variable, named so no other one has its name. */
@@ -28,7 +34,12 @@ export function liveOf(station: Variables, page: Variables): Variables {
 
 /** What a param can be bound to: the flow's variables, then the live ones they don't hide and that carry a value. */
 export function bindable(own: Variables, live: Variables): Variables {
-  return [...own, ...liveRows(own, live).filter(({ v, shadowed }) => !shadowed && v.value !== undefined).map(({ v }) => v)];
+  return [
+    ...own,
+    ...liveRows(own, live)
+      .filter(({ v, shadowed }) => !shadowed && v.value !== undefined)
+      .map(({ v }) => v),
+  ];
 }
 
 /** The app a live source names ("julix" → "Julix"). */

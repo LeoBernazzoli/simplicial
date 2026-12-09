@@ -3,7 +3,14 @@
 // `paperboat hub list --json` (Malachite's command: no Malachite, no hub); a workspace's tree and its .psf files from
 // /__paperboat/hub/files and /hub/file, by `hub=<id>` or `folder=<absolute path>` (engine/core/src/serve.cpp). The
 // store every Paperboat app shares (recent.json, settings.json under $PAPERBOAT_HOME) is read and written there too.
-import { serverFetch, type AppEntry, type AppSession, type RecentStore, type SettingsIO, type Workspace } from "@paperboatlab/ui/workspace";
+import {
+  serverFetch,
+  type AppEntry,
+  type AppSession,
+  type RecentStore,
+  type SettingsIO,
+  type Workspace,
+} from "@paperboatlab/ui/workspace";
 import type { FileEntry } from "@paperboatlab/ui/files";
 import { PLACE_NAMES, type Hub, type HubPlace } from "@paperboatlab/ui/hub";
 import type { Example } from "@paperboatlab/ui";
@@ -26,22 +33,45 @@ export type Root = { hub: string; folder?: undefined } | { folder: string; hub?:
 /** The file open now: a path in its hub or folder, or only a name (a download: it has no place to save back to). */
 export type OpenedFile = { hub?: string; folder?: string; path: string };
 /** A workspace's or a file's root; none for a download. */
-export const rootOf = (w: { kind?: string; hub?: string; folder?: string; root?: string } | null | undefined): Root | undefined =>
-  !w ? undefined : w.hub ? { hub: w.hub } : w.folder ? { folder: w.folder } : w.kind === "folder" && w.root ? { folder: w.root } : undefined;
+export const rootOf = (
+  w: { kind?: string; hub?: string; folder?: string; root?: string } | null | undefined,
+): Root | undefined =>
+  !w
+    ? undefined
+    : w.hub
+      ? { hub: w.hub }
+      : w.folder
+        ? { folder: w.folder }
+        : w.kind === "folder" && w.root
+          ? { folder: w.root }
+          : undefined;
 const key = (r: Root) => r.hub ?? `folder:${r.folder}`;
 
 /** One hub as the page's server lists it. */
-export type ServedHub = { id: string; name: string; place?: string; path: string; missing?: boolean; conflicts?: number; psf?: number; pst?: number };
+export type ServedHub = {
+  id: string;
+  name: string;
+  place?: string;
+  path: string;
+  missing?: boolean;
+  conflicts?: number;
+  psf?: number;
+  pst?: number;
+};
 
 const many = (n: number, one: string) => `${n} ${one}${n === 1 ? "" : "s"}`;
 
 /** What a hub holds of Simplicial's: "3 flows · 1 station", or "no flows or stations". */
 export function holds(psf = 0, pst = 0): string {
-  return psf || pst ? [psf && many(psf, "flow"), pst && many(pst, "station")].filter(Boolean).join(" · ") : "no flows or stations";
+  return psf || pst
+    ? [psf && many(psf, "flow"), pst && many(pst, "station")].filter(Boolean).join(" · ")
+    : "no flows or stations";
 }
 
 export const toHub = (h: ServedHub): Hub => ({
-  id: h.id, name: h.name, path: h.path,
+  id: h.id,
+  name: h.name,
+  path: h.path,
   place: h.place && h.place in PLACE_NAMES ? (h.place as HubPlace) : "local",
   ...(h.missing ? { missing: true } : { holds: holds(h.psf, h.pst) }),
   ...(h.conflicts ? { conflicts: h.conflicts } : {}),
@@ -51,16 +81,25 @@ export const toHub = (h: ServedHub): Hub => ({
 export type EntryStation = { name: string; version?: string; path?: string };
 /** A row as the server gives it: a .pst's `station`, a .psf's `station`, its `parent` (the path of its .pst; null: its
  *  station is found nowhere) and `warn` (why), which the kit's picker reads (`byParent`). */
-export type Row = { path: string; kind: "file" | "folder"; station?: EntryStation; parent?: string | null; warn?: string };
+export type Row = {
+  path: string;
+  kind: "file" | "folder";
+  station?: EntryStation;
+  parent?: string | null;
+  warn?: string;
+};
 export type HubEntry = FileEntry & { station?: EntryStation };
 
 /** The server's rows (in tree order) as the kit's FileTree takes them, the station fields kept, a .pst's version its badge. */
 export const toEntries = (rows: readonly Row[]): HubEntry[] =>
   rows.map(({ path, kind, ...rest }) => ({
-    path, kind, name: path.slice(path.lastIndexOf("/") + 1), depth: path.split("/").length - 1, ...rest,
-    ...(path.endsWith(".pst") && rest.station?.version ? { badge: rest.station.version } : {}),  // a station's version beside it
+    path,
+    kind,
+    name: path.slice(path.lastIndexOf("/") + 1),
+    depth: path.split("/").length - 1,
+    ...rest,
+    ...(path.endsWith(".pst") && rest.station?.version ? { badge: rest.station.version } : {}), // a station's version beside it
   }));
-
 
 /** The file's name in the bar and Save as: "a/b/pendulum.psf" → "pendulum". */
 export const stem = (path: string) => path.slice(path.lastIndexOf("/") + 1).replace(/\.psf$/i, "");
@@ -84,9 +123,13 @@ async function ask(url: string, init?: RequestInit): Promise<Response> {
   if (!r.ok) throw await refusal(r);
   return r;
 }
-const q = (r: Root, path?: string) => `?${new URLSearchParams({ ...(r.hub ? { hub: r.hub } : { folder: r.folder! }), ...(path === undefined ? {} : { path }) })}`;
-const page = (body?: unknown): RequestInit =>
-  ({ method: "POST", headers: { "Content-Type": "application/json", "X-Paperboat-Page": "1" }, ...(body === undefined ? {} : { body: JSON.stringify(body) }) });
+const q = (r: Root, path?: string) =>
+  `?${new URLSearchParams({ ...(r.hub ? { hub: r.hub } : { folder: r.folder! }), ...(path === undefined ? {} : { path }) })}`;
+const page = (body?: unknown): RequestInit => ({
+  method: "POST",
+  headers: { "Content-Type": "application/json", "X-Paperboat-Page": "1" },
+  ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+});
 
 /** The hubs this machine knows; none without Malachite, or when the page has no server of its own. */
 export async function listHubs(): Promise<Hub[]> {
@@ -110,7 +153,8 @@ export const readFlow = async (r: Root, path: string): Promise<StationFlow | Sta
   parseFlow(await (await ask(`/__paperboat/hub/file${q(r, path)}`)).text());
 /** A subsystem file (#235), as `readFlow` and `writeFlow` a flow: the same route takes both; `pssFiles` reads them for
  *  the links in a flow (pssLinks.ts): a file's text, and every .pss in the hub or folder. */
-export const readPss = async (r: Root, path: string) => parsePss(await (await ask(`/__paperboat/hub/file${q(r, path)}`)).text());
+export const readPss = async (r: Root, path: string) =>
+  parsePss(await (await ask(`/__paperboat/hub/file${q(r, path)}`)).text());
 export const pssFiles = (r: Root) => ({
   read: async (path: string) => (await ask(`/__paperboat/hub/file${q(r, path)}`)).text(),
   list: async () => (await listHub(r)).map((e) => e.path).filter((p) => p.endsWith(".pss")),
@@ -122,7 +166,11 @@ export const writeFlow = async (r: Root, path: string, flow: StationFlow) =>
 /** Screenshot and annotate's Save (the kit's, Alt S): an image or the scene into screenshots/, by the route a flow is
  *  written by (serve.cpp takes only screenshots/<name>.webp, .png or .scene.toml there). */
 export const writeShot = async (r: Root, path: string, data: Blob) =>
-  void (await ask(`/__paperboat/hub/file${q(r, path)}`, { method: "POST", headers: { "X-Paperboat-Page": "1" }, body: data }));
+  void (await ask(`/__paperboat/hub/file${q(r, path)}`, {
+    method: "POST",
+    headers: { "X-Paperboat-Page": "1" },
+    body: data,
+  }));
 /** The installed apps and the types each opens (`paperboat app list`, apps.toml `opens`); none without the CLI. */
 export async function listApps(): Promise<AppEntry[]> {
   try {
@@ -146,7 +194,8 @@ export const openInApp = async (r: Root, app: string, path: string): Promise<{ u
   (await ask(`/__paperboat/hub/open${q(r, path)}&app=${encodeURIComponent(app)}`, page())).json();
 /** Open in Malachite: Malachite's page on the hub (`paperboat app open malachite <hub> --no-open`), for the window to
  *  morph into or open as the setting says (the kit's openInApp). */
-export const openInMalachite = async (hub: string): Promise<{ url: string }> => (await ask(`/__paperboat/hub/malachite${q({ hub })}`, page())).json();
+export const openInMalachite = async (hub: string): Promise<{ url: string }> =>
+  (await ask(`/__paperboat/hub/malachite${q({ hub })}`, page())).json();
 /** Manage runtimes…: the CLI opens the Paperboat Launcher on its Runtimes page. */
 export const manageRuntimes = async () => void (await ask("/__paperboat/launcher", page()));
 /** Find in Packages… (a need no index has): the Launcher on its Packages page. */
@@ -169,15 +218,22 @@ export async function checkNeeds(needs: Need[]): Promise<NeedCheck[] | { refused
  *  page server's background (a build can take minutes): this waits on it, giving `onLine` the CLI's latest line as it
  *  changes; a refusal throws the CLI's words. */
 export async function installPackage(name: string, version: string, onLine?: (line: string) => void): Promise<void> {
-  const { id } = (await (await ask(`/__paperboat/package/install?${new URLSearchParams({ package: name, version })}`, page())).json()) as { id: number };
+  const { id } = (await (
+    await ask(`/__paperboat/package/install?${new URLSearchParams({ package: name, version })}`, page())
+  ).json()) as { id: number };
   await waitInstall(id, name, onLine);
 }
 async function waitInstall(id: number, name: string, onLine?: (line: string) => void): Promise<number | undefined> {
   let said = "";
   for (;;) {
-    const j = (await (await ask(`/__paperboat/package/install?id=${id}`)).json()) as { state: string; line: string; error: string; installed?: number };
+    const j = (await (await ask(`/__paperboat/package/install?id=${id}`)).json()) as {
+      state: string;
+      line: string;
+      error: string;
+      installed?: number;
+    };
     if (j.line && j.line !== said && j.state === "working") onLine?.((said = j.line));
-    if (j.state === "done") return typeof j.installed === "number" ? j.installed : undefined;   // a made package's: what it put in
+    if (j.state === "done") return typeof j.installed === "number" ? j.installed : undefined; // a made package's: what it put in
     if (j.state === "failed") throw new Error(j.error.trim() || `${name} can't be installed`);
     await new Promise((r) => setTimeout(r, 500));
   }
@@ -185,23 +241,36 @@ async function waitInstall(id: number, name: string, onLine?: (line: string) => 
 /** Make a package from these… (paperboat#259, #282): `paperboat package make` on files of the folder or hub the page
  *  works in (paths in it). A dry run says what it would do; the make goes into the hub's packages/ when the page works in
  *  a hub, else into `to`. A refusal throws the CLI's words. */
-export async function makePackage(body: { name: string; files: string[]; dry?: boolean; to?: string; license?: string }): Promise<Dry & { hub?: string | null }> {
+export async function makePackage(body: {
+  name: string;
+  files: string[];
+  dry?: boolean;
+  to?: string;
+  license?: string;
+}): Promise<Dry & { hub?: string | null }> {
   return (await (await ask("/__paperboat/package/make", page(body))).json()) as Dry & { hub?: string | null };
 }
 /** Install it for me now: `package install --from` the made folder, in the background as any install. */
 export async function installMade(folder: string, onLine?: (line: string) => void): Promise<number | undefined> {
-  const { id } = (await (await ask(`/__paperboat/package/install?${new URLSearchParams({ from: folder })}`, page())).json()) as { id: number };
-  return waitInstall(id, folder.slice(folder.lastIndexOf("/") + 1), onLine);   // what it put in: the made toast says it
+  const { id } = (await (
+    await ask(`/__paperboat/package/install?${new URLSearchParams({ from: folder })}`, page())
+  ).json()) as { id: number };
+  return waitInstall(id, folder.slice(folder.lastIndexOf("/") + 1), onLine); // what it put in: the made toast says it
 }
 /** Save as .pbpkg…: `package pack` the made folder into `to`; the CLI's line ("packed …"). */
-export const packPackage = async (folder: string, to: string): Promise<string> => (await (await ask("/__paperboat/package/pack", page({ folder, to }))).text()).trim();
+export const packPackage = async (folder: string, to: string): Promise<string> =>
+  (await (await ask("/__paperboat/package/pack", page({ folder, to }))).text()).trim();
 /** The block library's Subsystems shelf: the .pss files packages installed (paperboat#259, #282), each read as a .pss
  *  is (one this page can't open is left out); none when the page has no server of its own. */
 export async function listSubsystems(): Promise<ShelfPss[]> {
   try {
     const rows = (await (await ask("/__paperboat/subsystems")).json()) as ShelfPss[];
     return (Array.isArray(rows) ? rows : []).flatMap((r) => {
-      try { return [{ ...r, pss: parsePss(JSON.stringify(r.pss)) }]; } catch { return []; }
+      try {
+        return [{ ...r, pss: parsePss(JSON.stringify(r.pss)) }];
+      } catch {
+        return [];
+      }
     });
   } catch {
     return [];
@@ -233,7 +302,11 @@ export const packagePlan = async (name: string): Promise<unknown> =>
   (await ask(`/__paperboat/package/plan?${new URLSearchParams({ package: name })}`, page())).json();
 /** The example banner's Copy (paperboat#75): `paperboat example copy <id> --to <to> --open`; the copy's path. */
 export const copyExample = async (id: string, to: string): Promise<string> =>
-  ((await (await ask(`/__paperboat/example/copy?${new URLSearchParams({ id, to })}`, page())).json()) as { path: string }).path;
+  (
+    (await (await ask(`/__paperboat/example/copy?${new URLSearchParams({ id, to })}`, page())).json()) as {
+      path: string;
+    }
+  ).path;
 
 // ---- The workspace, switched at runtime, and the shared store ----
 
@@ -241,13 +314,19 @@ export const copyExample = async (id: string, to: string): Promise<string> =>
  * What the page's server works in now, and the home folder (shown as ~). `example`: an example's folder, read-only
  * (paperboat#75): its id (PAPERBOAT_EXAMPLE, or the platform's list; "" when only its place says so) and name.
  */
-export type Served = { workspace: (Workspace & { example?: { id: string; name: string } }) | null; home?: string; path?: string };
+export type Served = {
+  workspace: (Workspace & { example?: { id: string; name: string } }) | null;
+  home?: string;
+  path?: string;
+};
 export const getWorkspace = async (): Promise<Served> => (await ask("/__paperboat/workspace")).json();
 /** Work in a folder (or the hub that holds it), a hub, the folder or hub of a file (`path`: the file's in it), or nothing. */
-export const setWorkspace = async (to: { folder: string } | { hub: string } | { file: string } | Record<string, never>): Promise<Served> =>
-  (await ask("/__paperboat/workspace", page(to))).json();
+export const setWorkspace = async (
+  to: { folder: string } | { hub: string } | { file: string } | Record<string, never>,
+): Promise<Served> => (await ask("/__paperboat/workspace", page(to))).json();
 export const getRecent = async (): Promise<RecentStore> => (await ask("/__paperboat/recent")).json();
-export const clearRecent = async (): Promise<RecentStore> => (await ask("/__paperboat/recent", page({ clear: true }))).json();
+export const clearRecent = async (): Promise<RecentStore> =>
+  (await ask("/__paperboat/recent", page({ clear: true }))).json();
 /** settings.json (every app's settings, the kit's schema): read, a patch written by `paperboat settings set` (its lock),
  *  and live: the server holds `?after=<rev>` until the file changes, then answers it. */
 export const settingsIO: SettingsIO = {
@@ -256,7 +335,8 @@ export const settingsIO: SettingsIO = {
   // the page going (a morph, a close): what is picked and not yet written, in a request that outlives the page
   flush: (patch) => void served("/__paperboat/settings", { ...page(patch), keepalive: true }).catch(() => {}),
   watch: (on) => {
-    let live = true, rev = -1;
+    let live = true,
+      rev = -1;
     void (async () => {
       while (live) {
         try {
@@ -264,34 +344,58 @@ export const settingsIO: SettingsIO = {
           if (!live) return;
           if (rev >= 0) on(s);
           rev = Number.isInteger(s?.rev) ? s.rev : 0;
-        } catch { await new Promise((r) => setTimeout(r, 1000)); }   // the server restarting: try again
+        } catch {
+          await new Promise((r) => setTimeout(r, 1000));
+        } // the server restarting: try again
       }
     })();
-    return () => { live = false; };
+    return () => {
+      live = false;
+    };
   },
 };
 
 // ---- A flow's station (station/find, station/start): plans/2026-11-26_12-55_psf_pst_rework.md ----
 
 /** Where a station was found: by the flow's path, in the hub, installed, running; `path` is in the hub for the first two. */
-export type Place = { where: "path" | "workspace" | "installed" | "running"; path: string; name: string; version?: string; sha256?: string; port?: number };
-export type Finding = { found: Place } | { missing: { name: string; version?: string }; looked: { where: Place["where"]; at?: string }[] };
+export type Place = {
+  where: "path" | "workspace" | "installed" | "running";
+  path: string;
+  name: string;
+  version?: string;
+  sha256?: string;
+  port?: number;
+};
+export type Finding =
+  | { found: Place }
+  | { missing: { name: string; version?: string }; looked: { where: Place["where"]; at?: string }[] };
 /** What to find or start: a flow (or a .pst, a station folder) in a hub or folder, or a station by name. */
 export type Which = { hub?: string; folder?: string; path?: string; name?: string; version?: string };
 
 const params = (w: Which) => `?${new URLSearchParams(Object.entries(w).filter((e): e is [string, string] => !!e[1]))}`;
 
 /** The station a flow (or a name) resolves to. */
-export const findStation = async (w: Which): Promise<Finding> => (await ask(`/__paperboat/station/find${params(w)}`)).json();
+export const findStation = async (w: Which): Promise<Finding> =>
+  (await ask(`/__paperboat/station/find${params(w)}`)).json();
 /** Start a station (a .pst or folder in a hub, or an installed one by name): its port, once it is on its way. */
 export const startStation = async (w: Which): Promise<{ port: number; url: string }> =>
   (await ask(`/__paperboat/station/start${params(w)}`, page())).json();
 /** What the start of the station on `port` wrote (its build). */
-export const stationLog = async (port: number): Promise<string> => (await ask(`/__paperboat/station/log?port=${port}`)).text();
+export const stationLog = async (port: number): Promise<string> =>
+  (await ask(`/__paperboat/station/log?port=${port}`)).text();
 /** Install the toolkits the start on `port` failed for, then start it again there (the wait screen's Install). */
-export const installMissing = async (port: number): Promise<void> => { await ask(`/__paperboat/station/install?port=${port}`, page()); };
+export const installMissing = async (port: number): Promise<void> => {
+  await ask(`/__paperboat/station/install?port=${port}`, page());
+};
 /** What the wait screen polls: each station starting or running. */
-export type Status = { name: string; state: "building" | "starting" | "installing" | "failed" | "running"; stage?: string; port: number; error?: string;
+export type Status = {
+  name: string;
+  state: "building" | "starting" | "installing" | "failed" | "running";
+  stage?: string;
+  port: number;
+  error?: string;
   /** Failed for these optional toolkits, not installed: the wait screen offers to install them. */
-  missing?: string[] };
-export const stationStatus = async (): Promise<Status[]> => ((await (await ask("/__paperboat/status")).json()) as { stations?: Status[] }).stations ?? [];
+  missing?: string[];
+};
+export const stationStatus = async (): Promise<Status[]> =>
+  ((await (await ask("/__paperboat/status")).json()) as { stations?: Status[] }).stations ?? [];

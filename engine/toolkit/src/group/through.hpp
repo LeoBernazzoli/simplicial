@@ -35,8 +35,10 @@ inline void add_port(Registry& registry, bool into) {
   t.def.inputs = {{.id = from, .type = "any"}};
   t.def.outputs = {{.id = to, .type = "any"}};
   t.def.params = {{.id = "name", .type = "text", .default_text = ""}};
-  t.def.description = into ? "An input of the subsystem or story it is in: a port on the group's block outside, named by name, and its value here."
-                           : "An output of the subsystem or story it is in: what is wired to it leaves by a port on the group's block outside, named by name.";
+  t.def.description =
+      into
+          ? "An input of the subsystem or story it is in: a port on the group's block outside, named by name, and its value here."
+          : "An output of the subsystem or story it is in: what is wired to it leaves by a port on the group's block outside, named by name.";
   t.def.view = {.compact = true, .glyph = into ? "in" : "out", .value = "{name}"};
   t.make = [from, to](const Values&, const Config&) { return std::make_unique<Through>(from, to); };
   registry.add(std::move(t));

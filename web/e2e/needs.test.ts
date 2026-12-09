@@ -14,60 +14,130 @@ import { test } from "node:test";
 import { browser, connect, ENGINE, missing, port, ROOT, sleep, STATION } from "./harness.ts";
 
 const PSS = {
-  paperboat: 1, kind: "subsystem", name: "lift-control",
-  toolkits: [{ name: "control", version: "^0.3.1" }, { name: "vision", version: "^0.1.0" }],
+  paperboat: 1,
+  kind: "subsystem",
+  name: "lift-control",
+  toolkits: [
+    { name: "control", version: "^0.3.1" },
+    { name: "vision", version: "^0.1.0" },
+  ],
   flow: {
-    nodes: [{ id: "in1", type: "inport", pos: [0, 0] }, { id: "k", type: "lqr", pos: [120, 0] }, { id: "cam", type: "camera", pos: [120, 80] },
-      { id: "out1", type: "outport", pos: [240, 0] }],
-    edges: [{ from: ["in1", "y"], to: ["k", "u"] }, { from: ["k", "y"], to: ["out1", "u"] }],
+    nodes: [
+      { id: "in1", type: "inport", pos: [0, 0] },
+      { id: "k", type: "lqr", pos: [120, 0] },
+      { id: "cam", type: "camera", pos: [120, 80] },
+      { id: "out1", type: "outport", pos: [240, 0] },
+    ],
+    edges: [
+      { from: ["in1", "y"], to: ["k", "u"] },
+      { from: ["k", "y"], to: ["out1", "u"] },
+    ],
   },
 };
 const FLOW = {
-  paperboat: 1, station: { name: "scratchpad" },
-  flow: { nodes: [], edges: [], groups: [{ id: "lift", kind: "subsystem", nodes: [], pos: [0, 0], source: { path: "lift-control.pss" } }] },
+  paperboat: 1,
+  station: { name: "scratchpad" },
+  flow: {
+    nodes: [],
+    edges: [],
+    groups: [{ id: "lift", kind: "subsystem", nodes: [], pos: [0, 0], source: { path: "lift-control.pss" } }],
+  },
 };
-const row = (name: string, more: object) => ({ kind: "toolkit", name, range: "", state: "missing", have: null, from: null, install: null, ...more });
+const row = (name: string, more: object) => ({
+  kind: "toolkit",
+  name,
+  range: "",
+  state: "missing",
+  have: null,
+  from: null,
+  install: null,
+  ...more,
+});
 
-test("a .pss's needs: the notice, a refused install and its Details, an install that restarts the station, Find in Packages…, hidden", { skip: missing, timeout: 180_000 }, async () => {
+test("a .pss's needs: the notice, a refused install and its Details, an install that restarts the station, Find in Packages…, hidden", {
+  skip: missing,
+  timeout: 180_000,
+}, async () => {
   const tmp = fs.mkdtempSync(path.join(process.env.SIMPLICIAL_E2E_TMP ?? os.tmpdir(), "simplicial-e2e-needs-"));
-  const folder = path.join(tmp, "flows"), profile = path.join(tmp, "profile");
+  const folder = path.join(tmp, "flows"),
+    profile = path.join(tmp, "profile");
   fs.mkdirSync(folder);
   fs.writeFileSync(path.join(folder, "lift.psf"), JSON.stringify(FLOW));
   fs.writeFileSync(path.join(folder, "lift-control.pss"), JSON.stringify(PSS));
   // the stand-in CLI: check answers control missing (0.3.1 fits) and vision in no index; the first install is
   // refused, the second says its line and goes in once the test lets it (the release file: never a window of a fixed
   // length the page's polls must fall in, which a loaded CI runner missed); what it is asked is kept
-  const cli = path.join(tmp, "paperboat"), said = path.join(tmp, "said"), tries = path.join(tmp, "tries"), release = path.join(tmp, "release");
-  const rows = [row("control", { range: "^0.3.1", install: { package: "control", version: "0.3.1", update: false } }), row("vision", { range: "^0.1.0", state: "unknown" })];
-  fs.writeFileSync(cli, `#!/bin/sh\nprintf '%s\\n' "$*" >> ${said}\ncase "$1 $2" in\n`
-    + `  "package check") echo '${JSON.stringify(rows)}'; exit 0 ;;\n`
-    + `  "package install") echo x >> ${tries}; [ "$(wc -l < ${tries})" -gt 1 ] && { echo "building control 0.3.1"; i=0; while [ ! -e ${release} ] && [ $i -lt 600 ]; do sleep 0.1; i=$((i+1)); done; exit 0; }; echo "control can't be installed: ControlSystems 1.10 needs Polynomials 4" >&2; echo "you have 3.2 (from mpc)" >&2; exit 1 ;;\n`
-    + `  "launcher --page") exit 0 ;;\nesac\nexit 1\n`, { mode: 0o755 });
+  const cli = path.join(tmp, "paperboat"),
+    said = path.join(tmp, "said"),
+    tries = path.join(tmp, "tries"),
+    release = path.join(tmp, "release");
+  const rows = [
+    row("control", { range: "^0.3.1", install: { package: "control", version: "0.3.1", update: false } }),
+    row("vision", { range: "^0.1.0", state: "unknown" }),
+  ];
+  fs.writeFileSync(
+    cli,
+    `#!/bin/sh\nprintf '%s\\n' "$*" >> ${said}\ncase "$1 $2" in\n` +
+      `  "package check") echo '${JSON.stringify(rows)}'; exit 0 ;;\n` +
+      `  "package install") echo x >> ${tries}; [ "$(wc -l < ${tries})" -gt 1 ] && { echo "building control 0.3.1"; i=0; while [ ! -e ${release} ] && [ $i -lt 600 ]; do sleep 0.1; i=$((i+1)); done; exit 0; }; echo "control can't be installed: ControlSystems 1.10 needs Polynomials 4" >&2; echo "you have 3.2 (from mpc)" >&2; exit 1 ;;\n` +
+      `  "launcher --page") exit 0 ;;\nesac\nexit 1\n`,
+    { mode: 0o755 },
+  );
   const env = { ...process.env, PAPERBOAT_HOME: path.join(tmp, "home"), PAPERBOAT_ROOT: ROOT, PAPERBOAT_BIN: cli };
   const [station, web, debug] = [port(), port(), port()];
   const kids: ChildProcess[] = [
     spawn(STATION, ["--port", String(station)], { cwd: folder, env, stdio: "ignore" }),
-    spawn(ENGINE, ["web", "start", "--port", String(web), "--host", "127.0.0.1", "--folder", folder], { cwd: folder, env, stdio: "ignore" }),
+    spawn(ENGINE, ["web", "start", "--port", String(web), "--host", "127.0.0.1", "--folder", folder], {
+      cwd: folder,
+      env,
+      stdio: "ignore",
+    }),
   ];
   const [bin, pre] = browser()!;
   const flatpak = bin === "flatpak" ? [`--filesystem=${tmp}`] : [];
-  kids.push(spawn(bin, [...pre.slice(0, 1), ...flatpak, ...pre.slice(1), "--headless=new", "--disable-gpu", ...(process.env.CI ? ["--no-sandbox"] : []), `--remote-debugging-port=${debug}`,
-    `--user-data-dir=${profile}`, "--no-first-run", "about:blank"], { stdio: "ignore" }));
+  kids.push(
+    spawn(
+      bin,
+      [
+        ...pre.slice(0, 1),
+        ...flatpak,
+        ...pre.slice(1),
+        "--headless=new",
+        "--disable-gpu",
+        ...(process.env.CI ? ["--no-sandbox"] : []),
+        `--remote-debugging-port=${debug}`,
+        `--user-data-dir=${profile}`,
+        "--no-first-run",
+        "about:blank",
+      ],
+      { stdio: "ignore" },
+    ),
+  );
   let page: Awaited<ReturnType<typeof connect>> | undefined;
   const asked = () => (fs.existsSync(said) ? fs.readFileSync(said, "utf8") : "");
   try {
     page = await connect(debug);
     const { cmd, run, until, click } = page;
-    for (let i = 0; i < 80; i++) { try { await fetch(`http://127.0.0.1:${web}/`); break; } catch { await sleep(250); } }
+    for (let i = 0; i < 80; i++) {
+      try {
+        await fetch(`http://127.0.0.1:${web}/`);
+        break;
+      } catch {
+        await sleep(250);
+      }
+    }
     await cmd("Page.navigate", { url: `http://127.0.0.1:${web}/?station=ws://localhost:${station}&open=:lift.psf` });
     // SIMPLICIAL_E2E_SHOTS=<folder>: the notice as the mockup shows it, light and dark, to compare
     const shot = async (what: string) => {
       if (!process.env.SIMPLICIAL_E2E_SHOTS) return;
       for (const scheme of ["light", "dark"]) {
         await cmd("Emulation.setEmulatedMedia", { features: [{ name: "prefers-color-scheme", value: scheme }] });
-        await sleep(800);  // the theme's cross-fade
-        const { result } = await cmd("Page.captureScreenshot", { format: "png" }) as { result?: { data?: string } };
-        fs.writeFileSync(path.join(process.env.SIMPLICIAL_E2E_SHOTS, `needs-${what}${scheme === "dark" ? "-dark" : ""}.png`), Buffer.from(result?.data ?? "", "base64"));
+        await sleep(800); // the theme's cross-fade
+        const { result } = (await cmd("Page.captureScreenshot", { format: "png" })) as { result?: { data?: string } };
+        fs.writeFileSync(
+          path.join(process.env.SIMPLICIAL_E2E_SHOTS, `needs-${what}${scheme === "dark" ? "-dark" : ""}.png`),
+          Buffer.from(result?.data ?? "", "base64"),
+        );
       }
       await cmd("Emulation.setEmulatedMedia", { features: [{ name: "prefers-color-scheme", value: "light" }] });
     };
@@ -76,20 +146,33 @@ test("a .pss's needs: the notice, a refused install and its Details, an install 
     await sleep(500);
     await shot("notice");
     assert.equal(await run<string>(`${notice}.getAttribute("aria-label")`), "lift-control.pss needs 2 packages.");
-    assert.match(await run<string>(`${notice}.textContent`), /Their blocks stay as lost blocks until they are installed; installing restarts the station/);
-    const rowText = (n: string) => run<string>(`document.querySelector('.needs-row[data-need="${n}"]')?.textContent ?? ""`);
+    assert.match(
+      await run<string>(`${notice}.textContent`),
+      /Their blocks stay as lost blocks until they are installed; installing restarts the station/,
+    );
+    const rowText = (n: string) =>
+      run<string>(`document.querySelector('.needs-row[data-need="${n}"]')?.textContent ?? ""`);
     assert.match(await rowText("control"), /toolkit · its block lqr/);
     assert.match(await rowText("control"), /isn't installed: package control 0\.3\.1 fits/);
     assert.match(await rowText("vision"), /isn't in any index you have/);
-    assert.match(asked(), /package check --needs \[\{"kind":"toolkit","name":"control","range":"\^0\.3\.1"\},\{"kind":"toolkit","name":"vision","range":"\^0\.1\.0"\}\] --json/);
+    assert.match(
+      asked(),
+      /package check --needs \[\{"kind":"toolkit","name":"control","range":"\^0\.3\.1"\},\{"kind":"toolkit","name":"vision","range":"\^0\.1\.0"\}\] --json/,
+    );
 
     // refused: the CLI's words on the row, nothing changed, and all of it in the Console
     await click('.needs-row[data-need="control"] button', "Install control 0.3.1");
     await until("the refusal", `document.querySelector('.needs-row[data-need="control"].failed')`, 20000);
-    assert.match(await rowText("control"), /can't be installed · ControlSystems 1\.10 needs Polynomials 4; you have 3\.2 \(from mpc\) · nothing was changed/);
+    assert.match(
+      await rowText("control"),
+      /can't be installed · ControlSystems 1\.10 needs Polynomials 4; you have 3\.2 \(from mpc\) · nothing was changed/,
+    );
     await shot("refused");
     await click('.needs-row[data-need="control"] button', "Details");
-    await until("the Console with its words", `document.querySelector('[aria-label="Console"]')?.textContent.includes("you have 3.2 (from mpc)")`);
+    await until(
+      "the Console with its words",
+      `document.querySelector('[aria-label="Console"]')?.textContent.includes("you have 3.2 (from mpc)")`,
+    );
 
     // Find in Packages…: the Launcher, on its Packages page
     await click('.needs-row[data-need="vision"] button', "Find in Packages");
@@ -109,16 +192,25 @@ test("a .pss's needs: the notice, a refused install and its Details, an install 
     await run(`(() => { window.__said = []; new MutationObserver(() => { const t = document.querySelector('.needs-row[data-need="control"] .needs-why')?.textContent;
       if (t && window.__said.at(-1) !== t) window.__said.push(t); }).observe(document.body, { childList: true, subtree: true, characterData: true }); })()`);
     await click('.needs-row[data-need="control"] button', "Install control 0.3.1");
-    await until("its progress", `document.querySelector('.needs-row[data-need="control"]')?.textContent.includes("installing control 0.3.1: building control 0.3.1")`, 20000);
+    await until(
+      "its progress",
+      `document.querySelector('.needs-row[data-need="control"]')?.textContent.includes("installing control 0.3.1: building control 0.3.1")`,
+      20000,
+    );
     fs.writeFileSync(release, "");
-    await until("installed", `window.__said.some((t) => t.includes("installed 0.3.1 · restarting the station"))`, 20000);
+    await until(
+      "installed",
+      `window.__said.some((t) => t.includes("installed 0.3.1 · restarting the station"))`,
+      20000,
+    );
     const shown = await run<string[]>("window.__said");
-    const working = shown.indexOf("installing control 0.3.1: building control 0.3.1"), done = shown.findIndex((t) => t.includes("installed 0.3.1"));
+    const working = shown.indexOf("installing control 0.3.1: building control 0.3.1"),
+      done = shown.findIndex((t) => t.includes("installed 0.3.1"));
     assert.ok(working >= 0 && working < done, shown.join(" | "));
     await shot("installed");
     assert.match(asked(), /package install control@0\.3\.1\n.*package install control@0\.3\.1/s);
   } finally {
-    fs.writeFileSync(release, "");  // a held install ends, so its server stops with the rest
+    fs.writeFileSync(release, ""); // a held install ends, so its server stops with the rest
     await Promise.race([page?.cmd("Browser.close"), sleep(2000)]);
     page?.close();
     for (const k of kids) k.kill();
@@ -128,40 +220,94 @@ test("a .pss's needs: the notice, a refused install and its Details, an install 
   }
 });
 
-test("a .pss's needs the CLI refuses to check (a range it can't read, #330): the notice, every row failed in its words, Details", { skip: missing, timeout: 120_000 }, async () => {
+test("a .pss's needs the CLI refuses to check (a range it can't read, #330): the notice, every row failed in its words, Details", {
+  skip: missing,
+  timeout: 120_000,
+}, async () => {
   const tmp = fs.mkdtempSync(path.join(process.env.SIMPLICIAL_E2E_TMP ?? os.tmpdir(), "simplicial-e2e-needs-refused-"));
-  const folder = path.join(tmp, "flows"), profile = path.join(tmp, "profile");
+  const folder = path.join(tmp, "flows"),
+    profile = path.join(tmp, "profile");
   fs.mkdirSync(folder);
   fs.writeFileSync(path.join(folder, "lift.psf"), JSON.stringify(FLOW));
-  fs.writeFileSync(path.join(folder, "lift-control.pss"), JSON.stringify({ ...PSS, toolkits: [{ name: "control", version: "^0.3.1" }, { name: "meshop", version: "^0.1" }] }));
+  fs.writeFileSync(
+    path.join(folder, "lift-control.pss"),
+    JSON.stringify({
+      ...PSS,
+      toolkits: [
+        { name: "control", version: "^0.3.1" },
+        { name: "meshop", version: "^0.1" },
+      ],
+    }),
+  );
   // the stand-in CLI refuses the list as paperboat's does (src/cli/main.cpp package_check: exit 2, one line)
   const cli = path.join(tmp, "paperboat");
-  fs.writeFileSync(cli, `#!/bin/sh\ncase "$1 $2" in\n  "package check") echo "paperboat: meshop: '^0.1' isn't a range Paperboat reads" >&2; exit 2 ;;\nesac\nexit 1\n`, { mode: 0o755 });
+  fs.writeFileSync(
+    cli,
+    `#!/bin/sh\ncase "$1 $2" in\n  "package check") echo "paperboat: meshop: '^0.1' isn't a range Paperboat reads" >&2; exit 2 ;;\nesac\nexit 1\n`,
+    { mode: 0o755 },
+  );
   const env = { ...process.env, PAPERBOAT_HOME: path.join(tmp, "home"), PAPERBOAT_ROOT: ROOT, PAPERBOAT_BIN: cli };
   const [station, web, debug] = [port(), port(), port()];
   const kids: ChildProcess[] = [
     spawn(STATION, ["--port", String(station)], { cwd: folder, env, stdio: "ignore" }),
-    spawn(ENGINE, ["web", "start", "--port", String(web), "--host", "127.0.0.1", "--folder", folder], { cwd: folder, env, stdio: "ignore" }),
+    spawn(ENGINE, ["web", "start", "--port", String(web), "--host", "127.0.0.1", "--folder", folder], {
+      cwd: folder,
+      env,
+      stdio: "ignore",
+    }),
   ];
   const [bin, pre] = browser()!;
   const flatpak = bin === "flatpak" ? [`--filesystem=${tmp}`] : [];
-  kids.push(spawn(bin, [...pre.slice(0, 1), ...flatpak, ...pre.slice(1), "--headless=new", "--disable-gpu", ...(process.env.CI ? ["--no-sandbox"] : []), `--remote-debugging-port=${debug}`,
-    `--user-data-dir=${profile}`, "--no-first-run", "about:blank"], { stdio: "ignore" }));
+  kids.push(
+    spawn(
+      bin,
+      [
+        ...pre.slice(0, 1),
+        ...flatpak,
+        ...pre.slice(1),
+        "--headless=new",
+        "--disable-gpu",
+        ...(process.env.CI ? ["--no-sandbox"] : []),
+        `--remote-debugging-port=${debug}`,
+        `--user-data-dir=${profile}`,
+        "--no-first-run",
+        "about:blank",
+      ],
+      { stdio: "ignore" },
+    ),
+  );
   let page: Awaited<ReturnType<typeof connect>> | undefined;
   try {
     page = await connect(debug);
     const { cmd, run, until, click } = page;
-    for (let i = 0; i < 80; i++) { try { await fetch(`http://127.0.0.1:${web}/`); break; } catch { await sleep(250); } }
+    for (let i = 0; i < 80; i++) {
+      try {
+        await fetch(`http://127.0.0.1:${web}/`);
+        break;
+      } catch {
+        await sleep(250);
+      }
+    }
     await cmd("Page.navigate", { url: `http://127.0.0.1:${web}/?station=ws://localhost:${station}&open=:lift.psf` });
     const notice = `document.querySelector(".needs-notice")`;
     await until("the notice", notice, 40000);
     assert.equal(await run<string>(`${notice}.getAttribute("aria-label")`), "lift-control.pss needs 2 packages.");
     assert.match(await run<string>(`${notice}.textContent`), /Paperboat couldn't check them, so nothing is offered/);
-    const rowText = (n: string) => run<string>(`document.querySelector('.needs-row[data-need="${n}"].failed')?.textContent ?? ""`);
-    for (const n of ["control", "meshop"]) assert.match(await rowText(n), /couldn't be checked · meshop: '\^0\.1' isn't a range Paperboat reads/);
-    assert.equal(await run<number>(`[...document.querySelectorAll(".needs-notice button")].filter((b) => /^(Install|Update|Find)/.test(b.textContent.trim())).length`), 0);  // nothing offered
+    const rowText = (n: string) =>
+      run<string>(`document.querySelector('.needs-row[data-need="${n}"].failed')?.textContent ?? ""`);
+    for (const n of ["control", "meshop"])
+      assert.match(await rowText(n), /couldn't be checked · meshop: '\^0\.1' isn't a range Paperboat reads/);
+    assert.equal(
+      await run<number>(
+        `[...document.querySelectorAll(".needs-notice button")].filter((b) => /^(Install|Update|Find)/.test(b.textContent.trim())).length`,
+      ),
+      0,
+    ); // nothing offered
     await click('.needs-row[data-need="meshop"] button', "Details");
-    await until("the Console with its words", `document.querySelector('[aria-label="Console"]')?.textContent.includes("isn't a range Paperboat reads")`);
+    await until(
+      "the Console with its words",
+      `document.querySelector('[aria-label="Console"]')?.textContent.includes("isn't a range Paperboat reads")`,
+    );
   } finally {
     await Promise.race([page?.cmd("Browser.close"), sleep(2000)]);
     page?.close();

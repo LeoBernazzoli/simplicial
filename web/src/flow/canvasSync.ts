@@ -36,7 +36,11 @@ export function useCanvasSync(
   useEffect(() => {
     const now = current.current;
     // a file just opened (File › Open) takes the canvas whatever was on it
-    const edited = canvas.current.opened === state.opened && now.nodes.length > 0 && canvas.current.engine === state.engine && JSON.stringify(toGraph(now.nodes, now.edges)) !== canvas.current.graph;
+    const edited =
+      canvas.current.opened === state.opened &&
+      now.nodes.length > 0 &&
+      canvas.current.engine === state.engine &&
+      JSON.stringify(toGraph(now.nodes, now.edges)) !== canvas.current.graph;
     if (edited) {
       setNodes((ns) => resolveBlocks(ns, now.edges, state.blocks));
       return;

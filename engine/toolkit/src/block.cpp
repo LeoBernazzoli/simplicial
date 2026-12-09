@@ -100,10 +100,14 @@ std::vector<std::string> parse_names(std::string_view text, const std::vector<st
   std::string name;
   const auto take = [&] {
     if (name.empty()) return;
-    const bool ident = !std::isdigit(static_cast<unsigned char>(name[0])) &&
-                       std::ranges::all_of(name, [](char c) { return std::isalnum(static_cast<unsigned char>(c)) || c == '_'; });
-    if (!ident) throw std::invalid_argument("names: \"" + name + "\" isn't a name (letters, digits and _, not starting with a digit)");
-    if (std::ranges::find(out, name) != out.end()) throw std::invalid_argument("names: \"" + name + "\" is there twice");
+    const bool ident = !std::isdigit(static_cast<unsigned char>(name[0])) && std::ranges::all_of(name, [](char c) {
+      return std::isalnum(static_cast<unsigned char>(c)) || c == '_';
+    });
+    if (!ident)
+      throw std::invalid_argument("names: \"" + name +
+                                  "\" isn't a name (letters, digits and _, not starting with a digit)");
+    if (std::ranges::find(out, name) != out.end())
+      throw std::invalid_argument("names: \"" + name + "\" is there twice");
     if (std::ranges::find(reserved, name) != reserved.end())
       throw std::invalid_argument("names: \"" + name + "\" is the id of the block's other port; pick another");
     out.push_back(std::move(name));
@@ -152,7 +156,8 @@ void name_ports(const BlockDef& def, const Config& text, const std::string& para
     side.push_back(std::move(p));
   }
   // (or points port: one coordinate per name, as a Points block's [x, z])
-  if (auto v = std::ranges::find_if(other, [](const PortDef& p) { return is_vector_type(p.type) || p.type == "points"; });
+  if (auto v =
+          std::ranges::find_if(other, [](const PortDef& p) { return is_vector_type(p.type) || p.type == "points"; });
       v != other.end()) {
     v->dimension = names.size();
     v->components = std::move(components);
@@ -280,9 +285,7 @@ std::string value_to_text(const Value& value) {
       s += "]";
       return s;
     }
-    std::string operator()(const Handle& h) const {
-      return "<handle:" + (h.kind.empty() ? "generic" : h.kind) + ">";
-    }
+    std::string operator()(const Handle& h) const { return "<handle:" + (h.kind.empty() ? "generic" : h.kind) + ">"; }
   };
   return std::visit(Visitor{}, value);
 }
@@ -318,8 +321,10 @@ void check_flows(const std::vector<std::string>& flows, const std::string& at) {
   std::string known;
   for (const auto& f : flow_types()) known += (known.empty() ? "" : ", ") + f;
   for (std::size_t i = 0; i < flows.size(); ++i) {
-    if (!is_flow_type(flows[i])) throw std::invalid_argument(at + ": no flow type \"" + flows[i] + "\" (" + known + ")");
-    if (std::ranges::find(flows.begin(), flows.begin() + static_cast<std::ptrdiff_t>(i), flows[i]) != flows.begin() + static_cast<std::ptrdiff_t>(i))
+    if (!is_flow_type(flows[i]))
+      throw std::invalid_argument(at + ": no flow type \"" + flows[i] + "\" (" + known + ")");
+    if (std::ranges::find(flows.begin(), flows.begin() + static_cast<std::ptrdiff_t>(i), flows[i]) !=
+        flows.begin() + static_cast<std::ptrdiff_t>(i))
       throw std::invalid_argument(at + ": flow type \"" + flows[i] + "\" is listed twice");
   }
 }
@@ -330,7 +335,9 @@ bool works_in(const BlockDef& def, std::string_view flow) {
 
 namespace {
 std::string a_port(const std::string& type) {
-  return std::string(std::string_view("aeiou").find(type.empty() ? 'x' : type[0]) != std::string_view::npos ? "an " : "a ") + type + " port";
+  return std::string(std::string_view("aeiou").find(type.empty() ? 'x' : type[0]) != std::string_view::npos ? "an "
+                                                                                                            : "a ") +
+         type + " port";
 }
 }  // namespace
 
@@ -354,8 +361,8 @@ std::optional<std::string> shape_mismatch(const PortDef& from, const PortDef& to
     const auto from_unit = unit_at(from, i);
     const auto to_unit = unit_at(to, i);
     if (!from_unit.empty() && !to_unit.empty() && from_unit != to_unit)
-      return std::string(points ? "carries point coordinate " : "carries vector component ") + integer_text(i) + " in " +
-             std::string(from_unit) + " into a port in " + std::string(to_unit);
+      return std::string(points ? "carries point coordinate " : "carries vector component ") + integer_text(i) +
+             " in " + std::string(from_unit) + " into a port in " + std::string(to_unit);
   }
   // A list's one unit is that of every item: checked as a number's is. (A vector's, without
   // components, is not, as before.)
@@ -376,7 +383,8 @@ std::optional<std::string> wire_mismatch(const PortDef& from, const PortDef& to)
     return "joins " + a_port(from.type) + " to " + a_port(to.type);
   if (vectorish(from) && vectorish(to)) return shape_mismatch(from, to, false);
   if (from.type == "points" && to.type == "points") return shape_mismatch(from, to, true);
-  if (!from.unit.empty() && !to.unit.empty() && from.unit != to.unit) return "carries " + from.unit + " into a port in " + to.unit;
+  if (!from.unit.empty() && !to.unit.empty() && from.unit != to.unit)
+    return "carries " + from.unit + " into a port in " + to.unit;
   return std::nullopt;
 }
 
@@ -403,7 +411,9 @@ PortDef vector_port(std::string id, std::vector<VectorComponent> components) {
   return {.id = std::move(id), .type = "vector", .dimension = dimension, .components = std::move(components)};
 }
 
-PortDef numbers_port(std::string id, std::string unit) { return {.id = std::move(id), .type = "numbers", .unit = std::move(unit)}; }
+PortDef numbers_port(std::string id, std::string unit) {
+  return {.id = std::move(id), .type = "numbers", .unit = std::move(unit)};
+}
 
 PortDef points_port(std::string id, std::vector<VectorComponent> coordinates) {
   std::optional<std::size_t> dimension;
@@ -459,8 +469,8 @@ std::optional<std::string> vector_value_mismatch(const PortDef& port, const Valu
     const std::size_t columns = table->front().size();
     for (std::size_t i = 0; i < table->size(); ++i)
       if ((*table)[i].size() != columns)
-        return "has row " + integer_text(i) + " of " + integer_text((*table)[i].size()) +
-               " columns, expected " + integer_text(columns);
+        return "has row " + integer_text(i) + " of " + integer_text((*table)[i].size()) + " columns, expected " +
+               integer_text(columns);
     return std::nullopt;
   }
   if (port.type == "points") {
@@ -470,8 +480,8 @@ std::optional<std::string> vector_value_mismatch(const PortDef& port, const Valu
     if (const auto dimension = vector_dimension(port))
       for (std::size_t i = 0; i < table->size(); ++i)
         if ((*table)[i].size() != *dimension)
-          return "has point " + integer_text(i) + " of " + integer_text((*table)[i].size()) + " coordinates, expected " +
-                 integer_text(*dimension);
+          return "has point " + integer_text(i) + " of " + integer_text((*table)[i].size()) +
+                 " coordinates, expected " + integer_text(*dimension);
     return std::nullopt;
   }
   if (!is_vector_type(port.type)) return std::nullopt;
@@ -504,18 +514,22 @@ class Lanes final : public Block {
         first = port;
       } else if (v->size() != n) {
         throw std::invalid_argument("input " + port + " has " + integer_text(v->size()) + " values, but " + first +
-                                    " has " + integer_text(n) + ": the vectors into an element-wise block are one length");
+                                    " has " + integer_text(n) +
+                                    ": the vectors into an element-wise block are one length");
       }
     }
-    if (first.empty()) n = lanes_.empty() ? std::max<std::size_t>(n_, 1) : lanes_.size();  // only numbers: each lane takes them
+    if (first.empty())
+      n = lanes_.empty() ? std::max<std::size_t>(n_, 1) : lanes_.size();  // only numbers: each lane takes them
     if (n_ > 0 && n != n_)
-      throw std::invalid_argument("input " + first + " has " + integer_text(n) + " values, expected " + integer_text(n_));
+      throw std::invalid_argument("input " + first + " has " + integer_text(n) + " values, expected " +
+                                  integer_text(n_));
     if (n == 0) return empty(ctx, in);
     if (!lanes_.empty() && n != lanes_.size()) {
       // A list (#24) that changed length: lanes without state are made again for it.
       if (!std::ranges::all_of(lanes_, [](const auto& lane) { return lane->stateless(); }))
         throw std::invalid_argument("input " + first + " has " + integer_text(n) + " values, but had " +
-                                    integer_text(lanes_.size()) + ": this block keeps a state per element, so the list "
+                                    integer_text(lanes_.size()) +
+                                    ": this block keeps a state per element, so the list "
                                     "into it can't change length during a run");
       lanes_.clear();
     }
@@ -569,7 +583,8 @@ class Lanes final : public Block {
         if (v && v->size() != lanes_.size()) return std::nullopt;
         lane.emplace(port, v ? Value{(*v)[i]} : value);
       }
-      auto y = lanes_[i]->stateless() ? std::optional<Values>(lanes_[i]->step(ctx, lane)) : lanes_[i]->outputs_for(ctx, lane);
+      auto y = lanes_[i]->stateless() ? std::optional<Values>(lanes_[i]->step(ctx, lane))
+                                      : lanes_[i]->outputs_for(ctx, lane);
       if (!y) return std::nullopt;
       out.push_back(std::move(*y));
     }
@@ -617,7 +632,8 @@ class Lanes final : public Block {
       return out;
     }
     Values probe;
-    for (const auto& [port, value] : in) probe.emplace(port, std::holds_alternative<Vector>(value) ? Value{0.0} : value);
+    for (const auto& [port, value] : in)
+      probe.emplace(port, std::holds_alternative<Vector>(value) ? Value{0.0} : value);
     Values out = make_(params_)->step(ctx, probe);
     for (auto& [port, value] : out)
       if (std::holds_alternative<double>(value)) value = Vector{};
@@ -756,7 +772,8 @@ void set_instance_ports(Block& block, const BlockDef& def, const Values& params,
   if (!numeric) return;
   BlockDef ports = in_form(def, text.contains("form") ? text.at("form") : "");
   ports = with_dynamic_ports(ports, params, text);
-  ports = with_inputs(ports, def.inputs_from.empty() || !text.contains(def.inputs_from) ? "" : text.at(def.inputs_from));
+  ports =
+      with_inputs(ports, def.inputs_from.empty() || !text.contains(def.inputs_from) ? "" : text.at(def.inputs_from));
   std::vector<std::string> inputs, outputs;
   for (const auto& p : ports.inputs) inputs.push_back(p.id);
   for (const auto& p : ports.outputs) outputs.push_back(p.id);

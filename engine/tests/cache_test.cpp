@@ -95,19 +95,22 @@ const tk::Catalog& catalog() {
     auto halt = tk::define_block<Halt>("rig", {.type = "halt", .label = "Halt", .inputs = {{"u"}}, .outputs = {{"y"}}});
     halt.def.cacheable = true;
     r.add(std::move(halt));
-    auto setter = tk::define_block<Setter>("rig", {.type = "setter", .label = "Setter", .inputs = {{"u"}}, .outputs = {{"y"}}});
+    auto setter =
+        tk::define_block<Setter>("rig", {.type = "setter", .label = "Setter", .inputs = {{"u"}}, .outputs = {{"y"}}});
     setter.def.cacheable = true;
     r.add(std::move(setter));
     return r;
   }();
   static const tk::Catalog c = tk::load_descriptor(R"(domain = "rig"
 import = ["base", "math", "string", "board"]
-)", registry);
+)",
+                                                   registry);
   return c;
 }
 
 const core::Station& once_station() {
-  static const core::Station b{.engine = "test", .catalog = &catalog(), .run = {.mode = core::RunSettings::Mode::Once, .real_time = false}};
+  static const core::Station b{
+      .engine = "test", .catalog = &catalog(), .run = {.mode = core::RunSettings::Mode::Once, .real_time = false}};
   return b;
 }
 
@@ -163,11 +166,13 @@ Result run(const json& graph, core::RunCache* cache, const json& variables = nul
 
 // a (2) → f (×3) → g (×1) → show-g;  b (5) → h (×10) → show-h
 json chain() {
-  return {{"nodes", {node("a", "constant", {{"value", 2}}), node("b", "constant", {{"value", 5}}), node("f", "scale", {{"k", 3}}),
-                     node("g", "scale", {{"k", 1}}), node("h", "scale", {{"k", 10}}), node("show-g", "display"),
-                     node("show-h", "display")}},
-          {"edges", {wire("a", "y", "f", "u"), wire("f", "y", "g", "u"), wire("b", "y", "h", "u"), wire("g", "y", "show-g", "in"),
-                     wire("h", "y", "show-h", "in")}}};
+  return {{"nodes",
+           {node("a", "constant", {{"value", 2}}), node("b", "constant", {{"value", 5}}),
+            node("f", "scale", {{"k", 3}}), node("g", "scale", {{"k", 1}}), node("h", "scale", {{"k", 10}}),
+            node("show-g", "display"), node("show-h", "display")}},
+          {"edges",
+           {wire("a", "y", "f", "u"), wire("f", "y", "g", "u"), wire("b", "y", "h", "u"),
+            wire("g", "y", "show-g", "in"), wire("h", "y", "show-h", "in")}}};
 }
 
 const Ids monitors = {"show-g", "show-h"};  // instruments: always shown afresh
@@ -212,12 +217,10 @@ TEST_CASE("cache: a second identical run reuses every block's outputs") {
   CHECK(states_of(second, "f") == std::vector<std::string>{"queued", "cached"});
   CHECK(states_of(second, "show-g") == std::vector<std::string>{"queued", "running", "done"});
   // Every block is queued before the first one runs.
-  const auto first_running = std::ranges::find_if(second.messages, [](const json& m) {
-    return m["type"] == "node.state" && m["state"] != "queued";
-  });
-  CHECK(std::count_if(second.messages.begin(), first_running, [](const json& m) {
-          return m["type"] == "node.state" && m["state"] == "queued";
-        }) == 7);
+  const auto first_running = std::ranges::find_if(
+      second.messages, [](const json& m) { return m["type"] == "node.state" && m["state"] != "queued"; });
+  CHECK(std::count_if(second.messages.begin(), first_running,
+                      [](const json& m) { return m["type"] == "node.state" && m["state"] == "queued"; }) == 7);
 }
 
 TEST_CASE("cache: a changed param, wire or variable recomputes exactly the blocks after it") {
@@ -288,7 +291,8 @@ TEST_CASE("cache: a variable a block reads, or a param is bound to, invalidates 
   graph["edges"].push_back(wire("lv", "y", "m", "u"));
   graph["edges"].push_back(wire("m", "y", "show-m", "in"));
   const auto variables = [](double gain, double level, bool other = false) {
-    json list = json::array({{{"name", "gain"}, {"type", "number"}, {"value", gain}}, {{"name", "level"}, {"type", "number"}, {"value", level}}});
+    json list = json::array({{{"name", "gain"}, {"type", "number"}, {"value", gain}},
+                             {{"name", "level"}, {"type", "number"}, {"value", level}}});
     if (other) list.push_back({{"name", "other"}, {"type", "number"}, {"value", 1}});
     return list;
   };
@@ -320,10 +324,13 @@ TEST_CASE("cache: opted-out blocks are always called; what follows them is reuse
   calls().clear();
   core::RunCache cache;
   // r opts out, p says nothing (and isn't stateless), gn is a built-in Gain (stateless: reused).
-  const json graph = {{"nodes", {node("a", "constant", {{"value", 2}}), node("r", "fresh", {{"k", 2}}), node("after", "scale", {{"k", 1}}),
-                                 node("p", "plain", {{"k", 3}}), node("gn", "gain", {{"k", 4}}), node("show", "display")}},
-                      {"edges", {wire("a", "y", "r", "u"), wire("r", "y", "after", "u"), wire("a", "y", "p", "u"), wire("a", "y", "gn", "u"),
-                                 wire("after", "y", "show", "in")}}};
+  const json graph = {
+      {"nodes",
+       {node("a", "constant", {{"value", 2}}), node("r", "fresh", {{"k", 2}}), node("after", "scale", {{"k", 1}}),
+        node("p", "plain", {{"k", 3}}), node("gn", "gain", {{"k", 4}}), node("show", "display")}},
+      {"edges",
+       {wire("a", "y", "r", "u"), wire("r", "y", "after", "u"), wire("a", "y", "p", "u"), wire("a", "y", "gn", "u"),
+        wire("after", "y", "show", "in")}}};
   for (int i = 1; i <= 3; ++i) {
     const auto r = run(graph, &cache);
     REQUIRE(r.status == "done");
@@ -356,7 +363,8 @@ TEST_CASE("cache: built-in blocks that read keys, the clock or draw at random op
 TEST_CASE("cache: a block that sets a variable is never reused") {
   calls().clear();
   core::RunCache cache;
-  const json graph = {{"nodes", {node("a", "constant", {{"value", 2}}), node("s", "setter")}}, {"edges", {wire("a", "y", "s", "u")}}};
+  const json graph = {{"nodes", {node("a", "constant", {{"value", 2}}), node("s", "setter")}},
+                      {"edges", {wire("a", "y", "s", "u")}}};
   const json variables = json::array({{{"name", "level"}, {"type", "number"}, {"value", 2}, {"tunable", true}}});
   REQUIRE(run(graph, &cache, variables).status == "done");
   const auto second = run(graph, &cache, variables);
@@ -370,9 +378,12 @@ TEST_CASE("cache: a cancelled run does not poison the cache") {
   calls().clear();
   core::RunCache cache;
   // a (2) → c1 (×3) → x (halt) → c2 (×1) → show
-  const json graph = {{"nodes", {node("a", "constant", {{"value", 2}}), node("c1", "scale", {{"k", 3}}), node("x", "halt"),
-                                 node("c2", "scale", {{"k", 1}}), node("show", "display")}},
-                      {"edges", {wire("a", "y", "c1", "u"), wire("c1", "y", "x", "u"), wire("x", "y", "c2", "u"), wire("c2", "y", "show", "in")}}};
+  const json graph = {{"nodes",
+                       {node("a", "constant", {{"value", 2}}), node("c1", "scale", {{"k", 3}}), node("x", "halt"),
+                        node("c2", "scale", {{"k", 1}}), node("show", "display")}},
+                      {"edges",
+                       {wire("a", "y", "c1", "u"), wire("c1", "y", "x", "u"), wire("x", "y", "c2", "u"),
+                        wire("c2", "y", "show", "in")}}};
 
   SECTION("a block cut short by the cancel is not kept; the blocks done before it are") {
     std::stop_source stop;
@@ -412,11 +423,16 @@ TEST_CASE("cache: a station object changed invalidates only the blocks it feeds"
   calls().clear();
   core::RunCache cache;
   const auto station = [](double x2) {
-    return json{{"objects", {{{"id", "s1"}, {"type", "slider"}, {"props", {{"x0", 1}}}}, {{"id", "s2"}, {"type", "slider"}, {"props", {{"x0", x2}}}}}}};
+    return json{{"objects",
+                 {{{"id", "s1"}, {"type", "slider"}, {"props", {{"x0", 1}}}},
+                  {{"id", "s2"}, {"type", "slider"}, {"props", {{"x0", x2}}}}}}};
   };
-  const json graph = {{"nodes", {node("s1", "slider"), node("s2", "slider"), node("f1", "scale", {{"k", 2}}), node("f2", "scale", {{"k", 2}}),
-                                 node("show-1", "display"), node("show-2", "display")}},
-                      {"edges", {wire("s1", "x", "f1", "u"), wire("s2", "x", "f2", "u"), wire("f1", "y", "show-1", "in"), wire("f2", "y", "show-2", "in")}}};
+  const json graph = {{"nodes",
+                       {node("s1", "slider"), node("s2", "slider"), node("f1", "scale", {{"k", 2}}),
+                        node("f2", "scale", {{"k", 2}}), node("show-1", "display"), node("show-2", "display")}},
+                      {"edges",
+                       {wire("s1", "x", "f1", "u"), wire("s2", "x", "f2", "u"), wire("f1", "y", "show-1", "in"),
+                        wire("f2", "y", "show-2", "in")}}};
   REQUIRE(run(graph, &cache, nullptr, station(2)).status == "done");
   const auto r = run(graph, &cache, nullptr, station(3));
   REQUIRE(r.status == "done");
@@ -431,7 +447,8 @@ TEST_CASE("cache: runs on a clock, and runs given no cache, call every block") {
   calls().clear();
   SECTION("on a clock") {
     core::RunCache cache;
-    const core::Station clock{.engine = "test", .catalog = &catalog(), .run = {.dt = 0.01, .duration = 0.02, .real_time = false}};
+    const core::Station clock{
+        .engine = "test", .catalog = &catalog(), .run = {.dt = 0.01, .duration = 0.02, .real_time = false}};
     for (int i = 0; i < 2; ++i) {
       const auto r = run(chain(), &cache, nullptr, nullptr, {}, clock);
       REQUIRE(r.status == "done");
@@ -486,22 +503,27 @@ TEST_CASE("cache: values compare exactly") {
   CHECK(!core::same_value(Value("a"), Value("b")));
   const auto image = tk::make_handle("image", std::vector<int>{1, 2, 3});
   CHECK(core::same_value(Value(image), Value(image)));                                          // the same object
-  CHECK(!core::same_value(Value(image), Value(tk::make_handle("image", std::vector<int>{1, 2, 3}))));  // an equal copy: not known to be
+  CHECK(!core::same_value(
+      Value(image), Value(tk::make_handle("image", std::vector<int>{1, 2, 3}))));  // an equal copy: not known to be
   CHECK(core::same_values({{"a", 1.0}, {"b", "x"}}, {{"a", 1.0}, {"b", "x"}}));
   CHECK(!core::same_values({{"a", 1.0}}, {{"a", 1.0}, {"b", 1.0}}));
 }
 
 TEST_CASE("cache: an elementwise block fed a vector (lanes) is reused like itself") {
   core::RunCache cache;
-  auto graph = json{{"nodes", {node("x", "constant", {{"value", 1}}), node("v", "constant", {{"value", 2}}), node("m", "mux", {{"names", "x v"}}),
-                               node("k", "gain", {{"k", 2}}), node("show", "display")}},
-                    {"edges", {wire("x", "y", "m", "x"), wire("v", "y", "m", "v"), wire("m", "y", "k", "u"), wire("k", "y", "show", "in")}}};
+  auto graph = json{
+      {"nodes",
+       {node("x", "constant", {{"value", 1}}), node("v", "constant", {{"value", 2}}),
+        node("m", "mux", {{"names", "x v"}}), node("k", "gain", {{"k", 2}}), node("show", "display")}},
+      {"edges",
+       {wire("x", "y", "m", "x"), wire("v", "y", "m", "v"), wire("m", "y", "k", "u"), wire("k", "y", "show", "in")}}};
   REQUIRE(run(graph, &cache).status == "done");
   CHECK(run(graph, &cache).cached() == Ids{"x", "v", "m", "k"});
   graph["nodes"][1]["params"]["value"] = 3;
   const auto r = run(graph, &cache);
   CHECK(r.computed() == Ids{"v", "m", "k", "show"});
-  const auto shown = std::ranges::find_if(r.messages.rbegin(), r.messages.rend(), [](const json& m) { return m["type"] == "signal" && m["node"] == "show"; });
+  const auto shown = std::ranges::find_if(r.messages.rbegin(), r.messages.rend(),
+                                          [](const json& m) { return m["type"] == "signal" && m["node"] == "show"; });
   REQUIRE(shown != r.messages.rend());
   CHECK((*shown)["v"] == json::array({2.0, 6.0}));
 }

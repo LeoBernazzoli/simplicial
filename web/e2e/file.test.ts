@@ -10,31 +10,72 @@ import path from "node:path";
 import { test } from "node:test";
 import { browser, connect, ENGINE, missing, port, ROOT, sleep, STATION } from "./harness.ts";
 
-test("open a flow, edit it, save it, reopen it; Manage runtimes…; Open example, its Copy", { skip: missing, timeout: 180_000 }, async () => {
+test("open a flow, edit it, save it, reopen it; Manage runtimes…; Open example, its Copy", {
+  skip: missing,
+  timeout: 180_000,
+}, async () => {
   const tmp = fs.mkdtempSync(path.join(process.env.SIMPLICIAL_E2E_TMP ?? os.tmpdir(), "simplicial-e2e-"));
-  const folder = path.join(tmp, "flows"), profile = path.join(tmp, "profile");
+  const folder = path.join(tmp, "flows"),
+    profile = path.join(tmp, "profile");
   fs.mkdirSync(folder);
   const file = path.join(folder, "loop.psf");
-  fs.writeFileSync(file, `${JSON.stringify({ paperboat: 1, station: { name: "scratchpad" }, flow: { nodes: [], edges: [] } }, null, 2)}\n`);
+  fs.writeFileSync(
+    file,
+    `${JSON.stringify({ paperboat: 1, station: { name: "scratchpad" }, flow: { nodes: [], edges: [] } }, null, 2)}\n`,
+  );
   // a stand-in CLI: it notes what Manage runtimes…, Open example and the example's Copy ask of it, lists one example,
   // and knows no hub (no Malachite)
-  const cli = path.join(tmp, "paperboat"), launched = path.join(tmp, "launcher-args"), opened = path.join(tmp, "example-args");
-  const copied = path.join(tmp, "copy-args"), mine = path.join(tmp, "my work");
-  const example = { id: "simplicial/09-modular-synth-cpp", app: "simplicial", kind: "simplicial", name: "09 Modular Synth", description: "A synth", path: "/x/09" };
-  fs.writeFileSync(cli, `#!/bin/sh\ncase "$1 $2" in\n  "launcher --page") echo "$*" > ${launched}; exit 0 ;;\n`
-    + `  "example list") echo '${JSON.stringify([example])}'; exit 0 ;;\n`
-    + `  "example open") echo "$*" > ${opened}; echo '${JSON.stringify({ ...example, session: "s1" })}'; exit 0 ;;\n`
-    + `  "example copy") echo "$*" > ${copied}; echo '${JSON.stringify({ ...example, path: `${mine}/09-modular-synth-cpp`, session: "s2" })}'; exit 0 ;;\nesac\nexit 1\n`, { mode: 0o755 });
+  const cli = path.join(tmp, "paperboat"),
+    launched = path.join(tmp, "launcher-args"),
+    opened = path.join(tmp, "example-args");
+  const copied = path.join(tmp, "copy-args"),
+    mine = path.join(tmp, "my work");
+  const example = {
+    id: "simplicial/09-modular-synth-cpp",
+    app: "simplicial",
+    kind: "simplicial",
+    name: "09 Modular Synth",
+    description: "A synth",
+    path: "/x/09",
+  };
+  fs.writeFileSync(
+    cli,
+    `#!/bin/sh\ncase "$1 $2" in\n  "launcher --page") echo "$*" > ${launched}; exit 0 ;;\n` +
+      `  "example list") echo '${JSON.stringify([example])}'; exit 0 ;;\n` +
+      `  "example open") echo "$*" > ${opened}; echo '${JSON.stringify({ ...example, session: "s1" })}'; exit 0 ;;\n` +
+      `  "example copy") echo "$*" > ${copied}; echo '${JSON.stringify({ ...example, path: `${mine}/09-modular-synth-cpp`, session: "s2" })}'; exit 0 ;;\nesac\nexit 1\n`,
+    { mode: 0o755 },
+  );
   const env = { ...process.env, PAPERBOAT_HOME: path.join(tmp, "home"), PAPERBOAT_ROOT: ROOT, PAPERBOAT_BIN: cli };
   const [station, web, debug] = [port(), port(), port()];
   const kids: ChildProcess[] = [
     spawn(STATION, ["--port", String(station)], { cwd: folder, env, stdio: "ignore" }),
-    spawn(ENGINE, ["web", "start", "--port", String(web), "--host", "127.0.0.1", "--folder", folder], { cwd: folder, env, stdio: "ignore" }),
+    spawn(ENGINE, ["web", "start", "--port", String(web), "--host", "127.0.0.1", "--folder", folder], {
+      cwd: folder,
+      env,
+      stdio: "ignore",
+    }),
   ];
   const [bin, pre] = browser()!;
   const flatpak = bin === "flatpak" ? [`--filesystem=${tmp}`] : [];
-  kids.push(spawn(bin, [...pre.slice(0, 1), ...flatpak, ...pre.slice(1), "--headless=new", "--disable-gpu", ...(process.env.CI ? ["--no-sandbox"] : []), `--remote-debugging-port=${debug}`,
-    `--user-data-dir=${profile}`, "--no-first-run", "about:blank"], { stdio: "ignore" }));
+  kids.push(
+    spawn(
+      bin,
+      [
+        ...pre.slice(0, 1),
+        ...flatpak,
+        ...pre.slice(1),
+        "--headless=new",
+        "--disable-gpu",
+        ...(process.env.CI ? ["--no-sandbox"] : []),
+        `--remote-debugging-port=${debug}`,
+        `--user-data-dir=${profile}`,
+        "--no-first-run",
+        "about:blank",
+      ],
+      { stdio: "ignore" },
+    ),
+  );
   let page: Awaited<ReturnType<typeof connect>> | undefined;
   try {
     page = await connect(debug);
@@ -44,19 +85,40 @@ test("open a flow, edit it, save it, reopen it; Manage runtimes…; Open example
     const length = `document.querySelector('input[aria-label="Run length, s"]')?.value`;
 
     // open: the flow on its station, empty
-    for (let i = 0; i < 80; i++) { try { await fetch(`http://127.0.0.1:${web}/`); break; } catch { await sleep(250); } }
+    for (let i = 0; i < 80; i++) {
+      try {
+        await fetch(`http://127.0.0.1:${web}/`);
+        break;
+      } catch {
+        await sleep(250);
+      }
+    }
     await cmd("Page.navigate", { url: open });
-    await until("the flow to open", `(${flowHead}).startsWith("loop.psf") && (${flowHead}).includes("0 blocks")`, 40000);
+    await until(
+      "the flow to open",
+      `(${flowHead}).startsWith("loop.psf") && (${flowHead}).includes("0 blocks")`,
+      40000,
+    );
 
     // Screenshot and annotate's Save (the kit's): screenshots/<name>.png, .webp or .scene.toml, and bytes of that kind;
     // nothing else beside the flows
-    const shot = (p: string, body: Uint8Array<ArrayBuffer> | string) => fetch(`http://127.0.0.1:${web}/__paperboat/hub/file?${new URLSearchParams({ folder, path: p })}`,
-      { method: "POST", headers: { "X-Paperboat-Page": "1" }, body });
+    const shot = (p: string, body: Uint8Array<ArrayBuffer> | string) =>
+      fetch(`http://127.0.0.1:${web}/__paperboat/hub/file?${new URLSearchParams({ folder, path: p })}`, {
+        method: "POST",
+        headers: { "X-Paperboat-Page": "1" },
+        body,
+      });
     const png = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 13]);
     assert.equal((await shot("screenshots/a-light.png", png)).status, 200);
     assert.deepEqual([...fs.readFileSync(path.join(folder, "screenshots", "a-light.png"))], [...png]);
     assert.equal((await shot("screenshots/a.scene.toml", "version = 1\n")).status, 200);
-    for (const [p, body] of [["screenshots/b.png", "<svg/>"], ["screenshots/b.webp", png], ["notes.txt", "x"], ["screenshots/sub/b.png", png], ["screenshots/b.svg", "<svg/>"]] as const) {
+    for (const [p, body] of [
+      ["screenshots/b.png", "<svg/>"],
+      ["screenshots/b.webp", png],
+      ["notes.txt", "x"],
+      ["screenshots/sub/b.png", png],
+      ["screenshots/b.svg", "<svg/>"],
+    ] as const) {
       assert.equal((await shot(p, body)).status, 400, p);
     }
     assert.deepEqual(fs.readdirSync(path.join(folder, "screenshots")).sort(), ["a-light.png", "a.scene.toml"]);
@@ -100,7 +162,11 @@ test("open a flow, edit it, save it, reopen it; Manage runtimes…; Open example
     // reopen: a fresh page on the same file has both
     await cmd("Page.navigate", { url: "about:blank" });
     await cmd("Page.navigate", { url: open });
-    await until("the flow to open again", `(${flowHead}).startsWith("loop.psf") && (${flowHead}).includes("1 block")`, 40000);
+    await until(
+      "the flow to open again",
+      `(${flowHead}).startsWith("loop.psf") && (${flowHead}).includes("1 block")`,
+      40000,
+    );
     await click(".menubar .menu-title", "Run");
     await click(".menu .menu-item", "Run settings");
     await until("Run settings", length);
@@ -117,19 +183,34 @@ test("open a flow, edit it, save it, reopen it; Manage runtimes…; Open example
     await key("k", "KeyK", 75, 2);
     await until("the command search", `document.querySelector(".search-field input")`);
     await cmd("Input.insertText", { text: "Open example" });
-    await until("the example in Ctrl K", `[...document.querySelectorAll(".search-row")].some((r) => r.textContent.includes("Open example: 09 Modular Synth"))`);
+    await until(
+      "the example in Ctrl K",
+      `[...document.querySelectorAll(".search-row")].some((r) => r.textContent.includes("Open example: 09 Modular Synth"))`,
+    );
     await key("Enter", "Enter", 13);
     for (let i = 0; i < 40 && !fs.existsSync(opened); i++) await sleep(150);
     // in place, its Copy going to the page's folder (paperboat#75)
-    assert.equal(fs.readFileSync(opened, "utf8").trim(), `example open simplicial/09-modular-synth-cpp --to ${fs.realpathSync(folder)} --json`);
+    assert.equal(
+      fs.readFileSync(opened, "utf8").trim(),
+      `example open simplicial/09-modular-synth-cpp --to ${fs.realpathSync(folder)} --json`,
+    );
 
     // the example's window (the URL `example open` gives it): the banner, and its Copy asks the CLI for a copy, opened
     await cmd("Page.navigate", { url: "about:blank" });
-    await cmd("Page.navigate", { url: `http://127.0.0.1:${web}/?station=ws://localhost:${station}&example=simplicial/09-modular-synth-cpp&name=09%20Modular%20Synth&to=${encodeURIComponent(mine)}` });
-    await until("the example banner", `document.querySelector(".example-banner")?.textContent.startsWith("09 Modular Synth This example is read-only.")`, 40000);
-    await click(".example-banner .key", "Copy to ");  // the folder, as ~/… when it is in the home folder
+    await cmd("Page.navigate", {
+      url: `http://127.0.0.1:${web}/?station=ws://localhost:${station}&example=simplicial/09-modular-synth-cpp&name=09%20Modular%20Synth&to=${encodeURIComponent(mine)}`,
+    });
+    await until(
+      "the example banner",
+      `document.querySelector(".example-banner")?.textContent.startsWith("09 Modular Synth This example is read-only.")`,
+      40000,
+    );
+    await click(".example-banner .key", "Copy to "); // the folder, as ~/… when it is in the home folder
     for (let i = 0; i < 40 && !fs.existsSync(copied); i++) await sleep(150);
-    assert.equal(fs.readFileSync(copied, "utf8").trim(), `example copy simplicial/09-modular-synth-cpp --to ${mine} --open --json`);
+    assert.equal(
+      fs.readFileSync(copied, "utf8").trim(),
+      `example copy simplicial/09-modular-synth-cpp --to ${mine} --open --json`,
+    );
     await until("the done toast", `/Copied to \\S*my work\\/09-modular-synth-cpp/.test(document.body.innerText)`);
     assert.deepEqual(page.errors, []);
   } finally {
@@ -143,95 +224,208 @@ test("open a flow, edit it, save it, reopen it; Manage runtimes…; Open example
 });
 
 /** Every file under `dir` and what it holds: the same before and after a run means it wrote nothing there. */
-const snapshot = (dir: string): Record<string, string> => Object.fromEntries(
-  (fs.readdirSync(dir, { recursive: true, withFileTypes: true }) as fs.Dirent[])
-    .map((e) => { const p = path.join(e.parentPath, e.name); return [path.relative(dir, p) + (e.isDirectory() ? "/" : ""), e.isDirectory() ? "" : fs.readFileSync(p, "base64")]; }));
+const snapshot = (dir: string): Record<string, string> =>
+  Object.fromEntries(
+    (fs.readdirSync(dir, { recursive: true, withFileTypes: true }) as fs.Dirent[]).map((e) => {
+      const p = path.join(e.parentPath, e.name);
+      return [
+        path.relative(dir, p) + (e.isDirectory() ? "/" : ""),
+        e.isDirectory() ? "" : fs.readFileSync(p, "base64"),
+      ];
+    }),
+  );
 
-test("an example opened where it is is read-only: no save, no edit, a run writes nothing there, no Recent, no example hub", { skip: missing, timeout: 180_000 }, async () => {
+test("an example opened where it is is read-only: no save, no edit, a run writes nothing there, no Recent, no example hub", {
+  skip: missing,
+  timeout: 180_000,
+}, async () => {
   const tmp = fs.mkdtempSync(path.join(process.env.SIMPLICIAL_E2E_TMP ?? os.tmpdir(), "simplicial-e2e-ro-"));
-  const profile = path.join(tmp, "profile"), home = path.join(tmp, "home"), mine = path.join(tmp, "mine");
+  const profile = path.join(tmp, "profile"),
+    home = path.join(tmp, "home"),
+    mine = path.join(tmp, "mine");
   // a paperboat-examples checkout, as `paperboat example open` opens one: golden.py at its top, <group>/<example>/example.toml
-  const repo = path.join(tmp, "paperboat-examples"), folder = path.join(repo, "simplicial", "00-loop"), hub = path.join(repo, "hubs", "lab");
+  const repo = path.join(tmp, "paperboat-examples"),
+    folder = path.join(repo, "simplicial", "00-loop"),
+    hub = path.join(repo, "hubs", "lab");
   fs.mkdirSync(folder, { recursive: true });
   fs.mkdirSync(hub, { recursive: true });
   fs.mkdirSync(mine);
   fs.writeFileSync(path.join(repo, "golden.py"), "# the golden harness\n");
   fs.writeFileSync(path.join(folder, "example.toml"), 'kind = "simplicial"\napp = "simplicial"\nname = "00 Loop"\n');
   fs.writeFileSync(path.join(hub, "example.toml"), 'kind = "hub"\napp = "malachite"\nname = "Lab"\n');
-  fs.writeFileSync(path.join(folder, "loop.psf"), `${JSON.stringify({ paperboat: 1, station: { name: "scratchpad" },
-    flow: { nodes: [{ id: "c1", type: "constant", params: {}, pos: [0, 0] }], edges: [] }, run: { duration: 0.5 } }, null, 2)}\n`);
+  fs.writeFileSync(
+    path.join(folder, "loop.psf"),
+    `${JSON.stringify(
+      {
+        paperboat: 1,
+        station: { name: "scratchpad" },
+        flow: { nodes: [{ id: "c1", type: "constant", params: {}, pos: [0, 0] }], edges: [] },
+        run: { duration: 0.5 },
+      },
+      null,
+      2,
+    )}\n`,
+  );
   // no auto-maintenance: git's background gc would write and remove .git/objects/maintenance.lock under the snapshot
-  const git = (...a: string[]) => spawnSync("git", ["-C", repo, "-c", "maintenance.auto=false", "-c", "gc.auto=0", ...a], { encoding: "utf8" });
-  const tracked = git("init", "-q").status === 0 && git("add", "-A").status === 0
-    && git("-c", "user.name=e2e", "-c", "user.email=e2e@localhost", "commit", "-qm", "examples").status === 0;
+  const git = (...a: string[]) =>
+    spawnSync("git", ["-C", repo, "-c", "maintenance.auto=false", "-c", "gc.auto=0", ...a], { encoding: "utf8" });
+  const tracked =
+    git("init", "-q").status === 0 &&
+    git("add", "-A").status === 0 &&
+    git("-c", "user.name=e2e", "-c", "user.email=e2e@localhost", "commit", "-qm", "examples").status === 0;
   const before = snapshot(repo);
   // a stand-in CLI that knows two hubs: the example's (as Malachite once listed the ones it opened) and the user's
   const cli = path.join(tmp, "paperboat");
-  const hubList = [{ id: "h_lab", name: "Lab", path: hub, place: "local", shown: hub }, { id: "h_mine", name: "mine", path: mine, place: "local", shown: mine }];
-  fs.writeFileSync(cli, `#!/bin/sh\ncase "$1 $2" in\n  "hub list") echo '${JSON.stringify(hubList)}'; exit 0 ;;\n  "example list") echo '[]'; exit 0 ;;\nesac\nexit 1\n`, { mode: 0o755 });
+  const hubList = [
+    { id: "h_lab", name: "Lab", path: hub, place: "local", shown: hub },
+    { id: "h_mine", name: "mine", path: mine, place: "local", shown: mine },
+  ];
+  fs.writeFileSync(
+    cli,
+    `#!/bin/sh\ncase "$1 $2" in\n  "hub list") echo '${JSON.stringify(hubList)}'; exit 0 ;;\n  "example list") echo '[]'; exit 0 ;;\nesac\nexit 1\n`,
+    { mode: 0o755 },
+  );
   const env: NodeJS.ProcessEnv = { ...process.env, PAPERBOAT_HOME: home, PAPERBOAT_ROOT: ROOT, PAPERBOAT_BIN: cli };
-  delete env.PAPERBOAT_EXAMPLES_DIR;  // the checkout is found by its markers, as the CLI's sibling one
+  delete env.PAPERBOAT_EXAMPLES_DIR; // the checkout is found by its markers, as the CLI's sibling one
   const [station, web, debug] = [port(), port(), port()];
   const kids: ChildProcess[] = [
     spawn(STATION, ["--port", String(station)], { cwd: folder, env, stdio: "ignore" }),
-    spawn(ENGINE, ["web", "start", "--port", String(web), "--host", "127.0.0.1", "--folder", folder], { cwd: folder, env, stdio: "ignore" }),
+    spawn(ENGINE, ["web", "start", "--port", String(web), "--host", "127.0.0.1", "--folder", folder], {
+      cwd: folder,
+      env,
+      stdio: "ignore",
+    }),
   ];
   const [bin, pre] = browser()!;
   const flatpak = bin === "flatpak" ? [`--filesystem=${tmp}`] : [];
-  kids.push(spawn(bin, [...pre.slice(0, 1), ...flatpak, ...pre.slice(1), "--headless=new", "--disable-gpu", ...(process.env.CI ? ["--no-sandbox"] : []), `--remote-debugging-port=${debug}`,
-    `--user-data-dir=${profile}`, "--no-first-run", "about:blank"], { stdio: "ignore" }));
+  kids.push(
+    spawn(
+      bin,
+      [
+        ...pre.slice(0, 1),
+        ...flatpak,
+        ...pre.slice(1),
+        "--headless=new",
+        "--disable-gpu",
+        ...(process.env.CI ? ["--no-sandbox"] : []),
+        `--remote-debugging-port=${debug}`,
+        `--user-data-dir=${profile}`,
+        "--no-first-run",
+        "about:blank",
+      ],
+      { stdio: "ignore" },
+    ),
+  );
   let page: Awaited<ReturnType<typeof connect>> | undefined;
   try {
     page = await connect(debug);
     const { cmd, run, until, click, key } = page;
     const flowHead = `document.querySelector(".pg-flow .sum")?.textContent ?? ""`;
     const base = `http://127.0.0.1:${web}`;
-    for (let i = 0; i < 80; i++) { try { await fetch(`${base}/`); break; } catch { await sleep(250); } }
+    for (let i = 0; i < 80; i++) {
+      try {
+        await fetch(`${base}/`);
+        break;
+      } catch {
+        await sleep(250);
+      }
+    }
 
     // the server: the workspace is an example; a write into it is refused; Recent and the hubs leave it out
     // (a paperboat before 0.2.0-beta.9: no `root` in its list, so the checkout is known by its markers, without an id)
-    const served = (await (await fetch(`${base}/__paperboat/workspace`)).json()) as { workspace: { example?: { id: string; name: string } } };
+    const served = (await (await fetch(`${base}/__paperboat/workspace`)).json()) as {
+      workspace: { example?: { id: string; name: string } };
+    };
     assert.deepEqual(served.workspace.example, { id: "", name: "00-loop" });
-    const write = (p: string) => fetch(`${base}/__paperboat/hub/file?${new URLSearchParams({ folder, path: p })}`,
-      { method: "POST", headers: { "X-Paperboat-Page": "1" }, body: "{}" });
+    const write = (p: string) =>
+      fetch(`${base}/__paperboat/hub/file?${new URLSearchParams({ folder, path: p })}`, {
+        method: "POST",
+        headers: { "X-Paperboat-Page": "1" },
+        body: "{}",
+      });
     for (const p of ["loop.psf", "new.psf", "flows/new.psf", "screenshots/a.scene.toml"]) {
       const r = await write(p);
       assert.equal(r.status, 403, p);
       assert.match(await r.text(), /is in an example, which is read-only: copy the example to change it/);
     }
-    assert.equal((await fetch(`${base}/__paperboat/hub/file?${new URLSearchParams({ folder, path: "loop.psf" })}`)).status, 200);  // reading is fine
-    assert.deepEqual(((await (await fetch(`${base}/__paperboat/hubs`)).json()) as { id: string }[]).map((h) => h.id), ["h_mine"]);
-    const switched = await fetch(`${base}/__paperboat/workspace`, { method: "POST", headers: { "X-Paperboat-Page": "1" }, body: JSON.stringify({ hub: "h_lab" }) });
-    assert.equal(switched.status, 404);  // the example's hub is no hub to work in
+    assert.equal(
+      (await fetch(`${base}/__paperboat/hub/file?${new URLSearchParams({ folder, path: "loop.psf" })}`)).status,
+      200,
+    ); // reading is fine
+    assert.deepEqual(
+      ((await (await fetch(`${base}/__paperboat/hubs`)).json()) as { id: string }[]).map((h) => h.id),
+      ["h_mine"],
+    );
+    const switched = await fetch(`${base}/__paperboat/workspace`, {
+      method: "POST",
+      headers: { "X-Paperboat-Page": "1" },
+      body: JSON.stringify({ hub: "h_lab" }),
+    });
+    assert.equal(switched.status, 404); // the example's hub is no hub to work in
 
     // the page, as `paperboat example open` opens it: the banner, the flow on its station, nothing to edit or save
-    await cmd("Page.navigate", { url: `${base}/?station=ws://localhost:${station}&open=:loop.psf&example=simplicial/00-loop&name=00%20Loop&to=${encodeURIComponent(mine)}` });
-    await until("the example's flow", `(${flowHead}).startsWith("loop.psf") && (${flowHead}).includes("1 block")`, 40000);
-    await until("the example banner", `document.querySelector(".example-banner")?.textContent.startsWith("00 Loop This example is read-only.")`);
-    await sleep(1500);  // the opened flow settles (projectSession.ts)
-    assert.equal(await run<boolean>(`[...document.querySelectorAll(".pg-flow .key")].find((k) => k.textContent.includes("Add block"))?.disabled`), true);
-    assert.equal(await run<boolean>(`[...document.querySelectorAll("button")].find((k) => k.textContent.trim() === "Variable")?.disabled`), true);
+    await cmd("Page.navigate", {
+      url: `${base}/?station=ws://localhost:${station}&open=:loop.psf&example=simplicial/00-loop&name=00%20Loop&to=${encodeURIComponent(mine)}`,
+    });
+    await until(
+      "the example's flow",
+      `(${flowHead}).startsWith("loop.psf") && (${flowHead}).includes("1 block")`,
+      40000,
+    );
+    await until(
+      "the example banner",
+      `document.querySelector(".example-banner")?.textContent.startsWith("00 Loop This example is read-only.")`,
+    );
+    await sleep(1500); // the opened flow settles (projectSession.ts)
+    assert.equal(
+      await run<boolean>(
+        `[...document.querySelectorAll(".pg-flow .key")].find((k) => k.textContent.includes("Add block"))?.disabled`,
+      ),
+      true,
+    );
+    assert.equal(
+      await run<boolean>(
+        `[...document.querySelectorAll("button")].find((k) => k.textContent.trim() === "Variable")?.disabled`,
+      ),
+      true,
+    );
     await click(".menubar .menu-title", "File");
-    const item = (label: string) => `[...document.querySelectorAll(".menu .menu-item")].find((m) => m.textContent.trim().startsWith(${JSON.stringify(label)}))`;
+    const item = (label: string) =>
+      `[...document.querySelectorAll(".menu .menu-item")].find((m) => m.textContent.trim().startsWith(${JSON.stringify(label)}))`;
     await until("the File menu", item("Save as"));
     for (const label of ["Save", "Save as"]) {
-      assert.equal(await run<boolean>(`(() => { const m = ${item(label)}; return m.disabled || m.getAttribute("aria-disabled") === "true"; })()`), true, label);
+      assert.equal(
+        await run<boolean>(
+          `(() => { const m = ${item(label)}; return m.disabled || m.getAttribute("aria-disabled") === "true"; })()`,
+        ),
+        true,
+        label,
+      );
     }
     assert.match(await run<string>(`${item("Save")}.title || ${item("Save")}.textContent`), /read-only|copy it/);
     await key("Escape", "Escape", 27);
-    await key("s", "KeyS", 83, 2);  // Ctrl S: nothing to save into an example
-    await key("z", "KeyZ", 90, 2);  // nor anything to undo
+    await key("s", "KeyS", 83, 2); // Ctrl S: nothing to save into an example
+    await key("z", "KeyZ", 90, 2); // nor anything to undo
 
     // a run: it goes, and leaves the example as it was
     await key("r", "KeyR", 82, 2);
-    await until("the run to end", `document.querySelector(".run-status.status-done, .run-status.status-failed")`, 40000);
+    await until(
+      "the run to end",
+      `document.querySelector(".run-status.status-done, .run-status.status-failed")`,
+      40000,
+    );
     assert.equal(await run<boolean>(`!!document.querySelector(".run-status.status-done")`), true);
     await sleep(500);
     assert.deepEqual(snapshot(repo), before);
     if (tracked) assert.equal(git("status", "--porcelain", "--ignored").stdout, "");
     // Recent has none of it: not the folder, not the flow
-    const recent = fs.existsSync(path.join(home, "recent.json")) ? JSON.parse(fs.readFileSync(path.join(home, "recent.json"), "utf8")).recent as { path: string }[] : [];
-    assert.deepEqual(recent.filter((e) => e.path.includes("paperboat-examples")), []);
+    const recent = fs.existsSync(path.join(home, "recent.json"))
+      ? (JSON.parse(fs.readFileSync(path.join(home, "recent.json"), "utf8")).recent as { path: string }[])
+      : [];
+    assert.deepEqual(
+      recent.filter((e) => e.path.includes("paperboat-examples")),
+      [],
+    );
     assert.deepEqual(page.errors, []);
   } finally {
     await Promise.race([page?.cmd("Browser.close"), sleep(2000)]);
@@ -243,51 +437,131 @@ test("an example opened where it is is read-only: no save, no edit, a run writes
   }
 });
 
-test("a window on a server `example open` started (PAPERBOAT_EXAMPLE) has the banner and Copy without ?example=", { skip: missing, timeout: 180_000 }, async () => {
+test("a window on a server `example open` started (PAPERBOAT_EXAMPLE) has the banner and Copy without ?example=", {
+  skip: missing,
+  timeout: 180_000,
+}, async () => {
   const tmp = fs.mkdtempSync(path.join(process.env.SIMPLICIAL_E2E_TMP ?? os.tmpdir(), "simplicial-e2e-flag-"));
-  const profile = path.join(tmp, "profile"), home = path.join(tmp, "home"), mine = path.join(tmp, "mine");
+  const profile = path.join(tmp, "profile"),
+    home = path.join(tmp, "home"),
+    mine = path.join(tmp, "mine");
   // examples wherever the platform keeps them (no markers to guess from): its list's `root` says so (paperboat#85)
-  const root = path.join(tmp, "examples"), folder = path.join(root, "simplicial", "00-loop");
+  const root = path.join(tmp, "examples"),
+    folder = path.join(root, "simplicial", "00-loop");
   fs.mkdirSync(folder, { recursive: true });
   fs.mkdirSync(mine);
-  fs.writeFileSync(path.join(folder, "loop.psf"), `${JSON.stringify({ paperboat: 1, station: { name: "scratchpad" },
-    flow: { nodes: [{ id: "c1", type: "constant", params: {}, pos: [0, 0] }], edges: [] }, run: { duration: 0.5 } }, null, 2)}\n`);
+  fs.writeFileSync(
+    path.join(folder, "loop.psf"),
+    `${JSON.stringify(
+      {
+        paperboat: 1,
+        station: { name: "scratchpad" },
+        flow: { nodes: [{ id: "c1", type: "constant", params: {}, pos: [0, 0] }], edges: [] },
+        run: { duration: 0.5 },
+      },
+      null,
+      2,
+    )}\n`,
+  );
   const before = snapshot(root);
-  const example = { id: "simplicial/00-loop", app: "simplicial", kind: "simplicial", name: "00 Loop", path: folder, root };
-  const cli = path.join(tmp, "paperboat"), copied = path.join(tmp, "copy-args");
-  fs.writeFileSync(cli, `#!/bin/sh\ncase "$1 $2" in\n  "hub list") echo '[]'; exit 0 ;;\n`
-    + `  "example list") echo '${JSON.stringify([example])}'; exit 0 ;;\n`
-    + `  "example copy") echo "$*" > ${copied}; echo '${JSON.stringify({ ...example, path: path.join(mine, "00-loop"), session: "s2" })}'; exit 0 ;;\nesac\nexit 1\n`, { mode: 0o755 });
-  const env: NodeJS.ProcessEnv = { ...process.env, PAPERBOAT_HOME: home, PAPERBOAT_ROOT: ROOT, PAPERBOAT_BIN: cli, PAPERBOAT_EXAMPLE: example.id };
+  const example = {
+    id: "simplicial/00-loop",
+    app: "simplicial",
+    kind: "simplicial",
+    name: "00 Loop",
+    path: folder,
+    root,
+  };
+  const cli = path.join(tmp, "paperboat"),
+    copied = path.join(tmp, "copy-args");
+  fs.writeFileSync(
+    cli,
+    `#!/bin/sh\ncase "$1 $2" in\n  "hub list") echo '[]'; exit 0 ;;\n` +
+      `  "example list") echo '${JSON.stringify([example])}'; exit 0 ;;\n` +
+      `  "example copy") echo "$*" > ${copied}; echo '${JSON.stringify({ ...example, path: path.join(mine, "00-loop"), session: "s2" })}'; exit 0 ;;\nesac\nexit 1\n`,
+    { mode: 0o755 },
+  );
+  const env: NodeJS.ProcessEnv = {
+    ...process.env,
+    PAPERBOAT_HOME: home,
+    PAPERBOAT_ROOT: ROOT,
+    PAPERBOAT_BIN: cli,
+    PAPERBOAT_EXAMPLE: example.id,
+  };
   delete env.PAPERBOAT_EXAMPLES_DIR;
   const [station, web, debug] = [port(), port(), port()];
   const kids: ChildProcess[] = [
     spawn(STATION, ["--port", String(station)], { cwd: folder, env, stdio: "ignore" }),
-    spawn(ENGINE, ["web", "start", "--port", String(web), "--host", "127.0.0.1", "--folder", folder], { cwd: folder, env, stdio: "ignore" }),
+    spawn(ENGINE, ["web", "start", "--port", String(web), "--host", "127.0.0.1", "--folder", folder], {
+      cwd: folder,
+      env,
+      stdio: "ignore",
+    }),
   ];
   const [bin, pre] = browser()!;
   const flatpak = bin === "flatpak" ? [`--filesystem=${tmp}`] : [];
-  kids.push(spawn(bin, [...pre.slice(0, 1), ...flatpak, ...pre.slice(1), "--headless=new", "--disable-gpu", ...(process.env.CI ? ["--no-sandbox"] : []), `--remote-debugging-port=${debug}`,
-    `--user-data-dir=${profile}`, "--no-first-run", "about:blank"], { stdio: "ignore" }));
+  kids.push(
+    spawn(
+      bin,
+      [
+        ...pre.slice(0, 1),
+        ...flatpak,
+        ...pre.slice(1),
+        "--headless=new",
+        "--disable-gpu",
+        ...(process.env.CI ? ["--no-sandbox"] : []),
+        `--remote-debugging-port=${debug}`,
+        `--user-data-dir=${profile}`,
+        "--no-first-run",
+        "about:blank",
+      ],
+      { stdio: "ignore" },
+    ),
+  );
   let page: Awaited<ReturnType<typeof connect>> | undefined;
   try {
     page = await connect(debug);
     const { cmd, run, until, click } = page;
     const base = `http://127.0.0.1:${web}`;
-    for (let i = 0; i < 80; i++) { try { await fetch(`${base}/`); break; } catch { await sleep(250); } }
+    for (let i = 0; i < 80; i++) {
+      try {
+        await fetch(`${base}/`);
+        break;
+      } catch {
+        await sleep(250);
+      }
+    }
 
     // the server: its folder is the example it was started as; a write there is refused
-    const served = (await (await fetch(`${base}/__paperboat/workspace`)).json()) as { workspace: { example?: { id: string; name: string } } };
+    const served = (await (await fetch(`${base}/__paperboat/workspace`)).json()) as {
+      workspace: { example?: { id: string; name: string } };
+    };
     assert.deepEqual(served.workspace.example, { id: "simplicial/00-loop", name: "00 Loop" });
-    const w = await fetch(`${base}/__paperboat/hub/file?${new URLSearchParams({ folder, path: "loop.psf" })}`, { method: "POST", headers: { "X-Paperboat-Page": "1" }, body: "{}" });
+    const w = await fetch(`${base}/__paperboat/hub/file?${new URLSearchParams({ folder, path: "loop.psf" })}`, {
+      method: "POST",
+      headers: { "X-Paperboat-Page": "1" },
+      body: "{}",
+    });
     assert.equal(w.status, 403);
 
     // the page, at an address without ?example= (reloaded, or typed): the banner and a Copy that asks where
     await cmd("Page.navigate", { url: `${base}/?station=ws://localhost:${station}&open=:loop.psf` });
-    await until("the example banner", `document.querySelector(".example-banner")?.textContent.startsWith("00 Loop This example is read-only.")`, 40000);
-    assert.equal(await run<boolean>(`[...document.querySelectorAll("button")].find((k) => k.textContent.trim() === "Variable")?.disabled`), true);
+    await until(
+      "the example banner",
+      `document.querySelector(".example-banner")?.textContent.startsWith("00 Loop This example is read-only.")`,
+      40000,
+    );
+    assert.equal(
+      await run<boolean>(
+        `[...document.querySelectorAll("button")].find((k) => k.textContent.trim() === "Variable")?.disabled`,
+      ),
+      true,
+    );
     await click(".example-banner .key", "Copy to a folder");
-    await until("where to copy it", `[...document.querySelectorAll(".dialog, [role=dialog]")].some((d) => d.textContent.includes("Copy the example to"))`);
+    await until(
+      "where to copy it",
+      `[...document.querySelectorAll(".dialog, [role=dialog]")].some((d) => d.textContent.includes("Copy the example to"))`,
+    );
     await run(`document.querySelector(".ws-path input").focus()`);
     await cmd("Input.insertText", { text: mine });
     await click(".ws-ask .key", "Open");

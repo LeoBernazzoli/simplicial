@@ -4,7 +4,15 @@ import { GraphInstrument } from "@paperboatlab/ui/plot";
 
 function Graph({ name, state, idle, inputs, sources }: InstrumentProps) {
   const source = sources[inputs[0] ?? "in"];
-  return <GraphInstrument name={name} detail={source?.label} channels={state.traces.channels(name)} unit={source?.unit} idle={idle} />;
+  return (
+    <GraphInstrument
+      name={name}
+      detail={source?.label}
+      channels={state.traces.channels(name)}
+      unit={source?.unit}
+      idle={idle}
+    />
+  );
 }
 
 export function register(host: ToolkitWebHost): void {

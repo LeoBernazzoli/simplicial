@@ -9,8 +9,16 @@ export class Scene3D extends Component<ComponentProps<typeof SceneView>, { faile
   static getDerivedStateFromError = () => ({ failed: true });
   render() {
     if (!this.state.failed) return h(SceneView, this.props);
-    return h("p", { className: "canvas-empty scene-off", role: "status" }, h("span", null,
-      h("b", null, "3D view unavailable: WebGL could not start."), h("br"),
-      "Turn on hardware acceleration or update the graphics driver; the flow, the Board and runs still work."));
+    return h(
+      "p",
+      { className: "canvas-empty scene-off", role: "status" },
+      h(
+        "span",
+        null,
+        h("b", null, "3D view unavailable: WebGL could not start."),
+        h("br"),
+        "Turn on hardware acceleration or update the graphics driver; the flow, the Board and runs still work.",
+      ),
+    );
   }
 }

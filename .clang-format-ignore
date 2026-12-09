@@ -1,0 +1,5 @@
+# Generated: `npm run docs:export` writes said.hpp, `articula generate` the bench stations.
+engine/core/include/paperboat/core/said.hpp
+engine/bench/stations/**
+# Its test wants the compiler's warnings at given lines (engine/tests/sdk_deprecation_test.cmake).
+engine/tests/deprecation-station/**
