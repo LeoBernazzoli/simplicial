@@ -8,12 +8,11 @@
 // replaces a built-in one of the same name. Their bundles keep React and the kit external: the page's import map
 // gives them its own copies (scripts/build.ts). main.tsx waits for `installedParts` before the first draw.
 // They are loaded again (`reloadParts`) when a station says hello or the toolkits change: a module built after the page
-// loaded places its toolkits' parts then (QA B1), and the Board draws with them (`usePartsVersion`).
-import { useSyncExternalStore } from "react";
-import type { WebPartLoad } from "@paperboatlab/ui/webparts";
+// loaded places its toolkits' parts then (QA B1), and the Board draws with them (`usePartsVersion`). The kit's
+// webPartsLoader takes each part once (paperboat-ui#279).
+import { useWebPartsVersion, webPartsLoader, type WebPartLoad } from "@paperboatlab/ui/webparts";
 import parts from "toolkit-web";
 import { toolkitWebHost } from "./host.ts";
-import { webPartsLoader } from "./webParts.ts";
 
 for (const [path, part] of parts) {
   if (typeof part.register === "function") part.register(toolkitWebHost);
@@ -33,4 +32,4 @@ export const installedParts: Promise<WebPartLoad[]> = loadParts();
 /** The parts placed since the page loaded (a station's module built, a toolkit installed), loaded now. */
 export const reloadParts = () => void loadParts();
 /** Goes up with each part loaded: what draws faces reads it, so it draws again with them. */
-export const usePartsVersion = () => useSyncExternalStore(installed.subscribe, installed.version, installed.version);
+export const usePartsVersion = () => useWebPartsVersion(installed);

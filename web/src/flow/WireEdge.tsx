@@ -9,6 +9,7 @@ import {
   orthoPoints,
   roundedPolyline,
   squareUp,
+  stepArrow,
   useWireBends,
   type Point,
 } from "@paperboatlab/ui/canvas";
@@ -19,18 +20,6 @@ import type { Wire } from "./flowModel.ts";
 
 const sideOf = (p: Position): "left" | "right" | "top" | "bottom" =>
   p === Position.Left ? "left" : p === Position.Top ? "top" : p === Position.Bottom ? "bottom" : "right";
-
-/** A step wire's arrowhead, a filled triangle just outside its target port: which way control passes. */
-function stepArrow(points: readonly Point[]): string | null {
-  if (points.length < 2) return null;
-  const [a, b] = [points[points.length - 2], points[points.length - 1]];
-  const [dx, dy] = [b[0] - a[0], b[1] - a[1]];
-  const length = Math.hypot(dx, dy) || 1;
-  const [ux, uy] = [dx / length, dy / length];
-  const [size, half] = [9, 4];
-  const [bx, by] = [b[0] - ux * size, b[1] - uy * size];
-  return `${b[0]},${b[1]} ${bx - uy * half},${by + ux * half} ${bx + uy * half},${by - ux * half}`;
-}
 
 export function WireEdge({ id, data, selected, markerEnd, ...geometry }: EdgeProps<Wire>) {
   const { deleteElements, screenToFlowPosition } = useReactFlow();
