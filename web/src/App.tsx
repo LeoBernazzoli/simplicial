@@ -44,7 +44,6 @@ import {
   offeredAddons,
   type OfferedAddon,
   formatNumber,
-  readStored,
   typeLine,
   typing,
   ownKeys,
@@ -56,12 +55,10 @@ import {
   useToasts,
   useBarFit,
   valueText,
-  writeStored,
   type Credit,
   type Example,
   type NotchHandle,
   type PaneRect,
-  type PanelsHidden,
   type SearchItem,
   type Theme,
   type Toast,
@@ -142,18 +139,7 @@ import { canArrangeFlow } from "./flow/flowLayout.ts";
 import { freeId, isBlock, type FlowNode, type Wire } from "./flow/flowModel.ts";
 import { isFrame, levelPath, type GroupNode } from "./flow/groups.ts";
 import { isPortType } from "./flow/portBlocks.ts";
-import {
-  fileItems,
-  MENUS,
-  MODES,
-  NO_STATION,
-  PAGES,
-  PANES,
-  registry,
-  type Mode,
-  type Page,
-  type Pane,
-} from "./menus.ts";
+import { fileItems, MENUS, NO_STATION, PAGES, PANES, registry, type Mode, type Page, type Pane } from "./menus.ts";
 import {
   besidePath,
   buildProject,
@@ -238,7 +224,8 @@ import type {
   SubsystemFile,
 } from "./protocol.ts";
 import type { Dialog as PageDialog } from "./state/dialogs.ts";
-import { usePage, useWorkflow } from "./state/page.tsx";
+import { drawersOf } from "./state/layout.ts";
+import { useLayout, usePage, useWorkflow } from "./state/page.tsx";
 
 /** What the address asks for (stationLink.ts): the station, a flow to open on it (`?open=`), or the flow without one. */
 const OPENING = fromSearch(location.search);
@@ -262,11 +249,6 @@ const CREDITS: Credit[] = [
   ["pocketfft", "the FFT", "BSD-3-Clause", "https://github.com/mreineck/pocketfft"],
 ];
 
-const isMode = (v: unknown): v is Mode => MODES.includes(v as Mode);
-const isPage = (v: unknown): v is Page => PAGES.includes(v as Page);
-const isHidden = (v: unknown): v is Record<Mode, Pane[]> =>
-  !!v && typeof v === "object" && MODES.every((m) => Array.isArray((v as Record<string, unknown>)[m]));
-const HIDDEN: Record<Mode, Pane[]> = { navigator: [], commander: [], lookout: ["fl", "r"] };
 // The pages keep 360 px (the flow in Navigator, Station and Flow in Commander, the Board in Lookout): in a narrower
 // window the side panels fold to their slim bars (the kit's usePanelFit), the one opened last kept longest. Their
 // open widths (Variables.tsx; Lookout's drawers, app.css --stw and --flw), and what else the row takes: the bay's edges
@@ -356,12 +338,8 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
   const open = (dialog: PageDialog) => dispatch({ type: "dialogs/open", dialog });
   const close = (dialog: PageDialog | "settings" | "search" | "toolkits") =>
     dispatch({ type: "dialogs/close", dialog });
-  const [mode, setMode] = useState<Mode>(() => readStored("simplicial.mode", isMode) ?? "navigator");
-  const [page, setPage] = useState<Page>(() => readStored("simplicial.page", isPage) ?? "flow");
-  const [hidden, setHidden] = useState<Record<Mode, Pane[]>>(() => readStored("simplicial.hidden", isHidden) ?? HIDDEN);
-  useEffect(() => writeStored("simplicial.mode", mode), [mode]);
-  useEffect(() => writeStored("simplicial.page", page), [page]);
-  useEffect(() => writeStored("simplicial.hidden", hidden), [hidden]);
+  // the window's layout (src/state/layout.ts): the view mode, Navigator's page, the panels each mode hides; kept
+  const { mode, page, hidden, setMode, setPage } = useLayout();
   const [shelf, setShelf] = useState<SubsystemCard[]>([]); // its Subsystems shelf, read each time it opens
   useEffect(() => {
     if (library) void listSubsystems().then((s) => setShelf(subsystemCards(s)));
@@ -1224,7 +1202,7 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
   // show or hide of a side panel goes through it (Lookout's drawers, the Variables; the Board's drawer passes through)
   const fit = usePanelFit({
     hidden: Object.fromEntries(PANES[mode].map((p) => [p, hid(p)])),
-    onHidden: (next) => setHidden((h) => ({ ...h, [mode]: PANES[mode].filter((p) => next[p]) })),
+    onHidden: (next) => dispatch({ type: "layout/panels", hidden: next }),
     panels: {
       ...(mode === "lookout" ? Object.fromEntries(Object.entries(LOOK_W).filter(([p]) => station || p !== "st")) : {}),
       r: VARS_W,
@@ -1237,30 +1215,12 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
   // Focus mode (Ctrl Shift F, View › Focus mode; paperboat-ui#67): every drawer of every view mode collapses (the
   // Variables, Navigator's; Commander's Board drawer; Lookout's Station and Flow drawers), so a mode switched to is
   // focused too; the same key opens them again as they were. The rail and the bar stay.
-  const drawers: PanelsHidden = Object.fromEntries(
-    MODES.flatMap((m) =>
-      PANES[m].filter((p) => station || p !== "st").map((p) => [`${m}.${p}`, hidden[m].includes(p)]),
-    ),
-  );
   const focusMode = useFocusMode({
-    hidden: drawers,
+    hidden: drawersOf(hidden, station),
     remember: "simplicial.focus",
-    onHidden: (next) =>
-      setHidden(
-        (h) =>
-          Object.fromEntries(
-            MODES.map((m) => [
-              m,
-              [...h[m].filter((p) => !(`${m}.${p}` in next)), ...PANES[m].filter((p) => next[`${m}.${p}`])],
-            ]),
-          ) as Record<Mode, Pane[]>,
-      ),
+    onHidden: (next) => dispatch({ type: "layout/drawers", hidden: next }),
   });
-  const go = (p: Page) => {
-    if (p === "station" && !station) return;
-    setMode("navigator");
-    setPage(p);
-  };
+  const go = (p: Page) => dispatch({ type: "layout/go", page: p, station });
 
   const missing = nodes.some((n) => isBlock(n) && n.data.missing);
   // inside a linked group the blocks are its file's: read-only here
