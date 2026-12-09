@@ -1,6 +1,6 @@
 // A wire on the Flow canvas: routed square round the blocks (the kit's router, one pass for the canvas), or along
-// the bends the user dragged; a step wire 2 px with its arrowhead, an image wire dashed, the selected one 3 px with
-// its remove key and its movable segments (the kit's styles and bends). Wires out of one port run as one line and
+// the bends the user dragged; a step wire 2 px with its arrowhead, an image wire dashed, the selected one in the
+// accent, 2 px, with its remove key and its movable segments (the kit's styles and bends). Wires out of one port run as one line and
 // branch off it at a dot; Ctrl-drag or right-drag on a wire pulls a new branch out of it.
 import { RemoveKey } from "@paperboatlab/ui";
 import {

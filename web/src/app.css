@@ -118,9 +118,11 @@ body { background: var(--surface-ground); color: var(--text); font: var(--size-s
 /* ---- Flow: the canvas (React Flow) on the dotted panel; blocks, wires and ports are the kit's (canvas.css).
    React Flow reads --xy-x before its own --xy-x-default, so the canvas's colours are set without -default. ---- */
 .flow-canvas { position: relative; height: 100%; min-height: 0;
-  --xy-background-color: var(--surface-panel); --xy-selection-background-color: color-mix(in srgb, var(--accent) 8%, transparent);
-  --xy-selection-border: 1px dashed var(--line-ink); --xy-connectionline-stroke: var(--line-ink); --xy-connectionline-stroke-width: 1.2;
+  --xy-background-color: var(--surface-panel);
+  --xy-connectionline-stroke: var(--line-ink); --xy-connectionline-stroke-width: 1.2;
   --xy-resize-background-color: var(--line-ink); }
+/* A selection (the marquee, no box after it, the outlines, a wire's handles and remove key) is the kit's (canvas.css):
+   no rules of its own here but --select-outline on the app's own frames, pills and decorations. */
 .flow-canvas .react-flow__node { font: var(--size-2xs) var(--font-sans); color: var(--text); }
 .flow-canvas .react-flow__node.selectable:focus-visible { outline: none; }
 .flow-canvas .react-flow__node:focus-visible > :first-child { outline: 2px solid var(--focus); outline-offset: 3px; }
@@ -134,7 +136,6 @@ body { background: var(--surface-ground); color: var(--text); font: var(--size-s
 .sample-legend span { display: flex; align-items: center; gap: 6px; color: var(--text-muted); }
 .sample-legend i { width: 10px; height: 10px; border-radius: 2px; }
 .wire-hit { fill: none; stroke: transparent; stroke-width: 14px; pointer-events: stroke; }
-.wire-remove { position: absolute; pointer-events: all; }
 .canvas-empty { position: absolute; inset: 0; margin: 0; display: grid; place-items: center; font-size: var(--size-sm); color: var(--text-muted); pointer-events: none; }
 .canvas-empty .kbd { margin-right: 6px; }
 .scene-off { padding: 16px; text-align: center; }
