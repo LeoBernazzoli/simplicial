@@ -302,6 +302,19 @@ class Run {
   };
   std::map<std::pair<std::size_t, std::size_t>, Chatter> chatter_;  // by owner (kNoModel, index for a block's)
   toolkit::solve::State crossings(double t, const toolkit::solve::State& x);
+  // The event functions once per step end (#258): what the last step's end gave (end_g_), with what they were
+  // functions of then (end_inputs_: the time, then each function's inputs and a Model's state, as crossings()
+  // read them; end_x_: the state), is the next step's start when all of it is the same, bit for bit, after the
+  // pass. crossings() writes what it read into crossing_inputs_, and whether every function's inputs are numbers
+  // it can keep (crossing_inputs_ok_: not a Values block's or Model's, not a story's until).
+  bool end_crossings_hold(double t, std::span<const double> x);
+  void crossing_inputs_of_owners(double t, std::vector<double>& out);
+  bool crossings_reusable_ = false;  // no domain state, station object stepping itself, story or Step flow
+  bool end_valid_ = false;
+  std::uint64_t params_epoch_ = 0, end_epoch_ = 0;  // bumped when a block's param changes during the run
+  toolkit::solve::State end_g_, end_x_;
+  std::vector<double> end_inputs_, crossing_inputs_, inputs_now_;
+  bool crossing_inputs_ok_ = true;
   bool logging_ = false;
   bool on_output_grid(double t) const;
   void log_between(double t0, double h, const toolkit::solve::State& x0, const toolkit::solve::State& f0,

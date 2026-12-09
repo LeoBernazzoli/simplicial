@@ -10,6 +10,7 @@
 #include <algorithm>
 #include <chrono>
 #include <cmath>
+#include <cstring>
 #include <limits>
 #include <cstdint>
 #include <cstdio>
@@ -384,6 +385,11 @@ bool Run::start(const json& graph_given, const json& station_given, const json& 
     finish("failed");
     return false;
   }
+  // The last step's end stands for the next one's start only when nothing but the pass runs between them (#258):
+  // no domain state, no station object that steps itself, no story and no Step flow.
+  crossings_reusable_ = !state_ && !g_.has_steps && g_.stories.empty() && std::ranges::all_of(objects_, [&](const auto& item) {
+    return std::ranges::any_of(continuous_, [&](const Continuous& c) { return c.model == item.instance.get(); });
+  });
   // A continuous block (a Sine) is evaluated at the solver's steps, so it follows the solver too.
   // (With no continuous state, the hits of a discrete block hold every step to the clock: nothing follows it then.)
   const bool follows = std::ranges::any_of(objects_, is_model) || auto_block ||
@@ -1008,12 +1014,14 @@ bool Run::change_param(Node& node, const toolkit::ParamDef& def, double value) {
   if (node.block) {
     if (node.block->set_param(def.id, value)) {
       node.params = std::move(params);
+      ++params_epoch_;
       return true;
     }
     if (node.block->stateless()) {
       try {
         node.block = node.entry->make(params, node.text);
         node.params = std::move(params);
+        ++params_epoch_;
         return true;
       } catch (const std::exception& err) {
         log("warn", node.id + "." + def.id + ": not changed: " + err.what());
@@ -1632,6 +1640,9 @@ std::optional<std::string> Run::advance() {
     return ended;
   }
   toolkit::solve::State x0, f0, x1;  // the step's ends, when it is logged inside (log_between) or has an event
+  // Whether the last step's end gives the event functions at this step's start (#258), asked right after the pass:
+  // the solver's stages below move the continuous blocks' outputs and the Models' states (std::nullopt: not asked)
+  std::optional<bool> end_holds;
   // the solver's f: the run's derivatives into its arrays (#258)
   const toolkit::solve::DerivInto f = [this](double at, std::span<const double> s, std::span<double> dx) { derivatives_into(at, s, dx); };
   if (!continuous_.empty()) {
@@ -1663,7 +1674,8 @@ std::optional<std::string> Run::advance() {
     if (changed) solver_->restart();
     const double t = ctx_.t;
     x0 = x;
-    if (!logged_.empty() || crossings_) {
+    if (crossings_ && continuous_blocks_) end_holds = end_crossings_hold(t, x0);
+    if (!logged_.empty()) {  // for the logging between the step's ends (log_between) alone
       f0 = derivatives(t, x0);
       put_states(x0);
     }
@@ -1680,7 +1692,9 @@ std::optional<std::string> Run::advance() {
     // put back after.
     std::vector<std::pair<Node*, toolkit::Values>> kept;
     for (const auto& [n, story] : story_of_node_) kept.emplace_back(const_cast<Node*>(n), *n->out);
-    auto g0 = crossings(t0, x0);
+    // the functions at the step's start: as the last step's end gave them, when that still holds (#258)
+    auto g0 = (end_holds ? *end_holds : end_crossings_hold(t0, x0)) ? std::move(end_g_) : crossings(t0, x0);
+    end_valid_ = false;
     if (rest_side_.size() != g0.size()) rest_side_.clear();  // a story came or went: other functions
     // a function the last event left at zero (a Model reset its state there: a ball on the floor) is on the side it
     // came from, so it crosses again when it goes back over (the ball falling once more), not when it moves off zero
@@ -1688,6 +1702,7 @@ std::optional<std::string> Run::advance() {
     for (std::size_t i = 0; i < g0.size() && i < rest_side_.size(); ++i)
       if (rest_side_[i] != 0 && g0[i] == 0) g0[i] = rest_side_[i] * 1e-300;
     auto g1 = crossings(t0 + ctx_.dt, x1);
+    const bool g1_keeps = crossing_inputs_ok_;
     const auto owners = crossing_owner_;
     crossings_ = !g1.empty();
     const auto across = [](double a, double b) { return (a < 0 && b >= 0) || (a > 0 && b <= 0); };
@@ -1702,7 +1717,8 @@ std::optional<std::string> Run::advance() {
     };
     rest_side_.assign(g1.size(), 0.0);
     std::vector<bool> fired(g1.size(), false);
-    if (g0.size() == g1.size() && crossed(g0, g1)) {
+    const bool located = g0.size() == g1.size() && crossed(g0, g1);
+    if (located) {
       const double h = ctx_.dt;
       // the state at t0 + s: integrated afresh from the step's start (events are rare; exact to the tolerances)
       const auto state_at = [&](double s) {
@@ -1745,6 +1761,15 @@ std::optional<std::string> Run::advance() {
       }
     }
     for (auto& [n, out] : kept) set_outputs(*n->out, std::move(out));
+    // A step that ran whole with no event: its end's functions stand for the next step's start if nothing they
+    // are of changes in between (end_crossings_hold)
+    if (crossings_reusable_ && g1_keeps && !located && std::ranges::none_of(fired, [](bool one) { return one; })) {
+      end_g_ = std::move(g1);
+      end_inputs_.swap(crossing_inputs_);
+      end_x_ = x1;
+      end_epoch_ = params_epoch_;
+      end_valid_ = true;
+    }
   }
   if (!logged_.empty()) {
     log_between(t0, ctx_.dt, x0, f0, x1);
@@ -1777,11 +1802,14 @@ toolkit::solve::State Run::crossings(double t, const toolkit::solve::State& x) {
   }
   toolkit::solve::State g;
   crossing_owner_.clear();
+  crossing_inputs_.assign(1, t);  // what the functions are of (#258): the time, then each one's inputs
+  crossing_inputs_ok_ = true;
   // a story's `until`, while a path is at it: it leaves where until turns positive (#126)
   for (auto& [gid, story] : g_.stories)
     if (story.step->until() && story.step->active()) {
       g.push_back(toolkit::get_or(inputs_of(g_.nodes.at(gid)), "until") > 0 ? 1.0 : -1.0);
       crossing_owner_.emplace_back(kNoModel, 0);
+      crossing_inputs_ok_ = false;
     }
   for (Node* n : continuous_nodes_)
     if (n->block && !asleep(n)) {
@@ -1789,6 +1817,7 @@ toolkit::solve::State Run::crossings(double t, const toolkit::solve::State& x) {
         const auto count = numeric->zero_crossing_count();
         if (count == 0) continue;
         numbers_in(*n);
+        crossing_inputs_.insert(crossing_inputs_.end(), n->x.begin(), n->x.end());
         const auto at = g.size();
         g.resize(at + count, 0.0);
         numeric->zero_crossings_into(ctx_, n->x, std::span<double>(g).subspan(at, count));
@@ -1798,6 +1827,7 @@ toolkit::solve::State Run::crossings(double t, const toolkit::solve::State& x) {
       for (const double v : n->block->zero_crossings(ctx_, inputs_of(*n))) {
         g.push_back(v);
         crossing_owner_.emplace_back(kNoModel, 0);
+        crossing_inputs_ok_ = false;  // a Values block's: its inputs aren't kept
       }
     }
   for (std::size_t c = 0; c < continuous_.size(); ++c) {
@@ -1808,7 +1838,10 @@ toolkit::solve::State Run::crossings(double t, const toolkit::solve::State& x) {
       if (count == 0) continue;
       const auto at = g.size();
       g.resize(at + count, 0.0);
-      item.numeric->events_into(t, item.model->x(), model_inputs(item), std::span<double>(g).subspan(at, count));
+      const auto u = model_inputs(item);
+      crossing_inputs_.insert(crossing_inputs_.end(), u.begin(), u.end());
+      crossing_inputs_.insert(crossing_inputs_.end(), item.model->x().begin(), item.model->x().end());
+      item.numeric->events_into(t, item.model->x(), u, std::span<double>(g).subspan(at, count));
       for (std::size_t i = 0; i < count; ++i) crossing_owner_.emplace_back(c, i);
       continue;
     }
@@ -1817,8 +1850,42 @@ toolkit::solve::State Run::crossings(double t, const toolkit::solve::State& x) {
       g.push_back(e[i]);
       crossing_owner_.emplace_back(c, i);
     }
+    if (!e.empty()) crossing_inputs_ok_ = false;  // a Values Model's: its inputs aren't kept
   }
   return g;
+}
+
+// What crossings(t, ·) reads its functions' inputs from, as the run's outputs are now: without evaluating the
+// continuous blocks again, so only right after a pass at t, which just did (#258).
+void Run::crossing_inputs_of_owners(double t, std::vector<double>& out) {
+  out.assign(1, t);
+  for (Node* n : continuous_nodes_)
+    if (n->block && !asleep(n))
+      if (auto* numeric = numeric_of(*n); numeric && numeric->zero_crossing_count() > 0) {
+        numbers_in(*n);
+        out.insert(out.end(), n->x.begin(), n->x.end());
+      }
+  for (const auto& item : continuous_)
+    if (item.model && item.numeric && item.numeric->event_count() > 0) {
+      const auto u = model_inputs(item);
+      out.insert(out.end(), u.begin(), u.end());
+      out.insert(out.end(), item.model->x().begin(), item.model->x().end());
+    }
+}
+
+// Whether the last step's end still gives the event functions at this step's start (t, x) (#258). They are
+// functions of the time, a block's inputs and state, a Model's inputs, state and discrete state (Block::
+// zero_crossings, Model::events): when the time, the state, every function's inputs and the blocks' params are
+// those of the last step's end, bit for bit, and no event came between (the step ended whole, with none), so are
+// the functions. A pass made the inputs: the continuous blocks give at the pass what they give right after it.
+bool Run::end_crossings_hold(double t, std::span<const double> x) {
+  if (!end_valid_ || params_epoch_ != end_epoch_ || x.size() != end_x_.size()) return false;
+  const auto same = [](std::span<const double> a, std::span<const double> b) {
+    return a.size() == b.size() && (a.empty() || std::memcmp(a.data(), b.data(), a.size() * sizeof(double)) == 0);  // nan-ok: bits
+  };
+  if (!same(x, end_x_)) return false;
+  crossing_inputs_of_owners(t, inputs_now_);
+  return same(inputs_now_, end_inputs_);
 }
 
 void Run::frame(const Samples& samples, std::optional<double> progress) {

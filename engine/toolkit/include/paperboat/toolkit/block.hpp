@@ -513,7 +513,9 @@ class Block {
   // Zero crossings (#114, #126, Simulink's zero-crossing detection): signals of its inputs `in`, its state
   // and the time ctx.t (a Pulse's edges) whose sign changes where its output has a corner or a jump (Saturation: u − max, u − min; Abs: u;
   // a limited Integrator: y − upper, y − lower). A run on a solver locates a change inside a step and ends
-  // the step there, so the solver never steps over the corner. None (the default): it has none.
+  // the step there, so the solver never steps over the corner. None (the default): it has none. They are functions
+  // of those alone: a run takes a step end's values for the next step's start when the time, the inputs, the state
+  // and the params are the same there, bit for bit (#258).
   virtual std::vector<double> zero_crossings(const Context& /*ctx*/, const Values& /*in*/) const { return {}; }
 
   // Breakpoints (#158 review, Simulink's): the next time after `t` where its output jumps on its own, known ahead

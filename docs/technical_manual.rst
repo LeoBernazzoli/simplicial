@@ -516,6 +516,13 @@ keeping the benchmark's WebAssembly digests. What it has done so far:
 - **Progress when it moves.** A frame sends ``run.progress`` when the fraction moved by a thousandth of the run at
   least, and at the end; a run in real time still sends every frame's. A run as fast as it can made thousands of
   them a second, each a JSON message, for a bar no one sees move by less.
+- **Event functions once per step end.** A run that watches zero crossings or a Model's events evaluated them at
+  each step's start and again at its end, re-evaluating every continuous block for each. The end's values are the
+  next start's when nothing they are functions of changed in between: the run keeps the time, the state and each
+  function's inputs from the end, and after the next pass takes the kept values when all are the same bit for bit
+  (and no param changed and no event came). A Values block's zero crossings, a Values Model's events, a story, a
+  domain state or a station object that steps itself always have them evaluated again. Nor does a step that watches
+  events evaluate the derivatives at its start any more: only logging between steps uses them.
 - **Models of numbers.** A ``NumericModel`` (:doc:`stations`) gives its derivatives, outputs and event functions
   into arrays from x and u as arrays. In a run, u is its linked block's input array and its outputs are written in
   place, as a numeric block's. The station ABI hands it the host's x, u, dx, y and g as they are. ``Values``

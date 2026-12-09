@@ -1,7 +1,12 @@
 // NumericBlock (#258, E1): a block of numbers on spans, run by the engine with no map per call, and its Values forms
 // as adapters (an analysis, lanes, a Step flow) by the ports its instance has.
+#include <algorithm>
+#include <cmath>
+#include <cstddef>
+#include <span>
 #include <stdexcept>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include <catch2/catch_test_macros.hpp>
@@ -33,12 +38,25 @@ struct Total final : tk::NumericBlock {
   double total = 0;
 };
 
+// y = u, with one zero crossing (u − 100, never reached here) that counts how often the run evaluates it
+struct Watch final : tk::NumericBlock {
+  void step_into(const tk::Context&, tk::Ports ports) override { ports.out[0] = ports.in[0]; }
+  bool stateless() const override { return true; }
+  std::size_t zero_crossing_count() const override { return 1; }
+  void zero_crossings_into(const tk::Context&, std::span<const double> in, std::span<double> g) const override {
+    ++evaluated;
+    g[0] = in[0] - 100;
+  }
+  static inline std::size_t evaluated = 0;
+};
+
 const tk::Catalog& catalog() {
   static const tk::Registry registry = [] {
     tk::Registry r = rig::registry();
     r.add(tk::define_block<Mix>("rig", {.type = "mix", .label = "Mix", .inputs = {{"a"}, {"b"}}, .outputs = {{"y"}, {"wired"}}}));
     r.add(tk::define_block<Total>(
         "rig", {.type = "total", .label = "Total", .inputs = {{"u"}}, .outputs = {{"y"}}, .feedthrough = false}));
+    r.add(tk::define_block<Watch>("rig", {.type = "watch", .label = "Watch", .inputs = {{"u"}}, .outputs = {{"y"}}}));
     return r;
   }();
   static const tk::Catalog c = tk::load_descriptor("domain = \"rig\"\nimport = [\"base\", \"math\", \"signal\", \"board\"]\n", registry);
@@ -51,15 +69,23 @@ const tk::CatalogEntry& entry(const std::string& type) {
   throw std::logic_error("no " + type);
 }
 
-std::vector<double> run_graph(const json& graph, const std::string& shown) {
-  const core::Station station{.engine = "test", .catalog = &catalog(), .run = {.dt = 1, .duration = 3, .real_time = false}};
-  std::vector<double> seen;
-  const auto status = core::run("r", graph, nullptr, station, [](const json&) {}, nullptr, {}, nullptr, nullptr, nullptr, nullptr,
+// What `shown` samples over the run, (t, v), on the solver `settings` names
+std::vector<std::pair<double, double>> run_samples(const json& graph, const std::string& shown, double dt, double duration,
+                                                   const json& settings) {
+  const core::Station station{.engine = "test", .catalog = &catalog(), .run = {.dt = dt, .duration = duration, .real_time = false}};
+  std::vector<std::pair<double, double>> seen;
+  const auto status = core::run("r", graph, nullptr, station, [](const json&) {}, nullptr, {}, settings, nullptr, nullptr, nullptr,
                                 nullptr, [&](std::span<const core::Sample> samples) {
                                   for (const auto& s : samples)
-                                    if (s.node == shown) seen.push_back(std::get<double>(s.v));
+                                    if (s.node == shown) seen.emplace_back(s.t, std::get<double>(s.v));
                                 });
   REQUIRE(status == "done");
+  return seen;
+}
+
+std::vector<double> run_graph(const json& graph, const std::string& shown) {
+  std::vector<double> seen;
+  for (const auto& [t, v] : run_samples(graph, shown, 1, 3, nullptr)) seen.push_back(v);
   return seen;
 }
 
@@ -109,4 +135,39 @@ TEST_CASE("a numeric block's Values forms are adapters, by the ports its instanc
 TEST_CASE("a numeric block called by Values before its ports are set says so") {
   Mix mix;
   CHECK_THROWS_AS(mix.step(tk::Context{}, {{"a", 1.0}}), std::logic_error);
+}
+
+TEST_CASE("a step's end gives the event functions for the next step's start: evaluated once per step (#258)") {
+  // 1 → Integrator → Watch, its crossing never reached: on rk4, 8 steps of 0.125 s (whole in binary, so a step's
+  // end is the next one's start bit for bit) evaluate it at the first start and at each step's end, not again at
+  // each start. With the Watch's output read at the solver's stages (into a second
+  // Integrator) too: what it is of is read right after the pass, before the stages move it.
+  for (const bool staged : {false, true}) {
+    INFO("read at the stages: " << staged);
+    json edges = {wire("one", "y", "x", "u"), wire("x", "y", "w", "u"), wire("w", "y", "g", "in")};
+    if (staged) edges.push_back(wire("w", "y", "acc", "u"));
+    const json graph = {{"nodes", {node("one", "constant", {{"value", 1}}), node("x", "integrator"), node("w", "watch"),
+                                   node("acc", "integrator"), node("g", "graph")}},
+                        {"edges", edges}};
+    Watch::evaluated = 0;
+    const auto seen = run_samples(graph, "g", 0.125, 1, {{"solver", "rk4"}});
+    REQUIRE(seen.size() == 9);
+    CHECK(Watch::evaluated == 9);  // at t = 0, then at each step's end; twice a step before
+  }
+}
+
+TEST_CASE("a step's end stands for the next start only when the pass left the functions' inputs as they were (#258)") {
+  // x = 1.125 − t (an Integrator of −1) through |x| (Hypot) plus a Step to −0.25 at t = 1, into a Saturation whose
+  // min is −0.0625 and whose output an Integrator reads (so the chain is evaluated at the solver's stages); rk4 at
+  // dt 0.5. At t = 1 the Step drops u from 0.125 to −0.125, under the min, and u rises back over it at t = 1.3125.
+  // The step from t = 1 must start from u = −0.125: rk4's last stage (x = −0.375, |x| − 0.25 = 0.125) gives back the
+  // last end's u exactly, so the functions' inputs are read right after the pass, not after the solver's stages.
+  const json graph = {
+      {"nodes", {node("minus", "constant", {{"value", -1}}), node("x", "integrator", {{"initial", 1.125}}), node("abs", "hypot"),
+                 node("drop", "step", {{"at", 1}, {"value", -0.25}}), node("u", "sum"),
+                 node("sat", "saturation", {{"min", -0.0625}, {"max", 10}}), node("acc", "integrator"), node("g", "graph")}},
+      {"edges", {wire("minus", "y", "x", "u"), wire("x", "y", "abs", "a"), wire("abs", "y", "u", "a"), wire("drop", "y", "u", "b"),
+                 wire("u", "y", "sat", "u"), wire("sat", "y", "acc", "u"), wire("sat", "y", "g", "in")}}};
+  const auto seen = run_samples(graph, "g", 0.5, 2, {{"solver", "rk4"}});
+  CHECK(std::ranges::any_of(seen, [](const auto& s) { return std::abs(s.first - 1.3125) < 1e-9; }));  // a step ends there
 }
