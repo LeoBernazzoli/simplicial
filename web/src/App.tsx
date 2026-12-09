@@ -14,7 +14,6 @@
 // Start page fills the bay. In a hub, Open and Save as are our picker over it; outside one, the system's dialogs in a
 // Paperboat window (`shell()`), else a typed path and a download. Recent and the theme are the store every app shares.
 import {
-  About,
   ConsoleWindow,
   DocsScope,
   HelpScope,
@@ -35,7 +34,6 @@ import {
   useTheme,
   useToasts,
   valueText,
-  type Credit,
   type NotchHandle,
   type SearchItem,
   type Theme,
@@ -164,6 +162,7 @@ import { ProjectNotice } from "./ProjectNotice.tsx";
 import { StationSplash } from "./StationSplash.tsx";
 import { WorkflowDialogs } from "./WorkflowDialogs.tsx";
 import { UnsavedAsk, useGuard } from "./unsaved.tsx";
+import { AboutWindow } from "./AboutWindow.tsx";
 import { Bar } from "./Bar.tsx";
 import { useStationStart } from "./stationStart.ts";
 import { useExampleOffer } from "./exampleOffer.ts";
@@ -184,16 +183,6 @@ const BARE = !OPENING.station && !OPENING.open && !OPENING.start && !WITHOUT;
 const URL_ = WITHOUT ? "" : (OPENING.station ?? (location.host ? `ws://${location.host}` : "ws://localhost:51301"));
 const PORT = Number(/:(\d+)/.exec(URL_.replace(/^wss?:\/\//, ""))?.[1] ?? 0);
 const ISSUES = "https://github.com/paperboatlab/simplicial/issues/new";
-/** What Simplicial ships beyond the kit: the engine's libraries (engine/CMakeLists.txt; licences from their own files). */
-const CREDITS: Credit[] = [
-  ["nlohmann/json", "the station's JSON", "MIT", "https://github.com/nlohmann/json"],
-  ["toml++", "the station's TOML files", "MIT", "https://github.com/marzer/tomlplusplus"],
-  ["IXWebSocket", "the station's socket", "BSD-3-Clause", "https://github.com/machinezone/IXWebSocket"],
-  ["SUNDIALS (CVODE, IDA)", "the implicit solvers", "BSD-3-Clause", "https://github.com/LLNL/sundials"],
-  ["Boost.Math", "special functions and distributions", "BSL-1.0", "https://github.com/boostorg/math"],
-  ["Eigen", "matrix blocks", "MPL-2.0", "https://eigen.tuxfamily.org"],
-  ["pocketfft", "the FFT", "BSD-3-Clause", "https://github.com/mreineck/pocketfft"],
-];
 
 /** The Flow fitted with room round it, clear of the canvas tools and the run notch at its foot. */
 const FIT: FitViewOptions = { padding: { top: "32px", left: "32px", right: "32px", bottom: "56px" }, maxZoom: 1.2 }; // clear of the canvas tools
@@ -1572,26 +1561,7 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
             onRecent={openPath}
           />
         )}
-        {about && (
-          <HelpScope id={HELP.about}>
-            <About
-              app="simplicial"
-              role="Visual flow, station and block-diagram simulation"
-              version={__VERSION__}
-              info={[
-                state.engine
-                  ? `engine ${state.version ?? "?"} · protocol paperboat/0 · station ${state.engine}`
-                  : "no station",
-                __COMMIT__ && `commit ${__COMMIT__}`,
-              ]
-                .filter(Boolean)
-                .join(" · ")}
-              repo="paperboatlab/simplicial"
-              credits={CREDITS}
-              onClose={() => close("about")}
-            />
-          </HelpScope>
-        )}
+        {about && <AboutWindow engine={state.engine} version={state.version} onClose={() => close("about")} />}
         {runDialog && (
           <RunSettingsDialog
             defaults={state.runDefaults}
