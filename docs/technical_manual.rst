@@ -327,6 +327,12 @@ load falls back to a native plugin of the same name, and the load's message says
   builds nothing for that toolkit and asks for no compiler, and it doesn't rebuild a WebAssembly toolkit when one it
   requires changes, because the module carries its own copy. Without a plugin, the toolkit's native plugin is built
   as before, and no older module is left behind. ``toolkit list --json`` says ``"plugin": "wasm"`` or ``"native"``.
+- **Compiled once.** A module's machine code is kept in Paperboat's precompile cache, by its rules (Paperboat's
+  ``docs/runtime.md``): ``<PAPERBOAT_HOME>/cache/modules/<wasmtime version>/<cpu>/<sha256>.cwasm``, with its header,
+  files ``0600`` in folders ``0700``. Later loads read it (``toolkit/src/module_cache.cpp``, a port of Paperboat's).
+  paperboat-station and JulixBase share the files, and ``paperboat runtime prune`` removes the unused ones. A file
+  that isn't whole, or isn't this module's, Wasmtime's or CPU's, is compiled again and replaced. A cache that can't
+  be written only costs the compile (about 0.13 s for optimization's module).
 - **The build.** ``-DPAPERBOAT_WASMTIME=<C API dir>`` links Wasmtime (``scripts/wasmtime.sh`` fetches the pinned
   one and prints its folder). CI and the release build set it. Without it, the engine loads native plugins only.
 - **The cost.** A call into a module costs about 2.5 µs more than a native one: a flow of 20 numeric blocks takes

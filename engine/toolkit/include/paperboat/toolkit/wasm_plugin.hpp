@@ -6,7 +6,8 @@
 //
 // The module runs as a station module does (paperboat#301's engine): exceptions on, no relaxed SIMD, no threads, NaN
 // canonicalisation off, 1 GiB of linear memory. Its WASI has stderr and the folders WasmFiles names, at their own paths
-// (a file param reaches a block as an absolute path): nothing else of the machine.
+// (a file param reaches a block as an absolute path): nothing else of the machine. A module compiles once per machine:
+// its code is kept in paperboat's precompile cache (module_cache.hpp), which later loads read.
 
 #include <filesystem>
 #include <string>
@@ -23,6 +24,8 @@ struct WasmFiles {
 
 // This build can load WebAssembly plugins (it has Wasmtime).
 bool wasm_plugins_available();
+// The Wasmtime it has ("48.0.11"), as the precompile cache keys its .cwasm files; "" without one.
+std::string wasmtime_version();
 
 // Loads `wasm` and adds its templates to `registry`, skipping a template the registry has already. Returns the names
 // added. The module stays loaded for the life of the process, as a native plugin does. Throws std::runtime_error saying

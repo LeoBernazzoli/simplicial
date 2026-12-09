@@ -8,11 +8,12 @@
 #include <algorithm>
 #include <chrono>
 #include <cstdlib>
+#include <iterator>
+#include <optional>
 #include <cstdio>
 #include <cstring>
 #include <filesystem>
 #include <fstream>
-#include <optional>
 #include <string>
 #include <utility>
 #include <vector>
@@ -21,6 +22,7 @@
 #include "paperboat/core/sample.hpp"
 #include "paperboat/toolkit/descriptor.hpp"
 #include "paperboat/toolkit/installer.hpp"
+#include "paperboat/toolkit/module_cache.hpp"
 #include "paperboat/toolkit/plugin.hpp"
 #include "paperboat/toolkit/plugin_wire.hpp"
 #include "paperboat/toolkit/wasm_plugin.hpp"
@@ -42,6 +44,15 @@ extern "C" void abitest_native_register(tk::Registry& registry);
 namespace {
 
 const fs::path kPlugins = PAPERBOAT_TEST_WASM_PLUGINS;
+
+// Never the user's own Paperboat home: a module's load writes its code to the precompile cache there. Every case runs
+// with one of this test's own, unless a case sets another.
+[[maybe_unused]] const bool kOwnHome = [] {
+  const fs::path home = fs::temp_directory_path() / "pb-wasm-plugin-tests-home";
+  fs::create_directories(home);
+  setenv("PAPERBOAT_HOME", home.c_str(), 1);
+  return true;
+}();
 
 bool ready() {
   if (!tk::wasm_plugins_available()) {
@@ -450,6 +461,89 @@ TEST_CASE("a toolkit installs with its WebAssembly plugin, with no compiler, and
   CHECK_FALSE(fs::exists(toolkit / "lib" / "abitest.plugin.wasm"));
   CHECK(listed(tk::list_toolkits(release, {}), "abitest")->plugin != "wasm");
   fs::remove_all(tmp, ec);
+}
+
+namespace {
+
+std::string slurp(const fs::path& f) {
+  std::ifstream in(f, std::ios::binary);
+  return {std::istreambuf_iterator<char>(in), {}};
+}
+
+// The test toolkit's module loaded once more, into a registry of its own.
+bool loads_abitest() {
+  tk::Registry r;
+  return !tk::load_wasm_plugin(r, kPlugins / "abitest.plugin.wasm").empty();
+}
+
+// PAPERBOAT_HOME for a test, put back after it.
+struct Home {
+  std::optional<std::string> was;
+  explicit Home(const fs::path& dir) {
+    if (const char* v = std::getenv("PAPERBOAT_HOME")) was = v;
+    setenv("PAPERBOAT_HOME", dir.c_str(), 1);
+  }
+  ~Home() { was ? setenv("PAPERBOAT_HOME", was->c_str(), 1) : unsetenv("PAPERBOAT_HOME"); }
+};
+
+}  // namespace
+
+TEST_CASE("the precompile cache's key and header are paperboat's (docs/runtime.md)", "[wasm-plugin][cache]") {
+  namespace mc = tk::module_cache;
+  // the documented example: words sorted, once each, one space; the first 16 hex of their SHA-256
+  CHECK(mc::cpu_key("x86_64", "fpu sse2 avx2") == "x86_64-bf17f8520e471888");
+  CHECK(mc::cpu_key("x86_64", "sse2  avx2 fpu sse2") == "x86_64-bf17f8520e471888");
+  CHECK(mc::cpu_features("processor\t: 0\nflags\t\t: fpu sse2\n\nprocessor\t: 1\nflags\t\t: other\n") == "fpu sse2");
+  CHECK(mc::cpu_features("processor\t: 0\nFeatures\t: fp asimd\n") == "fp asimd");
+  CHECK(tk::sha256_hex("abc") == "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad");
+  CHECK(tk::sha256_hex(std::string(1000, 'a')) == "41edece42d63e8d9bf515a9ba6932e1c20cbc9f5a5d134645adb5db1b9737ea3");
+  const mc::Key k{"48.0.11", "x86_64-bf17f8520e471888", tk::sha256_hex("module")};
+  CHECK(mc::file("/c", k) == fs::path("/c/48.0.11/x86_64-bf17f8520e471888") / (k.sha256 + ".cwasm"));
+  CHECK(mc::header(k, "abc") == "paperboat-cwasm 1\nwasmtime 48.0.11\ncpu x86_64-bf17f8520e471888\nmodule " + k.sha256 +
+                                    "\npayload " + tk::sha256_hex("abc") + "\nbytes 3\n\n");
+  CHECK(mc::payload(mc::header(k, "abc") + "abc", k) == std::optional<std::string_view>("abc"));
+  CHECK_FALSE(mc::payload(mc::header(k, "abc") + "ab", k));   // torn
+  CHECK_FALSE(mc::payload(mc::header(k, "abc") + "abd", k));  // flipped
+  CHECK_FALSE(mc::payload(mc::header(k, "abc") + "abc",
+                          mc::Key{"48.0.11", k.cpu, tk::sha256_hex("other")}));  // another module's
+  CHECK_THROWS(mc::file("/c", mc::Key{"../x", k.cpu, k.sha256}));
+}
+
+TEST_CASE("a WebAssembly plugin compiles once: later loads read the precompile cache", "[wasm-plugin][cache]") {
+  if (!ready()) return;
+  const fs::path home = fs::temp_directory_path() / "pb-wasm-plugin-cache";
+  std::error_code ec;
+  fs::remove_all(home, ec);
+  const Home at(home);
+  const std::string module = slurp(kPlugins / "abitest.plugin.wasm");
+  const tk::module_cache::Key k = tk::module_cache::key(module, tk::wasmtime_version());
+  CHECK(k.wasmtime == "48.0.11");
+  const fs::path cwasm = home / "cache" / "modules" / k.wasmtime / k.cpu / (k.sha256 + ".cwasm");
+
+  // the first load compiles it and keeps the code, with paperboat's header
+  CHECK(loads_abitest());
+  REQUIRE(fs::is_regular_file(cwasm));
+  const std::string kept = slurp(cwasm);
+  CHECK(kept.starts_with("paperboat-cwasm 1\nwasmtime 48.0.11\ncpu " + k.cpu + "\nmodule " + k.sha256 + "\n"));
+  CHECK((fs::status(cwasm).permissions() & (fs::perms::group_all | fs::perms::others_all)) == fs::perms::none);
+
+  // the next load reads it, and marks it used
+  fs::last_write_time(cwasm, fs::file_time_type::clock::now() - std::chrono::hours(48));
+  const auto before = fs::last_write_time(cwasm);
+  CHECK(loads_abitest());
+  CHECK(fs::last_write_time(cwasm) > before);
+  CHECK(slurp(cwasm) == kept);
+
+  // one torn: refused, compiled again and replaced, and the plugin still loads
+  std::ofstream(cwasm, std::ios::binary | std::ios::trunc) << kept.substr(0, kept.size() / 2);
+  CHECK(loads_abitest());
+  CHECK(slurp(cwasm) == kept);
+
+  // a cache that can't be written: compiled each time, still loads
+  fs::remove_all(home / "cache", ec);
+  std::ofstream(home / "cache") << "a file where the folder would be";
+  CHECK(loads_abitest());
+  fs::remove_all(home, ec);
 }
 
 TEST_CASE("the cost of a call into a WebAssembly plugin, per tick", "[wasm-plugin][.timing]") {

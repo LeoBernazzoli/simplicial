@@ -186,6 +186,7 @@ if(NOT PAPERBOAT_CORE_ONLY)
     src/platform.cpp
     src/update.cpp
     src/plugin.cpp
+    src/module_cache.cpp
     src/wasm_plugin.cpp)
   add_library(paperboat::toolkit_host ALIAS paperboat_toolkit_host)
   set_target_properties(paperboat_toolkit_host PROPERTIES EXPORT_NAME toolkit_host)

@@ -20,6 +20,7 @@
 #include <vector>
 
 #include "paperboat/plugin.h"
+#include "paperboat/toolkit/module_cache.hpp"
 #include "paperboat/toolkit/plugin_wire.hpp"
 
 namespace paperboat::toolkit {
@@ -79,6 +80,39 @@ wasmtime_val_t i32(int32_t v) {
   return x;
 }
 
+// `bytes` compiled, through paperboat's precompile cache (module_cache.hpp): its .cwasm when there is one that is this
+// module's, this Wasmtime's and this CPU's, whole; else compiled and kept for the next load. A cache that can't be read
+// or written only costs the compile.
+wasmtime_module_t* compile(const std::string& bytes) {
+  const fs::path root = module_cache::root();
+  const module_cache::Key k = module_cache::key(bytes, WASMTIME_VERSION);
+  bool refused = false;
+  if (const auto payload = module_cache::load(root, k, &refused)) {
+    wasmtime_module_t* m = nullptr;
+    // only a payload whose header matches k (this module, this Wasmtime, this CPU, its own sha256) reaches deserialize
+    const auto* code = reinterpret_cast<const uint8_t*>(payload->data());  // nan-ok: bytes
+    if (wasmtime_error_t* e = wasmtime_module_deserialize(engine(), code, payload->size(), &m))
+      wasmtime_error_delete(e), refused = true;  // another config's: compiled again, below
+    else return m;
+  }
+  wasmtime_module_t* m = nullptr;
+  const auto* wasm = reinterpret_cast<const uint8_t*>(bytes.data());  // nan-ok: the module's bytes
+  if (wasmtime_error_t* e = wasmtime_module_new(engine(), wasm, bytes.size(), &m))
+    throw std::runtime_error("not a WebAssembly module: " + message_of(e, nullptr));
+  wasm_byte_vec_t code;
+  if (wasmtime_error_t* e = wasmtime_module_serialize(m, &code)) {
+    wasmtime_error_delete(e);
+    return m;
+  }
+  try {
+    if (refused) module_cache::forget(root, k);
+    module_cache::store(root, k, std::string_view(code.data, code.size));
+  } catch (const std::exception&) {  // a cache that can't be written: compiled each load instead
+  }
+  wasm_byte_vec_delete(&code);
+  return m;
+}
+
 // A loaded plugin module: one store, one instance, its calls one at a time.
 class Plugin {
  public:
@@ -89,11 +123,7 @@ class Plugin {
     store_.reset(wasmtime_store_new(engine(), nullptr, nullptr));
     context_ = wasmtime_store_context(store_.get());
     wasmtime_store_limiter(store_.get(), kMemory, -1, 1, -1, 1);
-    wasmtime_module_t* module = nullptr;
-    // nan-ok: the module's bytes
-    check(wasmtime_module_new(engine(), reinterpret_cast<const uint8_t*>(bytes.data()), bytes.size(), &module),
-          "not a WebAssembly module");
-    module_.reset(module);
+    module_.reset(compile(bytes));
     wasi_config_t* wasi = wasi_config_new();
     wasi_config_inherit_stderr(wasi);
     for (const auto& dir : files.read)
@@ -554,6 +584,8 @@ std::vector<std::shared_ptr<Plugin>>& loaded() {
 
 bool wasm_plugins_available() { return true; }
 
+std::string wasmtime_version() { return WASMTIME_VERSION; }
+
 std::vector<std::string> load_wasm_plugin(Registry& registry, const fs::path& wasm, const WasmFiles& files) {
   auto plugin = std::make_shared<Plugin>(wasm, files);
   const json catalog = plugin->catalog();
@@ -602,6 +634,8 @@ std::vector<std::string> check_wasm_plugin(const fs::path& wasm) {
 namespace paperboat::toolkit {
 
 bool wasm_plugins_available() { return false; }
+
+std::string wasmtime_version() { return {}; }
 
 std::vector<std::string> load_wasm_plugin(Registry&, const std::filesystem::path&, const WasmFiles&) {
   throw std::runtime_error("this Simplicial was built without WebAssembly plugins (PAPERBOAT_WASMTIME)");
