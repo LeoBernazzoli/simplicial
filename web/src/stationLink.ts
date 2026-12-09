@@ -8,6 +8,14 @@ import type { StationRef } from "./protocol.ts";
 
 /** A station as the messages name it: "cart-pole 0.2.0". */
 export const named = (s: { name: string; version?: string }) => (s.version ? `${s.name} ${s.version}` : s.name);
+/** The header a flow file gets for a station (`s`: as found, or as the file had it): its name, and its version and
+ *  sha256 when it has them; `path`, when given, where the station is from the file. */
+export const refOf = (s: { name: string; version?: string; sha256?: string }, path?: string): StationRef => ({
+  name: s.name,
+  ...(s.version ? { version: s.version } : {}),
+  ...(s.sha256 ? { sha256: s.sha256 } : {}),
+  ...(path !== undefined ? { path } : {}),
+});
 const many = (n: number, one: string) => `${n} ${one}${n === 1 ? "" : "s"}`;
 
 /** A toast's words (the catalogue's, messages.ts), and the key it offers (`act`: E2's Save, E3/E4's Review), which

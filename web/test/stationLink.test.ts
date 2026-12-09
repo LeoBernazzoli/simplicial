@@ -7,6 +7,7 @@ import {
   lookedList,
   movedNote,
   openedChanged,
+  refOf,
   otherWay,
   startOf,
   startedNote,
@@ -174,4 +175,11 @@ test("a flow opened on the very station it names, at its path, isn't changed; an
     true,
     "found elsewhere than its path (E2): unsaved until saved",
   );
+});
+
+test("a flow's station header: the name, its version and sha256 when it has them, then the path when given", () => {
+  const place = { where: "path", name: "cart", version: "0.2.0", sha256: "ab", path: "/h/cart.pst" } as Place;
+  assert.deepEqual(refOf(place), { name: "cart", version: "0.2.0", sha256: "ab" });
+  assert.deepEqual(Object.keys(refOf(place, "../cart.pst")), ["name", "version", "sha256", "path"]);
+  assert.deepEqual(refOf({ name: "cart", version: "", sha256: undefined }, ""), { name: "cart", path: "" });
 });

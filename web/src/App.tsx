@@ -144,6 +144,7 @@ import {
   lookedList,
   movedNote,
   openedChanged,
+  refOf,
   named,
   otherWay,
   startOf,
@@ -432,15 +433,7 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
           (h) =>
             h ?? { ...f.found, ...(at && (f.found.where === "path" || f.found.where === "workspace") ? { at } : {}) },
         );
-        setRef((r) =>
-          r.name
-            ? r
-            : {
-                name: f.found.name,
-                ...(f.found.version ? { version: f.found.version } : {}),
-                ...(f.found.sha256 ? { sha256: f.found.sha256 } : {}),
-              },
-        );
+        setRef((r) => (r.name ? r : refOf(f.found)));
       },
       () => {},
     );
@@ -479,12 +472,7 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
       const inThis = place && root && (place.where === "path" || place.where === "workspace");
       if (place) {
         setHome({ ...place, ...(inThis ? { at: root } : {}) });
-        setRef({
-          name: place.name,
-          ...(place.version ? { version: place.version } : {}),
-          ...(place.sha256 ? { sha256: place.sha256 } : {}),
-          ...(inThis ? { path: relPath(at.path, place.path) } : {}),
-        });
+        setRef(refOf(place, inThis ? relPath(at.path, place.path) : undefined));
       }
       setUntitled(false);
       const moved = place ? movedNote(stem(at.path), made, place) : null;
@@ -618,11 +606,7 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
   /** The station's starter again, no file. */
   const fresh = () => {
     load(buildProject({ station: ref, flow: state.starter.graph ?? { nodes: [], edges: [] } }), null);
-    setRef((r) => ({
-      name: r.name || state.engine,
-      ...(r.version ? { version: r.version } : {}),
-      ...(r.sha256 ? { sha256: r.sha256 } : {}),
-    }));
+    setRef((r) => refOf({ ...r, name: r.name || state.engine }));
     project.opened();
   };
   /** File › New flow: the station's starter, unsaved until Save asks where. Close file: back to Start. */
@@ -817,14 +801,7 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
     }
     const place = f && "found" in f && (f.found.where === "path" || f.found.where === "workspace") ? f.found : null;
     const { path: _path, ...rest } = ref;
-    const station: StationRef = place
-      ? {
-          name: place.name,
-          ...(place.version ? { version: place.version } : {}),
-          ...(place.sha256 ? { sha256: place.sha256 } : {}),
-          path: relPath(path, place.path),
-        }
-      : rest;
+    const station: StationRef = place ? refOf(place, relPath(path, place.path)) : rest;
     const psf = flowFile(station);
     await writeFlow(root, path, { ...psf, flow: collapseLinks(psf.flow) });
     setRef(station);
