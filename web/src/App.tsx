@@ -84,7 +84,7 @@ import { HELP, docsAt, failed as failure, news, openDocs, toast } from "./docs.t
 import type { MessageId, Values } from "./messages.ts";
 import { addableBlocks, blockItems, searchItems } from "./searchItems.ts";
 import { StationPicker, useStations } from "./StationPicker.tsx";
-import { bindable, liveOf, renameRef } from "./variableEdits.ts";
+import { bindable, liveOf, renamedIn } from "./variableEdits.ts";
 import { Variables } from "./Variables.tsx";
 import { StationPanel, useStationView } from "./station/StationPanel.tsx";
 import { openStation, remember } from "./stations.ts";
@@ -1562,23 +1562,7 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
                 station={state.engine}
                 live={live}
                 liveFrom={state.remoteSource || state.pageSource}
-                onRename={(from, to) =>
-                  setNodes((ns) =>
-                    ns.map((n) =>
-                      isBlock(n) && Object.values(n.data.params).some((p) => JSON.stringify(p).includes(from))
-                        ? {
-                            ...n,
-                            data: {
-                              ...n.data,
-                              params: Object.fromEntries(
-                                Object.entries(n.data.params).map(([k, p]) => [k, renameRef(p, from, to)]),
-                              ),
-                            },
-                          }
-                        : n,
-                    ),
-                  )
-                }
+                onRename={(from, to) => setNodes((ns) => renamedIn(ns, from, to))}
               />
             </div>
           </>
