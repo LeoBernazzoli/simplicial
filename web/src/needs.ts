@@ -1,7 +1,7 @@
 // What a .pss needs (paperboat#259, P7, #282): its `toolkits` (#237 records them on save) asked of `paperboat package
 // check` through the page server (hubs.ts checkNeeds; the CLI holds the one version rule), and the kit's NeedsNotice
 // rows from the answer. Simplicial adds what only it knows: the file's blocks each toolkit brings and this station
-// hasn't, which stay lost blocks until the install. Pure; App.tsx holds the notice and runs the installs.
+// hasn't, which stay lost blocks until the install. Pure; fileNeeds.tsx holds the notice and runs the installs.
 import { needMet, type NeedCheck, type NeedRow } from "@paperboatlab/ui/packages";
 import type { BlockDef, SubsystemFile, ToolkitStatus } from "./protocol.ts";
 

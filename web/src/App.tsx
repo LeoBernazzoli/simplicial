@@ -57,7 +57,6 @@ import {
 } from "@paperboatlab/ui";
 import { useUndo } from "@paperboatlab/ui/canvas";
 import type { FileEntry } from "@paperboatlab/ui/files";
-import { NeedsNotice, useNeeds, type NeedRow } from "@paperboatlab/ui/packages";
 import { ConnectHub, OpenFile, SaveFile, type Hub } from "@paperboatlab/ui/hub";
 import { useScreenshot } from "@paperboatlab/ui/annotate";
 import {
@@ -115,7 +114,6 @@ import { subsystemCards, type SubsystemCard } from "./flow/librarySearch.ts";
 import { toFlow, toGraph } from "./flow/flowGraph.ts";
 import { MaskDialog } from "./flow/MaskDialog.tsx";
 import { buildPss, neededToolkits, outsideRefs, parsePss, pssFrom, resolveMasks } from "./flow/pss.ts";
-import { needRows, needsText, needsTitle, pssNeeds, refusedRows, refusedText } from "./needs.ts";
 import { MakePackage } from "./MakePackage.tsx";
 import { MAKE_LABEL, MAKE_WHY, makeItem } from "./make.ts";
 import {
@@ -148,12 +146,9 @@ import { RunNotch } from "./RunNotch.tsx";
 import { RunSettingsDialog } from "./RunSettingsDialog.tsx";
 import { Toolkits } from "./Toolkits.tsx";
 import {
-  checkNeeds,
   clearRecent,
   listSubsystems,
   findStation,
-  installPackage,
-  openPackages,
   getRecent,
   getWorkspace,
   listedAt,
@@ -211,6 +206,7 @@ import { splashWords, words } from "./splash.ts";
 import { useStationStart } from "./stationStart.ts";
 import { useExampleOffer } from "./exampleOffer.ts";
 import { usePageKeys } from "./pageKeys.ts";
+import { useFileNeeds } from "./fileNeeds.tsx";
 import { useLayout, usePage, useWorkflow } from "./state/page.tsx";
 
 /** What the address asks for (stationLink.ts): the station, a flow to open on it (`?open=`), or the flow without one. */
@@ -250,9 +246,6 @@ const modeLabel = (m: Mode, name: string) => (
 /** The Flow fitted with room round it, clear of the canvas tools and the run notch at its foot. */
 const FIT: FitViewOptions = { padding: { top: "32px", left: "32px", right: "32px", bottom: "56px" }, maxZoom: 1.2 }; // clear of the canvas tools
 const fmt = (v: unknown) => (typeof v === "number" ? formatNumber(v) : String(v));
-
-/** A row of a .pss's NeedsNotice; `refused`: the CLI refused the whole check (#330), so the notice says it couldn't. */
-type FileNeed = NeedRow & { refused?: boolean };
 
 export function App({ settings: loaded }: { settings: LoadedSettings }) {
   const { state, send, log, open: openFlow, replay } = useEngine(URL_);
@@ -1131,36 +1124,15 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
     setNodes(r.nodes);
     setEdges(r.edges);
   };
-  /** What a .pss needs and you haven't (paperboat#259, #282): the kit's NeedsNotice at the top of the bay, a row per
-   *  toolkit from `paperboat package check`, each with the one install known to fit. It replaces #237's toast. The kit's
-   *  useNeeds holds the rows per file, runs the installs and keeps their work; a file checked again (opened again) shows
-   *  it again, and hiding lasts until then. */
-  const fileNeeds = useNeeds<FileNeed, SubsystemFile>({
-    check: async (_what, f) => {
-      const asked = pssNeeds(f);
-      if (!asked.length) return null;
-      const checks = await checkNeeds(asked);
-      if (!checks) return null;
-      // the CLI refused the list: every row says so, in its words (#330)
-      if (!Array.isArray(checks)) return refusedRows(asked, checks.refused).map((r) => ({ ...r, refused: true }));
-      return needRows(checks, f, state.toolkits, state.blocks);
-    },
-    // a toolkit loads when the station starts, so it restarts once, after the installs
-    install: async (r, { line }) => {
-      await installPackage(r.install!.package, r.install!.version, line);
-      return `installed ${r.install!.version} · restarting the station…`;
-    },
-    after: () => restartStation(),
+  // what a .pss on the canvas needs and you haven't: the notices at the top of the bay (fileNeeds.tsx)
+  const { check: checkFile, notices: needsNotices } = useFileNeeds({
+    toolkits: state.toolkits,
+    blocks: state.blocks,
+    restart: restartStation,
+    log,
+    showConsole: () => open("console"),
+    failed,
   });
-  const checkFile = (what: string, f: SubsystemFile) => fileNeeds.ask(what, f);
-  // the toolkits changed (an install here or anywhere, the station back after its restart): each notice checked again,
-  // so a met row ticks and the line goes once all are; not while one of its installs is at work
-  useEffect(() => fileNeeds.recheck(), [state.toolkits]); // eslint-disable-line react-hooks/exhaustive-deps
-  /** A refusal's Details: all the CLI said, in the Console. */
-  const needDetails = (r: NeedRow) => {
-    for (const line of (r.work?.why ?? "").split("\n").filter(Boolean)) log("error", line);
-    open("console");
-  };
   /** A flow's links read from the workspace: what opening found, said; the toolkits each file needs, checked. */
   const openLinks = async (g: Graph, root: Root, at: string) => {
     const r = await resolveLinks(g, at, pssFiles(root)).catch((e) => {
@@ -1791,20 +1763,7 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
                     />
                   </div>
                 )}
-                {fileNeeds.notices.map((n) => (
-                  <div key={n.key} style={{ display: "contents" }} data-help={HELP.needs}>
-                    <NeedsNotice
-                      title={needsTitle(n.key, n.rows)}
-                      text={n.rows.some((r) => r.refused) ? refusedText(n.rows) : needsText(n.rows)}
-                      needs={n.rows}
-                      onInstall={(r) => void fileNeeds.install(n.key, [r])}
-                      onInstallAll={(rs) => void fileNeeds.install(n.key, rs)}
-                      onFind={() => void openPackages().catch((e) => failed("simplicial.msg.launcher-not-opened", e))}
-                      onDetails={needDetails}
-                      onHide={() => fileNeeds.hide(n.key)}
-                    />
-                  </div>
-                ))}
+                {needsNotices}
                 {showStart && (
                   <div className="panel start-card" data-help={HELP.start}>
                     <Start
