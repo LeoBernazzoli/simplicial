@@ -48,6 +48,30 @@ test("open a flow, edit it, save it, reopen it; Manage runtimes…; Open example
     await cmd("Page.navigate", { url: open });
     await until("the flow to open", `(${flowHead}).startsWith("loop.psf") && (${flowHead}).includes("0 blocks")`, 40000);
 
+    // Screenshot and annotate's Save (the kit's): screenshots/<name>.png, .webp or .scene.toml, and bytes of that kind;
+    // nothing else beside the flows
+    const shot = (p: string, body: Uint8Array<ArrayBuffer> | string) => fetch(`http://127.0.0.1:${web}/__paperboat/hub/file?${new URLSearchParams({ folder, path: p })}`,
+      { method: "POST", headers: { "X-Paperboat-Page": "1" }, body });
+    const png = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 13]);
+    assert.equal((await shot("screenshots/a-light.png", png)).status, 200);
+    assert.deepEqual([...fs.readFileSync(path.join(folder, "screenshots", "a-light.png"))], [...png]);
+    assert.equal((await shot("screenshots/a.scene.toml", "version = 1\n")).status, 200);
+    for (const [p, body] of [["screenshots/b.png", "<svg/>"], ["screenshots/b.webp", png], ["notes.txt", "x"], ["screenshots/sub/b.png", png], ["screenshots/b.svg", "<svg/>"]] as const) {
+      assert.equal((await shot(p, body)).status, 400, p);
+    }
+    assert.deepEqual(fs.readdirSync(path.join(folder, "screenshots")).sort(), ["a-light.png", "a.scene.toml"]);
+    assert.ok(!fs.existsSync(path.join(folder, "notes.txt")));
+    // never through a link (an image over the flow), never more than 32 MiB
+    const flowBefore = fs.readFileSync(path.join(folder, "loop.psf"));
+    fs.symlinkSync(path.join(folder, "loop.psf"), path.join(folder, "screenshots", "link.png"));
+    assert.equal((await shot("screenshots/link.png", png)).status, 400);
+    assert.deepEqual(fs.readFileSync(path.join(folder, "loop.psf")), flowBefore);
+    fs.rmSync(path.join(folder, "screenshots", "link.png"));
+    const big = new Uint8Array((32 << 20) + 1);
+    big.set(png);
+    assert.equal((await shot("screenshots/big.png", big)).status, 413);
+    assert.ok(!fs.existsSync(path.join(folder, "screenshots", "big.png")));
+
     // edit, right away (#55: an edit while the opened flow settled wasn't marked): a block from the library, and the
     // run's length in Run settings…
     await click(".pg-flow .key", "Add block");
@@ -170,7 +194,7 @@ test("an example opened where it is is read-only: no save, no edit, a run writes
     assert.deepEqual(served.workspace.example, { id: "", name: "00-loop" });
     const write = (p: string) => fetch(`${base}/__paperboat/hub/file?${new URLSearchParams({ folder, path: p })}`,
       { method: "POST", headers: { "X-Paperboat-Page": "1" }, body: "{}" });
-    for (const p of ["loop.psf", "new.psf", "flows/new.psf"]) {
+    for (const p of ["loop.psf", "new.psf", "flows/new.psf", "screenshots/a.scene.toml"]) {
       const r = await write(p);
       assert.equal(r.status, 403, p);
       assert.match(await r.text(), /is in an example, which is read-only: copy the example to change it/);

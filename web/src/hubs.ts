@@ -119,6 +119,10 @@ export const writePss = async (r: Root, path: string, file: SubsystemFile) =>
   void (await ask(`/__paperboat/hub/file${q(r, path)}`, { ...page(), body: JSON.stringify(file, null, 2) }));
 export const writeFlow = async (r: Root, path: string, flow: StationFlow) =>
   void (await ask(`/__paperboat/hub/file${q(r, path)}`, { ...page(), body: JSON.stringify(flow, null, 2) }));
+/** Screenshot and annotate's Save (the kit's, Alt S): an image or the scene into screenshots/, by the route a flow is
+ *  written by (serve.cpp takes only screenshots/<name>.webp, .png or .scene.toml there). */
+export const writeShot = async (r: Root, path: string, data: Blob) =>
+  void (await ask(`/__paperboat/hub/file${q(r, path)}`, { method: "POST", headers: { "X-Paperboat-Page": "1" }, body: data }));
 /** The installed apps and the types each opens (`paperboat app list`, apps.toml `opens`); none without the CLI. */
 export async function listApps(): Promise<AppEntry[]> {
   try {

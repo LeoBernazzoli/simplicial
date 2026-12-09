@@ -652,6 +652,20 @@ ix::HttpResponsePtr workspace_route(const std::string& path, const ix::HttpReque
 // POST /__paperboat/example/copy?id=<id>&to=<folder> (`paperboat example copy <id> --to <folder> --open`, paperboat#75).
 // An example of a package you don't have (paperboat#296): the list has it too (`--index`), open answers 409 with
 // {error, install}, and POST /__paperboat/package/plan?package=<name> says what installing it would add.
+// Screenshot and annotate's Save (the kit's, Alt S): screenshots/<name>.webp, .png or .scene.toml in the hub or
+// folder, and bytes that are that kind of file, at most kShotMax. The route writes them as it writes a flow, but never
+// through a link (screenshots/x.png -> ../flow.psf would put an image over a flow).
+constexpr std::size_t kShotMax = std::size_t{32} << 20;  // a 4K window as PNG is well under it
+static bool screenshot_file(const std::string& rel, const std::string& body) {
+  constexpr std::string_view dir = "screenshots/";
+  if (!rel.starts_with(dir)) return false;
+  const std::string name = rel.substr(dir.size());
+  if (name.empty() || name.starts_with(".") || name.find_first_of("/\\") != std::string::npos) return false;
+  if (name.ends_with(".png")) return body.starts_with(std::string_view("\x89PNG\r\n\x1a\n", 8));
+  if (name.ends_with(".webp")) return body.size() >= 12 && body.starts_with("RIFF") && body.compare(8, 4, "WEBP") == 0;
+  return name.ends_with(".scene.toml") && body.find('\0') == std::string::npos;
+}
+
 ix::HttpResponsePtr hub_route(const std::string& path, const ix::HttpRequestPtr& request, const std::string& remote) {
   const bool station = path.starts_with("/__paperboat/station/");
   const bool store = path == "/__paperboat/workspace" || path == "/__paperboat/recent" || path == "/__paperboat/settings";
@@ -732,8 +746,14 @@ ix::HttpResponsePtr hub_route(const std::string& path, const ix::HttpRequestPtr&
   }
   if (path != "/__paperboat/hub/file") return refuse(404, say("simplicial.msg.not-found"));
   const auto file = hubs::inside(root, query(request->uri, "path"));
-  if (!file || (file->extension() != ".psf" && file->extension() != ".pss"))  // a flow, or a subsystem file (#235)
+  // a screenshot Save writes (only a write: what it writes isn't a file Simplicial opens or remembers)
+  const bool shot = request->method == "POST" && screenshot_file(query(request->uri, "path"), request->body);
+  if (!file || (!shot && file->extension() != ".psf" && file->extension() != ".pss"))  // a flow, or a subsystem file (#235)
     return refuse(400, say("simplicial.msg.not-a-flow-file"));
+  if (shot && request->body.size() > kShotMax)
+    return refuse(413, say("simplicial.msg.bad-request", {{"why", "a screenshot is at most 32 MiB"}}));
+  if (shot && fs::is_symlink(fs::symlink_status(root / query(request->uri, "path"), ec)))
+    return refuse(400, say("simplicial.msg.bad-request", {{"why", "a screenshot isn't written through a link"}}));
   const std::string hub = query(request->uri, "folder").empty() ? query(request->uri, "hub") : "";
   if (request->method == "GET") {
     std::ifstream in(*file, std::ios::binary);
@@ -750,6 +770,7 @@ ix::HttpResponsePtr hub_route(const std::string& path, const ix::HttpRequestPtr&
   // to a temp file, then renamed: a sync client never sees half a file
   fs::create_directories(file->parent_path(), ec);
   const fs::path tmp = file->string() + ".saving";
+  fs::remove(tmp, ec);  // a link left at the temporary name goes, never written through
   {
     std::ofstream out(tmp, std::ios::binary | std::ios::trunc);
     out << request->body;
@@ -760,7 +781,7 @@ ix::HttpResponsePtr hub_route(const std::string& path, const ix::HttpRequestPtr&
     fs::remove(tmp, ec);
     return refuse(500, say("simplicial.msg.cant-write", {{"name", file->filename().string()}}));
   }
-  workspace::remember("file", *file, hub);
+  if (!shot) workspace::remember("file", *file, hub);
   return respond(200, "application/json", "{}");
 }
 

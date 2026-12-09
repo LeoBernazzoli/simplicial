@@ -22,6 +22,7 @@ import { useUndo } from "@paperboatlab/ui/canvas";
 import type { FileEntry } from "@paperboatlab/ui/files";
 import { NeedsNotice, useNeeds, type NeedRow } from "@paperboatlab/ui/packages";
 import { ConnectHub, OpenFile, SaveFile, type Hub } from "@paperboatlab/ui/hub";
+import { useScreenshot } from "@paperboatlab/ui/annotate";
 import {
   AppSwitcher, AskOpen, HubFiles, Morph, ServerGone, Start, useSettings, TypedPath, Unsaved, WorkspaceWell, baseName, fileMenu, hubCommands, openAnywhere, openInApp as openPage, recentFor, reloadAt, recentMenu, shell, switchItems, tilde, useOpening,
   type AppEntry, type Opening, type RecentEntry, type LoadedSettings, type SwitchItem, type Workspace,
@@ -68,7 +69,7 @@ import { RunSettingsDialog } from "./RunSettingsDialog.tsx";
 import { Toolkits } from "./Toolkits.tsx";
 import {
   checkNeeds, clearRecent, listSubsystems, findStation, installPackage, openPackages, getRecent, getWorkspace, listedAt, listApps, listExamples, listHub, listHubs, listSessions, openInApp, copyExample, manageRuntimes, openExample, openInMalachite, packagePlan, readFlow, rootOf, writePss, pssFiles, settingsIO, type Served, setWorkspace,
-  installMissing, PAGE_SERVER, startStation, stationLog, stationStatus, stem, TYPES, writeFlow, type Finding, type HubEntry, type OpenedFile, type Place, type Root, type Status, type Which,
+  installMissing, PAGE_SERVER, startStation, stationLog, stationStatus, stem, TYPES, writeFlow, writeShot, type Finding, type HubEntry, type OpenedFile, type Place, type Root, type Status, type Which,
 } from "./hubs.ts";
 import { apartNote, fromSearch, lookedList, movedNote, named, otherWay, startOf, startedNote, toSearch, versionNote, type Note } from "./stationLink.ts";
 import type { BoardLayout, Graph, RunSettings, StationFlow, StationFlow0, StationRef, SubsystemFile } from "./protocol.ts";
@@ -943,6 +944,14 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
     onNew: newProject, onOpenFile: () => void openFile(), onOpenFolder: () => void openFolder(), onConnect: () => void askConnect(),
     onSave: saveFile, onSaveAs: () => void saveFileAs(), onCloseFile: closeFile, onCloseWorkspace: closeWorkspace, onSettings: () => setSettings("general"),
   }), running, example ? READ_ONLY : "");
+  // Screenshot and annotate (Alt S, the kit's): Save writes into the hub's or folder's screenshots/; none in an example
+  const shotRoot = ws ? rootOf(ws) : null;
+  const shot = useScreenshot({
+    app: "simplicial",
+    folder: ws?.name,
+    save: shotRoot && !example ? async (files) => { for (const f of files) await writeShot(shotRoot, f.path, f.data); } : null,
+    notify: notes.show,
+  });
   const commands = [...files, ...registry(
     {
       mode, page: shownPage, station, hidden: hid, focus: focusMode.on, console: consoleOpen, theme, running, whyNot,
@@ -963,7 +972,8 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
   ...hubCommands({ onFiles: showFiles, onSwitch: openSwitcher }).map((c) => ({ ...c, enabled: !!ws, why: "no folder open" })),
   // the command search's, not a menu's: the files are chosen in Show files
   { id: "package.make", label: MAKE_LABEL, menu: "files", group: "files", enabled: !!ws && chosenFiles.length > 0, why: ws ? MAKE_WHY : "no folder open",
-    meta: chosenFiles.length ? `${chosenFiles.length} file${chosenFiles.length === 1 ? "" : "s"}` : undefined, run: () => makeFrom(chosenFiles) }];
+    meta: chosenFiles.length ? `${chosenFiles.length} file${chosenFiles.length === 1 ? "" : "s"}` : undefined, run: () => makeFrom(chosenFiles) },
+  ...shot.commands];
   useShortcuts(booted ? commands : []);
 
   /** Quick add at a point: the cursor over the Flow, else a third down its middle; only where the Flow is in view. */
@@ -1286,6 +1296,7 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
       })()}
       {review && <Review misfits={kept} station={home ? named(home) : state.engine} file={file ? stem(file.path) : "this flow"}
         onApply={(keep) => { setKept(keep); setReview(false); }} onClose={() => setReview(false)} />}
+      {shot.element}
       <Toasts toasts={notes.toasts} onDismiss={notes.dismiss} />
     </div>
     </DocsScope>
