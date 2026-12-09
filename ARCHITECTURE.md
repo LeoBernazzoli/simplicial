@@ -114,7 +114,9 @@ folder per block with its C++ and, for a monitor, a `web/` part that draws its i
 
 The logic that needs no React lives in its own `.ts` files and is tested in `web/test/` (`npm test`). The end-to-end
 tests in `web/e2e/` drive the built page in a headless Chromium against the engine (`npm run e2e`); each starts its
-station, page server and browser with `startApp` from `web/e2e/harness.ts`, and stops them with its `stop`.
+station, page server and browser with `startApp` from `web/e2e/harness.ts`, and stops them with its `stop`. They wait
+on conditions: the page's `until` and `settled` (nothing moving), and `waitFor` for a file or a server; a fixed
+`sleep` is only for "nothing must happen in this time", and says so.
 
 ## Rules the code keeps
 

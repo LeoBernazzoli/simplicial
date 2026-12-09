@@ -4,7 +4,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { spawn } from "node:child_process";
-import { cdpCalls, sleep, stopAll } from "./harness.ts";
+import { cdpCalls, sleep, stopAll, waitFor } from "./harness.ts";
 
 test("a call the browser answers resolves with its answer; one it doesn't fails, naming it", async () => {
   const sent: string[] = [];
@@ -39,5 +39,19 @@ test("stopAll ends every process, one that ignores SIGTERM too, and returns once
   assert.deepEqual(
     kids.map((k) => k.signalCode),
     ["SIGTERM", "SIGKILL"],
+  );
+});
+
+test("waitFor returns once its check holds, takes a throw as not yet, and fails naming what it waited for", async () => {
+  let n = 0;
+  await waitFor("the third ask", () => {
+    n++;
+    if (n === 1) throw new Error("not up");
+    return n >= 3;
+  });
+  assert.equal(n, 3);
+  await assert.rejects(
+    waitFor("nothing", () => false, 50, 10),
+    /waited 0\.05 s for nothing/,
   );
 });

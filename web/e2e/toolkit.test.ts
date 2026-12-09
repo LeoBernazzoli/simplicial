@@ -11,11 +11,11 @@ import {
   missing,
   port,
   ROOT,
-  sleep,
   spawnServer,
   startApp,
   tempDir,
   testEnv,
+  waitFor,
   waitForServer,
 } from "./harness.ts";
 
@@ -90,17 +90,19 @@ test("a station that needs a toolkit not installed: its start says so before a b
     );
     // answered at once (#136): the install goes on in the background, and the start's status says how it went
     assert.equal((await install(other)).status, 202);
-    const failedOf = async (p: number) => {
-      for (let i = 0; i < 100; i++) {
-        const s = (
-          (await (await fetch(`http://127.0.0.1:${web}/__paperboat/status`)).json()) as {
+    /** The start on `p` as the page server on `server` has it, once its install said how it went: failed, for
+     *  another reason than the toolkit it needs. */
+    const failedOf = async (p: number, server = web) => {
+      let s: { port: number; state: string; error?: string } | undefined;
+      await waitFor(`the start on ${p} to fail`, async () => {
+        s = (
+          (await (await fetch(`http://127.0.0.1:${server}/__paperboat/status`)).json()) as {
             stations: { port: number; state: string; error?: string }[];
           }
-        ).stations.find((x) => x.port === p);
-        if (s?.state === "failed" && s.error !== "needs") return s;
-        await sleep(100);
-      }
-      return undefined;
+        ).stations.find((x) => x.port === p && x.state === "failed" && x.error !== "needs");
+        return !!s;
+      });
+      return s;
     };
     assert.match((await failedOf(other))?.error ?? "", /nosuchtoolkit: unknown toolkit/);
     // answered, the failure is gone before the restart writes its own record (a status read in between saw "failed"):
@@ -159,17 +161,7 @@ test("a station that needs a toolkit not installed: its start says so before a b
       ).status,
       202,
     );
-    let thrown: { state: string; error?: string } | undefined;
-    for (let i = 0; i < 100 && !thrown; i++) {
-      await sleep(100);
-      const all = (
-        (await (await fetch(`http://127.0.0.1:${web2}/__paperboat/status`)).json()) as {
-          stations: { port: number; state: string; error?: string }[];
-        }
-      ).stations;
-      thrown = all.find((x) => x.port === third && x.state === "failed" && x.error !== "needs");
-    }
-    assert.match(thrown?.error ?? "", /the install stopped/);
+    assert.match((await failedOf(third, web2))?.error ?? "", /the install stopped/);
 
     // the install stood in for: what the page asks of its server, kept for the test
     await cmd("Page.addScriptToEvaluateOnNewDocument", {

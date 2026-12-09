@@ -9,7 +9,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
 import { test } from "node:test";
-import { missing, sleep, startApp, tempDir, testEnv } from "./harness.ts";
+import { missing, startApp, tempDir, testEnv, waitFor } from "./harness.ts";
 
 const PSS = {
   paperboat: 1,
@@ -92,7 +92,7 @@ test("a .pss's needs: the notice, a refused install and its Details, an install 
       if (!process.env.SIMPLICIAL_E2E_SHOTS) return;
       for (const scheme of ["light", "dark"]) {
         await cmd("Emulation.setEmulatedMedia", { features: [{ name: "prefers-color-scheme", value: scheme }] });
-        await sleep(800); // the theme's cross-fade
+        await page.settled(); // the theme's cross-fade
         const { result } = (await cmd("Page.captureScreenshot", { format: "png" })) as { result?: { data?: string } };
         fs.writeFileSync(
           path.join(process.env.SIMPLICIAL_E2E_SHOTS, `needs-${what}${scheme === "dark" ? "-dark" : ""}.png`),
@@ -103,7 +103,7 @@ test("a .pss's needs: the notice, a refused install and its Details, an install 
     };
     const notice = `document.querySelector(".needs-notice")`;
     await until("the notice", notice, 40000);
-    await sleep(500);
+    await page.settled();
     await shot("notice");
     assert.equal(await run<string>(`${notice}.getAttribute("aria-label")`), "lift-control.pss needs 2 packages.");
     assert.match(
@@ -136,8 +136,7 @@ test("a .pss's needs: the notice, a refused install and its Details, an install 
 
     // Find in Packages…: the Launcher, on its Packages page
     await click('.needs-row[data-need="vision"] button', "Find in Packages");
-    for (let i = 0; i < 40 && !asked().includes("launcher --page toolkits"); i++) await sleep(100);
-    assert.match(asked(), /launcher --page toolkits/);
+    await waitFor("the Launcher asked for", () => asked().includes("launcher --page toolkits"), 4000);
 
     // × hides it; opening the file again shows it again (the station's restart of an install reopens it too)
     await click('.needs-notice button[aria-label="Hide until the file opens again"]');

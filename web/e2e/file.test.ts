@@ -7,7 +7,7 @@ import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { test } from "node:test";
-import { missing, ROOT, sleep, startApp, tempDir, testEnv } from "./harness.ts";
+import { missing, ROOT, sleep, startApp, tempDir, testEnv, waitFor } from "./harness.ts";
 
 test("open a flow, edit it, save it, reopen it; Manage runtimes…; Open example, its Copy", {
   skip: missing,
@@ -137,7 +137,7 @@ test("open a flow, edit it, save it, reopen it; Manage runtimes…; Open example
     // Run › Manage runtimes…: the server asks the CLI for the Launcher on its Runtimes page (paperboat#69)
     await click(".menubar .menu-title", "Run");
     await click(".menu .menu-item", "Manage runtimes");
-    for (let i = 0; i < 40 && !fs.existsSync(launched); i++) await sleep(150);
+    await waitFor("the CLI asked for the Launcher", () => fs.existsSync(launched), 6000);
     assert.equal(fs.readFileSync(launched, "utf8").trim(), "launcher --page runtimes");
 
     // Ctrl K, "Open example": the CLI's example is there, and Enter asks the CLI to open it (paperboat#72)
@@ -149,7 +149,7 @@ test("open a flow, edit it, save it, reopen it; Manage runtimes…; Open example
       `[...document.querySelectorAll(".search-row")].some((r) => r.textContent.includes("Open example: 09 Modular Synth"))`,
     );
     await key("Enter", "Enter", 13);
-    for (let i = 0; i < 40 && !fs.existsSync(opened); i++) await sleep(150);
+    await waitFor("the CLI asked to open the example", () => fs.existsSync(opened), 6000);
     // in place, its Copy going to the page's folder (paperboat#75)
     assert.equal(
       fs.readFileSync(opened, "utf8").trim(),
@@ -167,7 +167,7 @@ test("open a flow, edit it, save it, reopen it; Manage runtimes…; Open example
       40000,
     );
     await click(".example-banner .key", "Copy to "); // the folder, as ~/… when it is in the home folder
-    for (let i = 0; i < 40 && !fs.existsSync(copied); i++) await sleep(150);
+    await waitFor("the CLI asked to copy the example", () => fs.existsSync(copied), 6000);
     assert.equal(
       fs.readFileSync(copied, "utf8").trim(),
       `example copy simplicial/09-modular-synth-cpp --to ${mine} --open --json`,
@@ -248,14 +248,6 @@ test("an example opened where it is is read-only: no save, no edit, a run writes
     const { cmd, run, until, click, key } = page;
     const flowHead = `document.querySelector(".pg-flow .sum")?.textContent ?? ""`;
     const base = `http://127.0.0.1:${web}`;
-    for (let i = 0; i < 80; i++) {
-      try {
-        await fetch(`${base}/`);
-        break;
-      } catch {
-        await sleep(250);
-      }
-    }
 
     // the server: the workspace is an example; a write into it is refused; Recent and the hubs leave it out
     // (a paperboat before 0.2.0-beta.9: no `root` in its list, so the checkout is known by its markers, without an id)
@@ -341,7 +333,7 @@ test("an example opened where it is is read-only: no save, no edit, a run writes
       40000,
     );
     assert.equal(await run<boolean>(`!!document.querySelector(".run-status.status-done")`), true);
-    await sleep(500);
+    await sleep(500); // a write the run made would land in this time: none must
     assert.deepEqual(snapshot(repo), before);
     if (tracked) assert.equal(git("status", "--porcelain", "--ignored").stdout, "");
     // Recent has none of it: not the folder, not the flow
@@ -414,14 +406,6 @@ test("a window on a server `example open` started (PAPERBOAT_EXAMPLE) has the ba
   try {
     const { cmd, run, until, click } = page;
     const base = `http://127.0.0.1:${web}`;
-    for (let i = 0; i < 80; i++) {
-      try {
-        await fetch(`${base}/`);
-        break;
-      } catch {
-        await sleep(250);
-      }
-    }
 
     // the server: its folder is the example it was started as; a write there is refused
     const served = (await (await fetch(`${base}/__paperboat/workspace`)).json()) as {
@@ -456,7 +440,7 @@ test("a window on a server `example open` started (PAPERBOAT_EXAMPLE) has the ba
     await run(`document.querySelector(".ws-path input").focus()`);
     await cmd("Input.insertText", { text: mine });
     await click(".ws-ask .key", "Open");
-    for (let i = 0; i < 80 && !fs.existsSync(copied); i++) await sleep(100);
+    await waitFor("the CLI asked to copy the example", () => fs.existsSync(copied), 8000);
     assert.equal(fs.readFileSync(copied, "utf8").trim(), `example copy simplicial/00-loop --to ${mine} --open --json`);
     await until("the copy's note", `document.body.innerText.includes("Copied to")`);
     assert.deepEqual(snapshot(root), before);

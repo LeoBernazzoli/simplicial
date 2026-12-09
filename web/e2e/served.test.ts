@@ -75,7 +75,7 @@ test("a station started on a format 1 flow file opens it with its overrides appl
     await until("the station gone", `!document.querySelector(".run-status.status-done")`, 20000).catch(() => {});
     // as station.restart starts it again: the same server (its id kept, #395), so the page carries on with it
     app.kids.push(spawnStation(station, folder, { ...env, PAPERBOAT_SERVER_ID: id }, SOLVER, ["--psf", file]));
-    await sleep(3000);
+    await sleep(3000); // the page reconnects: its flow is the same before and after, so nothing shows when
     await until("the page back on the station", `(${flowHead}).includes("2 blocks")`, 40000);
     await key("r", "KeyR", 82, 2);
     await until(
@@ -83,7 +83,7 @@ test("a station started on a format 1 flow file opens it with its overrides appl
       `document.querySelector(".run-status.status-done, .run-status.status-failed")`,
       40000,
     );
-    await sleep(1000);
+    await sleep(1000); // a word that it opened the file again would come in this time: none must
     assert.equal(await run<number>("window.__opened"), 0, "the file was opened again over the page's flow");
     // and the page kept its flow (the file's Display, not the starter's Scope) and its Station, the file's x0 = 2 with
     // it, rather than the restarted station's starter (#298)

@@ -39,6 +39,19 @@ export const missing =
         : false;
 
 export const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+/** Waits until `check` holds (a file written, a server answering), asking every `every` ms; fails after `ms`, naming
+ *  `what`. A check that throws is "not yet". */
+export async function waitFor(what: string, check: () => boolean | Promise<boolean>, ms = 10_000, every = 100) {
+  const holds = async () => {
+    try {
+      return await check();
+    } catch {
+      return false;
+    }
+  };
+  for (const end = Date.now() + ms; Date.now() < end; await sleep(every)) if (await holds()) return;
+  assert.fail(`waited ${ms / 1000} s for ${what}`);
+}
 /** The longest a browser call may take (a page's navigation, an evaluation): past it the call fails. */
 export const CMD_MS = 30_000;
 
@@ -173,10 +186,20 @@ export async function connect(debug: number) {
         await cmd("Input.dispatchMouseEvent", { type, x: at[0], y: at[1], button: "left", clickCount: i });
     }
   };
+  /** Waits until nothing on the page moves: two frames for a change to begin, then every animation and transition
+   *  with an end (a slide, a fade, a drawer) has ended. A spinner, which never ends, doesn't count. */
+  const settled = async (ms = 10_000) => {
+    await run(`new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)))`);
+    await until(
+      "the page to stop moving",
+      `!document.getAnimations().some((a) => a.playState === "running" && a.effect?.getComputedTiming().endTime !== Infinity)`,
+      ms,
+    );
+  };
   await cmd("Runtime.enable");
   await cmd("Page.enable");
   await cmd("Emulation.setDeviceMetricsOverride", { width: 1440, height: 900, deviceScaleFactor: 1, mobile: false });
-  return { cmd, run, until, click, mouse, still, key, errors, close: () => ws.close() };
+  return { cmd, run, until, settled, click, mouse, still, key, errors, close: () => ws.close() };
 }
 
 /** Picks `item` in the kit Select labelled `label` (the first in `within`), as a person does: its well, then the menu's item. */
@@ -252,16 +275,8 @@ export function spawnBrowser(tmp: string, debug: number) {
 }
 
 /** Waits until the page server on `port` answers, or fails after `ms`. */
-export async function waitForServer(port: number, ms = 20_000) {
-  for (const end = Date.now() + ms; Date.now() < end; await sleep(250))
-    try {
-      await fetch(`http://127.0.0.1:${port}/`);
-      return;
-    } catch {
-      /* not up yet */
-    }
-  assert.fail(`the page server on ${port} didn't answer in ${ms / 1000} s`);
-}
+export const waitForServer = (port: number, ms = 20_000) =>
+  waitFor(`the page server on ${port}`, () => fetch(`http://127.0.0.1:${port}/`).then(() => true), ms, 250);
 
 const ended = (k: ChildProcess) => k.exitCode !== null || k.signalCode !== null;
 /** Resolves when `k` has ended, or after `ms`, whichever is first. */

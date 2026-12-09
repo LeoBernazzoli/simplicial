@@ -6,7 +6,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
 import { test } from "node:test";
-import { missing, port, sleep, spawnServer, startApp, tempDir, testEnv, waitForServer } from "./harness.ts";
+import { missing, port, spawnServer, startApp, tempDir, testEnv, waitForServer } from "./harness.ts";
 
 const WINDOW = `window.paperboatWindow = { platform: "linux", minimize() {}, toggleMaximize() {}, close() {}, setZoom() {}, onMaximized(fn) { fn(false); return () => {}; } };`;
 
@@ -43,7 +43,7 @@ test("the bar fits 960 px at 75, 100 and 125 %; a wide window's keeps its well a
   app.kids.push(spawnServer(web2, short, env));
   try {
     await waitForServer(web2);
-    const { cmd, run, until, key } = page;
+    const { cmd, run, until, settled, key } = page;
     await cmd("Page.addScriptToEvaluateOnNewDocument", { source: WINDOW });
 
     for (const scale of [0.75, 1, 1.25]) {
@@ -61,7 +61,7 @@ test("the bar fits 960 px at 75, 100 and 125 %; a wide window's keeps its well a
         `document.querySelector(".pg-flow .sum")?.textContent.startsWith("one.psf") && document.querySelector(".window-keys") && document.querySelector(".ws-well")`,
         40000,
       );
-      await sleep(400); // the keys follow their room after a layout
+      await settled(); // the keys follow their room after a layout
       const at = `${scale * 100} %`;
       assert.equal(await run("innerWidth"), 960, at);
       if (process.env.SIMPLICIAL_E2E_SHOTS) {
@@ -111,7 +111,7 @@ test("the bar fits 960 px at 75, 100 and 125 %; a wide window's keeps its well a
     // the well shrinks before the switch folds: at 1200 px the names fit beside a shrunk well, and come back on a resize
     await cmd("Emulation.setDeviceMetricsOverride", { width: 1200, height: 800, deviceScaleFactor: 1, mobile: false });
     await until("the switch's names", `document.querySelector(".bar").dataset.fit === "fold1"`);
-    await sleep(300);
+    await settled();
     assert.ok(
       await run(`(() => { const b = document.querySelector(".bar"); return b.scrollWidth <= b.clientWidth; })()`),
       "at 1200 px the bar is too wide",
@@ -126,7 +126,7 @@ test("the bar fits 960 px at 75, 100 and 125 %; a wide window's keeps its well a
       `document.querySelector(".pg-flow .sum")?.textContent.startsWith("one.psf") && document.querySelector(".window-keys") && document.querySelector(".ws-well")`,
       40000,
     );
-    await sleep(400);
+    await settled();
     const wide = await run<{
       well: number;
       names: string;

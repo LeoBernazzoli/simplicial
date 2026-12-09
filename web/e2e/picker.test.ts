@@ -20,6 +20,7 @@ import {
   STATION,
   stopAll,
   tempDir,
+  waitFor,
   waitForServer,
 } from "./harness.ts";
 
@@ -140,11 +141,12 @@ async function start(t: string, o: { daemon?: boolean | "broken"; example?: "cpp
       env: { ...process.env, ...broken, PAPERBOAT_RUNTIME_DIR: run },
       stdio: "ignore",
     });
-    for (let i = 0; i < 200 && !fs.existsSync(path.join(run, "control.sock")); i++) await sleep(100);
-    if (!fs.existsSync(path.join(run, "control.sock"))) {
+    try {
+      await waitFor("our paperboatd's socket", () => fs.existsSync(path.join(run, "control.sock")), 20_000);
+    } catch (e) {
       daemon.kill("SIGKILL");
       fs.rmSync(run, { recursive: true, force: true });
-      assert.fail("our paperboatd didn't start");
+      throw e;
     }
   }
   // our station: on the first of those ports it binds (another test's may have taken one since), saying hello
@@ -279,7 +281,7 @@ test("opening a .psf goes to its flow and never asks for a station", { skip: mis
     // the find by name would take whatever scratchpad runs on this machine first, the owner's too
     await cmd("Page.navigate", { url: `${base}/?station=ws://localhost:${station}&open=:one.psf` });
     await until("the flow to open", `(${flowHead}).startsWith("one.psf")`, 40000);
-    await sleep(1500);
+    await sleep(1500); // the picker would ask in this time: it must not
     assert.equal(
       await run<boolean>(`!!sessionStorage.getItem("asked") || !!(${picker})`),
       false,
@@ -382,7 +384,7 @@ test("a python example's window opens on its own station, and it runs", {
       /"path":"remote-python"/,
     );
     assert.ok(fs.readdirSync(path.join(daemonDir, "state", "leases")).length > 0, "a lease from our paperboatd");
-    await sleep(1500); // the starter settles
+    await sleep(1500); // the starter settles (projectSession.ts)
     await key("r", "KeyR", 82, 2);
     await until(
       "the run to end",

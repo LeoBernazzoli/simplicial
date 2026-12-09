@@ -6,7 +6,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
 import { test } from "node:test";
-import { missing, sleep, startApp, tempDir, testEnv } from "./harness.ts";
+import { missing, startApp, tempDir, testEnv } from "./harness.ts";
 
 const DOCS = "https://paperboatlab.org/docs/simplicial/next/";
 
@@ -28,7 +28,7 @@ test("F1: the docs' page of the focused panel or dialog, else the docs; Learn mo
   const app = await startApp(tmp, { folder, env });
   const { page } = app;
   try {
-    const { cmd, run, until, key } = page;
+    const { cmd, run, until, settled, key } = page;
     // where the page sends a new window: written down, nothing opened
     await cmd("Page.addScriptToEvaluateOnNewDocument", {
       source: "window.open = (url) => { window.__opened = String(url); return null; };",
@@ -40,7 +40,7 @@ test("F1: the docs' page of the focused panel or dialog, else the docs; Learn mo
       `!document.querySelector(".pcol")?.hidden && (document.querySelector(".pg-flow .sum")?.textContent ?? "").startsWith("loop.psf")`,
       40000,
     );
-    await sleep(500);
+    await settled();
 
     /** F1 with the focus on `focus` (an expression for an element, or null: nothing focused): where it sent the window. */
     const f1 = async (focus: string) => {

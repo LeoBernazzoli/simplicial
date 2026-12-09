@@ -6,7 +6,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
 import { test } from "node:test";
-import { missing, sleep, spawnStation, startApp, tempDir, testEnv } from "./harness.ts";
+import { missing, sleep, spawnStation, startApp, tempDir, testEnv, waitFor } from "./harness.ts";
 
 test("Julix's variables reach the page with no station, and a station started later runs with them", {
   skip: missing,
@@ -47,7 +47,7 @@ test("Julix's variables reach the page with no station, and a station started la
 
     // Julix, as server/share.ts: the records of what runs (the page's server has one, a page's), a socket to it,
     // `variables.set` with its source. No station runs.
-    for (let i = 0; i < 40 && !fs.existsSync(record); i++) await sleep(100);
+    await waitFor("the page server's record", () => fs.existsSync(record), 4000);
     const r = JSON.parse(fs.readFileSync(record, "utf8")) as {
       pid: number;
       port: number;
@@ -83,14 +83,12 @@ test("Julix's variables reach the page with no station, and a station started la
 
     // a station starts (Julix never hears of it: it sends to the page's server only); the page hands it Julix's k
     app.kids.push(spawnStation(station, folder, env));
-    for (let i = 0; i < 80; i++) {
-      try {
-        await fetch(`http://127.0.0.1:${station}/variables.remote`);
-        break;
-      } catch {
-        await sleep(250);
-      }
-    }
+    await waitFor(
+      "the station to answer",
+      () => fetch(`http://127.0.0.1:${station}/variables.remote`).then(() => true),
+      20_000,
+      250,
+    );
     await cmd("Page.navigate", { url: app.url("live.psf") });
     await until(
       "the flow on its station",
@@ -98,26 +96,19 @@ test("Julix's variables reach the page with no station, and a station started la
       40000,
     );
     // the station's live variables, read as a program reads them (no page may: #175)
-    const stationHas = async (what: string, ok: (vars: { name: string; value?: unknown }[]) => boolean) => {
-      for (let i = 0; i < 200; i++) {
-        try {
-          if (
-            ok(
-              (
-                (await (await fetch(`http://127.0.0.1:${station}/variables.remote`)).json()) as {
-                  variables: { name: string; value?: unknown }[];
-                }
-              ).variables,
-            )
-          )
-            return;
-        } catch {
-          /* restarting */
-        }
-        await sleep(100);
-      }
-      assert.fail(`timed out waiting for ${what}`);
-    };
+    const stationHas = (what: string, ok: (vars: { name: string; value?: unknown }[]) => boolean) =>
+      waitFor(
+        what,
+        async () =>
+          ok(
+            (
+              (await (await fetch(`http://127.0.0.1:${station}/variables.remote`)).json()) as {
+                variables: { name: string; value?: unknown }[];
+              }
+            ).variables,
+          ),
+        20_000,
+      );
     await stationHas("the station to have k from the page", (vars) =>
       vars.some((v) => v.name === "k" && v.value === 2.5),
     );

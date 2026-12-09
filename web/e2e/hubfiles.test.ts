@@ -92,7 +92,7 @@ esac
       "the tree closed by its key",
       `!document.querySelector(".hub-fly") && document.querySelector(".ws-files").getAttribute("aria-expanded") === "false"`,
     );
-    await sleep(300);
+    await sleep(300); // nothing may open it again in this time
     assert.ok(await run<boolean>(`!document.querySelector(".hub-fly")`), "it stays closed");
     await key("E", "KeyE", 69, 2 | 8);
     await until("the tree again", `document.querySelector(".hub-fly .file-row")`);

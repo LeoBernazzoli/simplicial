@@ -8,7 +8,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
 import { test } from "node:test";
-import { missing, sleep, startApp, tempDir, testEnv } from "./harness.ts";
+import { missing, startApp, tempDir, testEnv } from "./harness.ts";
 
 test("bind a param to a flow variable and to Julix's from the variable list; save, reopen, run", {
   skip: missing,
@@ -64,7 +64,7 @@ test("bind a param to a flow variable and to Julix's from the variable list; sav
   const { page, station } = app;
   let julix: WebSocket | undefined;
   try {
-    const { cmd, run, until, mouse, key } = page;
+    const { cmd, run, until, mouse, still, key } = page;
     const open = app.url("vars.psf");
     const flowHead = `document.querySelector(".pg-flow .sum")?.textContent ?? ""`;
     const plate = (id: string) => `document.querySelector('.react-flow__node[data-id="${id}"] .plate')`;
@@ -82,7 +82,7 @@ test("bind a param to a flow variable and to Julix's from the variable list; sav
     );
     const fit = `[...document.querySelectorAll(".pg-flow button")].find((b) => /fit/i.test(b.getAttribute("aria-label") ?? b.title))`;
     await mouse(fit); // all of it in view
-    await sleep(500);
+    await still(`document.querySelector(".pg-flow .react-flow__node")`); // the view's glide (FlowEditor's fitView)
 
     // Julix's session has k = 2.5 and Q = [1 2; 3 4] (a matrix as Julix sends it: its rows): it shares them with the
     // station, and the Variables card lists them From Julix

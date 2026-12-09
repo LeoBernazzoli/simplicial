@@ -7,7 +7,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
 import { test } from "node:test";
-import { missing, sleep, startApp, tempDir, testEnv } from "./harness.ts";
+import { missing, sleep, startApp, tempDir, testEnv, waitFor } from "./harness.ts";
 
 const FLOW = {
   paperboat: 1,
@@ -115,11 +115,14 @@ test("a subsystem's mask, Save as .pss (refused, then self-contained), linked, p
       `[...document.querySelectorAll('.react-flow__node[data-id="${id}"] .key')].map((k) => k.textContent.trim())`;
     await until("linked", `${keys("ctl")}.includes("unlink") && !${keys("ctl")}.includes("params")`);
     const written = async (test: (f: { flow: { groups?: { source?: { path: string } }[] } }) => boolean) => {
-      for (let i = 0; i < 40; i++, await sleep(250)) {
-        const f = JSON.parse(fs.readFileSync(path.join(folder, "ctl.psf"), "utf8"));
-        if (test(f)) return f;
-      }
-      assert.fail("ctl.psf wasn't saved");
+      let f = JSON.parse("{}");
+      await waitFor(
+        "ctl.psf saved",
+        () => test((f = JSON.parse(fs.readFileSync(path.join(folder, "ctl.psf"), "utf8")))),
+        10_000,
+        250,
+      );
+      return f;
     };
     await key("s", "KeyS", 83, 2);
     const psf = await written((f) => !!f.flow.groups?.[0]?.source);
@@ -162,7 +165,7 @@ test("a subsystem's mask, Save as .pss (refused, then self-contained), linked, p
       await cmd("Page.navigate", { url: app.url("ctl.psf") });
       await until("the flow", `document.querySelector(".pg-flow .sum")?.textContent.startsWith("ctl.psf")`, 40000);
       await key("2", "Digit2", 50, 1);
-      await sleep(1500);
+      await sleep(1500); // the opened flow settles (projectSession.ts)
     };
     await reopen();
     await until("the moved note", `document.body.innerText.includes("pid.pss moved")`);

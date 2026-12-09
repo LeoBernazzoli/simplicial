@@ -7,7 +7,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
 import { test } from "node:test";
-import { missing, sleep, startApp, tempDir, testEnv } from "./harness.ts";
+import { missing, startApp, tempDir, testEnv } from "./harness.ts";
 
 type Box = { name: string; cls: string; x: number; y: number; w: number; h: number };
 const BOXES = `[...document.querySelectorAll(".panel, .page-rail, .bay")].filter((e) => e.getClientRects().length).map((e) => { const r = e.getBoundingClientRect();
@@ -34,7 +34,7 @@ test("Ctrl Shift F on the canvas: every drawer collapses, in every view mode, an
   const app = await startApp(tmp, { folder, env });
   const { page } = app;
   try {
-    const { run, until, key, mouse, click } = page;
+    const { run, until, settled, key, mouse, click } = page;
     await page.cmd("Page.navigate", {
       url: app.url("one.psf"),
     });
@@ -61,7 +61,7 @@ test("Ctrl Shift F on the canvas: every drawer collapses, in every view mode, an
       return c === "true";
     };
     assert.equal(await mode(), "navigator");
-    await sleep(900); // the drawers' slide
+    await settled(); // the drawers slide open
     const before = await boxes(),
       n = await blocks();
     assert.ok(!hidden(before, "Variables"), "the Variables open to start");
@@ -73,10 +73,10 @@ test("Ctrl Shift F on the canvas: every drawer collapses, in every view mode, an
       const f = window.fetch; window.fetch = (u, o) => { if (o?.method && o.method !== "GET") window.sent.push(o.method + " " + u); return f(u, o); }; })()`);
     // on the canvas, as a person: its pane pressed, then the key
     await mouse(`document.querySelector(".react-flow__pane")`);
-    await sleep(300);
+    await settled(); // what the press set off, before the key
     await run(`window.sent.length = 0`);
     await key("F", "KeyF", 70, CTRL | SHIFT);
-    await sleep(900);
+    await settled();
     assert.deepEqual(await run<string[]>(`window.sent`), [], "no command sent anything");
     assert.equal(
       await run<number>(`document.querySelectorAll('[role="dialog"], [role="menu"], .cm-search').length`),
@@ -97,7 +97,7 @@ test("Ctrl Shift F on the canvas: every drawer collapses, in every view mode, an
     // Commander (Alt M): focused too, its Board drawer collapsed
     await key("m", "KeyM", 77, ALT);
     await until("Commander", `document.querySelector(".win").dataset.mode === "commander"`);
-    await sleep(900);
+    await settled();
     assert.ok(hidden(await boxes(), "Board"), "Commander's Board drawer collapsed");
     assert.ok(await focusChecked());
     await key("m", "KeyM", 77, ALT);
@@ -107,7 +107,7 @@ test("Ctrl Shift F on the canvas: every drawer collapses, in every view mode, an
     // the same key: as it was, in Navigator and in Commander
     await mouse(`document.querySelector(".react-flow__pane")`);
     await key("F", "KeyF", 70, CTRL | SHIFT);
-    await sleep(900);
+    await settled();
     const after = await boxes();
     assert.deepEqual(
       after.map((b) => [b.name, b.cls]),
@@ -119,7 +119,7 @@ test("Ctrl Shift F on the canvas: every drawer collapses, in every view mode, an
     assert.ok(!(await focusChecked()));
     await key("m", "KeyM", 77, ALT);
     await until("Commander", `document.querySelector(".win").dataset.mode === "commander"`);
-    await sleep(900);
+    await settled();
     assert.ok(!hidden(await boxes(), "Board"), "Commander's Board drawer open again");
     assert.equal(await blocks(), n);
     assert.deepEqual(page.errors, []);

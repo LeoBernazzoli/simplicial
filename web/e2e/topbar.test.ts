@@ -6,7 +6,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
 import { test } from "node:test";
-import { missing, sleep, startApp, tempDir, testEnv } from "./harness.ts";
+import { missing, startApp, tempDir, testEnv } from "./harness.ts";
 
 const WINDOW = `window.paperboatWindow = { platform: "linux", minimize() {}, toggleMaximize() {}, close() {}, setZoom() {}, onMaximized(fn) { fn(false); return () => {}; } };`;
 
@@ -38,11 +38,11 @@ test("narrow windows: the bar's keys show their icons only and every one is in t
   const app = await startApp(tmp, { folder, env });
   const { page } = app;
   try {
-    const { cmd, run, until, key } = page;
+    const { cmd, run, until, settled, key } = page;
     await cmd("Page.addScriptToEvaluateOnNewDocument", { source: WINDOW });
     const size = async (width: number) => {
       await cmd("Emulation.setDeviceMetricsOverride", { width, height: 640, deviceScaleFactor: 1, mobile: false });
-      await sleep(900);
+      await settled();
     };
     const shot = async (name: string, width: number, height = 60) => {
       if (!process.env.SIMPLICIAL_E2E_SHOTS) return;
@@ -66,7 +66,7 @@ test("narrow windows: the bar's keys show their icons only and every one is in t
       40000,
     );
     await run("document.fonts.ready.then(() => true)");
-    await sleep(3000); // every transition done: the PR's wide screenshots compare pixel for pixel
+    await settled(); // every transition done: the PR's wide screenshots compare pixel for pixel
     await shot("1440", 1440);
     assert.deepEqual(await measure(), { past: [], over: 0, fit: "" }, "at 1440 the full bar");
 
@@ -89,28 +89,23 @@ test("narrow windows: the bar's keys show their icons only and every one is in t
 
     // the tooltips: the Console key's name and keys, no native title; the well names its folder
     assert.match(await run<string>(`document.querySelector(".win > .bar").dataset.fit`), /\bicons\b/);
-    const hover = async (sel: string) => {
+    /** The mouse over `sel`, until the kit's tooltip says `tip`. */
+    const hover = async (sel: string, what: string, tip: RegExp) => {
       const at = await run<[number, number]>(
         `(() => { const r = document.querySelector(${JSON.stringify(sel)}).getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; })()`,
       );
       await cmd("Input.dispatchMouseEvent", { type: "mouseMoved", x: at[0], y: at[1] });
-      await sleep(900);
+      await until(what, `${tip}.test(document.querySelector(".bar-tip")?.textContent ?? "")`);
     };
-    await hover(".bar-key[aria-pressed]");
-    assert.equal(
-      await run(`document.querySelector(".bar-tip")?.textContent ?? null`),
-      "ConsoleCtrl `",
-      "the Console key's tooltip",
-    );
+    await hover(".bar-key[aria-pressed]", "the Console key's tooltip", /^ConsoleCtrl `$/);
     assert.equal(
       await run(`document.querySelector(".bar-key[aria-pressed]").hasAttribute("title")`),
       false,
       "no native title beside it",
     );
-    await sleep(400); // its fade in
+    await settled(); // its fade in
     await shot("720-tip", 720, 110);
-    await hover(".ws-well");
-    assert.match(await run<string>(`document.querySelector(".bar-tip")?.textContent ?? ""`), /^Folder: pendulum/);
+    await hover(".ws-well", "the folder's tooltip", /^Folder: pendulum/);
     await cmd("Input.dispatchMouseEvent", { type: "mouseMoved", x: 300, y: 400 });
 
     // the menus are one Menu key; Alt opens it

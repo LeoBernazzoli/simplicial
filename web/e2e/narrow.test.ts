@@ -8,7 +8,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
 import { test } from "node:test";
-import { missing, sleep, startApp, tempDir, testEnv } from "./harness.ts";
+import { missing, startApp, tempDir, testEnv } from "./harness.ts";
 
 const MAIN = 360; // the pages' minimum (App.tsx PAGES_MIN)
 type Box = { name: string; cls: string; x: number; y: number; w: number; h: number };
@@ -47,7 +47,7 @@ test("a narrow window: the flow keeps its width, and the page rail goes under th
   const app = await startApp(tmp, { folder, env });
   const { page } = app;
   try {
-    const { run, until, key, mouse, cmd } = page;
+    const { run, until, settled, key, mouse, cmd } = page;
     await cmd("Page.navigate", { url: app.url("one.psf") });
     await until(
       "the flow",
@@ -58,7 +58,7 @@ test("a narrow window: the flow keeps its width, and the page rail goes under th
     const box = (sel: string) => run<Box | null>(BOX(sel));
     const size = async (width: number) => {
       await cmd("Emulation.setDeviceMetricsOverride", { width, height: 800, deviceScaleFactor: 1, mobile: false });
-      await sleep(1000);
+      await settled(); // the page lays itself out at the new width
     };
     const shot = async (name: string) => {
       const dir = process.env.SIMPLICIAL_SHOTS;
@@ -110,7 +110,7 @@ test("a narrow window: the flow keeps its width, and the page rail goes under th
     const before = (await box(".pg-flow > .panel"))!;
     assert.ok(slim(await box('.main > .panel[aria-label="Variables"]')), "at 560 the Variables folded");
     await mouse(`document.querySelector('.main > .panel[aria-label="Variables"] .panel-slim')`);
-    await sleep(900);
+    await settled();
     const over = (await box('.main > .panel[aria-label="Variables"] > .panel-inner'))!;
     assert.ok(
       over.w >= 300 && over.x < before.x + before.w,
@@ -119,7 +119,7 @@ test("a narrow window: the flow keeps its width, and the page rail goes under th
     assert.equal((await box(".pg-flow > .panel"))!.w, before.w, "the flow isn't squeezed");
     await shot("overlay-560");
     await mouse(`document.querySelector(".pg-flow .panel-head > b")`); // the flow's name, beside the card
-    await sleep(900);
+    await settled();
     assert.equal(
       await run<number>(`document.querySelectorAll(".panel.overlay").length`),
       0,
@@ -127,14 +127,14 @@ test("a narrow window: the flow keeps its width, and the page rail goes under th
     );
     // Esc folds them too, the flow's canvas on screen (its keys took every Esc: QA K2), and the next Esc is the canvas's
     await mouse(`document.querySelector('.main > .panel[aria-label="Variables"] .panel-slim')`);
-    await sleep(900);
+    await settled();
     assert.equal(
       await run<number>(`document.querySelectorAll(".panel.overlay").length`),
       1,
       "the Variables over the flow again",
     );
     await key("Escape", "Escape", 27);
-    await sleep(900);
+    await settled();
     await shot("overlay-esc-560");
     assert.equal(
       await run<number>(`document.querySelectorAll(".panel.overlay").length`),
@@ -145,11 +145,11 @@ test("a narrow window: the flow keeps its width, and the page rail goes under th
     // focus mode at 560: the rail stays, a bar at the bottom
     await mouse(`document.querySelector(".react-flow__pane")`);
     await key("F", "KeyF", 70, CTRL | SHIFT);
-    await sleep(900);
+    await settled();
     await shot("focus-560");
     await rail(560, "focus mode");
     await key("F", "KeyF", 70, CTRL | SHIFT);
-    await sleep(900);
+    await settled();
 
     // Lookout (Alt M twice): its drawers (the Flow, opened here, and the Variables) fold round the Board, which keeps its width; the rail steps aside
     await key("m", "KeyM", 77, ALT);
@@ -158,7 +158,7 @@ test("a narrow window: the flow keeps its width, and the page rail goes under th
     await size(1280);
     for (const name of ["Flow", "Variables"]) {
       await mouse(`document.querySelector('.panel[aria-label="${name}"] .panel-slim')`);
-      await sleep(900);
+      await settled();
     }
     for (const width of [1280, 879, 720, 560]) {
       await size(width);
@@ -186,7 +186,7 @@ test("a narrow window: the flow keeps its width, and the page rail goes under th
     // 560: the Flow drawer (not at the window's edge: the Variables' slim bar is to its right) opened over the Board
     // stays inside the window and leaves some of the Board showing (QA K1: it started 25 px left of the window)
     await mouse(`document.querySelector('.panel[aria-label="Flow"] .panel-slim')`);
-    await sleep(900);
+    await settled();
     const drawer = (await box('.panel[aria-label="Flow"] > .panel-inner'))!,
       board = (await box(".pg-board > .panel"))!;
     await shot("lookout-flow-560");
@@ -201,7 +201,7 @@ test("a narrow window: the flow keeps its width, and the page rail goes under th
       `Lookout at 560: some of the Board still shows (${JSON.stringify({ drawer, board })})`,
     );
     await key("Escape", "Escape", 27);
-    await sleep(900);
+    await settled();
     assert.equal(
       await run<number>(`document.querySelectorAll(".panel.overlay").length`),
       0,

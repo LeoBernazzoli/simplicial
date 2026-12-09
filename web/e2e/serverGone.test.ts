@@ -15,6 +15,7 @@ import {
   stopAll,
   tempDir,
   testEnv,
+  waitFor,
   waitForServer,
 } from "./harness.ts";
 
@@ -63,13 +64,12 @@ test("a window whose session stopped doesn't carry on with another home's server
         return [];
       }
     };
-    for (let i = 0; i < 100 && !(await stationVars()).includes("k"); i++) await sleep(100);
-    assert.ok((await stationVars()).includes("k"), "u's station has the page's k");
+    await waitFor("u's station to have the page's k", async () => (await stationVars()).includes("k"));
 
     // u's session stops (`paperboat session stop`): its server and station end, the window stays
     const [uStation, uServer] = app.kids;
     await stopAll([uStation, uServer]);
-    await sleep(1500);
+    await sleep(1500); // the window sees its session end before another takes the ports
     // another home's session takes both ports
     const f = session("f");
     app.kids.push(spawnStation(station, f.folder, f.env), spawnServer(web, f.folder, f.env));
@@ -85,17 +85,16 @@ test("a window whose session stopped doesn't carry on with another home's server
     );
     assert.equal(asked, "409", "a request naming another server is refused");
     // and the page gave f's station nothing of its own (it sends only once a station said it is its own)
-    await sleep(2500);
+    await sleep(2500); // what the page would send lands in this time: nothing must
     assert.deepEqual(await stationVars(), [], "f's station never had the page's k");
     assert.deepEqual(page.errors, []);
 
     // Reload: the window opens Simplicial again from what is there now, f's, and carries on with it
     await run(
-      `[...document.querySelectorAll(".dialog-actions button")].find((b) => b.textContent === "Reload").click()`,
+      `window.beforeReload = true; [...document.querySelectorAll(".dialog-actions button")].find((b) => b.textContent === "Reload").click()`,
     );
-    await sleep(500);
-    await until("the reloaded page on f's station", `(${flowHead}).includes("block")`, 40000);
-    await sleep(2500);
+    await until("the reloaded page on f's station", `!window.beforeReload && (${flowHead}).includes("block")`, 40000);
+    await sleep(2500); // a word the page would say about its server comes in this time: none must
     assert.equal(await run<string>(dialog), "", "nothing said: the page is f's now");
     assert.ok(
       await run<boolean>(

@@ -49,7 +49,7 @@ test("no native or unstyled select anywhere on the page: dock, block params, Sco
   const app = await startApp(tmp, { folder, env });
   const { page } = app;
   try {
-    const { cmd, run, until, click, key, mouse } = page;
+    const { cmd, run, until, settled, click, key, mouse } = page;
     let shots = 0;
     const clean = async (where: string, kit: string) => {
       await until(where, kit);
@@ -86,7 +86,7 @@ test("no native or unstyled select anywhere on the page: dock, block params, Sco
     await key("Escape", "Escape", 27); // the menu closes; focus is back on the well
     await until("the menu closed", `!document.querySelector(".select-menu")`);
     await key("Delete", "Delete", 46);
-    await sleep(300);
+    await sleep(300); // a block Delete would remove goes in this time: none must
     assert.equal(await run<string>(where), before, "arrows in the op menu moved the Compare");
     assert.match(
       await run<string>(`document.querySelector(".pg-flow .sum").textContent`),
@@ -105,7 +105,7 @@ test("no native or unstyled select anywhere on the page: dock, block params, Sco
       "the Board in view",
       `!document.querySelector(".pg-board").inert && document.querySelector(".pg-board").getBoundingClientRect().top < 200`,
     );
-    await sleep(700); // the page's slide
+    await settled(); // the page's slide
     await mouse(`document.querySelector('.pg-board .scope button[aria-label="More"]')`); // a small Scope: trigger is under More
     await until("More", `[...document.querySelectorAll(".scope-pop .opt")].find((b) => b.textContent === "trigger")`);
     await mouse(`[...document.querySelectorAll(".scope-pop .opt")].find((b) => b.textContent === "trigger")`);
