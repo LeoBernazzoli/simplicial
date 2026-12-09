@@ -269,7 +269,7 @@ if(PAPERBOAT_INSTALL)
   if(CMAKE_SYSTEM_NAME STREQUAL "WASI")
     # The WebAssembly SDK (paperboat#300): what a station module links besides the run core, and the function
     # that builds one, so paperboat's build image builds a station without the engine's sources.
-    list(APPEND _pb_installed paperboat_wasm_options paperboat_station_entry)
+    list(APPEND _pb_installed paperboat_wasm_options paperboat_station_entry paperboat_toolkit_plugin_module)
     install(FILES cmake/StationModule.cmake cmake/station_module_about.cmake DESTINATION ${PAPERBOAT_CMAKE_DIR} COMPONENT dev)
     install(FILES cmake/station_module/CMakeLists.txt DESTINATION ${PAPERBOAT_CMAKE_DIR}/station_module COMPONENT dev)
     # the optional toolkits for modules (paperboat#392): scripts/build_wasm_toolkits.sh builds them against this SDK

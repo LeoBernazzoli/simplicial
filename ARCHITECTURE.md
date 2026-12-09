@@ -49,7 +49,10 @@ page ── paperboat/0 ── simplicial-engine host <station> ── paperboat
   `derivatives`, g as `outputs` with or without feedthrough, #256; a hybrid one's discrete state `d()` outside x, articula#183; value types), the descriptor loader, variables and expressions, and the built-in toolkits (run core);
   `paperboat::solvers`, the solvers (RK*, SUNDIALS cvode and
   ida behind `PAPERBOAT_WITH_SUNDIALS`; run core); `paperboat::toolkit_host`, the plugin loader, the toolkit and app
-  installers, the platform layer and updates (`installer`, `platform`, `self`, `update`, `plugin`; host). The
+  installers, the platform layer and updates (`installer`, `platform`, `self`, `update`, `plugin`; host); the toolkit plugin ABI
+  (`paperboat/plugin.h`, simplicial#412): `plugin_wire`, its wire format (run core), and `paperboat::toolkit_plugin_module`,
+  a WebAssembly plugin's exports over its toolkit's registry, linked into `<name>.plugin.wasm` by
+  `paperboat_add_toolkit_plugin`. The
   built-in toolkits in `src/<package>/` (one folder per block, each with its `web/` instrument adapter); their home is
   here (the `simplicial-toolkit-base` repository is retired).
   Optional toolkits install into `engine/toolkit/<name>/` and are picked up at configure time.

@@ -21,6 +21,8 @@ set(PAPERBOAT_TOOLKIT_CORE_SOURCES
   src/solve_param.cpp
   src/model.cpp
   src/scene.cpp
+  # The toolkit plugin ABI's wire format (simplicial#412): a host's and a plugin module's, the same code.
+  src/plugin_wire.cpp
 )
 
 file(GLOB toolkit_manifests CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/src/*/toolkit.toml")
@@ -165,6 +167,14 @@ set_target_properties(paperboat_toolkit PROPERTIES EXPORT_NAME toolkit)
 target_link_libraries(paperboat_toolkit
   PUBLIC nlohmann_json::nlohmann_json paperboat::solvers  # variables.hpp takes the protocol's JSON
   PRIVATE $<BUILD_INTERFACE:tomlplusplus::tomlplusplus> $<BUILD_INTERFACE:paperboat_eigen> paperboat_warnings)
+
+# A toolkit plugin module's side of the plugin ABI (paperboat/plugin.h, simplicial#412): its exports over the registry
+# the toolkit's own PAPERBOAT_TOOLKIT_PLUGIN fills. paperboat_add_toolkit_plugin links it into <name>.plugin.wasm; the
+# tests link it natively. Static, and in no engine binary: it needs the one toolkit's register function.
+add_library(paperboat_toolkit_plugin_module STATIC src/plugin_module.cpp)
+add_library(paperboat::toolkit_plugin_module ALIAS paperboat_toolkit_plugin_module)
+set_target_properties(paperboat_toolkit_plugin_module PROPERTIES EXPORT_NAME toolkit_plugin_module)
+target_link_libraries(paperboat_toolkit_plugin_module PUBLIC paperboat::toolkit PRIVATE paperboat_warnings)
 
 # The toolkit's host side, native only: the toolkit and app installers, the platform layer (processes, users,
 # signals), where the engine itself lives, updates and the plugin loader (dlopen). Its headers stay in the

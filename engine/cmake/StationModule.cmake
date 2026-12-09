@@ -35,6 +35,28 @@ endif()
 set(PAPERBOAT_STATION_MODULE_BUILD "${_pb_build}" CACHE INTERNAL "station.wasm.json's build_image")
 set(PAPERBOAT_STATION_MODULE_ABOUT_SCRIPT "${CMAKE_CURRENT_LIST_DIR}/station_module_about.cmake" CACHE INTERNAL "")
 
+# paperboat_add_toolkit_plugin(<target> NAME <name> SOURCES <file>... [INCLUDE_DIRS <dir>...] [LIBRARIES <library>...])
+#
+# A toolkit's WebAssembly plugin (simplicial#412): its plugin.cpp (PAPERBOAT_TOOLKIT_PLUGIN(register_<name>), as for a
+# native plugin), its sources or LIBRARIES (its static WebAssembly library and its dependencies'), linked with the plugin
+# ABI's module side (paperboat::toolkit_plugin_module) as a WASI reactor, <name>.plugin.wasm, that exports the plugin ABI
+# (paperboat/plugin.h) and imports only WASI and paperboat_plugin. A WebAssembly build only.
+function(paperboat_add_toolkit_plugin target)
+  cmake_parse_arguments(PARSE_ARGV 1 arg "" "NAME" "SOURCES;INCLUDE_DIRS;LIBRARIES")
+  if(NOT arg_NAME OR NOT arg_SOURCES)
+    message(FATAL_ERROR "paperboat_add_toolkit_plugin(${target}): give NAME and SOURCES")
+  endif()
+  add_executable(${target} ${arg_SOURCES})
+  target_include_directories(${target} PRIVATE ${arg_INCLUDE_DIRS})
+  target_link_libraries(${target} PRIVATE paperboat::toolkit_plugin_module paperboat::wasm_options ${arg_LIBRARIES})
+  if(WASI_SDK_PREFIX)
+    target_compile_options(${target} PRIVATE "-ffile-prefix-map=${WASI_SDK_PREFIX}=/wasi-sdk")
+  endif()
+  # A reactor: the host calls _initialize, then the ABI. pb_plugin_abi pulls the ABI's object (and its exports) in.
+  target_link_options(${target} PRIVATE -mexec-model=reactor -Wl,--undefined=pb_plugin_abi -Wl,--strip-debug)
+  set_target_properties(${target} PROPERTIES OUTPUT_NAME "${arg_NAME}.plugin" SUFFIX .wasm)
+endfunction()
+
 function(paperboat_add_station_module target)
   cmake_parse_arguments(PARSE_ARGV 1 arg "" "STATION_DIR" "SOURCES;INCLUDE_DIRS;TOOLKITS;TOOLKIT_ABOUT")
   if(NOT arg_SOURCES OR NOT arg_STATION_DIR)

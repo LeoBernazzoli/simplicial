@@ -282,6 +282,40 @@ checks ``pb_abi()`` after.
 for field; a page's answers and its run's messages and records are those of the station's own page. A system fed a held table gives the bits of a flow with a Number, and ``y`` is ``pb_system_g`` at
 each step. It also covers the callback, every refusal, natively and under Wasmtime.
 
+The toolkit plugin ABI
+~~~~~~~~~~~~~~~~~~~~~~
+
+A toolkit's host plugin is becoming WebAssembly, so nothing native ships with a toolkit (`simplicial#412
+<https://github.com/paperboatlab/simplicial/issues/412>`_). ``<name>.plugin.wasm`` is a WASI reactor. It is built from
+the same ``plugin.cpp`` as a native plugin (``PAPERBOAT_TOOLKIT_PLUGIN(register_<name>)``), with the toolkit's code,
+against the WebAssembly SDK. It exports ``paperboat/plugin.h`` (``PB_PLUGIN_ABI 1``):
+
+- **The catalog.** ``pb_plugin_catalog`` returns the templates the toolkit registers, as JSON. Every field of their
+  ``BlockDef`` is there, plus ``extendable``, ``abstract``, the config, and whether the template makes a block or a
+  step and has a check (``plugin_wire::template_json``). A template read back shows and checks as the toolkit's
+  own.
+- **The instances.** ``pb_plugin_make`` makes a block or a step and returns a handle. Its result says which kind:
+  a block, a ``NumericBlock`` or a step. ``pb_plugin_call(handle, op, …)`` runs one of their calls (``PB_OP_*``).
+  These are the ``Values`` calls, a ``NumericBlock``'s span calls (its inputs and outputs as flat doubles, its ports
+  named once by ``PB_OP_SET_PORTS``) and a step's. ``pb_plugin_check`` runs an extendable template's check, and
+  ``pb_plugin_drop`` frees an instance.
+- **The wire.** What crosses is one buffer each way, in ``paperboat/toolkit/plugin_wire.hpp``'s format:
+  little-endian numbers, text and lists, and values tagged as a number, vector, table or text. A ``Handle`` never
+  crosses. A call's ``Context`` crosses as its ``t``, ``dt``, node, ``minor``, the keys down and a stop already asked
+  for. A block's logs, progress, metrics, monitor states and ``set_variable`` reach the host through the module's
+  ``paperboat_plugin`` imports.
+- **What ABI 1 doesn't carry.** It carries no station objects, models, analyses, connectors or handles. A toolkit
+  that registers one of those has no plugin module (its catalog says why) and keeps its native plugin.
+- **Building it.** ``paperboat_add_toolkit_plugin(<target> NAME <name> SOURCES … [LIBRARIES …])``
+  (``engine/cmake/StationModule.cmake``, in the SDK) links the toolkit with the ABI's module side
+  (``paperboat::toolkit_plugin_module``, ``toolkit/src/plugin_module.cpp``).
+- **Tests.** ``plugin_module_test.cpp`` drives the ABI over the test toolkit (``tests/plugins/abi.cpp``) as a host
+  would, natively and under Wasmtime, and compares the answers with the same toolkit's own instances. The
+  WebAssembly build also builds ``abitest.plugin.wasm`` and has Wasmtime call its ABI and its catalog.
+
+Simplicial's own loading of these plugins (Wasmtime in ``simplicial-engine`` and the scratchpad) is the next step
+of simplicial#412. Until then, toolkits load as native plugins.
+
 The station module
 ~~~~~~~~~~~~~~~~~~
 

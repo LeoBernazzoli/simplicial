@@ -34,7 +34,29 @@ target_compile_definitions(paperboat_core_tests PRIVATE PAPERBOAT_TEST_DATA="${C
 if(CMAKE_SYSTEM_NAME STREQUAL "WASI")  # Catch2's main(argc, argv) is __main_argc_argv there, in an archive nothing pulls
   target_link_options(paperboat_core_tests PRIVATE -Wl,--undefined=__main_argc_argv)
 endif()
+# The toolkit plugin ABI's module side (simplicial#412), with the test toolkit as its plugin; here and as WebAssembly.
+# The module side is compiled in with its imports as function pointers (PB_PLUGIN_TEST_HOST), so the test is their host.
+add_executable(paperboat_plugin_module_tests plugin_module_test.cpp plugins/abi.cpp ../toolkit/src/plugin_module.cpp)
+target_compile_definitions(paperboat_plugin_module_tests PRIVATE PB_PLUGIN_TEST_HOST=1)
+target_link_libraries(paperboat_plugin_module_tests PRIVATE paperboat::toolkit Catch2::Catch2WithMain paperboat_warnings)
+if(CMAKE_SYSTEM_NAME STREQUAL "WASI")
+  target_link_options(paperboat_plugin_module_tests PRIVATE -Wl,--undefined=__main_argc_argv)
+  # the test toolkit as a plugin module, abitest.plugin.wasm: Wasmtime instantiates it (its paperboat_plugin imports
+  # trap, unused here) and calls its ABI's version and its catalog, which answer 1 and PB_PLUGIN_OK
+  paperboat_add_toolkit_plugin(paperboat_abitest_plugin NAME abitest SOURCES plugins/abi.cpp)
+  list(GET CMAKE_CROSSCOMPILING_EMULATOR 0 _pb_wasmtime)
+  foreach(_call abi:1 catalog:0)
+    string(REPLACE ":" ";" _call "${_call}")
+    list(GET _call 0 _fn)
+    list(GET _call 1 _answer)
+    add_test(NAME abitest_plugin_wasm_${_fn}
+             COMMAND "${_pb_wasmtime}" run -W exceptions=y -W unknown-imports-trap=y --invoke pb_plugin_${_fn}
+                     $<TARGET_FILE:paperboat_abitest_plugin>)
+    set_tests_properties(abitest_plugin_wasm_${_fn} PROPERTIES PASS_REGULAR_EXPRESSION "(^|\n)${_answer}\n")  # after Wasmtime's --invoke warning
+  endforeach()
+endif()
 if(PAPERBOAT_CORE_ONLY)
+  add_test(NAME paperboat_plugin_module_tests COMMAND paperboat_plugin_module_tests --reporter compact)
   # One ctest for the whole binary: discovering the cases would run the emulator at build time. The compact
   # reporter names a failed case on one line, readable in CI's log at a glance.
   add_test(NAME paperboat_core_tests COMMAND paperboat_core_tests --reporter compact)
@@ -42,6 +64,7 @@ if(PAPERBOAT_CORE_ONLY)
 endif()
 include(Catch)
 catch_discover_tests(paperboat_core_tests)
+catch_discover_tests(paperboat_plugin_module_tests)
 endif()
 
 # An install tree carries no optional toolkit (pb#297): the release guard, runnable with ctest.
