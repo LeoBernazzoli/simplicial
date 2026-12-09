@@ -45,6 +45,15 @@ export function movedNote(file: string, made: StationRef, at: Place): Note | nul
   };
 }
 
+/** Whether a flow opened is unsaved from the start, its station reference to be written again: its station found
+ *  elsewhere than its path (E2, `movedNote`), or taken on a station that calls itself another name (`use`: Use it, Open
+ *  on this station, #263). On the very station it names, at its path, it is as it was saved, though `use` took it there
+ *  (a window opened on the file, Malachite's Open in Simplicial: Morph QA N2). */
+export function openedChanged(o: { use: boolean; made: StationRef; place: Place | null; engine: string }): boolean {
+  if (o.place && movedNote("", o.made, o.place)) return true;
+  return o.use && o.made.name !== (o.place?.name ?? o.engine);
+}
+
 /** E3 and E4: another version, or the same one changed (its sha256), and the changes that don't fit; null when all is well. */
 export function versionNote(
   file: string,

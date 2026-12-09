@@ -6,12 +6,14 @@ import {
   fromSearch,
   lookedList,
   movedNote,
+  openedChanged,
   otherWay,
   startOf,
   startedNote,
   toSearch,
   versionNote,
 } from "../src/stationLink.ts";
+import type { Place } from "../src/hubs.ts";
 
 const at = {
   where: "workspace" as const,
@@ -138,4 +140,38 @@ test("the window a switch started doesn't switch again when its station calls it
   assert.equal(second, "started");
   const word = startedNote("motor", "motor", "cpp-motor");
   assert.match(word.text[0], /calls itself cpp-motor, not motor/);
+});
+
+// QA of Morph mode N2: Malachite's Open in Simplicial opens a window on the .psf with no station of its own; it switches
+// to the station the flow points to (`use`), and the flow came up unsaved at once ("● tone · Simplicial"), so Back and
+// close asked to save a flow nobody edited. Taken on the station it names, at its path, the flow is as it was saved.
+test("a flow opened on the very station it names, at its path, isn't changed; another station or place makes it so", () => {
+  const at: Place = { name: "scratchpad", where: "path", path: "scratchpad.pst" };
+  const tone = { name: "scratchpad" };
+  assert.equal(
+    openedChanged({ use: true, made: tone, place: at, engine: "scratchpad" }),
+    false,
+    "a morph's Open in Simplicial",
+  );
+  assert.equal(openedChanged({ use: false, made: tone, place: at, engine: "scratchpad" }), false);
+  assert.equal(
+    openedChanged({ use: true, made: tone, place: { ...at, name: "cart-pole" }, engine: "cart-pole" }),
+    true,
+    "Use it: another station",
+  );
+  assert.equal(
+    openedChanged({ use: true, made: tone, place: null, engine: "cart-pole" }),
+    true,
+    "Open on this station (#263)",
+  );
+  assert.equal(
+    openedChanged({
+      use: false,
+      made: { name: "scratchpad", path: "old/scratchpad.pst" },
+      place: { ...at, where: "workspace" },
+      engine: "scratchpad",
+    }),
+    true,
+    "found elsewhere than its path (E2): unsaved until saved",
+  );
 });

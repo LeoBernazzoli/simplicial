@@ -221,6 +221,7 @@ import {
   fromSearch,
   lookedList,
   movedNote,
+  openedChanged,
   named,
   otherWay,
   startOf,
@@ -683,7 +684,7 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
       }
       setUntitled(false);
       const moved = place ? movedNote(stem(at.path), made, place) : null;
-      project.opened(!!moved || use);
+      project.opened(openedChanged({ use, made, place, engine: state.engine }));
       const v = place && versionNote(stem(at.path), made, place, misfits);
       if (moved || !v)
         notes.show(
