@@ -184,7 +184,7 @@ registry says so and lists none. Installing builds the
 toolkit against the engine; the Console shows what it prints. **Restart station** brings its blocks
 in.
 
-An installed Simplicial builds an optional toolkit as a native plugin, with the computer's CMake and a C++ compiler:
+Unless the toolkit comes with a WebAssembly plugin (below), an installed Simplicial builds it as a native plugin, with the computer's CMake and a C++ compiler:
 the scratchpad and Python and Julia stations load it, and so does a C++ station that runs natively (an FMU, or a
 toolkit Paperboat's build image doesn't carry). A C++ station that runs from its module gets the toolkit from
 Paperboat's build image and needs neither the plugin nor the tools. When CMake or a compiler is missing, the install
@@ -210,19 +210,29 @@ again:
      - ``winget install Kitware.CMake``, then Visual Studio Build Tools with *Desktop development with C++*
 
 Installed through a Paperboat package, a toolkit that failed this way waits: ``paperboat package doctor`` says so and
-``paperboat package doctor --fix`` installs it once the tools are there. A WebAssembly host plugin, which needs neither
-tool, is to replace the native one (#412). Simplicial 0.4.1 loads and installs such plugins, but no toolkit ships one
-yet.
+``paperboat package doctor --fix`` installs it once the tools are there.
 
 A toolkit that ships a WebAssembly plugin (``<name>.plugin.wasm``, `simplicial#412
-<https://github.com/paperboatlab/simplicial/issues/412>`_) needs neither tool. Its package's index entry pins the
-plugin, and Paperboat fetches it, checks its sha256 and passes it on. You can also give one yourself:
-``toolkit install <name> --path <dir> --plugin <file>``. The install checks that it loads and that its blocks are that toolkit's, keeps it as
-``lib/<name>.plugin.wasm`` and builds nothing. The scratchpad and Python and Julia stations then run the toolkit's
-blocks in WebAssembly, with the numbers a C++ station's module gives. ``toolkit list --json`` says which plugin each
-installed toolkit has: ``"plugin": "wasm"`` or ``"native"``. From the next release, in the scratchpad, such a toolkit's blocks read only the
-folder you have open, read-only. A file param is relative to that folder, and a file outside it is refused, with a
-message that names the folder. Open the folder that holds the file first.
+<https://github.com/paperboatlab/simplicial/issues/412>`_) needs neither tool: installing it builds nothing. The
+optimization toolkit does, from 0.2.3. Its package's index entry pins the plugin by sha256, and from Paperboat 0.6.0
+``paperboat package install optimization`` (or **Install** on the Launcher's Packages page) fetches it, checks it and
+passes it on. A ``paperboat`` older than 0.6.0 skips that entry with a warning and installs optimization 0.2.0, which
+is built as a native plugin as above. The Toolkits window and ``simplicial toolkit install <name>`` fetch no plugin and
+build the native one. You can also give a plugin yourself: ``toolkit install <name> --path <dir> --plugin <file>``.
+The install checks that it loads and that its blocks are that toolkit's, keeps it as ``lib/<name>.plugin.wasm`` and
+builds nothing. ``toolkit list --json`` says which plugin each installed toolkit has: ``"plugin": "wasm"`` or
+``"native"``. How the index entry gives the plugin is in Paperboat's technical manual, `The package manifest
+<https://paperboatlab.org/paperboat/dev/technical/packages.html#the-package-manifest>`_.
+
+The scratchpad and Python and Julia stations run such a toolkit's blocks in WebAssembly, on Wasmtime, with the numbers
+a C++ station's module gives. A C++ station gets the toolkit from its module, as before. optimization's ``nlp`` says
+there that it needs Ipopt, as it does in a module: Ipopt doesn't build for WebAssembly. ``qp`` and ``lp`` run.
+
+From the next Simplicial release, a WebAssembly toolkit's blocks in the scratchpad read only the folder you have
+open, read-only, and nothing else. A file param is relative to that folder, and a file outside it is refused, with a
+message that names the folder; it never falls back to the native plugin. Open the folder that holds the file first.
+With no folder open (the Start page), every file param is refused. In Simplicial 0.4.1 such a block opens no file in the
+scratchpad. A Python or Julia station gives the blocks its own folder read-only and ``output/`` read-write.
 
 Toolkits are also add-ons of Paperboat packages. Simplicial's ``addons.toml`` tells Paperboat that
 add-ons of kind ``toolkit`` are Simplicial's, so ``paperboat addon add toolkit <folder or git URL>``

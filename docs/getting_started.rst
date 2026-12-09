@@ -16,7 +16,9 @@ Simplicial runs on Linux x86_64: Ubuntu 24.04, Fedora 40 or newer (glibc 2.39 an
 
 Optional toolkits add blocks (``simplicial toolkit install control``). They install per user, in
 ``$PAPERBOAT_HOME/toolkits``, and a station loads them when it restarts. Building one needs CMake and a C++ compiler;
-the install says which is missing, and the command that installs it, before it changes anything (:doc:`user_manual`). Packing a C++ station
+the install says which is missing, and the command that installs it, before it changes anything (:doc:`user_manual`).
+A toolkit that ships a WebAssembly plugin needs neither: from Paperboat 0.6.0, ``paperboat package install
+optimization`` installs optimization 0.2.3 with its plugin and builds nothing (:doc:`user_manual`). Packing a C++ station
 (``paperboat pack``) builds its module in Paperboat's build image, which needs podman or docker but no CMake or
 compiler (:doc:`stations`).
 

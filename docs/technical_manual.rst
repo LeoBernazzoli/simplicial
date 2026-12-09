@@ -285,8 +285,9 @@ The toolkit plugin ABI
 ~~~~~~~~~~~~~~~~~~~~~~
 
 A toolkit's host plugin is becoming WebAssembly, so nothing native ships with a toolkit (`simplicial#412
-<https://github.com/paperboatlab/simplicial/issues/412>`_). Simplicial 0.4.1 loads, installs and checks such plugins;
-no toolkit ships as one yet. ``<name>.plugin.wasm`` is a WASI reactor. It is built from
+<https://github.com/paperboatlab/simplicial/issues/412>`_). Simplicial 0.4.1 loads, installs and checks such plugins.
+The optimization toolkit ships one from 0.2.3 (``optimization.plugin.wasm``); control, opencv and meshop keep their
+native plugins. ``<name>.plugin.wasm`` is a WASI reactor. It is built from
 the same ``plugin.cpp`` as a native plugin (``PAPERBOAT_TOOLKIT_PLUGIN(register_<name>)``), with the toolkit's code,
 against the WebAssembly SDK. It exports ``paperboat/plugin.h`` (``PB_PLUGIN_ABI 1``):
 
@@ -306,9 +307,22 @@ against the WebAssembly SDK. It exports ``paperboat/plugin.h`` (``PB_PLUGIN_ABI 
   ``paperboat_plugin`` imports.
 - **What ABI 1 doesn't carry.** It carries no station objects, models, analyses, connectors or handles. A toolkit
   that registers one of those has no plugin module (its catalog says why) and keeps its native plugin.
-- **Building it.** ``paperboat_add_toolkit_plugin(<target> NAME <name> SOURCES … [LIBRARIES …])``
+- **Building it.** ``paperboat_add_toolkit_plugin(<target> NAME <name> SOURCES … [INCLUDE_DIRS …] [LIBRARIES …])``
   (``engine/cmake/StationModule.cmake``, in the SDK) links the toolkit with the ABI's module side
-  (``paperboat::toolkit_plugin_module``, ``toolkit/src/plugin_module.cpp``).
+  (``paperboat::toolkit_plugin_module``, ``toolkit/src/plugin_module.cpp``) and the run core's WebAssembly flags, as
+  ``<name>.plugin.wasm``. ``SOURCES`` holds the toolkit's ``plugin.cpp``, and ``LIBRARIES`` its static WebAssembly
+  library and its dependencies'. A toolkit builds it in Paperboat's build image,
+  ``ghcr.io/paperboatlab/paperboat-runtime-wasm-build:0.4.0-dev-r4`` (pin it by digest), whose SDK is Simplicial
+  v0.4.0's: ``find_package(Paperboat CONFIG REQUIRED PATHS "${PAPERBOAT_SDK}" NO_DEFAULT_PATH)`` with the toolchain
+  ``$WASI_SDK_PREFIX/share/cmake/wasi-sdk-p1.cmake``. The image gives the same bytes on amd64 and arm64, and its CI
+  builds a test plugin on both and compares them. simplicial-toolkit-optimization's ``wasm/build.sh`` is a full example.
+- **Publishing it.** A release attaches ``<name>.plugin.wasm``, one file for every platform, and the toolkit's
+  add-on in its package's index entry pins it as ``plugin = { url, sha256 }`` (`paperboat#483
+  <https://github.com/paperboatlab/paperboat/pull/483>`_; the format is in Paperboat's technical manual, `The package
+  manifest <https://paperboatlab.org/paperboat/dev/technical/packages.html#the-package-manifest>`_). From Paperboat
+  0.6.0, ``package install`` fetches and checks it and passes it in ``PAPERBOAT_ADDON_PLUGIN`` (below). A
+  ``paperboat`` older than 0.6.0 skips an entry with ``plugin`` with a warning, so keep the previous release's entry
+  without it: those users install that one and build its native plugin.
 - **Tests.** ``plugin_module_test.cpp`` drives the ABI over the test toolkit (``tests/plugins/abi.cpp``) as a host
   would, natively and under Wasmtime, and compares the answers with the same toolkit's own instances. The
   WebAssembly build also builds ``abitest.plugin.wasm`` and has Wasmtime call its ABI and its catalog.
