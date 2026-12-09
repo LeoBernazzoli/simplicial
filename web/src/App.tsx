@@ -35,7 +35,6 @@ import {
   Toasts,
   WindowKeys,
   ExampleOffer,
-  EXAMPLES_TO_INSTALL,
   EXAMPLES_TO_INSTALL_LABEL,
   exampleCommands,
   exampleFromUrl,
@@ -45,7 +44,6 @@ import {
   offeredAddons,
   type OfferedAddon,
   formatNumber,
-  isEnabled,
   readStored,
   typeLine,
   typing,
@@ -112,6 +110,7 @@ import { runSpan, thinNote } from "./replay.ts";
 import { useNews } from "./news.ts";
 import { HELP, docsAt, f1Key, failed as failure, news, openDocs, toast } from "./docs.ts";
 import type { MessageId, Values } from "./messages.ts";
+import { addableBlocks, blockItems, searchItems } from "./searchItems.ts";
 import { StationPicker, useStations } from "./StationPicker.tsx";
 import { bindable, liveOf, renameRef, sourceLabel } from "./variableEdits.ts";
 import { Variables } from "./Variables.tsx";
@@ -1730,72 +1729,24 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
   }, []);
 
   // Ctrl K: the registry's commands, the catalog's blocks and the variables; quick add: the blocks alone, by toolkit
-  const blocks = useMemo(
-    () => state.blocks.filter((b) => !b.linked).sort((a, b) => (a.group ?? "").localeCompare(b.group ?? "")),
-    [state.blocks],
-  );
-  const blockItems: SearchItem[] = blocks.map((b) => ({
-    id: `b:${b.type}`,
-    label: b.label,
-    detail: `${b.kind} · ${b.group ?? b.type}`,
-    group: b.group ?? "Blocks",
-    scope: "Blocks",
-    icon: b.kind === "monitor" ? "a-board" : "a-flow",
-    run: () => {
-      if (search?.at) flow.current?.place(b, search.at);
-    },
-  }));
+  const blocks = useMemo(() => addableBlocks(state.blocks), [state.blocks]);
+  const blockList = blockItems(blocks, (b) => {
+    if (search?.at) flow.current?.place(b, search.at);
+  });
   // Ctrl K also lists the stations that answer: pick one to open the page on it.
   const stations = useStations(!!search && !search.at, 0, URL_).found;
-  const searchItems: SearchItem[] = search?.at
-    ? blockItems
-    : [
-        ...commands
-          .filter((c) => !c.quiet)
-          .sort((a, b) => Number(!isEnabled(a)) - Number(!isEnabled(b)))
-          .map(
-            (c): SearchItem => ({
-              // what can't run goes last
-              id: c.id,
-              label: c.label,
-              group: c.group === EXAMPLES_TO_INSTALL ? EXAMPLES_TO_INSTALL_LABEL : "Commands",
-              scope: "Commands",
-              icon: c.id.startsWith("view.") && PAGES.includes(c.id.slice(5) as Page) ? "go" : "command",
-              detail: c.id.startsWith("example:") ? c.meta : MENUS.find((m) => m.id === c.menu)?.label,
-              shortcut: c.shortcut,
-              disabled: !isEnabled(c),
-              why: c.why,
-              run: c.run,
-            }),
-          ),
-        ...blockItems.map((b) => ({ ...b, group: "Blocks" })),
-        ...stations.map(
-          (f): SearchItem => ({
-            id: `s:${f.url}`,
-            label: `Station: ${f.name}`,
-            group: "Stations",
-            scope: "Stations",
-            icon: "go",
-            detail: f.url === URL_ ? `${f.url} · open now` : f.url,
-            disabled: f.url === URL_,
-            why: "The page is on this station",
-            run: () => openStation(f.url),
-          }),
-        ),
-        ...state.variables.map(
-          (v): SearchItem => ({
-            id: `v:${v.name}`,
-            label: v.name,
-            group: "Variables",
-            scope: "Variables",
-            icon: "a-variables",
-            detail: [v.expr ? `ƒ ${v.expr}` : fmt(v.value ?? state.varValues[v.name] ?? ""), v.unit, v.group]
-              .filter(Boolean)
-              .join(" · "),
-            run: () => fit.toggle("r", false),
-          }),
-        ),
-      ];
+  const searchList: SearchItem[] = search?.at
+    ? blockList
+    : searchItems({
+        commands,
+        blocks: blockList,
+        stations,
+        url: URL_,
+        openStation,
+        variables: state.variables,
+        varValues: state.varValues,
+        showVariables: () => fit.toggle("r", false),
+      });
   // Ctrl K's line over the keys for an example of a package you don't have: what Enter does
   const exampleFooter = (sel: SearchItem | undefined) => {
     const e =
@@ -2556,7 +2507,7 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
         {search && (
           <HelpScope id={HELP.search}>
             <Search
-              items={searchItems}
+              items={searchList}
               footer={search.at ? undefined : exampleFooter}
               at={search.at}
               action={search.at ? "add here" : "run"}
