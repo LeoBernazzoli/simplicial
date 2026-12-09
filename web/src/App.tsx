@@ -562,8 +562,10 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
   const failed = (id: MessageId, err: unknown, params: Values = {}) => notes.show(failure(id, err, params));
   /** Before the open flow is replaced or closed: Save, Don't save, Cancel (the kit's Unsaved), when it has changes. */
   // (through a ref: a step after Save or Don't save runs in the closure of the render that asked)
+  // Only a flow that is open: on Start (Ctrl W closed it) the starter behind it is no one's work, even if it changed as
+  // it settled on a slow machine (#418)
   const dirty = useRef(false);
-  dirty.current = project.dirty;
+  dirty.current = project.dirty && (!!file || untitled);
   const guard = (then: () => void, closing?: string) => (dirty.current ? setUnsaved({ closing, then }) : then());
   // A note's key (E2's Save, E3's Review), wired here; Save through a ref: the note outlives the render that made it.
   const saveNow = useRef<() => void>(() => {});

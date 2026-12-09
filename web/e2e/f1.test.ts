@@ -60,7 +60,7 @@ test("F1: the docs' page of the focused panel or dialog, else the docs; Learn mo
   let page: Awaited<ReturnType<typeof connect>> | undefined;
   try {
     page = await connect(debug);
-    const { cmd, run, until, key, click } = page;
+    const { cmd, run, until, key } = page;
     // where the page sends a new window: written down, nothing opened
     await cmd("Page.addScriptToEvaluateOnNewDocument", {
       source: "window.open = (url) => { window.__opened = String(url); return null; };",
@@ -105,6 +105,9 @@ test("F1: the docs' page of the focused panel or dialog, else the docs; Learn mo
       assert.ok(await run<boolean>(`!!${inside(id)}`), `${id} has something to focus`);
       assert.equal(await f1(inside(id)), `${DOCS}help/${id}.html`);
     }
+    // closed under a CI runner's speed (simplicial#418): the starter the close loads behind Start settles slowly, and
+    // a change after it settled once must not make Start's switch of folder ask about a flow nobody sees
+    await cmd("Emulation.setCPUThrottlingRate", { rate: 6 });
     await key("w", "KeyW", 87, 2);
     await until("Start", inside("simplicial.page.start"));
     assert.equal(await f1("null"), DOCS, "nothing focused: the docs");
@@ -127,11 +130,15 @@ test("F1: the docs' page of the focused panel or dialog, else the docs; Learn mo
     );
     await cmd("Input.insertText", { text: path.join(tmp, "no such folder") });
     await key("Enter", "Enter", 13);
-    // the window's untitled flow, changed (a station's start can change it), is asked about first: Don't save
-    const toastShown = `[...document.querySelectorAll(".toast")].some((t) => t.textContent.includes("Can't change the workspace"))`;
-    const dontSave = `[...document.querySelectorAll("button")].some((b) => b.textContent.trim() === "Don't save")`;
-    await until("the refusal's toast, or Save changes", `${toastShown} || ${dontSave}`);
-    if (await run<boolean>(dontSave)) await click("button", "Don't save");
+    // nothing is open on Start: no question about an untitled flow first (simplicial#418), the folder's refusal at once
+    const asked = `[...document.querySelectorAll("button")].some((b) => b.textContent.trim() === "Don't save")`;
+    await until(
+      "the refusal's toast",
+      `${asked} || [...document.querySelectorAll(".toast")].some((t) => t.textContent.includes("Can't change the workspace"))`,
+      40000,
+    );
+    assert.equal(await run<boolean>(asked), false, "Start asks nothing about a flow it doesn't show");
+    await cmd("Emulation.setCPUThrottlingRate", { rate: 1 });
     await until(
       "the refusal's toast",
       `[...document.querySelectorAll(".toast")].some((t) => t.textContent.includes("Can't change the workspace"))`,
