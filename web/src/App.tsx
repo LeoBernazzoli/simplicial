@@ -93,7 +93,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties }
 import { Board } from "./board/Board.tsx";
 import { useBoardLayout } from "./board/boardLayout.ts";
 import { readoutsOf, useBoardWiring } from "./board/boardWiring.ts";
-import { sceneOf, useEngine } from "./engine.ts";
+import { useEngine } from "./engine.ts";
 import { runSpan, thinNote } from "./replay.ts";
 import { useNews } from "./news.ts";
 import { HELP, docsAt, failed as failure, news, openDocs, toast } from "./docs.ts";
@@ -102,7 +102,7 @@ import { addableBlocks, blockItems, searchItems } from "./searchItems.ts";
 import { StationPicker, useStations } from "./StationPicker.tsx";
 import { bindable, liveOf, renameRef } from "./variableEdits.ts";
 import { Variables } from "./Variables.tsx";
-import { StationPage } from "./station/StationPage.tsx";
+import { StationPanel, useStationView } from "./station/StationPanel.tsx";
 import { openStation, remember } from "./stations.ts";
 import { useCanvasSync } from "./flow/canvasSync.ts";
 import { OnBlocks, RunStates, Vars } from "./flow/flowContexts.ts";
@@ -261,8 +261,7 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
     if (library) void listSubsystems().then((s) => setShelf(subsystemCards(s)));
   }, [library]);
   const [maskOf, setMaskOf] = useState<string | null>(null); // the group whose parameters (mask) are shown
-  const [sview, setSview] = useState<"3d" | "graph">("3d");
-  const [floor, setFloor] = useState<boolean | null>(null); // the user's grid choice wins over the station's view.grid
+  const stationView = useStationView(state); // 3D or Graph, and the floor grid
   const [tab, setTab] = useState("");
   const [runSettings, setRunSettings] = useState<RunSettings>({});
   const [booted, setBooted] = useState(WITHOUT); // the splash has handed over (at once without a station)
@@ -1008,9 +1007,6 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
   useEffect(() => {
     document.title = projectName ? `${project.dirty ? "● " : ""}${projectName} · Simplicial` : "Simplicial";
   }, [projectName, project.dirty]);
-  useEffect(() => {
-    if (state.stationView.view === "graph") setSview("graph");
-  }, [state.stationView.view]);
 
   const station = state.stationView.visible !== false;
   const shownPage: Page = !station && page === "station" ? "flow" : page;
@@ -1396,8 +1392,6 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
   const drawer = (p: Pane, on: boolean) => (on ? fit.panel(p) : {}); // a pane that is a side panel in this mode
   const inert = (p: Page) => mode === "navigator" && p !== shownPage;
   const blockCount = nodes.filter((n) => isBlock(n) && !isPortType(n.data.def.type)).length;
-  const objects = state.station?.objects.length ?? Object.keys(state.entities).length;
-  const gridOn = floor ?? (state.view.mode !== "3d" || state.view.grid !== false);
 
   return (
     <DocsScope docs={docsAt()}>
@@ -1614,66 +1608,21 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
                 )}
                 <div className="pcol" hidden={showStart} style={{ "--i": pages.indexOf(shownPage) } as CSSProperties}>
                   {station && (
-                    <div className="pg pg-station" inert={inert("station")}>
-                      <Panel
-                        help={HELP.station}
-                        name="Station"
-                        side="left"
-                        width={380}
-                        icon="a-station"
-                        focus={shownPage === "station"}
-                        count={objects}
-                        {...drawer("st", mode === "lookout")}
-                        head={
-                          <small className="sum">{`${state.engine} · ${objects} ${objects === 1 ? "object" : "objects"}`}</small>
-                        }
-                        tools={
-                          <>
-                            {sview === "3d" && (
-                              <Key
-                                size="sm"
-                                kind="quiet"
-                                aria-pressed={gridOn}
-                                title="The floor grid"
-                                onClick={() => setFloor(!gridOn)}
-                              >
-                                Grid
-                              </Key>
-                            )}
-                            <Segmented
-                              size="sm"
-                              label="Station view"
-                              value={sview}
-                              onChange={setSview}
-                              options={[
-                                { value: "3d", label: "3D" },
-                                { value: "graph", label: "Graph" },
-                              ]}
-                            />
-                          </>
-                        }
-                      >
-                        <Vars.Provider value={vars}>
-                          <StationPage
-                            station={state.station}
-                            defs={state.objects}
-                            scene={sceneOf(state)}
-                            view={state.view}
-                            grid={gridOn}
-                            mode={sview}
-                            locked={running || example}
-                            onChange={(station) => send({ type: "station.set", station })}
-                            onBlock={(id) => {
-                              go("flow");
-                              pick(id);
-                            }}
-                            starter={state.starter.station}
-                            changed={changes.overrides.objects}
-                            name={state.engine}
-                          />
-                        </Vars.Provider>
-                      </Panel>
-                    </div>
+                    <StationPanel
+                      state={state}
+                      send={send}
+                      view={stationView}
+                      inert={inert("station")}
+                      focus={shownPage === "station"}
+                      drawer={drawer("st", mode === "lookout")}
+                      locked={running || example}
+                      changed={changes.overrides.objects}
+                      onBlock={(id) => {
+                        go("flow");
+                        pick(id);
+                      }}
+                      vars={vars}
+                    />
                   )}
                   <div className="pg pg-flow" inert={inert("flow")}>
                     <Panel
