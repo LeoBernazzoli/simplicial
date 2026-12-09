@@ -635,16 +635,19 @@ namespace {
 // A failure is "paperboat: <why>" on stderr, or {"error": <why>} on stdout with --json. Each call is logged; with `mode`
 // "no-podman" it refuses as paperboat does with neither podman nor docker. `module toolkits` (paperboat#392) says the
 // station links none, and isn't logged; nor is `about --json`, which gives the CLI as 0.5.0 and its daemon as `daemon`
-// (none running when empty).
-fs::path fake_paperboat(const fs::path& dir, const std::string& mode, int abi = 2, const std::string& daemon = "") {
+// (none running when empty). `digest`: the build image's digest, as a Paperboat that says it does (`module toolkits`'
+// build_digest, and station.wasm.json's from `module build`; QA B2); none when empty, as Paperboat 0.5.0.
+fs::path fake_paperboat(const fs::path& dir, const std::string& mode, int abi = 2, const std::string& daemon = "",
+                        const std::string& digest = "") {
   fs::create_directories(dir);
   const fs::path bin = dir / "paperboat";
   std::ofstream(bin) << "#!/usr/bin/env python3\n"
                         "import hashlib, json, pathlib, sys\n"
                         "sys.path.insert(0, " << nlohmann::json((tk::find_repo_root() / "scripts").string()).dump() << ")\n"
                         "import package_station as p\n"
+                        "digest = " << nlohmann::json(digest).dump() << "\n"
                         "if sys.argv[1:3] == ['module', 'toolkits']:  # what a module links (paperboat#392): no toolkit here\n"
-                        "    print(json.dumps({'toolkits': []})); sys.exit(0)\n"
+                        "    print(json.dumps({'toolkits': [], **({'build_digest': digest} if digest else {})})); sys.exit(0)\n"
                         "if sys.argv[1:3] == ['example', 'list']:  # where examples are: none here\n"
                         "    print('[]'); sys.exit(0)\n"
                         "if sys.argv[1:3] == ['about', '--json']:\n"
@@ -665,7 +668,7 @@ fs::path fake_paperboat(const fs::path& dir, const std::string& mode, int abi = 
                         "m = b'\\0asm\\1\\0\\0\\0' + p.module_sources(d).encode()\n"
                         "(out / 'station.wasm').write_bytes(m)\n"
                         "(out / 'station.wasm.json').write_text(json.dumps({'abi': " << abi << ", 'build_image': 'paperboat-runtime-wasm-build:0.2.0-r1', "
-                        "'sources': p.module_sources(d), 'sha256': hashlib.sha256(m).hexdigest()}))\n"
+                        "'sources': p.module_sources(d), 'sha256': hashlib.sha256(m).hexdigest(), **({'build_digest': digest} if digest else {})}))\n"
                         "print(json.dumps({'module': str(out / 'station.wasm')}) if as_json else str(out / 'station.wasm'))\n";
   fs::permissions(bin, fs::perms::owner_all);
   return bin;
@@ -692,6 +695,82 @@ std::vector<std::string> lines_of(const fs::path& f) {
   return out;
 }
 }  // namespace
+
+// QA of Simplicial's next minor, B2: modules built in the r2 build image were taken as current after an upgrade to a
+// Paperboat with r3 (same sources, bytes and ABI), so they were never built again and r3's toolkit web parts never placed.
+// The build image's digest is part of what makes a module current: one built in another image, or in one that didn't
+// say (built before), is built again, a .pst's too. A Paperboat that names no digest (0.5.0) decides as before.
+TEST_CASE("a module built in another build image is built again, a .pst's too (QA B2)") {
+  const fs::path root = fs::temp_directory_path() / ("pb_module_image_" + std::to_string(::getpid()));
+  std::error_code ec;
+  fs::remove_all(root, ec);
+  const fs::path src = root / "dc-motor", pkg = root / "dc-motor.pst";
+  fs::create_directories(src / "domain");
+  std::ofstream(src / "station.toml") << "[station]\nformat = 0\nname = \"dc-motor\"\nversion = \"0.1.0\"\n"
+                                         "language = \"cpp\"\nrun = \"build/dc-motor\"\ndescriptor = \"descriptor.toml\"\n";
+  std::ofstream(src / "descriptor.toml") << "domain = \"motor\"\n";
+  std::ofstream(src / "main.cpp") << "int main() {}\n";
+  std::ofstream(src / "domain" / "motor.cpp") << "// motor\n";
+  const std::string r2 = "sha256:" + std::string(64, '2'), r3 = "sha256:" + std::string(64, '3');
+  const fs::path old = fake_paperboat(root / "r2", "build", 2, "", r2), now = fake_paperboat(root / "r3", "build", 2, "", r3),
+                 before = fake_paperboat(root / "050", "build"), refuses = fake_paperboat(root / "r3-no-podman", "no-podman", 2, "", r3);
+  const auto calls = [&](const char* who) { return lines_of(root / who / "calls.txt").size(); };
+  const auto packed_module = [&] {
+    return nlohmann::json::parse(packer_python("z = zipfile.ZipFile(sys.argv[1]); print(json.dumps(json.loads(z.read('PACKAGE.json')).get('module')))",
+                                               {pkg.string()}));
+  };
+  // package_station.py module (the start's) of `dir`, with PAPERBOAT_BIN = `bin`
+  const auto start_module = [&](const fs::path& bin, const fs::path& dir) {
+    const auto r = core::ProcessRunner::run_sync(
+        {"python3", "-c", "import json, sys, pathlib, package_station as p\nprint(json.dumps(p.cmd_module(pathlib.Path(sys.argv[1]), True)))",
+         dir.string()},
+        {}, {{"PYTHONPATH", (tk::find_repo_root() / "scripts").string()}, {"PAPERBOAT_BIN", bin.string()}});
+    INFO(r.stderr_text);
+    return nlohmann::json::parse(r.stdout_text);
+  };
+
+  // built in r2, and current there
+  REQUIRE(pack_with(old, src, pkg)["ok"] == true);
+  REQUIRE(pack_with(old, src, pkg)["ok"] == true);
+  CHECK(calls("r2") == 1);
+  CHECK(packed_module()["build_digest"] == r2);  // the .pst says which image built its module
+  // Paperboat 0.5.0 names no image: as before, the module is current
+  REQUIRE(pack_with(before, src, pkg)["ok"] == true);
+  CHECK(calls("050") == 0);
+  // an upgrade to r3: the same sources, bytes and ABI, but another image: built again
+  auto r = pack_with(now, src, pkg);
+  INFO(r.dump());
+  REQUIRE(r["ok"] == true);
+  CHECK(calls("r3") == 1);
+  CHECK(packed_module()["build_digest"] == r3);
+  REQUIRE(pack_with(now, src, pkg)["ok"] == true);
+  CHECK(calls("r3") == 1);  // and current from then on
+  // a module that says no image (built before Paperboat said it): built again too
+  fs::remove_all(src / "build-wasm", ec);
+  REQUIRE(pack_with(before, src, pkg)["ok"] == true);
+  CHECK(start_module(now, src)["built"] == true);
+  CHECK(calls("r3") == 2);
+
+  // a .pst carrying an r2 module, unpacked and started on r3: built again, so r3 places its toolkits' web parts
+  fs::remove_all(src / "build-wasm", ec);
+  REQUIRE(pack_with(old, src, pkg)["ok"] == true);
+  const fs::path unpacked = root / "unpacked";
+  REQUIRE(nlohmann::json::parse(packer_python("print(json.dumps(p.cmd_unpack(pathlib.Path(sys.argv[1]), pathlib.Path(sys.argv[2]), True)))",
+                                              {pkg.string(), unpacked.string()}))["ok"] == true);
+  // nothing to build it with: the module it carries still runs, as it did before the upgrade
+  const auto kept = start_module(refuses, unpacked);
+  INFO(kept.dump());
+  CHECK(kept["ok"] == true);
+  CHECK(kept["built"] == false);
+  CHECK(calls("r3-no-podman") == 1);
+  const auto built = start_module(now, unpacked);
+  INFO(built.dump());
+  CHECK(built["ok"] == true);
+  CHECK(built["built"] == true);
+  CHECK(calls("r3") == 3);
+  CHECK(start_module(now, unpacked)["built"] == false);  // current now
+  fs::remove_all(root, ec);
+}
 
 TEST_CASE("pack builds a C++ station's missing or stale module through paperboat module build (paperboat#300)") {
   const fs::path root = fs::temp_directory_path() / "pb_pack_builds_module";

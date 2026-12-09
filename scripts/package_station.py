@@ -182,27 +182,30 @@ def valid_toolkits(value) -> bool:
         for t in value)
 
 
-def module_toolkits(station_dir: Path, built: dict) -> list[dict] | str:
-    """The toolkits a module of this station links now (paperboat#392), each {"name", "version", "sources"}: what
+def module_toolkits(station_dir: Path, built: dict) -> tuple[list[dict], str] | str:
+    """The toolkits a module of this station links now (paperboat#392), each {"name", "version", "sources"}, and the
+    digest of the build image that builds it now ("" when Paperboat doesn't say: 0.5.0): what
     `paperboat module toolkits <station> --json` says, the build image's copy of each or an installed one, so a newer
     image or installing or updating a toolkit makes the module stale. A Paperboat without that command (or none here):
     those the module says it was built with (`built`, its station.wasm.json), so only the station's own files count.
     An error (paperboat's) as text."""
     fallback = built.get("toolkits", [])
+    fallback = (fallback if valid_toolkits(fallback) else [], "")
     try:
         proc = subprocess.run([paperboat_cli(), "module", "toolkits", str(station_dir), "--json"], capture_output=True,
                               text=True, errors="replace", timeout=60)
     except (OSError, subprocess.TimeoutExpired):
-        return fallback if valid_toolkits(fallback) else []
+        return fallback
     try:
         said = json.loads(proc.stdout)
     except ValueError:
         said = None
     if isinstance(said, dict) and proc.returncode == 0 and valid_toolkits(said.get("toolkits")):
-        return said["toolkits"]
+        digest = said.get("build_digest")
+        return said["toolkits"], digest if isinstance(digest, str) else ""
     error = said.get("error") if isinstance(said, dict) else None
     if not isinstance(error, str) or error.startswith("no command"):
-        return fallback if valid_toolkits(fallback) else []
+        return fallback
     return error
 
 
@@ -233,23 +236,27 @@ def cmd_toolkits(station_dir: Path) -> dict:
     return {"ok": False, "error": error}
 
 
-def find_module(station_dir: Path, min_abi: int | None = None, out: Path | None = None) -> tuple[Path, dict] | str | None:
+def find_module(station_dir: Path, min_abi: int | None = None, out: Path | None = None,
+                any_image: bool = False) -> tuple[Path, dict] | str | None:
     """The station's module and its PACKAGE.json entry (without sha256), an error, or None when it has none. The first
     good one of `out` (where a read-only station's module is built: its folder in the cache) and MODULE_PLACES: a stale
     one at the root (from an unpacked .pst) never hides the one a build just wrote to build-wasm/; with none good, the
     first one's error."""
     error = None
     for rel in ([out / MODULE] if out else []) + list(MODULE_PLACES):  # station_dir / an absolute path is that path
-        found = check_module(station_dir, rel, min_abi)
+        found = check_module(station_dir, rel, min_abi, any_image)
         if isinstance(found, tuple):
             return found
         error = error or found
     return error
 
 
-def check_module(station_dir: Path, rel: str, min_abi: int | None = None) -> tuple[Path, dict] | str | None:
+def check_module(station_dir: Path, rel: str, min_abi: int | None = None,
+                 any_image: bool = False) -> tuple[Path, dict] | str | None:
     """The module at `rel` and its PACKAGE.json entry, why it isn't packed as it is, or None when there is none. `min_abi`:
-    the oldest ABI taken, SYSTEM_ABI (pack's) unless given."""
+    the oldest ABI taken, SYSTEM_ABI (pack's) unless given. A module built in another build image than the one Paperboat
+    builds with now (its digest), or in one that didn't say, is stale too: built before an upgrade, it misses what the
+    new image brings, such as its toolkits' web parts (QA B2). `any_image`: whatever image built it."""
     if min_abi is None:
         min_abi = SYSTEM_ABI  # read now, not when this was defined: a test may set it
     wasm = station_dir / rel
@@ -266,9 +273,10 @@ def check_module(station_dir: Path, rel: str, min_abi: int | None = None) -> tup
     rebuild = f"rebuild it with: paperboat module build {station_dir}"
     if not isinstance(sources, str):
         return f"{about.name} doesn't say which sources {rel} was built from: {rebuild}"
-    toolkits = module_toolkits(station_dir, built)
-    if isinstance(toolkits, str):
-        return f"can't tell which toolkits {rel} should link: {toolkits}"
+    plan = module_toolkits(station_dir, built)
+    if isinstance(plan, str):
+        return f"can't tell which toolkits {rel} should link: {plan}"
+    toolkits, digest = plan
     if sources != module_sources(station_dir, toolkits):
         was = built.get("toolkits", [])
         if valid_toolkits(was) and sources == module_sources(station_dir, was):
@@ -285,7 +293,11 @@ def check_module(station_dir: Path, rel: str, min_abi: int | None = None) -> tup
         return f"{rel} has changed since it was built (its sha256 isn't the one {about.name} gives): {rebuild}"
     if abi < min_abi:
         return f"{rel} was built for ABI {abi}, older than this engine's {min_abi}: {rebuild}"
-    return wasm, {"path": MODULE, "abi": abi, "build_image": image, "sources": sources}
+    built_digest = built.get("build_digest")
+    if digest and built_digest != digest and not any_image:
+        return (f"{rel} was built in another build image ({image}) than this Paperboat's ({digest}): {rebuild}")
+    return wasm, {"path": MODULE, "abi": abi, "build_image": image, "sources": sources,
+                  **({"build_digest": built_digest} if isinstance(built_digest, str) and built_digest else {})}
 
 
 def paperboat_cli() -> str:
@@ -371,9 +383,10 @@ def paperboat_versions() -> tuple[str, str]:
 
 def cmd_module(station_dir: Path, build: bool, out: Path | None = None) -> dict:
     """The module a C++ station starts from in Paperboat's station host (paperboat#301): {"ok", "module" (its path),
-    "built" (built now)}, or {"ok": false, "error"}. A current one (its sources, its bytes, ABI 2 or later) is taken as
+    "built" (built now)}, or {"ok": false, "error"}. A current one (its sources, its bytes, ABI 2 or later, its build image) is taken as
     it is, so a station whose module is current starts with no podman or docker. A missing or stale one is built once
-    with `paperboat module build` when `build`, which needs podman or docker and says so without them. `out`: where it
+    with `paperboat module build` when `build`, which needs podman or docker and says so without them; one stale only
+    by the image that built it (an upgrade's, QA B2) still runs, as it did, when it can't be built. `out`: where it
     is built and kept instead of build-wasm/, for a station whose folder is read-only (an example a package installed,
     paperboat's QA of P8, B2); the start gives its folder in the cache."""
     if module_sources(station_dir) is None:
@@ -385,6 +398,11 @@ def cmd_module(station_dir: Path, build: bool, out: Path | None = None) -> dict:
         return {"ok": False, "error": module or f"{station_dir} has no module (build it with: paperboat module build {station_dir})"}
     error = build_module(station_dir, "start", out)
     if error:
+        # one stale only by the image that built it (an upgrade's) still runs as before, with nothing to build it with
+        kept = find_module(station_dir, HOST_ABI, out, any_image=True)
+        if isinstance(kept, tuple):
+            sys.stderr.write(f"runs the module it has, built in an older build image: {error}\n")
+            return {"ok": True, "module": str(kept[0]), "abi": kept[1]["abi"], "built": False}
         return {"ok": False, "error": error}
     module = built_too_old(station_dir, find_module(station_dir, HOST_ABI, out), HOST_ABI, out)
     if not isinstance(module, tuple):
@@ -436,9 +454,11 @@ def cmd_pack(station_dir: Path, out_path: Path, bundle: bool = False, native: st
     # an older ABI) is built now, in the build image; one that still isn't right is never packed
     if not native and language == "cpp" and module_sources(station_dir) is not None and not isinstance(module, tuple):
         error = build_module(station_dir)
-        if error:
+        kept = find_module(station_dir, any_image=True) if error else None
+        if error and not isinstance(kept, tuple):
             return {"ok": False, "error": error}
-        module = built_too_old(station_dir, find_module(station_dir), SYSTEM_ABI)
+        # one stale only by the image that built it is packed as it is when it can't be built (QA B2)
+        module = kept if isinstance(kept, tuple) else built_too_old(station_dir, find_module(station_dir), SYSTEM_ABI)
         if module is None:
             module = "paperboat module build wrote no build-wasm/station.wasm"
     if isinstance(module, str):
@@ -629,7 +649,7 @@ def write_module_about(station_dir: Path, module) -> None:
     module's bytes with the sha256 written here."""
     if not isinstance(module, dict) or module.get("path") != MODULE:
         return
-    about = {k: module[k] for k in ("abi", "build_image", "sources", "sha256") if k in module}
+    about = {k: module[k] for k in ("abi", "build_image", "build_digest", "sources", "sha256") if k in module}
     (station_dir / (MODULE + ".json")).write_text(json.dumps(about), encoding="utf-8")
 
 

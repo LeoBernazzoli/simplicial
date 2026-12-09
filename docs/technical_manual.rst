@@ -445,8 +445,8 @@ there next time, so the example opens and runs where it is installed. ``PACKAGE.
 
 .. code-block:: json
 
-   "module": { "path": "station.wasm", "sha256": "…", "abi": 2, "build_image": "paperboat-runtime-wasm-build:0.4.0-dev-r1",
-               "sources": "…" }
+   "module": { "path": "station.wasm", "sha256": "…", "abi": 2, "build_image": "paperboat-runtime-wasm-build:0.4.0-dev-r3",
+               "build_digest": "sha256:…", "sources": "…" }
 
 - **Never a stale module.** ``sources`` is the sha256 of one line ``<path> <sha256 of the file>`` per file of
   ``main.cpp`` and everything under ``domain/``, sorted by path, then one line ``toolkit/<name> <version>
@@ -492,6 +492,12 @@ there next time, so the example opens and runs where it is installed. ``PACKAGE.
 - ``format`` stays 0, so older readers ignore the key. A station without a module packs as before, with no key.
 - ``build_image`` names the build image and its version (``paperboat-runtime-wasm-build:<version>-r<n>``); a
   module built with ``scripts/build_station_module.sh`` on the host names wasi-sdk and the engine's version.
+- ``build_digest`` is the digest of the build image that built the module (``sha256:…``), as ``paperboat module
+  build`` writes it in ``station.wasm.json``. **Never a module from another build image** (QA B2): when ``paperboat
+  module toolkits <station> --json`` names the image it builds with now (``build_digest``), a module built in another,
+  or in one that didn't say (a module built before), is stale and built again, a ``.pst``'s too, so an upgrade's new
+  image (its SDK, its toolkits' web parts) reaches every module. When it can't be built (no podman or docker), one
+  stale only by its image still runs and packs as it is. A Paperboat that names no digest (0.5.0) decides as before.
 - ``unpack`` verifies by default (``--no-verify`` skips it). It refuses a package whose module is missing or isn't the bytes its ``sha256`` names, whatever
   the files list says. ``info`` shows the module.
 - From 0.3.0, a ``.pst`` received without a module, or with an older ABI, is built again in the build image when
