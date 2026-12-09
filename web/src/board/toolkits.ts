@@ -7,9 +7,13 @@
 // those files, links their CSS and calls their register(host) after the built-in ones, so an installed toolkit's kind
 // replaces a built-in one of the same name. Their bundles keep React and the kit external: the page's import map
 // gives them its own copies (scripts/build.ts). main.tsx waits for `installedParts` before the first draw.
-import { loadWebParts, type WebPartLoad } from "@paperboatlab/ui/webparts";
+// They are loaded again (`reloadParts`) when a station says hello or the toolkits change: a module built after the page
+// loaded places its toolkits' parts then (QA B1), and the Board draws with them (`usePartsVersion`).
+import { useSyncExternalStore } from "react";
+import type { WebPartLoad } from "@paperboatlab/ui/webparts";
 import parts from "toolkit-web";
 import { toolkitWebHost } from "./host.ts";
+import { webPartsLoader } from "./webParts.ts";
 
 for (const [path, part] of parts) {
   if (typeof part.register === "function") part.register(toolkitWebHost);
@@ -17,10 +21,16 @@ for (const [path, part] of parts) {
 }
 
 /** The installed toolkits' parts, loaded; one that failed says why in the console (its kinds draw as the fallback). */
-export const installedParts: Promise<WebPartLoad[]> =
+const installed = webPartsLoader({ list: "/__paperboat/toolkits", host: toolkitWebHost });
+const loadParts = (): Promise<WebPartLoad[]> =>
   typeof location === "undefined"
     ? Promise.resolve([])
-    : loadWebParts({ list: "/__paperboat/toolkits", host: toolkitWebHost }).then((loads) => {
+    : installed.load().then((loads) => {
         for (const l of loads) if (l.error) console.warn(`toolkit ${l.error}`);
         return loads;
       });
+export const installedParts: Promise<WebPartLoad[]> = loadParts();
+/** The parts placed since the page loaded (a station's module built, a toolkit installed), loaded now. */
+export const reloadParts = () => void loadParts();
+/** Goes up with each part loaded: what draws faces reads it, so it draws again with them. */
+export const usePartsVersion = () => useSyncExternalStore(installed.subscribe, installed.version, installed.version);

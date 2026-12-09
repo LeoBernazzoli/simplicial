@@ -6,19 +6,23 @@
 import { newerRelease, PackagePanel, PackageWindow } from "@paperboatlab/ui/packages";
 import { useEffect, useState } from "react";
 import type { ClientMsg, ToolkitStatus } from "./protocol.ts";
+import { registryFacts, toolkitsEngine } from "./toolkitFacts.ts";
 
 export function Toolkits({
   toolkits,
   connected,
   version,
   station,
+  asked: face,
   send,
   onClose,
 }: {
   toolkits: ToolkitStatus[];
   connected: boolean;
-  /** The engine serving the station (hello.version). */
+  /** The engine serving the station (hello.version): a module's is the build image's SDK, so this Simplicial's is shown. */
   version?: string;
+  /** The toolkit whose face the Board's Install… was pressed for (QA B1). */
+  asked?: string;
   /** The station's name (hello.engine). */
   station?: string;
   send: (m: ClientMsg) => void;
@@ -35,19 +39,20 @@ export function Toolkits({
   useEffect(() => {
     if (connected && items.some((t) => !t.versions?.length)) send({ type: "toolkit.versions", name: items[0].name });
   }, [connected]); // eslint-disable-line react-hooks/exhaustive-deps -- once
+  const engine = toolkitsEngine(__VERSION__, version);
   const install = (name: string, v?: string) => {
     setAsked((a) => ({ ...a, [name]: "installing" }));
     send({ type: "toolkit.install", name, ...(v ? { version: v } : {}) });
   };
   return (
-    <PackageWindow title="Toolkits" tags={[version && `engine ${version}`, station]} onClose={onClose}>
+    <PackageWindow title="Toolkits" tags={[engine && `engine ${engine}`, station]} onClose={onClose}>
       <PackagePanel
         noun="toolkit"
         busy={working ? `${busyOf(working)} ${working.name}` : ""}
         error={connected ? undefined : "Not connected to a station: toolkits install into the engine that serves one."}
         runtime={{
           title: "Simplicial engine",
-          tag: version,
+          tag: engine,
           hint: "Toolkits build against this engine and install beside it; Simplicial updates with paperboat app update simplicial.",
         }}
         environment={{
@@ -96,7 +101,7 @@ export function Toolkits({
             description: t.description,
             repo: t.repo,
             versions: [...(t.versions ?? []), "dev"],
-            facts: t.required && !t.installed ? ["missing: this station needs it"] : undefined,
+            facts: registryFacts(t, face),
           })),
           add: (name, v) => connected && install(name, v),
         }}

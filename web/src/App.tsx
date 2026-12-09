@@ -378,6 +378,7 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
   // the run notch: Run › Run controls opens or closes it as its own Ctrl . does (hover, focus and its key open it too)
   const player = useRef<NotchHandle>(null);
   const [toolkits, setToolkits] = useState(false); // Run › Toolkits…
+  const [faceAsked, setFaceAsked] = useState<string | undefined>(); // the toolkit the Board's Install… asked about (QA B1)
   const [picker, setPicker] = useState(false); // Choose a station, from File; over the splash while none answers
   const [still, setStill] = useState(true); // nothing moves at start-up: the saved layout is simply there
   const conKey = useRef<HTMLButtonElement>(null);
@@ -2331,7 +2332,14 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
                         }}
                         taps={taps}
                         onTap={tap}
-                        onToolkits={WITHOUT ? undefined : () => setToolkits(true)}
+                        onToolkits={
+                          WITHOUT
+                            ? undefined
+                            : (name) => {
+                                setFaceAsked(name);
+                                setToolkits(true);
+                              }
+                        }
                       />
                     </Panel>
                   </div>
@@ -2462,8 +2470,12 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
               connected={state.connection === "open"}
               version={state.version}
               station={state.engine || undefined}
+              asked={faceAsked}
               send={send}
-              onClose={() => setToolkits(false)}
+              onClose={() => {
+                setToolkits(false);
+                setFaceAsked(undefined);
+              }}
             />
           </HelpScope>
         )}

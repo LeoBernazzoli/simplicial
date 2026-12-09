@@ -289,10 +289,13 @@ The definition
    toolkit's face (opencv's ``"image"``) comes with the toolkit: ``simplicial toolkit install``
    bundles its web part, and the page loads it at start, before the Board draws. A station whose
    module links the toolkit from Paperboat's build image has its web part too: ``paperboat module
-   build`` puts it in the paperboat home. A face the page doesn't have shows the monitor's value as
+   build`` puts it in the paperboat home, and the page loads the parts placed since it opened when the
+   station says hello (its module built) or a toolkit is installed, so the face shows without a reload.
+   A face the page doesn't have shows the monitor's value as
    text, and a picture, an image's ``data:image/…`` URL such as the opencv ``view`` block sends, as a
-   picture; the Board names the toolkit whose face it is, with Install when the toolkit isn't
-   installed here (a web part that failed to load is named in the browser's console).
+   picture; the Board names the toolkit whose face it is, with Load again and Install when the toolkit
+   isn't installed here (Install compiles it on this computer; a web part that failed to load is named in
+   the browser's console).
 
    A toolkit's web part (``web/index.tsx`` beside a block) exports ``register(host)``. Its bundle
    keeps React and ``@paperboatlab/ui`` external, and the page gives it its own copies of

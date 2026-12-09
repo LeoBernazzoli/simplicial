@@ -9,6 +9,7 @@ import { Console, Key, RemoveKey, Segmented } from "@paperboatlab/ui";
 import { ImageInstrument, Instrument as Frame } from "@paperboatlab/ui/plot";
 import {
   Component,
+  useEffect,
   useLayoutEffect,
   useMemo,
   useRef,
@@ -53,7 +54,7 @@ import {
 } from "./boardLayout.ts";
 import { fallbackView, missingPart } from "./fallback.ts";
 import { instrumentFor, vectorText, type InstrumentProps, type InstrumentRenderer, type TapPort } from "./host.ts";
-import "./toolkits.ts";
+import { reloadParts, usePartsVersion } from "./toolkits.ts";
 
 const GAP = 12; // px between cells
 const ROW = 116; // px, one cell's height
@@ -116,13 +117,22 @@ function MissingPart({
 }: {
   toolkit: string;
   installed: boolean;
-  onToolkits?: () => void;
+  onToolkits?: (toolkit: string) => void;
 }) {
   return (
     <p className="missing-part" onClick={(e) => e.stopPropagation()}>
       <span>{installed ? `${toolkit}'s face didn't load` : `${toolkit}'s face isn't installed`}</span>
+      {!installed && (
+        <Key
+          size="sm"
+          title="The faces placed since the page opened (a station's module built since)"
+          onClick={reloadParts}
+        >
+          Load again
+        </Key>
+      )}
       {!installed && onToolkits && (
-        <Key size="sm" onClick={onToolkits}>
+        <Key size="sm" onClick={() => onToolkits(toolkit)}>
           Install…
         </Key>
       )}
@@ -222,8 +232,8 @@ export type BoardProps = {
   onBlock: (id: string) => void;
   taps: readonly TapPort[];
   onTap: (monitor: string, id: string) => void;
-  /** Run › Toolkits…: a missing toolkit's Install (paperboat#452). */
-  onToolkits?: () => void;
+  /** Run › Toolkits…: a missing toolkit's Install (paperboat#452), for that toolkit. */
+  onToolkits?: (toolkit: string) => void;
 };
 
 export function Board({
@@ -241,6 +251,10 @@ export function Board({
   onTap,
   onToolkits,
 }: BoardProps) {
+  // the toolkits' parts placed since the page loaded: a station's hello (its module built) or a toolkit installed says
+  // the toolkits again, and the parts are loaded then; the Board draws again with each that registers (QA B1)
+  usePartsVersion();
+  useEffect(() => reloadParts(), [state.toolkits]);
   const root = useRef<HTMLDivElement>(null);
   const [width, setWidth] = useState(0);
   useLayoutEffect(() => {
