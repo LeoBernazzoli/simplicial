@@ -44,7 +44,9 @@ std::vector<const Value*> items(const Value& manifest, std::string_view key) {
   return out;
 }
 
-bool contains(const std::vector<std::string>& v, const std::string& k) { return std::find(v.begin(), v.end(), k) != v.end(); }
+bool contains(const std::vector<std::string>& v, const std::string& k) {
+  return std::find(v.begin(), v.end(), k) != v.end();
+}
 
 // What a reader of results 1.0 doesn't know (results.md, "Newer files"): keys, table kinds, signal types and columns
 // no signal names.
@@ -242,7 +244,8 @@ Series Results::series(std::string_view signal_id) const {
   for (const auto& id : ids)
     for (const auto& c : cols)
       if (c.id == id) parts.push_back(&c);
-  if (!t || parts.size() != ids.size()) throw Error("signal " + std::string(signal_id) + ": its columns are not in its table");
+  if (!t || parts.size() != ids.size())
+    throw Error("signal " + std::string(signal_id) + ": its columns are not in its table");
   for (std::size_t r = 0; r < t->values.size(); ++r) {
     const auto* tv = std::get_if<double>(&t->values[r]);
     out.t.push_back(tv ? *tv : 0.0);
@@ -329,9 +332,9 @@ void make_doubles(Value& m) {
   Value* section = m.find("results");
   if (!section || !section->is_table()) return;
   static const std::vector<std::pair<std::string, std::string>> keys = {
-      {"run", "start"},       {"run", "stop"},       {"table", "dt"},       {"view", "x"},
-      {"view", "cursors"},    {"view", "y"},         {"signal", "tolerance"}, {"solver", "rtol"},
-      {"solver", "atol"},     {"solver", "dt"},      {"solver", "max_step"}};
+      {"run", "start"},    {"run", "stop"},  {"table", "dt"},         {"view", "x"},
+      {"view", "cursors"}, {"view", "y"},    {"signal", "tolerance"}, {"solver", "rtol"},
+      {"solver", "atol"},  {"solver", "dt"}, {"solver", "max_step"}};
   if (Value* tol = section->find("tolerance"); tol && tol->is_table()) doubles(*tol);
   for (const auto& [sub, key] : keys) {
     Value* v = section->find(sub);
@@ -339,8 +342,7 @@ void make_doubles(Value& m) {
     std::vector<Value*> list;
     if (v->is_array())
       for (auto& x : v->items()) list.push_back(&x);
-    else if (v->is_table())
-      list.push_back(v);
+    else if (v->is_table()) list.push_back(v);
     for (auto* item : list)
       if (item->is_table())
         if (Value* x = item->find(key)) doubles(*x);
@@ -584,7 +586,9 @@ void ResultsWriter::parameters(const std::vector<Parameter>& rows) {
       if (type.empty()) type = "text";
     } else if (!std::holds_alternative<std::monostate>(p.value)) {
       if (type.empty())
-        type = std::holds_alternative<bool>(p.value) ? "bool" : std::holds_alternative<std::int64_t>(p.value) ? "i64" : "f64";
+        type = std::holds_alternative<bool>(p.value)           ? "bool"
+               : std::holds_alternative<std::int64_t>(p.value) ? "i64"
+                                                               : "f64";
       value = cell_text(p.value, type);
     } else if (type.empty()) {
       type = "text";

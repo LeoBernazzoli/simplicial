@@ -127,8 +127,7 @@ double parse_double(std::string_view text) {
   v = strtod_l(copy.c_str(), nullptr, c_locale);  // ERANGE: HUGE_VAL past the largest, 0 or a subnormal below
 #else
   const auto r = std::from_chars(body.data(), body.data() + body.size(), v, std::chars_format::general);
-  if (r.ec == std::errc::result_out_of_range)
-    v = overflows(body) ? std::numeric_limits<double>::infinity() : 0.0;
+  if (r.ec == std::errc::result_out_of_range) v = overflows(body) ? std::numeric_limits<double>::infinity() : 0.0;
   else if (r.ec != std::errc() || r.ptr != body.data() + body.size())
     throw Error("not a number: \"" + std::string(text) + "\"");
 #endif

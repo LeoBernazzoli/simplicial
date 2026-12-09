@@ -101,7 +101,8 @@ std::string value_text(const Value& v, const KeyPath& path, const Order& order) 
       std::string out = "{ ";
       bool first = true;
       for (const auto i : ordered(v, path, order)) {
-        out += (first ? "" : ", ") + toml_key(v.keys()[i]) + " = " + value_text(v.items()[i], path + v.keys()[i], order);
+        out +=
+            (first ? "" : ", ") + toml_key(v.keys()[i]) + " = " + value_text(v.items()[i], path + v.keys()[i], order);
         first = false;
       }
       return out + " }";
@@ -134,10 +135,8 @@ struct Dumper {
     for (const auto i : ordered(table, path, order, depth == 0 ? extensions : std::vector<std::string>{})) {
       const auto& k = table.keys()[i];
       const auto& v = table.items()[i];
-      if (own_header(v, path + k, depth, headed))
-        subs.push_back(i);
-      else
-        lines.push_back(toml_key(k) + " = " + value_text(v, path + k, order));
+      if (own_header(v, path + k, depth, headed)) subs.push_back(i);
+      else lines.push_back(toml_key(k) + " = " + value_text(v, path + k, order));
     }
     for (const auto i : subs) {
       const auto& k = table.keys()[i];

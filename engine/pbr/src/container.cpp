@@ -11,8 +11,8 @@ namespace fs = std::filesystem;
 const std::map<KeyPath, std::vector<std::string>>& container_keys() {
   static const std::map<KeyPath, std::vector<std::string>> keys = {
       {{},
-       {"format", "kind", "version", "kind_version", "state", "created", "title", "description", "origin", "environment",
-        "source", "component", "seed", "part"}},
+       {"format", "kind", "version", "kind_version", "state", "created", "title", "description", "origin",
+        "environment", "source", "component", "seed", "part"}},
       {{"origin"}, {"app", "app_version", "engine_version", "paperboat_version"}},
       {{"environment"}, {"os", "os_version", "arch", "cpu", "cores"}},
       {{"source"}, {"path", "role", "sha256", "bytes", "copied"}},
@@ -89,10 +89,8 @@ Container Container::open(const fs::path& source) {
   Container c;
   c.source = source;
   c.form = fs::is_directory(source) ? "folder" : "zip";
-  if (c.form == "folder")
-    c.open_folder();
-  else
-    c.open_zip();
+  if (c.form == "folder") c.open_folder();
+  else c.open_zip();
   c.read_manifest();
   return c;
 }
@@ -123,10 +121,10 @@ void Container::open_zip() {
   for (auto& e : entries) {
     if (((e.external_attr >> 16) & 0170000) == 0120000) throw Refused("link", e.name + " is a symbolic link", e.name);
     if ((e.method != 0 && e.method != 8) || (e.flags & 1))
-      throw Refused("method",
-                    e.name + ": compression method " + std::to_string(e.method) +
-                        ", or encrypted: only stored and deflated",
-                    e.name);
+      throw Refused(
+          "method",
+          e.name + ": compression method " + std::to_string(e.method) + ", or encrypted: only stored and deflated",
+          e.name);
     if (!e.name.empty() && e.name.back() == '/') continue;  // a directory entry: allowed, means nothing
     if (entries_.contains(e.name)) throw Refused("path", e.name + " is in the zip twice", e.name);
     names.push_back(e.name);
@@ -170,7 +168,8 @@ void Container::read_manifest() {
   const auto [major, minor] = major_minor(manifest.find("version"), "version");
   if (major > kMajor) {
     const std::string v = manifest.at("version").as_string();
-    throw Refused("version", "container " + v + ": this reader knows " + std::string(kVersion) + "; a newer Paperboat reads it",
+    throw Refused("version",
+                  "container " + v + ": this reader knows " + std::string(kVersion) + "; a newer Paperboat reads it",
                   {}, v);
   }
   const Value* k = manifest.find("kind");
@@ -219,14 +218,14 @@ std::vector<std::string> Container::find_unknown() const {
   for (const auto& k : manifest.keys())
     if (!top.contains(k)) found.push_back("key " + k);
   for (const auto& [section, known] : keys) {
-    if (section.empty() || (section == KeyPath{"part"} && opens != Opens::kind)) continue;  // a part's other keys are its kind's
+    if (section.empty() || (section == KeyPath{"part"} && opens != Opens::kind))
+      continue;  // a part's other keys are its kind's
     const Value* value = manifest.find(section[0]);
     if (!value) continue;
     std::vector<const Value*> items;
     if (value->is_array())
       for (const auto& x : value->items()) items.push_back(&x);
-    else if (value->is_table())
-      items.push_back(value);
+    else if (value->is_table()) items.push_back(value);
     for (std::size_t i = 0; i < items.size(); ++i) {
       if (!items[i]->is_table()) continue;
       const std::string where = section[0] + (value->is_array() ? "[" + std::to_string(i) + "]" : "");

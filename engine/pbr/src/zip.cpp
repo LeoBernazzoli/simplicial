@@ -137,7 +137,9 @@ std::vector<ZipEntry> read_zip_directory(const fs::path& zip) {
   const auto size = static_cast<std::uint64_t>(f.tellg());
   const std::uint64_t tail_at = size > 65557 ? size - 65557 : 0;
   const std::string tail = read_at(f, tail_at, static_cast<std::size_t>(size - tail_at));
-  const auto not_zip = [&](const std::string& why) { return Refused("not-container", zip.string() + ": not a zip: " + why); };
+  const auto not_zip = [&](const std::string& why) {
+    return Refused("not-container", zip.string() + ": not a zip: " + why);
+  };
   std::optional<std::size_t> end;
   for (std::size_t i = tail.size() >= 22 ? tail.size() - 22 + 1 : 0; i-- > 0;)
     if (u32(bytes(tail) + i) == kEnd) {

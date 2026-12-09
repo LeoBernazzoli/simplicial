@@ -112,7 +112,8 @@ bool operator==(const Value& a, const Value& b) {
     case Value::Type::boolean: return a.b_ == b.b_;
     case Value::Type::integer: return a.i_ == b.i_;
     case Value::Type::floating:
-      return (std::isnan(a.d_) && std::isnan(b.d_)) || std::bit_cast<std::uint64_t>(a.d_) == std::bit_cast<std::uint64_t>(b.d_);
+      return (std::isnan(a.d_) && std::isnan(b.d_)) ||
+             std::bit_cast<std::uint64_t>(a.d_) == std::bit_cast<std::uint64_t>(b.d_);
     case Value::Type::string:
     case Value::Type::datetime: return a.s_ == b.s_;
     case Value::Type::array: return a.items_ == b.items_;

@@ -203,7 +203,7 @@ void same_cells(const std::vector<pbr::Datum>& got, const json& want, const std:
   }
 }
 
-void check_read(const fs::path& path, const json& expected) {
+void check_read(const fs::path& path, const json& expected, const ojson& ordered) {
   if (expected["opens"] == false) {
     try {
       (void)pbr::Container::open(path);
@@ -233,26 +233,36 @@ void check_read(const fs::path& path, const json& expected) {
   const auto r = pbr::Results::open(path);
   CHECK(sorted(r.unknown()) == sorted(expected["unknown"]));
   CHECK(r.stopped() == expected.value("stopped", false));
-  if (expected.contains("tables"))
-    for (const auto& [table_id, columns] : expected["tables"].items()) {
+  if (ordered.contains("tables"))
+    for (const auto& [table_id, columns] : ordered["tables"].items()) {
       const auto got = r.columns(table_id);
       std::vector<std::string> got_ids, want_ids;
       for (const auto& c : got) got_ids.push_back(c.id);
       for (const auto& [id, values] : columns.items()) want_ids.push_back(id);
       INFO("table " << table_id);
-      CHECK(sorted(got_ids) == sorted(want_ids));
-      for (const auto& c : got) same_cells(c.values, columns[c.id], table_id + "/" + c.id);
+      CHECK(got_ids == want_ids);  // the header's order
+      for (const auto& c : got) same_cells(c.values, json(columns[c.id]), table_id + "/" + c.id);
     }
   json events = json::array(), parameters = json::array(), log = json::array();
   for (const auto& e : r.events())
-    events.push_back({{"t", opt_bits(e.t)}, {"kind", opt(e.kind)}, {"name", opt(e.name)}, {"value", opt(e.value)},
+    events.push_back({{"t", opt_bits(e.t)},
+                      {"kind", opt(e.kind)},
+                      {"name", opt(e.name)},
+                      {"value", opt(e.value)},
                       {"note", opt(e.note)}});
   for (const auto& p : r.parameters())
-    parameters.push_back({{"kind", opt(p.kind)}, {"name", opt(p.name)}, {"value", cell_json(p.value)},
-                          {"type", opt(p.type)}, {"unit", opt(p.unit)}, {"path", opt(p.path)},
+    parameters.push_back({{"kind", opt(p.kind)},
+                          {"name", opt(p.name)},
+                          {"value", cell_json(p.value)},
+                          {"type", opt(p.type)},
+                          {"unit", opt(p.unit)},
+                          {"path", opt(p.path)},
                           {"description", opt(p.description)}});
   for (const auto& l : r.log())
-    log.push_back({{"wall", opt(l.wall)}, {"t", opt_bits(l.t)}, {"level", opt(l.level)}, {"source", opt(l.source)},
+    log.push_back({{"wall", opt(l.wall)},
+                   {"t", opt_bits(l.t)},
+                   {"level", opt(l.level)},
+                   {"source", opt(l.source)},
                    {"text", opt(l.text)}});
   CHECK(events == expected.value("events", json::array()));
   CHECK(parameters == expected.value("parameters", json::array()));
@@ -322,8 +332,8 @@ void write_case(const fs::path& c, const fs::path& out, pbr::Form form) {
   if (given.contains("events")) {
     std::vector<pbr::Event> rows;
     for (const auto& e : given["events"])
-      rows.push_back({opt_double(e, "t"), opt_text(e, "kind"), opt_text(e, "name"), opt_text(e, "value"),
-                      opt_text(e, "note")});
+      rows.push_back(
+          {opt_double(e, "t"), opt_text(e, "kind"), opt_text(e, "name"), opt_text(e, "value"), opt_text(e, "note")});
     w.events(rows);
   }
   if (given.contains("parameters")) {
@@ -338,8 +348,8 @@ void write_case(const fs::path& c, const fs::path& out, pbr::Form form) {
   if (given.contains("log")) {
     std::vector<pbr::LogLine> rows;
     for (const auto& l : given["log"])
-      rows.push_back({opt_text(l, "wall"), opt_double(l, "t"), opt_text(l, "level"), opt_text(l, "source"),
-                      opt_text(l, "text")});
+      rows.push_back(
+          {opt_text(l, "wall"), opt_double(l, "t"), opt_text(l, "level"), opt_text(l, "source"), opt_text(l, "text")});
     w.log(rows);
   }
   w.close(form);
@@ -392,10 +402,8 @@ TEST_CASE("pbr: numbers.csv, every double's one spelling and what a reader takes
     }
     const double want = from_bits(*row[0]);
     const double got = pbr::parse_double(text);
-    if (std::isnan(want))
-      CHECK(std::isnan(got));
-    else
-      CHECK(bits(got) == *row[0]);
+    if (std::isnan(want)) CHECK(std::isnan(got));
+    else CHECK(bits(got) == *row[0]);
     if (use == "both") CHECK(pbr::format_double(want) == text);
     ++n;
   }
@@ -406,9 +414,10 @@ TEST_CASE("pbr: every read/ fixture reads to its expected values", "[pbr]") {
   int n = 0;
   for (const auto& [name, c] : cases("read")) {
     const auto expected = read_json<json>(c / "expected.json");
+    const auto ordered = read_json<ojson>(c / "expected.json");
     for (const auto& form : expected["forms"]) {
       DYNAMIC_SECTION(name << " (" << form.get<std::string>() << ")") {
-        check_read(c / (form == "folder" ? "folder" : "file.pbr"), expected);
+        check_read(c / (form == "folder" ? "folder" : "file.pbr"), expected, ordered);
       }
       ++n;
     }

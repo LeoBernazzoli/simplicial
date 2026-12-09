@@ -219,10 +219,12 @@ std::optional<std::string> path_problem(std::string_view path) {
   std::size_t start = 0;
   for (;;) {
     const std::size_t end = path.find('/', start);
-    const std::string_view name = path.substr(start, end == std::string_view::npos ? std::string_view::npos : end - start);
+    const std::string_view name =
+        path.substr(start, end == std::string_view::npos ? std::string_view::npos : end - start);
     if (name.empty() || name == "." || name == "..") return "a name '" + std::string(name) + "'";
     if (reserved(name)) return "a name Windows reserves, '" + std::string(name) + "'";
-    if (name.back() == ' ' || name.back() == '.') return "a name ending in a space or a dot, '" + std::string(name) + "'";
+    if (name.back() == ' ' || name.back() == '.')
+      return "a name ending in a space or a dot, '" + std::string(name) + "'";
     if (end == std::string_view::npos) break;
     start = end + 1;
   }

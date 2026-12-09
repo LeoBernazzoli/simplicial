@@ -24,7 +24,8 @@ std::pair<std::string, std::uint64_t> hash_file(const fs::path& file) {
 
 }  // namespace
 
-Writer::Writer(const fs::path& target, Value manifest_, const Kind* kind) : manifest(std::move(manifest_)), kind_(kind) {
+Writer::Writer(const fs::path& target, Value manifest_, const Kind* kind)
+    : manifest(std::move(manifest_)), kind_(kind) {
   target_ = fs::absolute(target);
   if (!manifest.contains("kind") || !manifest.contains("kind_version"))
     throw Error("a manifest needs its kind and kind_version");
