@@ -228,6 +228,19 @@ add_dependencies(paperboat_tests toolkit_signal_probe)
 include(Catch)
 catch_discover_tests(paperboat_tests)
 
+# WebAssembly toolkit plugins loaded and run by the engine (simplicial#412): the test toolkit as abitest.plugin.wasm
+# (the WebAssembly build's, in PAPERBOAT_TEST_WASM_PLUGINS), against the same toolkit compiled in natively under another
+# name. Its cases skip without Wasmtime (PAPERBOAT_WASMTIME) or without the module (scripts/test_wasm_plugins.sh has both).
+set(PAPERBOAT_TEST_WASM_PLUGINS "" CACHE PATH "A folder with abitest.plugin.wasm, for paperboat_wasm_plugin_tests")
+add_executable(paperboat_wasm_plugin_tests wasm_plugin_test.cpp plugins/abi_native.cpp)
+target_compile_definitions(paperboat_wasm_plugin_tests PRIVATE PAPERBOAT_TEST_WASM_PLUGINS="${PAPERBOAT_TEST_WASM_PLUGINS}")
+target_link_libraries(paperboat_wasm_plugin_tests PRIVATE paperboat::core Catch2::Catch2WithMain paperboat_warnings)
+if(PAPERBOAT_WASMTIME)  # the hostile modules' cases build their WAT with Wasmtime's wat2wasm
+  target_compile_definitions(paperboat_wasm_plugin_tests PRIVATE PAPERBOAT_HAS_WASMTIME)
+  target_include_directories(paperboat_wasm_plugin_tests SYSTEM PRIVATE "${PAPERBOAT_WASMTIME}/include")
+endif()
+catch_discover_tests(paperboat_wasm_plugin_tests)
+
 # The installed SDK's version rule: a 0.1 station configures against a newer 0.x SDK (sdk_version_test.cmake).
 file(STRINGS "${CMAKE_CURRENT_SOURCE_DIR}/../CMakeLists.txt" _pb_version_rule REGEX "PaperboatConfigVersion.cmake COMPATIBILITY")
 string(REGEX REPLACE ".*COMPATIBILITY ([A-Za-z]+).*" "\\1" _pb_version_rule "${_pb_version_rule}")

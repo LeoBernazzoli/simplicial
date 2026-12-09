@@ -47,7 +47,8 @@ jobs:
           path: ~/.cache/ccache
           key: ccache-engine-${{ github.sha }}
           restore-keys: ccache-engine-
-      - run: scripts/build.sh -DPAPERBOAT_BUILD_TESTS=ON -DPAPERBOAT_WERROR=ON  # no warning in our own code (#306)
+      # with Wasmtime's C API, as a release: the engine loads toolkits' WebAssembly plugins (#412)
+      - run: scripts/build.sh -DPAPERBOAT_BUILD_TESTS=ON -DPAPERBOAT_WERROR=ON -DPAPERBOAT_WASMTIME="$(scripts/wasmtime.sh)"  # no warning in our own code (#306)
       # the toolkit registry is the platform's toolkits.toml (#132): a paperboat checkout beside this one, as in development
       - name: Toolkit registry
         run: git clone -q --depth 1 https://github.com/paperboatlab/paperboat.git "$GITHUB_WORKSPACE/../paperboat"
@@ -111,6 +112,9 @@ jobs:
       # a station's module (station.wasm, #256), built from the test station as it is and driven through the station
       # ABI by a native host on Wasmtime's C API
       - run: scripts/test_station_module.sh
+      # a toolkit's WebAssembly plugin (abitest.plugin.wasm) loaded and run by a native build with Wasmtime, with the
+      # records of the same toolkit compiled in natively; then the cost per call into a plugin (#412)
+      - run: scripts/test_wasm_plugins.sh
       # the SDK's second build and the toolkits' builds after their pinned downloads run with no network (unshare -rn):
       # Ubuntu's AppArmor allows the user namespace only when told to
       - run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0

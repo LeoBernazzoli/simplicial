@@ -7,6 +7,7 @@
 
 #include "paperboat/toolkit/self.hpp"
 #include "paperboat/toolkit/platform.hpp"
+#include "paperboat/toolkit/wasm_plugin.hpp"
 
 #if defined(_WIN32)
 #include <windows.h>
@@ -61,16 +62,26 @@ bool open(const fs::path& path, AbiFn& abi, RegisterFn& reg, std::string& error)
   return true;
 }
 
-// The plugin files under `dir`, up to three levels down (<dir>/<name>/lib/<file>).
-void find(const fs::path& dir, std::vector<fs::path>& out) {
+constexpr std::string_view kWasmExt = ".plugin.wasm";  // <name>.plugin.wasm, a WebAssembly plugin (simplicial#412)
+
+// The plugin files under `dir`, up to three levels down (<dir>/<name>/lib/<file>): native libraries and WebAssembly
+// modules.
+void find(const fs::path& dir, std::vector<fs::path>& native, std::vector<fs::path>& wasm) {
   std::error_code ec;
   if (!fs::is_directory(dir, ec)) return;
   fs::recursive_directory_iterator it(dir, fs::directory_options::skip_permission_denied, ec), end;
   for (; !ec && it != end; it.increment(ec)) {
     if (it.depth() > 2) it.disable_recursion_pending();
     const std::string file = it->path().filename().string();
-    if (file.starts_with(kPrefix) && file.ends_with(kExt) && it->is_regular_file(ec)) out.push_back(it->path());
+    if (!it->is_regular_file(ec)) continue;
+    if (file.starts_with(kPrefix) && file.ends_with(kExt)) native.push_back(it->path());
+    else if (file.size() > kWasmExt.size() && file.ends_with(kWasmExt)) wasm.push_back(it->path());
   }
+}
+
+std::string wasm_name(const fs::path& path) {
+  const std::string file = path.filename().string();
+  return file.substr(0, file.size() - kWasmExt.size());
 }
 
 }  // namespace
@@ -99,17 +110,40 @@ std::vector<fs::path> plugin_dirs() {
   return dirs;
 }
 
-std::vector<PluginLoad> load_plugins(Registry& registry, const std::vector<fs::path>& dirs) {
-  std::vector<fs::path> files;
-  for (const auto& d : dirs) find(d, files);
+std::vector<PluginLoad> load_plugins(Registry& registry, const std::vector<fs::path>& dirs, const WasmFiles& files) {
+  std::vector<fs::path> native, wasm;
+  for (const auto& d : dirs) find(d, native, wasm);
   std::vector<PluginLoad> out;
   std::set<std::string> seen;
   const auto have = registry.packages();
-  for (const auto& path : files) {
+  // A toolkit's WebAssembly plugin first (simplicial#412): its native plugin, if it has one too, is the fallback.
+  std::set<std::string> wasm_failed;
+  for (const auto& path : wasm) {
+    PluginLoad r;
+    r.path = path;
+    r.name = wasm_name(path);
+    r.wasm = true;
+    if (seen.contains(r.name)) continue;  // an earlier directory has it
+    if (std::ranges::find(have, r.name) != have.end()) {
+      seen.insert(r.name);
+      continue;  // linked in, or registered already
+    }
+    if (!wasm_plugins_available()) continue;  // this build loads its native plugin, if any
+    try {
+      load_wasm_plugin(registry, path, files);
+      r.ok = true;
+      seen.insert(r.name);
+    } catch (const std::exception& e) {
+      r.message = e.what();
+      wasm_failed.insert(r.name);
+    }
+    out.push_back(std::move(r));
+  }
+  for (const auto& path : native) {
     PluginLoad r;
     r.path = path;
     r.name = path.stem().string().substr(kPrefix.size());
-    if (!seen.insert(r.name).second) continue;  // an earlier directory has it
+    if (!seen.insert(r.name).second) continue;  // an earlier directory has it, or its WebAssembly plugin loaded
     if (std::ranges::find(have, r.name) != have.end()) continue;  // linked in, or registered already
     AbiFn abi = nullptr;
     RegisterFn reg = nullptr;
@@ -128,6 +162,9 @@ std::vector<PluginLoad> load_plugins(Registry& registry, const std::vector<fs::p
     } catch (const std::exception& e) {
       r.message = std::string("failed to register: ") + e.what();
     }
+    if (r.ok && wasm_failed.contains(r.name))  // the native plugin stands in for the WebAssembly one that failed
+      for (auto& l : out)
+        if (l.wasm && l.name == r.name) l.message += "; its native plugin loaded instead";
     out.push_back(std::move(r));
   }
   return out;

@@ -18,6 +18,7 @@
 #include <version>
 
 #include "paperboat/toolkit/registry.hpp"
+#include "paperboat/toolkit/wasm_plugin.hpp"
 
 #if defined(_LIBCPP_VERSION)
 #define PAPERBOAT_PLUGIN_STDLIB "libc++"
@@ -49,6 +50,7 @@ namespace paperboat::toolkit {
 struct PluginLoad {
   std::string name;  // "opencv", from libpaperboat_plugin_opencv.so
   std::filesystem::path path;
+  bool wasm = false;  // <name>.plugin.wasm, a WebAssembly plugin (simplicial#412), not a native library
   bool ok = false;
   std::string message;  // why it was not loaded
 };
@@ -61,6 +63,11 @@ std::vector<std::filesystem::path> plugin_dirs();
 // Load every plugin under `dirs` (a few levels deep) into `registry`, skipping a package the registry
 // already has. A plugin that fails to load, has another ABI or throws while registering is reported,
 // never fatal. Plugins stay loaded for the life of the process.
-std::vector<PluginLoad> load_plugins(Registry& registry, const std::vector<std::filesystem::path>& dirs = plugin_dirs());
+//
+// A toolkit's WebAssembly plugin, <name>.plugin.wasm (simplicial#412), comes before its native one: in a build with
+// Wasmtime it loads, with `files` its only folders (wasm_plugin.hpp), and a native plugin of the same name is used
+// only when it fails (both are reported then). A build without Wasmtime loads the native plugin only.
+std::vector<PluginLoad> load_plugins(Registry& registry, const std::vector<std::filesystem::path>& dirs = plugin_dirs(),
+                                     const WasmFiles& files = {});
 
 }  // namespace paperboat::toolkit

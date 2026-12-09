@@ -35,7 +35,8 @@ jobs:
       - run: npm ci && npm run build
       - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends ninja-build
       - run: |
-          cmake -S engine -B engine/build -G Ninja -DCMAKE_BUILD_TYPE=Release -DPAPERBOAT_BUILD_TESTS=OFF
+          # with Wasmtime's C API (pinned): the engine and the scratchpad load toolkits' WebAssembly plugins (#412)
+          cmake -S engine -B engine/build -G Ninja -DCMAKE_BUILD_TYPE=Release -DPAPERBOAT_BUILD_TESTS=OFF -DPAPERBOAT_WASMTIME="$(scripts/wasmtime.sh)"
           cmake --build engine/build  # everything: the SDK install below needs every library it lists
       - name: Pack
         run: |

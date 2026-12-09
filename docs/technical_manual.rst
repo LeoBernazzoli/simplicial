@@ -313,8 +313,20 @@ against the WebAssembly SDK. It exports ``paperboat/plugin.h`` (``PB_PLUGIN_ABI 
   would, natively and under Wasmtime, and compares the answers with the same toolkit's own instances. The
   WebAssembly build also builds ``abitest.plugin.wasm`` and has Wasmtime call its ABI and its catalog.
 
-Simplicial's own loading of these plugins (Wasmtime in ``simplicial-engine`` and the scratchpad) is the next step
-of simplicial#412. Until then, toolkits load as native plugins.
+**Loading them.** ``toolkit::load_plugins`` finds ``<name>.plugin.wasm`` beside the native plugins and loads it
+first (``toolkit/src/wasm_plugin.cpp``). It runs on Wasmtime 48.0.11's C API, with the station host's settings:
+deterministic, no threads, at most 1 GiB. Each type's template comes from the catalog, and its check and make go to
+the module. A block, numeric block or step is a proxy whose calls cross the wire. A station's Python and Julia hosts
+give the module the station folder read-only and ``output/`` read-write, at their own paths. A module that fails to
+load falls back to a native plugin of the same name, and the load's message says so.
+
+- **The build.** ``-DPAPERBOAT_WASMTIME=<C API dir>`` links Wasmtime (``scripts/wasmtime.sh`` fetches the pinned
+  one and prints its folder). CI and the release build set it. Without it, the engine loads native plugins only.
+- **The cost.** A call into a module costs about 2.5 µs more than a native one: a flow of 20 numeric blocks takes
+  about 60 µs a step rather than 10.
+- **Tests.** ``scripts/test_wasm_plugins.sh`` builds ``abitest.plugin.wasm`` and ``paperboat_wasm_plugin_tests``,
+  which runs it against the same toolkit compiled in natively. Its hidden ``[.timing]`` case prints the cost per
+  call.
 
 The station module
 ~~~~~~~~~~~~~~~~~~

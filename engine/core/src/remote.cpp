@@ -888,7 +888,8 @@ int host_remote_station(const fs::path& dir, int argc, char** argv, std::vector<
     running = &runtime;
 #endif
     static tk::Registry registry = tk::builtins();
-    for (const auto& p : tk::load_plugins(registry))  // installed toolkits, as the scratchpad loads them
+    // installed toolkits, as the scratchpad loads them; a WebAssembly one sees the station's folder and its output/ only
+    for (const auto& p : tk::load_plugins(registry, tk::plugin_dirs(), {.read = {fs::absolute(dir)}, .write = {fs::absolute(dir) / "output"}}))
       if (!p.ok) std::cerr << "toolkit " << p.name << " not loaded: " << p.message << " (" << p.path.string() << ")\n";
     runtime.register_types(registry, domain);
     static tk::Catalog catalog;

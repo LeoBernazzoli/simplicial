@@ -52,7 +52,8 @@ page ── paperboat/0 ── simplicial-engine host <station> ── paperboat
   installers, the platform layer and updates (`installer`, `platform`, `self`, `update`, `plugin`; host); the toolkit plugin ABI
   (`paperboat/plugin.h`, simplicial#412): `plugin_wire`, its wire format (run core), and `paperboat::toolkit_plugin_module`,
   a WebAssembly plugin's exports over its toolkit's registry, linked into `<name>.plugin.wasm` by
-  `paperboat_add_toolkit_plugin`. The
+  `paperboat_add_toolkit_plugin`; `wasm_plugin`, the host's loader for those, on Wasmtime's C API when the build has
+  `PAPERBOAT_WASMTIME` (host). The
   built-in toolkits in `src/<package>/` (one folder per block, each with its `web/` instrument adapter); their home is
   here (the `simplicial-toolkit-base` repository is retired).
   Optional toolkits install into `engine/toolkit/<name>/` and are picked up at configure time.

@@ -185,7 +185,8 @@ if(NOT PAPERBOAT_CORE_ONLY)
     src/self.cpp
     src/platform.cpp
     src/update.cpp
-    src/plugin.cpp)
+    src/plugin.cpp
+    src/wasm_plugin.cpp)
   add_library(paperboat::toolkit_host ALIAS paperboat_toolkit_host)
   set_target_properties(paperboat_toolkit_host PROPERTIES EXPORT_NAME toolkit_host)
   target_link_libraries(paperboat_toolkit_host
@@ -194,5 +195,21 @@ if(NOT PAPERBOAT_CORE_ONLY)
     PRIVATE $<BUILD_INTERFACE:tomlplusplus::tomlplusplus> paperboat_warnings)
   if(WIN32)
     target_link_libraries(paperboat_toolkit_host PRIVATE advapi32 user32)
+  endif()
+  # WebAssembly plugins (simplicial#412): Wasmtime's C API, the version the station host runs (scripts/wasmtime.sh pins
+  # it), linked statically. Without it, a toolkit loads as a native plugin only.
+  set(PAPERBOAT_WASMTIME "" CACHE PATH "Wasmtime's C API (include/, lib/libwasmtime.a): WebAssembly toolkit plugins")
+  if(PAPERBOAT_WASMTIME)
+    if(NOT EXISTS "${PAPERBOAT_WASMTIME}/include/wasmtime.h")
+      message(FATAL_ERROR "PAPERBOAT_WASMTIME (${PAPERBOAT_WASMTIME}) has no include/wasmtime.h")
+    endif()
+    find_package(Threads REQUIRED)
+    set_source_files_properties(src/wasm_plugin.cpp PROPERTIES COMPILE_DEFINITIONS PAPERBOAT_HAS_WASMTIME)
+    target_include_directories(paperboat_toolkit_host SYSTEM PRIVATE "$<BUILD_INTERFACE:${PAPERBOAT_WASMTIME}/include>")
+    if(WIN32)
+      target_link_libraries(paperboat_toolkit_host PRIVATE "${PAPERBOAT_WASMTIME}/lib/wasmtime.lib" ws2_32 bcrypt ntdll userenv ole32 shell32)
+    else()
+      target_link_libraries(paperboat_toolkit_host PRIVATE "$<BUILD_INTERFACE:${PAPERBOAT_WASMTIME}/lib/libwasmtime.a>" Threads::Threads ${CMAKE_DL_LIBS} m)
+    endif()
   endif()
 endif()
