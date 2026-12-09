@@ -98,6 +98,7 @@ folder per block with its C++ and, for a monitor, a `web/` part that draws its i
 | --- | --- |
 | `App.tsx` | The window: the bar, the Station, Flow and Board pages, the Variables card, dialogs, and the one-file workflow (open, save, the Start page) |
 | `engine.ts` | The one WebSocket to the engine and the reducer over every server message (`useEngine`) |
+| `state/` | The page's shared state: one reducer over its parts, given by one context (`PageProvider` around `App`, `usePage()` inside, `page.tsx`). Each part is a pure module with its own test: `dialogs.ts` (which dialog is open, and what Settings, the search and Toolkits are open on) |
 | `protocol.ts` | The protocol's types, generated from `protocol/schema/` (never edit it) |
 | `menus.ts` | The command registry: the menu bar, Ctrl K and the shortcuts all read it |
 | `flow/` | The Flow canvas on React Flow: `flowModel.ts`, `flowGraph.ts` (canvas to `Graph`), `groups.ts` and `pss.ts` (subsystems), `FlowEditor.tsx`, `BlockLibrary.tsx`, `MaskDialog.tsx`, `SampleTimes.tsx` |

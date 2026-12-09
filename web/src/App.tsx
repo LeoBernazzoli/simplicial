@@ -239,6 +239,8 @@ import type {
   StationRef,
   SubsystemFile,
 } from "./protocol.ts";
+import type { Dialog as PageDialog } from "./state/dialogs.ts";
+import { usePage } from "./state/page.tsx";
 
 /** What the address asks for (stationLink.ts): the station, a flow to open on it (`?open=`), or the flow without one. */
 const OPENING = fromSearch(location.search);
@@ -345,16 +347,19 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
   const pickTheme = (t: Theme) => set("theme", t);
   const minimap = shared["simplicial.minimap"] === true;
   const [sampleOverlay, setSampleOverlay] = useState(false); // View › Sample times
-  const [settings, setSettings] = useState<string | null>(null); // the Settings window, on this page
+  // the window's dialogs (src/state/dialogs.ts): which is open, and what Settings, the search and Toolkits are open on
+  const { state: pageState, dispatch } = usePage();
+  const { about, runSettings: runDialog, picker, library, review, console: consoleOpen } = pageState.dialogs;
+  const { settings, search, toolkits } = pageState.dialogs;
+  const open = (dialog: PageDialog) => dispatch({ type: "dialogs/open", dialog });
+  const close = (dialog: PageDialog | "settings" | "search" | "toolkits") =>
+    dispatch({ type: "dialogs/close", dialog });
   const [mode, setMode] = useState<Mode>(() => readStored("simplicial.mode", isMode) ?? "navigator");
   const [page, setPage] = useState<Page>(() => readStored("simplicial.page", isPage) ?? "flow");
   const [hidden, setHidden] = useState<Record<Mode, Pane[]>>(() => readStored("simplicial.hidden", isHidden) ?? HIDDEN);
   useEffect(() => writeStored("simplicial.mode", mode), [mode]);
   useEffect(() => writeStored("simplicial.page", page), [page]);
   useEffect(() => writeStored("simplicial.hidden", hidden), [hidden]);
-  const [consoleOpen, setConsoleOpen] = useState(false);
-  const [search, setSearch] = useState<null | { at?: { x: number; y: number } }>(null);
-  const [library, setLibrary] = useState(false); // the block library, from the Flow's Add block
   const [shelf, setShelf] = useState<SubsystemCard[]>([]); // its Subsystems shelf, read each time it opens
   useEffect(() => {
     if (library) void listSubsystems().then((s) => setShelf(subsystemCards(s)));
@@ -374,13 +379,8 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
   useEffect(() => {
     if (state.engine) remember(URL_);
   }, [state.engine]);
-  const [about, setAbout] = useState(false);
-  const [runDialog, setRunDialog] = useState(false); // Run › Run settings…
   // the run notch: Run › Run controls opens or closes it as its own Ctrl . does (hover, focus and its key open it too)
   const player = useRef<NotchHandle>(null);
-  const [toolkits, setToolkits] = useState(false); // Run › Toolkits…
-  const [faceAsked, setFaceAsked] = useState<string | undefined>(); // the toolkit the Board's Install… asked about (QA B1)
-  const [picker, setPicker] = useState(false); // Choose a station, from File; over the splash while none answers
   const [still, setStill] = useState(true); // nothing moves at start-up: the saved layout is simply there
   const conKey = useRef<HTMLButtonElement>(null);
   /** A bar out of room (#52), folded by the kit (useBarFit, the owner's choice 2026-12-08): first the workspace well
@@ -516,7 +516,6 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
   const [ref, setRef] = useState<StationRef>({ name: "" });
   // The open flow's changes that don't fit its station (E4, E9): kept in the file, shown nowhere, until removed.
   const [kept, setKept] = useState<Misfit[]>([]);
-  const [review, setReview] = useState(false);
   const changes = useMemo(
     () => diff(state.starter, { station: state.station, variables: state.variables }),
     [state.starter, state.station, state.variables],
@@ -581,7 +580,7 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
     ...(act === "save"
       ? { actions: [{ label: "Save", run: () => saveNow.current() }] }
       : act === "review"
-        ? { actions: [{ label: "Review", primary: true, run: () => setReview(true) }] }
+        ? { actions: [{ label: "Review", primary: true, run: () => open("review") }] }
         : {}),
   });
   // The flow file the station was started with (`paperboat open f.psf`, psf.load; #261), opened on its starter as File ›
@@ -1184,7 +1183,7 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
     return () => window.clearInterval(t);
   }, [booted]);
   const showLog = () => {
-    setConsoleOpen(true);
+    open("console");
     if (PORT)
       void stationLog(PORT).then(
         (text) => {
@@ -1380,7 +1379,7 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
   /** A refusal's Details: all the CLI said, in the Console. */
   const needDetails = (r: NeedRow) => {
     for (const line of (r.work?.why ?? "").split("\n").filter(Boolean)) log("error", line);
-    setConsoleOpen(true);
+    open("console");
   };
   /** A flow's links read from the workspace: what opening found, said; the toolkits each file needs, checked. */
   const openLinks = async (g: Graph, root: Root, at: string) => {
@@ -1586,7 +1585,7 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
       onSaveAs: () => void saveFileAs(),
       onCloseFile: closeFile,
       onCloseWorkspace: closeWorkspace,
-      onSettings: () => setSettings("general"),
+      onSettings: () => dispatch({ type: "dialogs/settings", page: "general" }),
     }),
     running,
     example ? READ_ONLY : "",
@@ -1634,20 +1633,20 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
         go,
         toggle: fit.toggle,
         focus: focusMode.toggle,
-        console: () => setConsoleOpen((o) => !o),
+        console: () => dispatch({ type: "dialogs/toggle", dialog: "console" }),
         setTheme: pickTheme,
-        search: () => setSearch((s) => (s ? null : {})),
+        search: () => dispatch({ type: "dialogs/toggleSearch" }),
         run,
         cancel,
         player: () => player.current?.toggle(),
-        station: () => setPicker(true),
-        runSettings: WITHOUT ? undefined : () => setRunDialog(true),
-        toolkits: WITHOUT ? undefined : () => setToolkits(true),
+        station: () => open("picker"),
+        runSettings: WITHOUT ? undefined : () => open("runSettings"),
+        toolkits: WITHOUT ? undefined : () => dispatch({ type: "dialogs/toolkits" }),
         runtimes: () => void manageRuntimes().catch((e) => failed("simplicial.msg.launcher-not-opened", e)),
         report: () => window.open(ISSUES, "_blank", "noopener"),
         docs: openDocs,
-        about: () => setAbout(true),
-        shortcuts: () => setSettings("shortcuts"),
+        about: () => open("about"),
+        shortcuts: () => dispatch({ type: "dialogs/settings", page: "shortcuts" }),
         undo: history.undo,
         redo: history.redo,
         cut: () => flow.current?.cut(),
@@ -1699,7 +1698,10 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
   const quickAdd = (at?: { x: number; y: number }) => {
     const r = flowBody.current?.getBoundingClientRect();
     if (!r || !flowInView || lock) return;
-    setSearch({ at: at ?? mouse.current ?? { x: r.left + r.width / 2 - 200, y: r.top + r.height / 3 } });
+    dispatch({
+      type: "dialogs/search",
+      at: at ?? mouse.current ?? { x: r.left + r.width / 2 - 200, y: r.top + r.height / 3 },
+    });
   };
   const flowInView = (mode !== "navigator" || shownPage === "flow") && !(mode === "lookout" && shut("fl"));
   // Esc cancels a run, else leaves a replay (once nothing floats: menus, the Console and the search take Esc first); / is quick add
@@ -1842,7 +1844,7 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
       }
       native={state.native}
       failed={state.run?.error ?? (state.failed.length ? `${state.failed[0]} failed` : state.run?.logged)}
-      onSettings={WITHOUT ? undefined : () => setRunDialog(true)}
+      onSettings={WITHOUT ? undefined : () => open("runSettings")}
       handle={player}
     />
   );
@@ -1962,7 +1964,7 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
                   aria-label="Console (Ctrl `)"
                   title="Console (Ctrl `)"
                   aria-pressed={consoleOpen}
-                  onClick={() => setConsoleOpen((o) => !o)}
+                  onClick={() => dispatch({ type: "dialogs/toggle", dialog: "console" })}
                 >
                   <Icon name="a-console" />
                   {errors > 0 && <b className="badge bad">{errors}</b>}
@@ -2235,7 +2237,7 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
                               lock || "Browse the block library (quick add at the cursor: / or double-click the canvas)"
                             }
                           >
-                            <Key size="sm" kind="quiet" icon="add" disabled={!!lock} onClick={() => setLibrary(true)}>
+                            <Key size="sm" kind="quiet" icon="add" disabled={!!lock} onClick={() => open("library")}>
                               Add block
                             </Key>
                           </span>
@@ -2344,8 +2346,7 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
                           WITHOUT
                             ? undefined
                             : (name) => {
-                                setFaceAsked(name);
-                                setToolkits(true);
+                                dispatch({ type: "dialogs/toolkits", asked: name });
                               }
                         }
                       />
@@ -2394,7 +2395,7 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
           <StationPicker
             current={URL_}
             wait={!booted}
-            onClose={() => setPicker(false)}
+            onClose={() => close("picker")}
             onOpenPst={() => void openFile(["pst"])}
             recentPst={recent.filter((e) => e.kind === "file" && e.path.endsWith(".pst")).map((e) => e.path)}
             onRecent={openPath}
@@ -2416,7 +2417,7 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
                 .join(" · ")}
               repo="paperboatlab/simplicial"
               credits={CREDITS}
-              onClose={() => setAbout(false)}
+              onClose={() => close("about")}
             />
           </HelpScope>
         )}
@@ -2425,7 +2426,7 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
             defaults={state.runDefaults}
             value={runSettings}
             onChange={setRun}
-            onClose={() => setRunDialog(false)}
+            onClose={() => close("runSettings")}
             name={state.engine || undefined}
             integrated={state.run?.integrated}
           />
@@ -2435,7 +2436,7 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
             <SettingsWindow
               key={settings}
               page={settings}
-              onClose={() => setSettings(null)}
+              onClose={() => close("settings")}
               settings={shared}
               set={set}
               station={state.engine || undefined}
@@ -2457,12 +2458,12 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
             <ConsoleWindow
               logs={state.logs}
               errors={errors}
-              onClose={() => setConsoleOpen(false)}
+              onClose={() => close("console")}
               triggerRef={conKey}
               onBlock={
                 booted
                   ? (id) => {
-                      setConsoleOpen(false);
+                      close("console");
                       go("flow");
                       pick(id);
                     }
@@ -2478,11 +2479,10 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
               connected={state.connection === "open"}
               version={state.version}
               station={state.engine || undefined}
-              asked={faceAsked}
+              asked={toolkits.asked}
               send={send}
               onClose={() => {
-                setToolkits(false);
-                setFaceAsked(undefined);
+                close("toolkits");
               }}
             />
           </HelpScope>
@@ -2508,10 +2508,10 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
             blocks={blocks}
             toolkits={state.toolkits}
             subsystems={shelf}
-            onClose={() => setLibrary(false)}
+            onClose={() => close("library")}
             onToolkits={() => {
-              setLibrary(false);
-              setToolkits(true);
+              close("library");
+              dispatch({ type: "dialogs/toolkits" });
             }}
             used={nodes
               .filter(isBlock)
@@ -2523,11 +2523,11 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
               // in the middle of the Flow in view, as quick add does at the cursor
               const r = flowBody.current?.getBoundingClientRect();
               if (r) flow.current?.place(b, { x: r.left + r.width / 2, y: r.top + r.height / 2 });
-              setLibrary(false);
+              close("library");
             }}
             onPlace={(c) => {
               // a package's subsystem: a copy, as a file from outside the hub (the package keeps the original)
-              setLibrary(false);
+              close("library");
               placeCopy(
                 c.pss,
                 c.id,
@@ -2565,7 +2565,7 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
               footer={search.at ? undefined : exampleFooter}
               at={search.at}
               action={search.at ? "add here" : "run"}
-              onClose={() => setSearch(null)}
+              onClose={() => close("search")}
               scopes={search.at ? [] : ["All", "Commands", "Blocks", "Variables", "Stations"]}
               placeholder={search.at ? "Add a block here" : "Search commands, blocks, variables and stations"}
             />
@@ -2820,9 +2820,9 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
             file={file ? stem(file.path) : "this flow"}
             onApply={(keep) => {
               setKept(keep);
-              setReview(false);
+              close("review");
             }}
-            onClose={() => setReview(false)}
+            onClose={() => close("review")}
           />
         )}
         {shot.element}

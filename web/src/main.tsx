@@ -10,6 +10,7 @@ import { loadSettings } from "@paperboatlab/ui/workspace";
 import { App } from "./App.tsx";
 import { installedParts } from "./board/toolkits.ts";
 import { settingsIO } from "./hubs.ts";
+import { PageProvider } from "./state/page.tsx";
 
 document.documentElement.dataset.app = "simplicial";
 // the settings first (theme, size: the first frame has them), and the installed toolkits' parts (the Board draws
@@ -18,7 +19,9 @@ void Promise.all([loadSettings(settingsIO), installedParts]).then(([settings]) =
   createRoot(document.getElementById("root")!).render(
     <StrictMode>
       <ReactFlowProvider>
-        <App settings={settings} />
+        <PageProvider>
+          <App settings={settings} />
+        </PageProvider>
       </ReactFlowProvider>
     </StrictMode>,
   ),
