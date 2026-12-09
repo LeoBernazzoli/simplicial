@@ -6,7 +6,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
 import { test } from "node:test";
-import { missing, startApp, tempDir, testEnv } from "./harness.ts";
+import { missing, sleep, startApp, tempDir, testEnv } from "./harness.ts";
 
 const DOCS = "https://paperboatlab.org/docs/simplicial/next/";
 
@@ -41,6 +41,9 @@ test("F1: the docs' page of the focused panel or dialog, else the docs; Learn mo
       40000,
     );
     await settled();
+    // and the opened flow taken as it settled (projectSession: its parts quiet for a moment), which the page doesn't show:
+    // a close before then, with the CPU throttled below, can find it changed and ask about it
+    await sleep(500);
 
     /** F1 with the focus on `focus` (an expression for an element, or null: nothing focused): where it sent the window. */
     const f1 = async (focus: string) => {

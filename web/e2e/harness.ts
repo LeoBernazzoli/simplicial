@@ -138,6 +138,14 @@ export async function connect(debug: number) {
   };
   ws.onclose = () => calls.closed();
   const cmd = calls.cmd;
+  // what the page says when a wait fails: an open dialog's words first (they come late in the page's text), then the
+  // page's own
+  const SAYS = `(() => {
+    const text = (e) => (e?.innerText ?? "").replace(/\\s+/g, " ").trim();
+    const open = [...document.querySelectorAll('[role="dialog"], [role="alertdialog"], dialog[open]')].map(text).filter(Boolean);
+    return (open.length ? "the open dialog says: " + open.join(" | ").slice(0, 300) + "; " : "") +
+      "the page says: " + text(document.body).slice(0, 400);
+  })()`;
   const run = async <T>(expr: string): Promise<T> => {
     const r = await cmd("Runtime.evaluate", { expression: expr, awaitPromise: true, returnByValue: true });
     assert.equal(r.result?.exceptionDetails, undefined, `${expr}: ${JSON.stringify(r.result?.exceptionDetails)}`);
@@ -147,9 +155,7 @@ export async function connect(debug: number) {
     // a check that throws is "not yet": right after a navigation the new document may have no body
     for (const end = Date.now() + ms; Date.now() < end; await sleep(150))
       if (await run<boolean>(`!!(${expr})`).catch(() => false)) return;
-    assert.fail(
-      `waited for ${what}; the page says: ${await run<string>(`document.body?.innerText.replace(/\\s+/g, " ").slice(0, 400)`).catch((e) => String(e))}`,
-    );
+    assert.fail(`waited for ${what}; ${await run<string>(SAYS).catch((e) => String(e))}`);
   };
   /** Click the first element matching `sel` whose text starts with `text`. */
   const click = (sel: string, text = "") =>
