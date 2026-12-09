@@ -273,9 +273,30 @@ on the Flow, Ctrl / comments it out instead. The ones you use most:
   collapsed (the Variables; Commander's Board drawer; Lookout's Station and Flow drawers), the page rail and the bar
   as they are; the same key opens them again as they were. It works on the canvas too; Esc doesn't leave it.
 - On the Flow canvas, ``?`` lists what the pointer and the keys do there.
+- :kbd:`Alt S` (:kbd:`Option S` on a Mac; from the release after 0.3.0): **Screenshot and annotate…** (see
+  Screenshots, below).
 
 In a narrow window (from 0.3.0) the pages keep at least 360 px: when the Variables card, or Lookout's Station and
 Flow drawers, would squeeze them under that, they fold to their slim bars, the one you opened last kept longest. One
 opened again takes its place if it fits, else it lies over the pages without squeezing them; a click in the pages or
 Esc folds it again, and a wider window brings back the layout you had. Below 860 px the page rail is a tab bar at the
 bottom of the window, under the pages.
+
+Screenshots
+-----------
+
+From the release after 0.3.0. **View › Screenshot and annotate…** (:kbd:`Alt S`, or :kbd:`Ctrl K`) takes a
+screenshot of the window, a panel or a region, light, dark or both, to mark up in the annotate window, then **Copy**
+(:kbd:`Ctrl C`) or **Save…** (:kbd:`Ctrl S`). **View** also has **Screenshot the window to the clipboard** and
+**Retake the last screenshot**. In a browser, it asks to share the tab at each capture; in a Paperboat window opened
+from the Launcher it doesn't. In Simplicial:
+
+- **Save…** writes into ``screenshots/`` in the open folder or hub: ``<name>-light.webp``, ``<name>-dark.webp`` (or
+  ``.png``) and ``<name>.scene.toml``, the scene Shots reads (``shots run``) to take it again. A name that is there
+  already is replaced.
+- **Saved screenshots don't go into Recent** (Open recent and the Start page): only what you open does.
+- **Save…** is greyed with no folder or hub open, and in an example, which is read-only; **Copy** still works.
+
+The capture dialog, the tools and their keys, Retake and the scene file are the same in every Paperboat app:
+`Take and annotate a screenshot <https://paperboatlab.org/paperboat/dev/user/screenshots.html>`_ in Paperboat's user
+manual.
