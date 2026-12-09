@@ -9,6 +9,7 @@
 #include <stop_token>
 #include <string>
 #include <string_view>
+#include <utility>
 
 #include "paperboat/plugin.h"
 #include "paperboat/toolkit/plugin_wire.hpp"
@@ -85,7 +86,10 @@ int32_t g_next = 1;
 // A Context rebuilt from the wire, with the host's imports as its callbacks.
 struct Ctx {
   explicit Ctx(wire::Reader& in) : data(in.context()) {
-    if (data.stop) stop.request_stop();
+    if (data.stop) {
+      stop = std::stop_source();
+      stop.request_stop();
+    }
     ctx.t = data.t;
     ctx.dt = data.dt;
     ctx.node = data.node;
@@ -102,7 +106,7 @@ struct Ctx {
   Ctx& operator=(const Ctx&) = delete;
 
   wire::ContextData data;
-  std::stop_source stop;
+  std::stop_source stop{std::nostopstate};  // made only for a stop already asked for: no allocation per call
   tk::Context ctx;
   tk::LogFn log = [](std::string_view, std::string_view level, std::string_view text) {
     pb_host_log(level.data(), level.size(), text.data(), text.size());
@@ -130,9 +134,15 @@ struct Status {
   std::string message;
 };
 
+// Where the last call's result is, for pb_plugin_result_slot: kept current after every call.
+struct ResultSlot {
+  const uint8_t* data;
+  size_t size;
+} g_slot{};
+
 // Runs `f`, keeping its error: a throw from the toolkit is PB_PLUGIN_E_FAILED, never out of the ABI.
 template <class F>
-int32_t guarded(F&& f) {
+int32_t run_guarded(F&& f) {
   g_error.clear();
   try {
     return f();
@@ -149,6 +159,14 @@ int32_t guarded(F&& f) {
     g_error = "the toolkit threw something that is not a std::exception";
     return PB_PLUGIN_E_FAILED;
   }
+}
+
+template <class F>
+int32_t guarded(F&& f) {
+  const int32_t code = run_guarded(std::forward<F>(f));
+  const auto* at = reinterpret_cast<const uint8_t*>(g_result.data());  // nan-ok: where the bytes are, not their values
+  g_slot = {at, g_result.size()};
+  return code;
 }
 
 wire::Reader reader(const uint8_t* in, size_t size) {
@@ -298,6 +316,7 @@ const char* pb_plugin_error(void) { return g_error.c_str(); }
 // nan-ok: the wire's bytes, passed on
 const uint8_t* pb_plugin_result(void) { return reinterpret_cast<const uint8_t*>(g_result.data()); }
 size_t pb_plugin_result_size(void) { return g_result.size(); }
+const void* pb_plugin_result_slot(void) { return &g_slot; }
 
 int32_t pb_plugin_catalog(void) {
   return guarded([] {

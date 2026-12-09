@@ -104,6 +104,10 @@ PB_PLUGIN_API(pb_plugin_free) void pb_plugin_free(void* p);
 PB_PLUGIN_API(pb_plugin_error) const char* pb_plugin_error(void); /* the last error's message, "" after a success */
 PB_PLUGIN_API(pb_plugin_result) const uint8_t* pb_plugin_result(void);
 PB_PLUGIN_API(pb_plugin_result_size) size_t pb_plugin_result_size(void);
+/* Optional (a module from before it has none): the address of the result's place, {pointer, size} (two i32s in
+   WebAssembly), kept current after every call. A host that finds it reads the result there, one call per op, instead
+   of calling pb_plugin_result and pb_plugin_result_size. */
+PB_PLUGIN_API(pb_plugin_result_slot) const void* pb_plugin_result_slot(void);
 
 /* The templates the toolkit registers, as JSON: {"abi": 1, "templates": [plugin_wire's template_json, ...]}, in its
    registry's order. PB_PLUGIN_E_UNSUPPORTED when it registers what ABI 1 can't carry (a station object, an analysis,

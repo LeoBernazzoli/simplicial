@@ -9,6 +9,7 @@
 #include <wasmtime.h>
 
 #include <algorithm>
+#include <array>
 #include <cstring>
 #include <fstream>
 #include <initializer_list>
@@ -162,6 +163,8 @@ class Plugin {
                         find("pb_plugin_catalog", catalog_) && find("pb_plugin_check", check_) &&
                         find("pb_plugin_make", make_) && find("pb_plugin_call", call_) && find("pb_plugin_drop", drop_);
     if (!plugin) throw std::runtime_error("not a toolkit plugin module (no pb_plugin_* exports)");
+    if (wasmtime_func_t f; find("pb_plugin_result_slot", f))
+      slot_ = static_cast<uint32_t>(scalar(f, {}));  // one call per op
     const int32_t abi = scalar(abi_, {});
     if (abi != PB_PLUGIN_ABI)
       // nan-ok: ints
@@ -273,18 +276,27 @@ class Plugin {
     if (uint64_t(in_) + bytes.size() > memory_size())
       throw std::runtime_error("toolkit plugin " + name_ + ": an input buffer outside its memory");
     if (!bytes.empty()) std::memcpy(memory() + in_, bytes.data(), bytes.size());  // nan-ok: bytes, as they are
-    std::vector<wasmtime_val_t> args;
-    for (const int32_t a : before) args.push_back(i32(a));
-    args.push_back(i32(static_cast<int32_t>(in_)));
-    args.push_back(i32(static_cast<int32_t>(bytes.size())));
+    std::array<wasmtime_val_t, 4> args;
+    if (before.size() > args.size() - 2) throw std::logic_error("toolkit plugin: too many arguments");
+    size_t n = 0;
+    for (const int32_t a : before) args[n++] = i32(a);
+    args[n++] = i32(static_cast<int32_t>(in_));
+    args[n++] = i32(static_cast<int32_t>(bytes.size()));
     wasmtime_val_t r;
     wasm_trap_t* trap = nullptr;
-    wasmtime_error_t* error = wasmtime_func_call(context_, &f, args.data(), args.size(), &r, 1, &trap);
+    wasmtime_error_t* error = wasmtime_func_call(context_, &f, args.data(), n, &r, 1, &trap);
     if (error || trap) throw std::runtime_error("toolkit plugin " + name_ + " stopped: " + message_of(error, trap));
     return r.of.i32;
   }
 
+  // The last call's result: from the module's slot when it has one (no call), else by asking it (two calls).
   std::string result() {
+    if (slot_) {
+      const std::string at = read(*slot_, 8);
+      uint32_t where[2];
+      std::memcpy(where, at.data(), sizeof where);  // nan-ok: two u32s, little-endian as WebAssembly's memory is
+      return read(where[0], where[1]);
+    }
     const auto ptr = static_cast<uint32_t>(scalar(result_, {}));
     const auto size = static_cast<uint32_t>(scalar(result_size_, {}));
     return read(ptr, size);
@@ -383,6 +395,7 @@ class Plugin {
       call_{}, drop_{};
   uint32_t in_ = 0;
   size_t in_capacity_ = 0;
+  std::optional<uint32_t> slot_;  // pb_plugin_result_slot's address, when the module has it
   const Context* current_ = nullptr;
   std::mutex mutex_;
 };

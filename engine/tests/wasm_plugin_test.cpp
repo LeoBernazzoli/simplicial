@@ -272,7 +272,8 @@ struct WasmtimeSignals {
 
 // A module that answers the plugin ABI as a broken or hostile one would: its catalog is one block, "hostile/b", and
 // `alloc` and `call` (an instance's every op) are what each case makes them. Built from WAT by Wasmtime's own wat2wasm.
-fs::path hostile(const std::string& name, const std::string& alloc, const std::string& call) {
+fs::path hostile(const std::string& name, const std::string& alloc, const std::string& call,
+                 const std::string& extra = "") {
   tk::Template t;
   t.name = "hostile/b";
   t.def.type = "b";
@@ -282,6 +283,8 @@ fs::path hostile(const std::string& name, const std::string& alloc, const std::s
   char hex[4];
   for (const unsigned char c : catalog) std::snprintf(hex, sizeof hex, "\\%02x", c), data += hex;
   const std::string n = std::to_string(catalog.size());
+  // every call keeps the result's place at 800 ({pointer, size}): read there when `extra` exports
+  // pb_plugin_result_slot; a call that sets $strict makes pb_plugin_result and pb_plugin_result_size trap after it
   const std::string wat = R"((module
   (import "paperboat_plugin" "log" (func $log (param i32 i32 i32 i32)))
   (import "paperboat_plugin" "set_variable" (func $set_variable (param i32 i32 i32 i32) (result i32)))
@@ -291,21 +294,24 @@ fs::path hostile(const std::string& name, const std::string& alloc, const std::s
   (global $rp (mut i32) (i32.const 1024))
   (global $rs (mut i32) (i32.const )" +
                           n + R"())
+  (global $strict (mut i32) (i32.const 0))
+  (func $sync (param i32) (result i32) (i32.store (i32.const 800) (global.get $rp)) (i32.store (i32.const 804) (global.get $rs)) local.get 0)
   (func (export "pb_plugin_abi") (result i32) i32.const 1)
   (func (export "pb_plugin_alloc") (param i32) (result i32) )" +
                           alloc + R"()
   (func (export "pb_plugin_free") (param i32))
   (func (export "pb_plugin_error") (result i32) i32.const 0)
-  (func (export "pb_plugin_result") (result i32) global.get $rp)
-  (func (export "pb_plugin_result_size") (result i32) global.get $rs)
+  (func (export "pb_plugin_result") (result i32) (if (global.get $strict) (then unreachable)) global.get $rp)
+  (func (export "pb_plugin_result_size") (result i32) (if (global.get $strict) (then unreachable)) global.get $rs)
   (func (export "pb_plugin_catalog") (result i32) (global.set $rp (i32.const 1024)) (global.set $rs (i32.const )" +
-                          n + R"()) i32.const 0)
+                          n + R"()) (call $sync (i32.const 0)))
   (func (export "pb_plugin_check") (param i32 i32) (result i32) i32.const 0)
   (func (export "pb_plugin_make") (param i32 i32) (result i32)
-    (i32.store8 (i32.const 512) (i32.const 0)) (global.set $rp (i32.const 512)) (global.set $rs (i32.const 1)) i32.const 1)
+    (i32.store8 (i32.const 512) (i32.const 0)) (global.set $rp (i32.const 512)) (global.set $rs (i32.const 1)) (call $sync (i32.const 1)))
   (func (export "pb_plugin_call") (param i32 i32 i32 i32) (result i32) )" +
-                          call + R"()
-  (func (export "pb_plugin_drop") (param i32) (result i32) i32.const 0)))";
+                          call + R"( call $sync)
+  (func (export "pb_plugin_drop") (param i32) (result i32) i32.const 0)
+  )" + extra + ")";
   wasm_byte_vec_t bytes;
   if (wasmtime_error_t* e = wasmtime_wat2wasm(wat.data(), wat.size(), &bytes)) {
     wasm_byte_vec_t m;
@@ -355,6 +361,37 @@ TEST_CASE("a WebAssembly plugin's pointers, lengths and traps are errors, never 
     tk::Registry r;
     auto b = make_hostile(
         r, hostile("answer", fine, "(global.set $rp (i32.const 65000)) (global.set $rs (i32.const 1000)) i32.const 0"));
+    CHECK_THROWS_WITH(b->step(tk::Context{}, {}), ContainsSubstring("outside its memory"));
+  }
+  SECTION("a module from before pb_plugin_result_slot: its results read by asking") {
+    tk::Registry r;
+    auto b = make_hostile(
+        r,
+        hostile(
+            "no-slot", fine,
+            "(i32.store (i32.const 768) (i32.const 0)) (global.set $rp (i32.const 768)) (global.set $rs (i32.const 4)) i32.const 0"));
+    CHECK(b->step(tk::Context{}, {}).empty());  // no values
+  }
+  const std::string slot = R"((func (export "pb_plugin_result_slot") (result i32) i32.const 800))";
+  const std::string empty =
+      "(i32.store (i32.const 768) (i32.const 0)) (global.set $rp (i32.const 768)) (global.set $rs (i32.const 4))";
+  SECTION("a result slot read in place of the two calls") {
+    tk::Registry r;
+    auto b = make_hostile(r, hostile("slot", fine, empty + " (global.set $strict (i32.const 1)) i32.const 0", slot));
+    CHECK(b->step(tk::Context{}, {}).empty());  // read at the slot: pb_plugin_result would have trapped
+  }
+  SECTION("a result slot outside its memory") {
+    tk::Registry r;
+    CHECK_THROWS_WITH(
+        tk::load_wasm_plugin(r, hostile("slot-out", fine, "i32.const 0",
+                                        R"((func (export "pb_plugin_result_slot") (result i32) i32.const 65532))")),
+        ContainsSubstring("outside its memory"));
+  }
+  SECTION("a result slot that points outside its memory") {
+    tk::Registry r;
+    auto b = make_hostile(
+        r, hostile("slot-points-out", fine,
+                   "(global.set $rp (i32.const 65000)) (global.set $rs (i32.const 1000)) i32.const 0", slot));
     CHECK_THROWS_WITH(b->step(tk::Context{}, {}), ContainsSubstring("outside its memory"));
   }
   SECTION("a log whose text is outside its memory: a trap in the module, not an exception through Wasmtime") {
