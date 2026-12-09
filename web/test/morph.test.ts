@@ -17,6 +17,6 @@ test("the page reloads on its station with the kit's reloadAt: Back through the 
 
 test("Open in Malachite and Switch app open through openInApp: a morph or a window as the setting says (B3, B4)", () => {
   assert.doesNotMatch(app(), /openElsewhere\(/);
-  assert.match(app(), /onOpenInMalachite=\{ws\.hub \? \(\) => void openPage\(\{ app: "malachite"/);
+  assert.match(app(), /onOpenInMalachite=\{\s*ws\.hub\s*\?\s*\(\)\s*=>\s*void openPage\(\s*\{ app: "malachite"/);
   assert.match(hubs(), /export const openInMalachite = async \(hub: string\): Promise<\{ url: string \}>/);
 });

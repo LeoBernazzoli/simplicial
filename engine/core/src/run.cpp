@@ -1881,7 +1881,8 @@ void Run::crossing_inputs_of_owners(double t, std::vector<double>& out) {
 bool Run::end_crossings_hold(double t, std::span<const double> x) {
   if (!end_valid_ || params_epoch_ != end_epoch_ || x.size() != end_x_.size()) return false;
   const auto same = [](std::span<const double> a, std::span<const double> b) {
-    return a.size() == b.size() && (a.empty() || std::memcmp(a.data(), b.data(), a.size() * sizeof(double)) == 0);  // nan-ok: bits
+    // nan-ok: bits
+    return a.size() == b.size() && (a.empty() || std::memcmp(a.data(), b.data(), a.size() * sizeof(double)) == 0);
   };
   if (!same(x, end_x_)) return false;
   crossing_inputs_of_owners(t, inputs_now_);
@@ -1986,7 +1987,8 @@ void Run::pace() {
       if (first && lag > 0.2 && (now - last_lag_warn_ > std::chrono::seconds(2))) {
         last_lag_warn_ = now;
         char buf[96];
-        std::snprintf(buf, sizeof buf, "computation delay: behind real-time by %.2f s", lag);  // nan-ok: a steady clock's duration
+        // nan-ok: a steady clock's duration
+        std::snprintf(buf, sizeof buf, "computation delay: behind real-time by %.2f s", lag);
         log("warn", buf);
       }
       return;

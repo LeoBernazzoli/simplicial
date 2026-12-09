@@ -1,0 +1,49 @@
+{
+  "$schema": "./node_modules/@biomejs/biome/configuration_schema.json",
+  "vcs": { "enabled": true, "clientKind": "git", "useIgnoreFile": true },
+  "files": {
+    "includes": [
+      // the page's languages only; Biome would also format Markdown, HTML and YAML
+      "**/*.{ts,tsx,js,mjs,cjs,json,jsonc,css}",
+      // generated: protocol/gen_ts.py and `npm run docs:export` write these, and CI checks them byte for byte
+      "!web/src/protocol.ts",
+      "!docs/export",
+      // test fixtures, kept as written
+      "!engine/tests/data",
+      "!engine/tests/sdk-station/expected.json"
+    ]
+  },
+  "formatter": { "indentStyle": "space", "indentWidth": 2, "lineWidth": 120 },
+  "assist": { "enabled": false },
+  // app.css is written a rule a line, and tests read it so (web/test/kitTable.test.ts); it is still linted
+  "css": { "formatter": { "enabled": false } },
+  "linter": {
+    "rules": {
+      "preset": "recommended",
+      // Baseline: the rules below are errors in the recommended set, but the code broke them before Biome came in
+      // (count at the start in each comment). They warn until fixed, so CI fails on new errors only.
+      "a11y": {
+        "noStaticElementInteractions": "warn", // 14
+        "noLabelWithoutControl": "warn", // 4
+        "useKeyWithClickEvents": "warn", // 7
+        "noSvgWithoutTitle": "warn", // 1
+        "useAriaPropsSupportedByRole": "warn", // 3
+        "useSemanticElements": "warn", // 3
+        "noAutofocus": "warn", // 3
+        "useValidAriaRole": "warn", // 1
+        "useKeyWithMouseEvents": "warn" // 1
+      },
+      "correctness": {
+        "useExhaustiveDependencies": "warn", // 45
+        "noUnsafeOptionalChaining": "warn" // 1
+      },
+      "suspicious": {
+        "useIterableCallbackReturn": "warn", // 12
+        "noAssignInExpressions": "warn", // 5
+        "noArrayIndexKey": "warn", // 4
+        "noShadowRestrictedNames": "warn", // 2
+        "noImplicitAnyLet": "warn" // 1
+      }
+    }
+  }
+}

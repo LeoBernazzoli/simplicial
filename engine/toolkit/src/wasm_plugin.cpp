@@ -90,7 +90,8 @@ class Plugin {
     context_ = wasmtime_store_context(store_.get());
     wasmtime_store_limiter(store_.get(), kMemory, -1, 1, -1, 1);
     wasmtime_module_t* module = nullptr;
-    check(wasmtime_module_new(engine(), reinterpret_cast<const uint8_t*>(bytes.data()), bytes.size(), &module), "not a WebAssembly module");  // nan-ok: the module's bytes
+    // nan-ok: the module's bytes
+    check(wasmtime_module_new(engine(), reinterpret_cast<const uint8_t*>(bytes.data()), bytes.size(), &module), "not a WebAssembly module");
     module_.reset(module);
     wasi_config_t* wasi = wasi_config_new();
     wasi_config_inherit_stderr(wasi);
@@ -126,8 +127,10 @@ class Plugin {
     if (!plugin) throw std::runtime_error("not a toolkit plugin module (no pb_plugin_* exports)");
     const int32_t abi = scalar(abi_, {});
     if (abi != PB_PLUGIN_ABI)
-      throw std::runtime_error("plugin ABI " + std::to_string(abi) + ", this Simplicial reads ABI " + std::to_string(PB_PLUGIN_ABI) +  // nan-ok: ints
-                               ": update the toolkit or Simplicial");
+      // nan-ok: ints
+      throw std::runtime_error("plugin ABI " + std::to_string(abi) + ", this Simplicial reads ABI " +
+                               // nan-ok: ints
+                               std::to_string(PB_PLUGIN_ABI) + ": update the toolkit or Simplicial");
   }
   Plugin(const Plugin&) = delete;
   Plugin& operator=(const Plugin&) = delete;
@@ -253,7 +256,8 @@ class Plugin {
     const size_t n = memory_size();
     size_t end = ptr;
     while (end < n && m[end]) ++end;
-    const std::string message(reinterpret_cast<const char*>(m) + std::min<size_t>(ptr, n), end - std::min<size_t>(ptr, n));  // nan-ok: text
+    // nan-ok: text
+    const std::string message(reinterpret_cast<const char*>(m) + std::min<size_t>(ptr, n), end - std::min<size_t>(ptr, n));
     if (code == PB_PLUGIN_E_UNSUPPORTED) throw wire::Unsupported(message);
     throw std::runtime_error(message);
   }
@@ -452,7 +456,11 @@ class WasmNumericBlock final : public NumericBlock {
 
  private:
   static void copy(const std::vector<double>& from, std::span<double> to) {
-    if (from.size() != to.size()) throw std::runtime_error("toolkit plugin: " + std::to_string(from.size()) + " values for " + std::to_string(to.size()));  // nan-ok: sizes
+    if (from.size() != to.size())
+      // nan-ok: sizes
+      throw std::runtime_error("toolkit plugin: " + std::to_string(from.size()) + " values for " +
+                               // nan-ok: sizes
+                               std::to_string(to.size()));
     std::ranges::copy(from, to.begin());
   }
   void named() const {
