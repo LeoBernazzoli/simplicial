@@ -100,7 +100,6 @@ import {
   type Opening,
   type RecentEntry,
   type LoadedSettings,
-  type SwitchItem,
   type Workspace,
 } from "@paperboatlab/ui/workspace";
 import { useEdgesState, useNodesState, useReactFlow, type FitViewOptions } from "@xyflow/react";
@@ -240,7 +239,7 @@ import type {
   SubsystemFile,
 } from "./protocol.ts";
 import type { Dialog as PageDialog } from "./state/dialogs.ts";
-import { usePage } from "./state/page.tsx";
+import { usePage, useWorkflow } from "./state/page.tsx";
 
 /** What the address asks for (stationLink.ts): the station, a flow to open on it (`?open=`), or the flow without one. */
 const OPENING = fromSearch(location.search);
@@ -351,6 +350,10 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
   const { state: pageState, dispatch } = usePage();
   const { about, runSettings: runDialog, picker, library, review, console: consoleOpen } = pageState.dialogs;
   const { settings, search, toolkits } = pageState.dialogs;
+  // the workflow's dialogs (src/state/workflow.ts): the pickers, Open's asks, Unsaved, a typed folder, Make a package, Switch app
+  const workflow = useWorkflow();
+  const { filePick, ask, openTypes, unsaved, askFolder, making, switcher } = workflow;
+  const { setFilePick, setAsk, setOpenTypes, setUnsaved, setAskFolder, setMaking, setSwitcher } = workflow;
   const open = (dialog: PageDialog) => dispatch({ type: "dialogs/open", dialog });
   const close = (dialog: PageDialog | "settings" | "search" | "toolkits") =>
     dispatch({ type: "dialogs/close", dialog });
@@ -450,13 +453,9 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
   const [fly, setFly] = useState(false);
   // Make a package from these… (#282): the files chosen in Show files (Shift or Ctrl click), and the dialog's files
   const [chosenFiles, setChosenFiles] = useState<string[]>([]);
-  const [making, setMaking] = useState<string[] | null>(null);
-  // a folder asked for by typing it (a browser has no folder dialog), and what waits on it
-  const [askFolder, setAskFolder] = useState<{ title: string; done: (p: string | null) => void } | null>(null);
   useEffect(() => {
     if (fly) setChosenFiles([]);
   }, [fly]); // the tree opens with nothing chosen
-  const [switcher, setSwitcher] = useState<SwitchItem[] | null>(null);
   const [apps, setApps] = useState<AppEntry[]>([]);
   useEffect(() => {
     void listApps().then(setApps);
@@ -464,10 +463,6 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
   // New flow: the canvas, with no file yet; a window opened on a station alone (Articula's Start in Simplicial) starts on its starter
   const [untitled, setUntitled] = useState(!!OPENING.station && !OPENING.open && !WITHOUT);
   const [pending, setPending] = useState(!!OPENING.open || BARE); // ?open= (or, until the workspace says, an example's station) is on its way: no Start page meanwhile
-  const [filePick, setFilePick] = useState<"open" | "save" | "find" | "pss" | null>(null);
-  const [ask, setAsk] = useState<null | "open" | "connect" | "connect-open" | "folder" | "file" | "copy-to">(null);
-  const [openTypes, setOpenTypes] = useState<readonly string[]>(TYPES); // what Open file… offers: flows and stations, or (the station picker's) stations
-  const [unsaved, setUnsaved] = useState<{ closing?: string; then: () => void } | null>(null);
   const finding = useRef<{ doc: StationFlow | StationFlow0; at: OpenedFile } | null>(null); // what Find the station… is for
   const loadRecent = () =>
     void getRecent().then(
