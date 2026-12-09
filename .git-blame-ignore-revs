@@ -1,0 +1,5 @@
+# Commits git blame skips: whole-repo reformats, no change in what the code does.
+# Locally: git config blame.ignoreRevsFile .git-blame-ignore-revs (GitHub reads it on its own).
+
+# npm run format over the whole repo (paperboat#475)
+b176fa0009631fe4e09699501543432be4fe265a
