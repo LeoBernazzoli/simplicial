@@ -1,7 +1,7 @@
 {
   "schema": "paperboat-messages/1",
   "app": "simplicial",
-  "version": "0.4.0",
+  "version": "0.4.1",
   "messages": [
     {
       "id": "simplicial.msg.station-lost",
