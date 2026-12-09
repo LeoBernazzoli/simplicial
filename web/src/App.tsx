@@ -1,5 +1,5 @@
 // Simplicial's page (agent-docs/rebrand/apps/simplicial): the bar (lockup, menus, the workspace well, the view
-// mode, the Console and Panels keys), the page rail in Navigator, the three pages laid out by the view
+// mode, the Console and Panels keys: Bar.tsx), the page rail in Navigator, the three pages laid out by the view
 // mode, the Variables card, the run notch, the Console window, the floating search and Settings (SettingsWindow.tsx: the theme is there). The parts are the kit's
 // (@paperboatlab/ui); the station speaks paperboat/0 (engine.ts). Until a station says hello: the splash, and
 // once the first try finds none, Choose a station over it (StationPicker.tsx).
@@ -15,20 +15,13 @@
 // Paperboat window (`shell()`), else a typed path and a download. Recent and the theme are the store every app shares.
 import {
   About,
-  AppMark,
   ConsoleWindow,
   DocsScope,
   HelpScope,
   ExampleBanner,
-  Icon,
-  MenuBar,
-  Notifications,
   PageRail,
-  PanelsKey,
   Search,
-  Segmented,
   Toasts,
-  WindowKeys,
   ExampleOffer,
   EXAMPLES_TO_INSTALL_LABEL,
   exampleCommands,
@@ -42,7 +35,6 @@ import {
   useShortcuts,
   useTheme,
   useToasts,
-  useBarFit,
   valueText,
   type Credit,
   type NotchHandle,
@@ -113,7 +105,7 @@ import { MAKE_LABEL, MAKE_WHY, makeItem } from "./make.ts";
 import { collapseLinks } from "./flow/pssLinks.ts";
 import { canArrangeFlow } from "./flow/flowLayout.ts";
 import { isBlock, type FlowNode, type Wire } from "./flow/flowModel.ts";
-import { fileItems, MENUS, NO_STATION, PAGES, PANES, registry, type Mode, type Page, type Pane } from "./menus.ts";
+import { fileItems, NO_STATION, PAGES, PANES, registry, type Page, type Pane } from "./menus.ts";
 import { buildProject, diff, mergeOverrides, opened as onStarter, relPath, stationOf, type Misfit } from "./project.ts";
 import { useProject } from "./projectSession.ts";
 import { SettingsWindow } from "./SettingsWindow.tsx";
@@ -171,11 +163,12 @@ import {
 import type { RunSettings, StationFlow, StationFlow0, StationRef } from "./protocol.ts";
 import type { Dialog as PageDialog } from "./state/dialogs.ts";
 import { drawersOf } from "./state/layout.ts";
-import { MODE_KEYS, PANE_NAME, rowOf, sketch } from "./windowLayout.ts";
+import { rowOf } from "./windowLayout.ts";
 import { editLock, linkedLock, READ_ONLY, whyNoRun } from "./locks.ts";
 import { Review } from "./Review.tsx";
 import { ProjectNotice } from "./ProjectNotice.tsx";
 import { StationSplash } from "./StationSplash.tsx";
+import { Bar } from "./Bar.tsx";
 import { useStationStart } from "./stationStart.ts";
 import { useExampleOffer } from "./exampleOffer.ts";
 import { usePageKeys } from "./pageKeys.ts";
@@ -205,18 +198,6 @@ const CREDITS: Credit[] = [
   ["pocketfft", "the FFT", "BSD-3-Clause", "https://github.com/mreineck/pocketfft"],
 ];
 
-/** A view mode's name, and its picture (its window sketch) for the view switch folded in a narrow bar (the kit's
- *  useBarFit shows one or the other, the name then kept for a screen reader). */
-const modeLabel = (m: Mode, name: string) => (
-  <>
-    <svg className="mode-pic bar-icon" viewBox="0 0 64 44" width="23" height="16" aria-hidden="true">
-      {Object.values(sketch(m, true)).map(([x, y, w, h], i) => (
-        <rect key={i} x={x} y={y} width={w} height={h} rx="3" />
-      ))}
-    </svg>
-    <span className="bar-label">{name}</span>
-  </>
-);
 /** The Flow fitted with room round it, clear of the canvas tools and the run notch at its foot. */
 const FIT: FitViewOptions = { padding: { top: "32px", left: "32px", right: "32px", bottom: "56px" }, maxZoom: 1.2 }; // clear of the canvas tools
 
@@ -267,11 +248,6 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
   const player = useRef<NotchHandle>(null);
   const [still, setStill] = useState(true); // nothing moves at start-up: the saved layout is simply there
   const conKey = useRef<HTMLButtonElement>(null);
-  /** A bar out of room (#52), folded by the kit (useBarFit, the owner's choice 2026-12-08): first the workspace well
-   *  shrinks (its barFold), then the view switch shows its pictures (data-bar-fold 2), then the kit's icons only: the
-   *  menus one Menu key, the keys their icons; at the last the wordmark goes. 560 px is the least width (the owner,
-   *  2026-12-08; a Paperboat window is never narrower than 960 px, so this matters only in a browser tab). */
-  const bar = useBarFit({ least: 560 });
   const flowBody = useRef<HTMLDivElement>(null);
   const mouse = useRef<{ x: number; y: number } | null>(null);
 
@@ -1398,82 +1374,49 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
         <HelpScope id={HELP["server-gone"]}>
           <ServerGone app="Simplicial" url={URL_ ? [PAGE_SERVER, URL_] : PAGE_SERVER} />
         </HelpScope>
-        <header ref={bar} className="bar">
-          <span className="lk">
-            <AppMark app="simplicial" size={26} idle paused={!booted} label="Simplicial" />
-            <span className="wm">Simplicial</span>
-          </span>
-          {booted && (
-            <>
-              <MenuBar commands={commands} menus={MENUS} groupTitles={{ theme: "Theme" }} />
-              {ws && (
-                <WorkspaceWell
-                  workspace={ws}
-                  home={userHome}
-                  recent={recentItems}
-                  hubs={hubs}
-                  opening={opener.opening}
-                  onOpenFolder={() => void openFolder()}
-                  onConnect={hubs.length ? () => void askConnect() : undefined}
-                  onClose={closeWorkspace}
-                  onSwitchHub={(id) => connect(id)}
-                  onNewHub={newHub}
-                  onFiles={showFiles}
-                  filesOpen={fly}
-                  barFold={1}
-                  onOpenInMalachite={
-                    ws.hub
-                      ? () =>
-                          void openPage(
-                            { app: "malachite", label: appLabels.malachite ?? "Malachite" },
-                            () => openInMalachite(ws.hub!),
-                            { mode: shared.open, before: settled, path: "" },
-                          ).catch((e) => failed("simplicial.msg.malachite-not-opened", e))
-                      : undefined
-                  }
-                  onUseFolder={() => void openFolder()}
-                />
-              )}
-              <span className="bend">
-                <span className="modes" title="View mode (Alt M steps through them)" data-bar-fold="2">
-                  <Segmented
-                    label="View mode"
-                    value={mode}
-                    onChange={setMode}
-                    options={MODE_KEYS.map(([value, name, hint]) => ({ value, label: modeLabel(value, name), hint }))}
-                  />
-                </span>
-                <button
-                  ref={conKey}
-                  type="button"
-                  className="key round bar-key"
-                  aria-label="Console (Ctrl `)"
-                  title="Console (Ctrl `)"
-                  aria-pressed={consoleOpen}
-                  onClick={() => dispatch({ type: "dialogs/toggle", dialog: "console" })}
-                >
-                  <Icon name="a-console" />
-                  {errors > 0 && <b className="badge bad">{errors}</b>}
-                </button>
-                <Notifications {...notes} />
-                <PanelsKey
-                  layout={sketch(mode, station)}
-                  onToggle={fit.toggle}
-                  panels={PANES[mode]
-                    .filter((p) => station || p !== "st")
-                    .map((p) => ({ id: p, label: PANE_NAME[p][0], keys: PANE_NAME[p][1], shown: fit.shown(p) }))}
-                />
-                <span className="lsep" />
-                <WindowKeys />
-              </span>
-            </>
-          )}
-          {!booted && (
-            <span className="bend">
-              <WindowKeys />
-            </span>
-          )}
-        </header>
+        <Bar
+          booted={booted}
+          commands={commands}
+          well={
+            ws && (
+              <WorkspaceWell
+                workspace={ws}
+                home={userHome}
+                recent={recentItems}
+                hubs={hubs}
+                opening={opener.opening}
+                onOpenFolder={() => void openFolder()}
+                onConnect={hubs.length ? () => void askConnect() : undefined}
+                onClose={closeWorkspace}
+                onSwitchHub={(id) => connect(id)}
+                onNewHub={newHub}
+                onFiles={showFiles}
+                filesOpen={fly}
+                barFold={1}
+                onOpenInMalachite={
+                  ws.hub
+                    ? () =>
+                        void openPage(
+                          { app: "malachite", label: appLabels.malachite ?? "Malachite" },
+                          () => openInMalachite(ws.hub!),
+                          { mode: shared.open, before: settled, path: "" },
+                        ).catch((e) => failed("simplicial.msg.malachite-not-opened", e))
+                    : undefined
+                }
+                onUseFolder={() => void openFolder()}
+              />
+            )
+          }
+          mode={mode}
+          onMode={setMode}
+          station={station}
+          fit={fit}
+          console={consoleOpen}
+          onConsole={() => dispatch({ type: "dialogs/toggle", dialog: "console" })}
+          errors={errors}
+          conKey={conKey}
+          notes={notes}
+        />
 
         {!booted ? (
           <StationSplash
