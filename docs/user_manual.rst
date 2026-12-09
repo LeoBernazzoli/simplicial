@@ -182,6 +182,14 @@ Installed through a Paperboat package, a toolkit that failed this way waits: ``p
 ``paperboat package doctor --fix`` installs it once the tools are there. A WebAssembly host plugin, which needs neither
 tool, is to replace the native one (#412).
 
+A toolkit that ships a WebAssembly plugin (``<name>.plugin.wasm``, `simplicial#412
+<https://github.com/paperboatlab/simplicial/issues/412>`_) needs neither tool. Its package's index entry pins the
+plugin, and Paperboat fetches it, checks its sha256 and passes it on. You can also give one yourself:
+``toolkit install <name> --path <dir> --plugin <file>``. The install checks that it loads and that its blocks are that toolkit's, keeps it as
+``lib/<name>.plugin.wasm`` and builds nothing. The scratchpad and Python and Julia stations then run the toolkit's
+blocks in WebAssembly, with the numbers a C++ station's module gives. ``toolkit list --json`` says which plugin each
+installed toolkit has: ``"plugin": "wasm"`` or ``"native"``.
+
 Toolkits are also add-ons of Paperboat packages. Simplicial's ``addons.toml`` tells Paperboat that
 add-ons of kind ``toolkit`` are Simplicial's, so ``paperboat addon add toolkit <folder or git URL>``
 and a package that holds a toolkit install it through ``toolkit install <name> --path <dir>``

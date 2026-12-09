@@ -47,6 +47,7 @@ extern char** environ;
 #include "paperboat/toolkit/descriptor.hpp"
 #include "paperboat/toolkit/self.hpp"
 #include "paperboat/toolkit/platform.hpp"
+#include "paperboat/toolkit/wasm_plugin.hpp"
 
 namespace paperboat::toolkit {
 namespace {
@@ -311,6 +312,19 @@ constexpr const char* kInstalling = ".installing";
 
 bool ready(const fs::path& toolkit_dir) {
   return fs::is_regular_file(toolkit_dir / "toolkit.toml") && !fs::exists(toolkit_dir / kInstalling);
+}
+
+// An installed toolkit's host plugin: "wasm" when lib/<name>.plugin.wasm is there (the engine loads it first), else
+// "native" for its library (libpaperboat_plugin_<name>.so, .dylib or .dll), else none (a checkout compiles it in).
+std::string plugin_kind(const fs::path& toolkit_dir, std::string_view name) {
+  std::error_code ec;
+  const fs::path lib = toolkit_dir / "lib";
+  if (fs::is_regular_file(lib / (std::string(name) + ".plugin.wasm"), ec)) return "wasm";
+  for (const char* ext : {".so", ".dylib", ".dll"})
+    if (fs::is_regular_file(lib / ("libpaperboat_plugin_" + std::string(name) + ext), ec) ||
+        fs::is_regular_file(lib / ("paperboat_plugin_" + std::string(name) + ext), ec))
+      return "native";
+  return "";
 }
 
 // Marker file helpers
@@ -1267,6 +1281,7 @@ std::vector<ToolkitEntry> list_toolkits(const fs::path& repo_root, const fs::pat
     const fs::path target = toolkit_dir(root, e.name);
     e.installed = ready(target);
     e.required = std::ranges::find(reqs, e.name) != reqs.end();
+    if (e.installed) e.plugin = plugin_kind(target, e.name);
     if (e.installed) {
       e.version = read_marker_version(target);
       if (e.version.empty()) {
@@ -1298,6 +1313,7 @@ std::string toolkits_json(const std::vector<ToolkitEntry>& list, std::string_vie
     if (!e.version.empty()) item["version"] = e.version;
     if (!e.versions.empty()) item["versions"] = e.versions;
     if (!e.default_version.empty()) item["default"] = e.default_version;
+    if (!e.plugin.empty()) item["plugin"] = e.plugin;
     if (!e.blocks.empty()) item["blocks"] = e.blocks;
     if (!e.packages.empty()) item["packages"] = e.packages;
     if (!busy_name.empty() && busy_name == e.name && !busy_state.empty()) item["busy"] = busy_state;
@@ -1709,7 +1725,8 @@ void bundle_web(const ToolkitEntry& entry, const fs::path& root, const ToolkitLo
 }  // namespace
 
 ToolkitResult install_toolkit(std::string_view name, std::string_view requested_version, const fs::path& repo_root,
-                              const HostBuild& host, const ToolkitLog& log, std::string_view source) {
+                              const HostBuild& host, const ToolkitLog& log, std::string_view source,
+                              const fs::path& plugin_file) {
   const auto one = lock_install();
   if (name == "builtin") {
     return {false, "cannot install built-in toolkit"};
@@ -1732,6 +1749,43 @@ ToolkitResult install_toolkit(std::string_view name, std::string_view requested_
         false,
         "toolkits install as plugins on Linux and macOS; on Windows they need paperboat built from source for now (#222)"};
 #endif
+
+  // Its WebAssembly plugin (simplicial#412), given or as paperboat passed it: loaded once here, so a file that isn't
+  // one is refused before anything is written. A checkout compiles the toolkit in, and a build without Wasmtime
+  // can't run it: both build as before.
+  fs::path plugin = plugin_file;
+  if (const char* given = std::getenv("PAPERBOAT_ADDON_PLUGIN"); plugin.empty() && given && *given) plugin = given;
+  if (!plugin.empty() && checkout) {
+    if (log)
+      log("info", "toolkit \"" + entry->name +
+                      "\": this Simplicial compiles its toolkits in, so its WebAssembly plugin is not used");
+    plugin.clear();
+  } else if (!plugin.empty() && !wasm_plugins_available()) {
+    if (log)
+      log("warn", "toolkit \"" + entry->name +
+                      "\": this Simplicial has no WebAssembly runtime, so it builds the native plugin instead");
+    plugin.clear();
+  }
+  if (!plugin.empty()) {
+    std::error_code pec;
+    if (!fs::is_regular_file(plugin, pec))
+      return {false,
+              "toolkit \"" + entry->name + "\" was not installed: its plugin " + plugin.string() + " is not a file"};
+    std::vector<std::string> blocks;
+    try {
+      blocks = check_wasm_plugin(plugin);
+    } catch (const std::exception& e) {
+      return {false, "toolkit \"" + entry->name + "\" was not installed: its plugin " + plugin.filename().string() +
+                         ": " + e.what()};
+    }
+    // its blocks are this toolkit's (<name>/<block>): another toolkit's plugin, given by mistake, isn't installed as this one
+    const std::string own = entry->name + "/";
+    if (const auto other = std::ranges::find_if(blocks, [&](const std::string& b) { return !b.starts_with(own); });
+        other != blocks.end())
+      return {false, "toolkit \"" + entry->name + "\" was not installed: its plugin " + plugin.filename().string() +
+                         " has the block " + *other + ", not one of " + own + "…: it is another toolkit's"};
+  }
+  const auto from_module = [&](const ToolkitEntry& e) { return !plugin.empty() && e.name == entry->name; };
 
   // The toolkit and what it requires, each requirement first: control cannot be built without
   // optimization, and asking for that build step by hand is a trap.
@@ -1758,9 +1812,10 @@ ToolkitResult install_toolkit(std::string_view name, std::string_view requested_
   if (!error.empty()) return {false, error};
 
   // An installed paperboat builds each one as a plugin with the host's CMake: say what is missing before writing anything
-  if (!checkout && host.source_dir.empty() && !host.skip_rebuild && !order.empty()) {
+  const auto to_build = std::ranges::find_if(order, [&](const ToolkitEntry* e) { return !from_module(*e); });
+  if (!checkout && host.source_dir.empty() && !host.skip_rebuild && to_build != order.end()) {
     if (const std::string missing = plugin_build_tools_missing(
-            platform::cmake_command(toolkits_dir(root) / ".build" / order.front()->name / "build"));
+            platform::cmake_command(toolkits_dir(root) / ".build" / (*to_build)->name / "build"));
         !missing.empty())
       return {
           false,
@@ -1779,6 +1834,17 @@ ToolkitResult install_toolkit(std::string_view name, std::string_view requested_
                                    asked ? source : std::string_view{}, root, log);
     if (!res.ok) return res;
     std::ofstream(toolkit_dir(root, e->name) / kInstalling) << "the build has not finished\n";
+    if (from_module(*e)) {
+      // a new folder each install (install_files), so no native library of an older install is left beside it
+      const fs::path lib = toolkit_dir(root, e->name) / "lib";
+      std::error_code cec;
+      fs::create_directories(lib, cec);
+      fs::copy_file(plugin, lib / (e->name + ".plugin.wasm"), fs::copy_options::overwrite_existing, cec);
+      if (cec)
+        return {false,
+                "toolkit \"" + e->name + "\": cannot copy its plugin into " + lib.string() + ": " + cec.message()};
+      if (log) log("info", "toolkit \"" + e->name + "\": its WebAssembly plugin installed; nothing to build");
+    }
     if (!names.empty()) names += ", ";
     names += e->name;
   }
@@ -1796,8 +1862,10 @@ ToolkitResult install_toolkit(std::string_view name, std::string_view requested_
     std::vector<const ToolkitEntry*> todo(order.begin(), order.end());
     for (std::size_t i = 0; i < todo.size(); ++i) {
       if (!rebuilt.insert(todo[i]->name).second) continue;
-      if (const auto r = build_plugin(*todo[i], entries, root, log); !r.ok)
-        return {false, "toolkit \"" + todo[i]->name + "\" installed but its plugin did not build: " + r.message};
+      // a WebAssembly plugin carries what it requires inside it: nothing to build, now or when a requirement changes
+      if (!from_module(*todo[i]) && plugin_kind(toolkit_dir(root, todo[i]->name), todo[i]->name) != "wasm")
+        if (const auto r = build_plugin(*todo[i], entries, root, log); !r.ok)
+          return {false, "toolkit \"" + todo[i]->name + "\" installed but its plugin did not build: " + r.message};
       bundle_web(*todo[i], root, log);
       for (const auto& other : entries)
         if (installed(other) && std::ranges::find(other.needs, todo[i]->name) != other.needs.end())

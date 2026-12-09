@@ -588,6 +588,13 @@ std::vector<std::string> load_wasm_plugin(Registry& registry, const fs::path& wa
   return added;
 }
 
+std::vector<std::string> check_wasm_plugin(const fs::path& wasm) {
+  const json catalog = Plugin(wasm, {}).catalog();
+  std::vector<std::string> names;
+  for (const auto& j : catalog.at("templates")) names.push_back(wire::template_from_json(j).name);
+  return names;
+}
+
 }  // namespace paperboat::toolkit
 
 #else  // no Wasmtime in this build
@@ -597,6 +604,10 @@ namespace paperboat::toolkit {
 bool wasm_plugins_available() { return false; }
 
 std::vector<std::string> load_wasm_plugin(Registry&, const std::filesystem::path&, const WasmFiles&) {
+  throw std::runtime_error("this Simplicial was built without WebAssembly plugins (PAPERBOAT_WASMTIME)");
+}
+
+std::vector<std::string> check_wasm_plugin(const std::filesystem::path&) {
   throw std::runtime_error("this Simplicial was built without WebAssembly plugins (PAPERBOAT_WASMTIME)");
 }
 

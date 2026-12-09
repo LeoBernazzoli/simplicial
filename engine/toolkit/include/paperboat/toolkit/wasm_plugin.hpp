@@ -30,4 +30,8 @@ bool wasm_plugins_available();
 std::vector<std::string> load_wasm_plugin(Registry& registry, const std::filesystem::path& wasm,
                                           const WasmFiles& files = {});
 
+// Loads `wasm` and reads its catalog, as load_wasm_plugin does, then lets it go: the names of the templates it has.
+// `toolkit install` asks it of a plugin before it installs it. Throws as load_wasm_plugin does.
+std::vector<std::string> check_wasm_plugin(const std::filesystem::path& wasm);
+
 }  // namespace paperboat::toolkit

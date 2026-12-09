@@ -5,17 +5,22 @@
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/matchers/catch_matchers_string.hpp>
 
+#include <algorithm>
 #include <chrono>
+#include <cstdlib>
 #include <cstdio>
 #include <cstring>
 #include <filesystem>
 #include <fstream>
+#include <optional>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include "paperboat/core/run.hpp"
 #include "paperboat/core/sample.hpp"
 #include "paperboat/toolkit/descriptor.hpp"
+#include "paperboat/toolkit/installer.hpp"
 #include "paperboat/toolkit/plugin.hpp"
 #include "paperboat/toolkit/plugin_wire.hpp"
 #include "paperboat/toolkit/wasm_plugin.hpp"
@@ -198,6 +203,34 @@ TEST_CASE("a WebAssembly plugin's failures are the toolkit's, and what can't loa
   fs::remove_all(dir);
 }
 
+namespace {
+
+// Environment variables set for a test and put back after it.
+struct Env {
+  std::vector<std::pair<std::string, std::optional<std::string>>> saved;
+  void set(const char* name, const std::optional<std::string>& value) {
+    const char* v = std::getenv(name);
+    saved.emplace_back(name, v ? std::optional<std::string>(v) : std::nullopt);
+    value ? setenv(name, value->c_str(), 1) : unsetenv(name);
+  }
+  ~Env() {
+    for (auto it = saved.rbegin(); it != saved.rend(); ++it)
+      it->second ? setenv(it->first.c_str(), it->second->c_str(), 1) : unsetenv(it->first.c_str());
+  }
+};
+
+void write_file(const fs::path& path, const std::string& text) {
+  fs::create_directories(path.parent_path());
+  std::ofstream(path) << text;
+}
+
+const tk::ToolkitEntry* listed(const std::vector<tk::ToolkitEntry>& list, std::string_view name) {
+  const auto it = std::ranges::find_if(list, [&](const auto& t) { return t.name == name; });
+  return it == list.end() ? nullptr : &*it;
+}
+
+}  // namespace
+
 #if defined(PAPERBOAT_HAS_WASMTIME)
 namespace {
 
@@ -330,6 +363,94 @@ TEST_CASE("a WebAssembly plugin's pointers, lengths and traps are errors, never 
   fs::remove_all(fs::temp_directory_path() / "pb-wasm-plugin-hostile");
 }
 #endif
+
+TEST_CASE("a toolkit installs with its WebAssembly plugin, with no compiler, and lists as wasm", "[wasm-plugin]") {
+  if (!ready()) return;
+  // An installed Simplicial (an SDK, no engine sources) on a computer with neither CMake nor a C++ compiler: with
+  // the plugin given (paperboat fetched it and checked its sha256), nothing is built, so neither is asked for.
+  const fs::path tmp = fs::temp_directory_path() / "pb-wasm-plugin-install";
+  std::error_code ec;
+  fs::remove_all(tmp, ec);
+  const fs::path release = tmp / "simplicial";
+  write_file(release / "lib" / "cmake" / "Paperboat" / "PaperboatConfig.cmake", "# an installed SDK\n");
+  const fs::path source = tmp / "source-abitest";
+  write_file(source / "toolkit.toml", "name = \"abitest\"\noptional = true\nregister = [\"register_abitest\"]\n");
+  write_file(source / "CMakeLists.txt", "add_library(paperboat_fixture_abitest INTERFACE)\n");
+  write_file(release / "toolkits.toml",
+             "[[toolkits]]\nname = \"abitest\"\nkind = \"optional\"\nrepo = \"" + source.generic_string() + "\"\n");
+  fs::create_directories(tmp / "bin");
+  Env env;
+  env.set("PAPERBOAT_DATA_DIR", release.string());
+  env.set("PAPERBOAT_HOME", (tmp / "home").string());
+  env.set("PATH", (tmp / "bin").string());
+  env.set("CXX", std::nullopt);
+  env.set("PAPERBOAT_ADDON_PLUGIN", std::nullopt);
+  const fs::path toolkit = tmp / "home" / "toolkits" / "abitest";
+  REQUIRE(tk::toolkits_dir(release) == tmp / "home" / "toolkits");
+
+  // a file that isn't a plugin: refused before anything is written
+  write_file(tmp / "junk.plugin.wasm", "not wasm");
+  const auto junk =
+      tk::install_toolkit("abitest", "local", release, tk::HostBuild{}, {}, source.string(), tmp / "junk.plugin.wasm");
+  CAPTURE(junk.message);
+  CHECK_FALSE(junk.ok);
+  CHECK_THAT(junk.message, Catch::Matchers::ContainsSubstring("not a WebAssembly module"));
+  CHECK_FALSE(fs::exists(toolkit));
+  CHECK_FALSE(
+      tk::install_toolkit("abitest", "local", release, tk::HostBuild{}, {}, source.string(), tmp / "none.plugin.wasm")
+          .ok);
+  CHECK_FALSE(fs::exists(toolkit));
+#if defined(PAPERBOAT_HAS_WASMTIME)
+  // another toolkit's plugin (its blocks are hostile/…, not abitest/…): refused too, naming what it has
+  const auto other = tk::install_toolkit("abitest", "local", release, tk::HostBuild{}, {}, source.string(),
+                                         hostile("other", "i32.const 4096", "unreachable"));
+  CAPTURE(other.message);
+  CHECK_FALSE(other.ok);
+  CHECK_THAT(other.message, Catch::Matchers::ContainsSubstring("hostile/b"));
+  CHECK_FALSE(fs::exists(toolkit));
+#endif
+
+  // the plugin: installed as lib/<name>.plugin.wasm, whatever its file was called, and nothing built
+  const auto ok = tk::install_toolkit("abitest", "local", release, tk::HostBuild{}, {}, source.string(),
+                                      kPlugins / "abitest.plugin.wasm");
+  CAPTURE(ok.message);
+  REQUIRE(ok.ok);
+  CHECK(fs::is_regular_file(toolkit / "lib" / "abitest.plugin.wasm"));
+  CHECK_FALSE(fs::exists(toolkit / ".installing"));
+  const auto list = tk::list_toolkits(release, {});
+  const tk::ToolkitEntry* entry = listed(list, "abitest");
+  REQUIRE(entry);
+  CHECK(entry->installed);
+  CHECK(entry->plugin == "wasm");
+  CHECK(json::parse(tk::toolkits_json(list)).at(1).value("plugin", "") == "wasm");
+  // and the engine loads it from there
+  tk::Registry r = tk::builtins();
+  const auto loads = tk::load_plugins(r, {tmp / "home" / "toolkits"});
+  REQUIRE(loads.size() == 1);
+  CHECK(loads[0].name == "abitest");
+  CHECK(loads[0].wasm);
+  CHECK(loads[0].ok);
+  CHECK(r.all().size() > tk::builtins().all().size());
+
+  // as `paperboat package install` passes it (addons.toml has no word for it, so an older paperboat still works)
+  fs::remove_all(toolkit, ec);
+  env.set("PAPERBOAT_ADDON_PLUGIN", (kPlugins / "abitest.plugin.wasm").string());
+  const auto from_env = tk::install_toolkit("abitest", "local", release, tk::HostBuild{}, {}, source.string());
+  CAPTURE(from_env.message);
+  CHECK(from_env.ok);
+  CHECK(fs::is_regular_file(toolkit / "lib" / "abitest.plugin.wasm"));
+
+  // without one, a reinstall builds the native plugin, which needs the compiler, and no old module stays behind
+  env.set("PAPERBOAT_ADDON_PLUGIN", std::nullopt);
+  const auto native =
+      tk::install_toolkit("abitest", "local", release,
+                          tk::HostBuild{.source_dir = {}, .build_dir = {}, .skip_rebuild = true}, {}, source.string());
+  CAPTURE(native.message);
+  CHECK(native.ok);
+  CHECK_FALSE(fs::exists(toolkit / "lib" / "abitest.plugin.wasm"));
+  CHECK(listed(tk::list_toolkits(release, {}), "abitest")->plugin != "wasm");
+  fs::remove_all(tmp, ec);
+}
 
 TEST_CASE("the cost of a call into a WebAssembly plugin, per tick", "[wasm-plugin][.timing]") {
   if (!ready()) return;

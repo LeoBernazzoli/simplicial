@@ -143,7 +143,7 @@ Paperboat Web UI:
 Toolkits:
   toolkit list [name] [--json]
                              List all toolkits, or inspect blocks/instruments of <name>
-  toolkit install <name> [--repo <url> | --path <dir>] [--version <ver>]
+  toolkit install <name> [--repo <url> | --path <dir>] [--version <ver>] [--plugin <name>.plugin.wasm]
                              Install an optional toolkit from any repo or local folder
   toolkit update <name|--all>
                              Update an installed toolkit, or every installed one
@@ -1015,6 +1015,7 @@ int cmd_toolkit(const std::vector<std::string_view>& args) {
   std::string name;
   std::string version;
   std::string source;  // --repo <url> or --path <dir>
+  std::string plugin;  // --plugin <file>: its WebAssembly plugin, installed instead of building one (simplicial#412)
 
   for (std::size_t i = 1; i < args.size(); ++i) {
     auto a = args[i];
@@ -1025,7 +1026,8 @@ int cmd_toolkit(const std::vector<std::string_view>& args) {
       version = std::string(args[++i]);
     } else if ((a == "--repo" || a == "--path") && i + 1 < args.size()) {
       source = std::string(args[++i]);
-    } else if (!a.starts_with("-") && name.empty()) name = std::string(a);
+    } else if (a == "--plugin" && i + 1 < args.size()) plugin = std::string(args[++i]);
+    else if (!a.starts_with("-") && name.empty()) name = std::string(a);
   }
 
   if (sub == "list") {
@@ -1095,7 +1097,7 @@ int cmd_toolkit(const std::vector<std::string_view>& args) {
   tk::HostBuild host{.source_dir = {}, .build_dir = {}, .skip_rebuild = !rebuild};
   tk::ToolkitResult res;
   if (sub == "install" || sub == "add" || sub == "update") {
-    res = tk::install_toolkit(name, version, {}, host, log, source);
+    res = tk::install_toolkit(name, version, {}, host, log, source, plugin);
   } else if (sub == "uninstall" || sub == "remove") {
     res = tk::uninstall_toolkit(name, {}, host, log);
   } else {

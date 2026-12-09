@@ -39,6 +39,7 @@ struct ToolkitEntry {
   std::vector<std::string> needs;  // toolkits it requires built first, from toolkits.toml
   std::vector<std::string> packages;  // the built-in entry's packages (base, board, …), as registered
   std::map<std::string, std::string> commits;  // release tag -> its commit, from toolkits.toml's [toolkits.commits]
+  std::string plugin;  // an installed one's host plugin: "wasm" (lib/<name>.plugin.wasm), "native" (a library), or none
 };
 
 struct ToolkitInspectBlock {
@@ -197,9 +198,14 @@ std::string toolkits_json(const std::vector<ToolkitEntry>& list, std::string_vie
 // `source` is a git URL or a local folder; when empty, PAPERBOAT_TOOLKIT_REPO_<NAME> /
 // PAPERBOAT_TOOLKIT_REPO, then the manifest's suggested `repo`, are tried. A local folder is
 // copied; a URL is cloned. The manifest is never used at launch.
+// `plugin`: the toolkit's WebAssembly plugin (<name>.plugin.wasm, simplicial#412), else $PAPERBOAT_ADDON_PLUGIN (how
+// `paperboat package install` passes the one it fetched and checked). It must load, or nothing is installed; it is
+// kept as <toolkit>/lib/<name>.plugin.wasm and nothing is built for that toolkit, so no compiler is needed. Without
+// one, an installed Simplicial builds the native plugin. A checkout, or a build without Wasmtime, doesn't use it.
 ToolkitResult install_toolkit(std::string_view name, std::string_view version = {},
                               const std::filesystem::path& repo_root = {}, const HostBuild& host = {},
-                              const ToolkitLog& log = {}, std::string_view source = {});
+                              const ToolkitLog& log = {}, std::string_view source = {},
+                              const std::filesystem::path& plugin = {});
 
 ToolkitResult uninstall_toolkit(std::string_view name, const std::filesystem::path& repo_root = {},
                                 const HostBuild& host = {}, const ToolkitLog& log = {});

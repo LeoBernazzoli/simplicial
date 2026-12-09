@@ -6,7 +6,9 @@
 #   kind     what a package's [[addon]] says
 #   label    how the Launcher and the plan name where it goes
 #   scope    user: one install for every folder (a toolkit is a plugin in $PAPERBOAT_HOME/toolkits)
-#   install  {name} and {dir} filled in: paperboat fetches a git source itself (pinned, checked) and passes a folder
+#   install  {name} and {dir} filled in: paperboat fetches a git source itself (pinned, checked) and passes a folder;
+#            a toolkit's WebAssembly plugin, when its add-on pins one, fetched and checked too, comes in
+#            PAPERBOAT_ADDON_PLUGIN (simplicial#412), so `toolkit install` builds nothing
 #   remove   {name} filled in
 #   list     prints a JSON array of {name, version?, installed?, builtin?}: what is installed, for doctor
 #   after    what the user does for it to take effect, said after an install or a removal

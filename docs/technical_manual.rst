@@ -319,6 +319,14 @@ the module. A block, numeric block or step is a proxy whose calls cross the wire
 give the module the station folder read-only and ``output/`` read-write, at their own paths. A module that fails to
 load falls back to a native plugin of the same name, and the load's message says so.
 
+- **Installing one.** ``toolkit install <name> --plugin <file>`` installs a toolkit with its plugin, as
+  ``$PAPERBOAT_HOME/toolkits/<name>/lib/<name>.plugin.wasm``. Paperboat passes the plugin it fetched and checked in
+  ``PAPERBOAT_ADDON_PLUGIN``, so ``addons.toml`` is unchanged and an older Paperboat still installs. The install
+  loads the plugin first (``check_wasm_plugin``) and refuses one that doesn't load, or whose blocks aren't all
+  ``<name>/…`` (another toolkit's plugin), before anything is written. It
+  builds nothing for that toolkit and asks for no compiler, and it doesn't rebuild a WebAssembly toolkit when one it
+  requires changes, because the module carries its own copy. Without a plugin, the toolkit's native plugin is built
+  as before, and no older module is left behind. ``toolkit list --json`` says ``"plugin": "wasm"`` or ``"native"``.
 - **The build.** ``-DPAPERBOAT_WASMTIME=<C API dir>`` links Wasmtime (``scripts/wasmtime.sh`` fetches the pinned
   one and prints its folder). CI and the release build set it. Without it, the engine loads native plugins only.
 - **The cost.** A call into a module costs about 2.5 µs more than a native one: a flow of 20 numeric blocks takes
