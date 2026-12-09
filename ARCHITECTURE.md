@@ -133,6 +133,7 @@ folder per block with its C++ and, for a monitor, a `web/` part that draws its i
 | `exampleOffer.ts` | `useExampleOffer`: the examples the window knows, and opening one; one of a package you don't have is offered first, then installed and opened |
 | `ProjectNotice.tsx` | The question before the open flow is replaced (E1's Can't find, E5's Open it on its station), its answers as keys |
 | `WorkflowDialogs.tsx` | The workflow's dialogs: the pickers over a hub (Find the station…, Open file…, Save as…), Open's asks, Connect to a hub, the typed paths, Make a package, the example offer; what each answer does is `App`'s, handed in |
+| `unsaved.tsx` | `useGuard`: a step that replaces or closes the open flow waits for Save or Don't save when it has changes; `UnsavedAsk`, the kit's Unsaved that asks |
 | `pageKeys.ts` | `usePageKeys`: the page's own keys beside the registry's shortcuts: Esc cancels a run, else leaves a replay; `/` quick add; F1 the docs (`pageKey` pure, tested) |
 | `servedFlow.ts` | `useServedFlow`: the flow file the station was started with, opened once per page, a reload of the tab included (`firstTime` pure, tested) |
 | `fileNeeds.tsx` | `useFileNeeds`: what a subsystem file on the canvas needs and you haven't, as the kit's NeedsNotice at the top of the bay (rows from `needs.ts`), its installs, and the station restarted after them |

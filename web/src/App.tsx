@@ -52,7 +52,6 @@ import {
   ServerGone,
   Start,
   useSettings,
-  Unsaved,
   WorkspaceWell,
   baseName,
   fileMenu,
@@ -164,6 +163,7 @@ import { Review } from "./Review.tsx";
 import { ProjectNotice } from "./ProjectNotice.tsx";
 import { StationSplash } from "./StationSplash.tsx";
 import { WorkflowDialogs } from "./WorkflowDialogs.tsx";
+import { UnsavedAsk, useGuard } from "./unsaved.tsx";
 import { Bar } from "./Bar.tsx";
 import { useStationStart } from "./stationStart.ts";
 import { useExampleOffer } from "./exampleOffer.ts";
@@ -220,8 +220,8 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
   // the workflow's dialogs (src/state/workflow.ts): the pickers, Open's asks, Unsaved, a typed folder, Make a package, Switch
   // app; most are drawn by WorkflowDialogs.tsx
   const workflow = useWorkflow();
-  const { openTypes, unsaved, switcher } = workflow;
-  const { setFilePick, setAsk, setOpenTypes, setUnsaved, setMaking, setSwitcher } = workflow;
+  const { openTypes, switcher } = workflow;
+  const { setFilePick, setAsk, setOpenTypes, setMaking, setSwitcher } = workflow;
   const open = (dialog: PageDialog) => dispatch({ type: "dialogs/open", dialog });
   const close = (dialog: PageDialog | "settings" | "search" | "toolkits") =>
     dispatch({ type: "dialogs/close", dialog });
@@ -399,13 +399,10 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
     notes,
     failed,
   );
-  /** Before the open flow is replaced or closed: Save, Don't save, Cancel (the kit's Unsaved), when it has changes. */
-  // (through a ref: a step after Save or Don't save runs in the closure of the render that asked)
+  /** Before the open flow is replaced or closed: Save, Don't save, Cancel, when it has changes (unsaved.tsx). */
   // Only a flow that is open: on Start (Ctrl W closed it) the starter behind it is no one's work, even if it changed as
   // it settled on a slow machine (#418)
-  const dirty = useRef(false);
-  dirty.current = project.dirty && (!!file || untitled);
-  const guard = (then: () => void, closing?: string) => (dirty.current ? setUnsaved({ closing, then }) : then());
+  const { guard, settled, dirty } = useGuard(project.dirty && (!!file || untitled));
   // A note's key (E2's Save, E3's Review), wired here; Save through a ref: the note outlives the render that made it.
   const saveNow = useRef<() => void>(() => {});
   const shown = ({ act, state, ...n }: Note): Omit<Toast, "id"> => ({
@@ -1026,9 +1023,6 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
   // the hub's files (the well's Files key: Simplicial has no Files panel, so the kit's flyout over the bay) and its
   // other apps (Switch app…, Alt A), paperboat-ui#129. A flow or a station opens here; another app's file in that app.
   const showFiles = () => setFly((o) => !o);
-  /** Unsaved work settled before the window leaves for another app (a file there, Switch app…, Back): Save or Don't
-   *  save goes on; Cancel stays (the promise waits). */
-  const settled = () => new Promise<boolean>((ok) => guard(() => ok(true)));
   const openHubFile = (p: string) => {
     const root = rootOf(ws);
     if (!root) return;
@@ -1772,35 +1766,17 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
           copyTo={copyTo}
           openPath={openPath}
         />
-        {unsaved && (
-          <HelpScope id={HELP.unsaved}>
-            <Unsaved
-              name={file ? fileName : "untitled.psf"}
-              closing={unsaved.closing}
-              onClose={() => setUnsaved(null)}
-              onSave={() => {
-                const u = unsaved,
-                  root = rootOf(file);
-                setUnsaved(null);
-                if (!root || !file) return void saveFileAs(); // a new flow: Save as… asks where; closing waits for another go
-                writeIn(root, file.path).then(
-                  () => {
-                    dirty.current = false;
-                    u.then();
-                  },
-                  (e) => failed("simplicial.msg.not-saved", e, { name: fileName }),
-                );
-              }}
-              onDiscard={() => {
-                const u = unsaved;
-                setUnsaved(null);
-                project.opened();
-                dirty.current = false;
-                u.then();
-              }}
-            />
-          </HelpScope>
-        )}
+        <UnsavedAsk
+          name={file ? fileName : "untitled.psf"}
+          dirty={dirty}
+          write={() => {
+            const root = rootOf(file);
+            return root && file ? writeIn(root, file.path) : null;
+          }}
+          saveAs={() => void saveFileAs()}
+          discard={() => project.opened()}
+          failed={failed}
+        />
         {project.notice && <ProjectNotice notice={project.notice} onClose={project.close} />}
         {review && (
           <Review
