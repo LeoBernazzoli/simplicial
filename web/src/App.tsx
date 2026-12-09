@@ -118,7 +118,6 @@ import {
   listHubs,
   listSessions,
   openInApp,
-  copyExample,
   manageRuntimes,
   openInMalachite,
   readFlow,
@@ -168,6 +167,7 @@ import { AboutWindow } from "./AboutWindow.tsx";
 import { Bar } from "./Bar.tsx";
 import { useStationStart } from "./stationStart.ts";
 import { useExampleOffer } from "./exampleOffer.ts";
+import { useExampleCopy } from "./exampleCopy.ts";
 import { usePageKeys } from "./pageKeys.ts";
 import { useServedFlow } from "./servedFlow.ts";
 import { useFileNeeds } from "./fileNeeds.tsx";
@@ -390,6 +390,8 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
     notes,
     failed,
   );
+  // an example's banner's Copy, and a save refused in its window (exampleCopy.ts)
+  const { copyTo, copyExampleTo, refuse } = useExampleCopy({ opened, wsName: ws?.name, home: userHome, notes, failed });
   /** Before the open flow is replaced or closed: Save, Don't save, Cancel, when it has changes (unsaved.tsx). */
   // Only a flow that is open: on Start (Ctrl W closed it) the starter behind it is no one's work, even if it changed as
   // it settled on a slow machine (#418)
@@ -656,25 +658,6 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
     const p = await sh.pickFolder("Open folder");
     if (p) workInFolder(p);
   };
-  /** The example banner's Copy: into the folder it was opened from, else one picked as Open folder… picks it. */
-  const copyTo = (to: string) =>
-    void copyExample(opened!.id, to).then(
-      (path) => notes.show(toast("simplicial.msg.example-copied", { path: tilde(path, userHome) })),
-      (e) => failed("simplicial.msg.example-not-copied", e, { name: opened!.name }),
-    );
-  const copyExampleTo = async () => {
-    if (opened!.to) return copyTo(opened!.to);
-    const sh = shell();
-    if (!sh) return setAsk("copy-to");
-    const p = await sh.pickFolder("Copy the example to");
-    if (p) copyTo(p);
-  };
-  /** A save in an example's window: refused, its Copy offered (the server refuses one too). */
-  const refuse = () =>
-    notes.show({
-      ...toast("simplicial.msg.is-example", { name: opened?.name ?? ws?.name ?? "This", why: READ_ONLY }),
-      ...(opened ? { actions: [{ label: "Copy it", primary: true, run: () => void copyExampleTo() }] } : {}),
-    });
   const newHub = () => notes.show(toast("simplicial.msg.hubs-in-malachite"));
   const askConnect = async (thenOpen = false) => {
     setHubs(await listHubs());
