@@ -117,7 +117,7 @@ folder per block with its C++ and, for a monitor, a `web/` part that draws its i
 | `menus.ts` | The command registry: the menu bar, Ctrl K and the shortcuts all read it |
 | `windowLayout.ts` | The window's geometry: the row the panel fit folds in each view mode, the modes' sketches, and the modes' and panels' names (pure, tested) |
 | `flow/` | The Flow canvas on React Flow: `flowModel.ts`, `flowGraph.ts` (canvas to `Graph`), `groups.ts` and `pss.ts` (subsystems), `FlowEditor.tsx`, `BlockLibrary.tsx`, `MaskDialog.tsx`, `SampleTimes.tsx`, `runMarks.ts` (what the last run marks on it), `subsystemFiles.tsx` (`useSubsystemFiles`: the .pss files it holds by link, saved, read, placed and located, with their picker) |
-| `board/` | The Board: `boardLayout.ts`, `boardWiring.ts`, `Board.tsx`, `host.ts` (the instrument registry), `toolkits.ts` (loads the toolkits' web parts) |
+| `board/` | The Board: `boardLayout.ts`, `boardWiring.ts`, `BoardPanel.tsx` (its panel: the tabs, the hidden drawer's readouts, Arrange), `Board.tsx`, `host.ts` (the instrument registry), `toolkits.ts` (loads the toolkits' web parts) |
 | `station/` | The Station page: `StationPanel.tsx` (its panel: head, tools, and `useStationView`, 3D or Graph and the floor grid), `StationPage.tsx` (3D and graph views), `stationEdits.ts`, `Scene3D.ts` |
 | `Variables.tsx`, `variableEdits.ts` | The Variables card, including live variables from Julix (a separate app) |
 | `project.ts`, `projectSession.ts`, `stationLink.ts` | The flow file (`.psf`): diff from the station's starter and back, saved state, opening a flow on its station |

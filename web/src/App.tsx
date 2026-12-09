@@ -30,7 +30,6 @@ import {
   Search,
   Segmented,
   Splash,
-  Tabs,
   Toasts,
   WindowKeys,
   ExampleOffer,
@@ -39,7 +38,6 @@ import {
   exampleFromUrl,
   exampleLine,
   examplePackage,
-  formatNumber,
   typeLine,
   useFocusMode,
   usePanelFit,
@@ -90,9 +88,9 @@ import {
 } from "@paperboatlab/ui/workspace";
 import { useEdgesState, useNodesState, useReactFlow, type FitViewOptions } from "@xyflow/react";
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
-import { Board } from "./board/Board.tsx";
+import { BoardPanel } from "./board/BoardPanel.tsx";
 import { useBoardLayout } from "./board/boardLayout.ts";
-import { readoutsOf, useBoardWiring } from "./board/boardWiring.ts";
+import { useBoardWiring } from "./board/boardWiring.ts";
 import { useEngine } from "./engine.ts";
 import { runSpan, thinNote } from "./replay.ts";
 import { useNews } from "./news.ts";
@@ -226,7 +224,6 @@ const modeLabel = (m: Mode, name: string) => (
 );
 /** The Flow fitted with room round it, clear of the canvas tools and the run notch at its foot. */
 const FIT: FitViewOptions = { padding: { top: "32px", left: "32px", right: "32px", bottom: "56px" }, maxZoom: 1.2 }; // clear of the canvas tools
-const fmt = (v: unknown) => (typeof v === "number" ? formatNumber(v) : String(v));
 
 export function App({ settings: loaded }: { settings: LoadedSettings }) {
   const { state, send, log, open: openFlow, replay } = useEngine(URL_);
@@ -262,7 +259,6 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
   }, [library]);
   const [maskOf, setMaskOf] = useState<string | null>(null); // the group whose parameters (mask) are shown
   const stationView = useStationView(state); // 3D or Graph, and the floor grid
-  const [tab, setTab] = useState("");
   const [runSettings, setRunSettings] = useState<RunSettings>({});
   const [booted, setBooted] = useState(WITHOUT); // the splash has handed over (at once without a station)
   const [retrying, setRetrying] = useState(false); // the first try found no station
@@ -1322,9 +1318,6 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
     return e ? exampleLine(e) : undefined;
   };
 
-  // the Board's tabs (the layout's; a strip only with two or more) and its latest readouts (the hidden drawer's head)
-  const tabs = [...new Set(layout?.tabs ?? [])];
-  const readouts = readoutsOf(monitors, state.latest);
   // a finished clock run on the timeline: the notch's line scrubs it (ReplayBar.tsx)
   const span =
     !running && state.runDefaults.mode === "clock" && state.run ? runSpan(state.traces, state.sceneHistory) : null;
@@ -1706,75 +1699,34 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
                       </div>
                     </Panel>
                   </div>
-                  <div className="pg pg-board" inert={inert("board")} data-main={mode === "lookout" || undefined}>
-                    <Panel
-                      help={HELP.board}
-                      name="Board"
-                      side="bottom"
-                      focus={shownPage === "board"}
-                      {...drawer("bd", mode === "commander")}
-                      head={
-                        <>
-                          {tabs.length > 1 && !(mode === "commander" && hid("bd")) && (
-                            <Tabs
-                              label="Board tabs"
-                              value={tab || tabs[0]}
-                              onChange={setTab}
-                              tabs={tabs.map((t) => ({ value: t, label: t }))}
-                            />
-                          )}
-                          {mode === "commander" && hid("bd") && readouts.length > 0 && (
-                            <span className="bread">
-                              {readouts.map(([k, v, u]) => (
-                                <span key={k}>
-                                  {k} <b>{fmt(v)}</b>
-                                  {u && <small>{u}</small>}
-                                </span>
-                              ))}
-                            </span>
-                          )}
-                        </>
-                      }
-                      tools={
-                        <Key
-                          size="sm"
-                          kind="quiet"
-                          aria-pressed={arranging}
-                          title={
-                            arranging ? "Done arranging" : "Move and size the instruments, add decorations and tabs"
+                  <BoardPanel
+                    inert={inert("board")}
+                    focus={shownPage === "board"}
+                    main={mode === "lookout"}
+                    drawer={drawer("bd", mode === "commander")}
+                    folded={mode === "commander" && hid("bd")}
+                    onArrange={arrangeBoard}
+                    state={state}
+                    send={send}
+                    monitors={monitors}
+                    layout={layout}
+                    custom={!!saved}
+                    onSave={saveBoard}
+                    arrange={arranging}
+                    onBlock={(id) => {
+                      go("flow");
+                      pick(id);
+                    }}
+                    taps={taps}
+                    onTap={tap}
+                    onToolkits={
+                      WITHOUT
+                        ? undefined
+                        : (name) => {
+                            dispatch({ type: "dialogs/toolkits", asked: name });
                           }
-                          onClick={arrangeBoard}
-                        >
-                          {arranging ? "Done" : "Arrange"}
-                        </Key>
-                      }
-                    >
-                      <Board
-                        state={state}
-                        send={send}
-                        monitors={monitors}
-                        layout={layout}
-                        custom={!!saved}
-                        onSave={saveBoard}
-                        arrange={arranging}
-                        tab={tab}
-                        onTab={setTab}
-                        onBlock={(id) => {
-                          go("flow");
-                          pick(id);
-                        }}
-                        taps={taps}
-                        onTap={tap}
-                        onToolkits={
-                          WITHOUT
-                            ? undefined
-                            : (name) => {
-                                dispatch({ type: "dialogs/toolkits", asked: name });
-                              }
-                        }
-                      />
-                    </Panel>
-                  </div>
+                    }
+                  />
                 </div>
                 {!showStart && notch}
               </div>
