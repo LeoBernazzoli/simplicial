@@ -157,7 +157,30 @@ An installed Simplicial builds an optional toolkit as a native plugin, with the 
 the scratchpad and Python and Julia stations load it, and so does a C++ station that runs natively (an FMU, or a
 toolkit Paperboat's build image doesn't carry). A C++ station that runs from its module gets the toolkit from
 Paperboat's build image and needs neither the plugin nor the tools. When CMake or a compiler is missing, the install
-says which before it changes anything: install it, then install the toolkit again.
+says which before it changes anything, with the command that installs it on this computer, then install the toolkit
+again:
+
+.. list-table::
+   :header-rows: 1
+
+   * - System
+     - Command
+   * - Fedora, RHEL
+     - ``sudo dnf install cmake gcc-c++``
+   * - Debian, Ubuntu
+     - ``sudo apt install cmake g++``
+   * - openSUSE
+     - ``sudo zypper install cmake gcc-c++``
+   * - Arch
+     - ``sudo pacman -S cmake gcc``
+   * - macOS
+     - ``xcode-select --install``, then ``brew install cmake``
+   * - Windows
+     - ``winget install Kitware.CMake``, then Visual Studio Build Tools with *Desktop development with C++*
+
+Installed through a Paperboat package, a toolkit that failed this way waits: ``paperboat package doctor`` says so and
+``paperboat package doctor --fix`` installs it once the tools are there. A WebAssembly host plugin, which needs neither
+tool, is to replace the native one (#412).
 
 Toolkits are also add-ons of Paperboat packages. Simplicial's ``addons.toml`` tells Paperboat that
 add-ons of kind ``toolkit`` are Simplicial's, so ``paperboat addon add toolkit <folder or git URL>``

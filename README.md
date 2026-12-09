@@ -28,7 +28,8 @@ Pushing a tag `v<version>` (package.json's) publishes the release `app install` 
 The release runs on Linux x86_64 with Ubuntu 24.04, Fedora 40 or newer (glibc 2.39 and the system's libstdc++,
 GLIBCXX 3.4.33); there is no macOS or Windows release yet. Optional toolkits (`simplicial toolkit install control`)
 install per user, in `$PAPERBOAT_HOME/toolkits`, as plugins the scratchpad loads after a restart: building one needs
-CMake and a C++ compiler, and the install says which is missing before it changes anything.
+CMake and a C++ compiler, and the install says which is missing, and the command that installs it here, before it
+changes anything.
 From the next release after 0.2.0, packing a C++ station (`paperboat pack`) builds its module in Paperboat's build
 image when it is missing or stale: that needs podman or docker, and no CMake or compiler on the host; without either,
 pack refuses and says to install podman ([Writing a station](docs/stations.rst)).

@@ -630,6 +630,7 @@ TEST_CASE("an installed Simplicial without CMake or a C++ compiler says so befor
   CHECK(r.message.find("install the toolkit again") != std::string::npos);
   CHECK(r.message.find("C++ station") != std::string::npos);
   CHECK(r.message.find("command not found") == std::string::npos);
+  CHECK(r.message.find("Install it: " + paperboat::toolkit::plugin_build_tools_command(false, true)) != std::string::npos);
   // nothing was written: the toolkit is not listed as installed
   CHECK_FALSE(fs::exists(tmp / "home" / "toolkits" / "solo"));
   const auto list = list_toolkits(release, {});
@@ -778,4 +779,30 @@ TEST_CASE("web parts: an installed toolkit's, else the newest a module build put
   CHECK(web_part_file(release, "linked", "index.js").empty());
   CHECK(web_part_file(release, "filelink", "index.js").empty());
   fs::remove_all(tmp, ec);
+}
+
+// QA of P8 (paperboat#260), B1: the message names exactly what to install, for this computer's system
+TEST_CASE("a missing CMake or compiler comes with the command that installs it on each system") {
+  using paperboat::toolkit::plugin_build_tools_command;
+  const std::string fedora = "NAME=\"Fedora Linux\"\nID=fedora\nVERSION_ID=43\n";
+  const std::string ubuntu = "NAME=\"Ubuntu\"\nID=ubuntu\nID_LIKE=debian\n";
+  const std::string rocky = "ID=\"rocky\"\nID_LIKE=\"rhel centos fedora\"\n";
+  CHECK(plugin_build_tools_command(true, true, "linux", fedora) == "sudo dnf install cmake gcc-c++");
+  CHECK(plugin_build_tools_command(true, false, "linux", fedora) == "sudo dnf install cmake");
+  CHECK(plugin_build_tools_command(false, true, "linux", rocky) == "sudo dnf install gcc-c++");
+  CHECK(plugin_build_tools_command(true, true, "linux", ubuntu) == "sudo apt install cmake g++");
+  CHECK(plugin_build_tools_command(true, true, "linux", "ID=debian\n") == "sudo apt install cmake g++");
+  CHECK(plugin_build_tools_command(true, true, "linux", "ID=opensuse-tumbleweed\nID_LIKE=\"opensuse suse\"\n") == "sudo zypper install cmake gcc-c++");
+  CHECK(plugin_build_tools_command(true, true, "linux", "ID=arch\n") == "sudo pacman -S cmake gcc");
+  CHECK(plugin_build_tools_command(true, true, "linux", "ID=alpine\n") == "sudo apk add cmake g++");
+  // a system it doesn't know: the common ones, each named
+  CHECK(plugin_build_tools_command(true, true, "linux", "ID=nixos\n") ==
+        "sudo dnf install cmake gcc-c++ (Fedora), sudo apt install cmake g++ (Debian, Ubuntu), or your system's packages for CMake and a C++ compiler");
+  CHECK(plugin_build_tools_command(true, true, "macos", "") == "xcode-select --install, then brew install cmake");
+  CHECK(plugin_build_tools_command(false, true, "macos", "") == "xcode-select --install");
+  CHECK(plugin_build_tools_command(true, false, "macos", "") == "brew install cmake");
+  CHECK(plugin_build_tools_command(true, true, "windows", "") ==
+        "winget install Kitware.CMake, then Visual Studio Build Tools with \"Desktop development with C++\" (winget install Microsoft.VisualStudio.2022.BuildTools)");
+  CHECK(plugin_build_tools_command(true, false, "windows", "") == "winget install Kitware.CMake");
+  CHECK(plugin_build_tools_command(false, false, "linux", fedora).empty());
 }

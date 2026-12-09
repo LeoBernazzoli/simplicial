@@ -157,6 +157,11 @@ std::filesystem::path web_part_file(const std::filesystem::path& root, std::stri
 // c++, g++ or clang++ on PATH). install_toolkit asks it before writing anything on an installed Simplicial (paperboat#444).
 std::string plugin_build_tools_missing(const std::string& cmake);
 
+// The command that installs what is missing (`cmake`, `compiler`) on `system` ("linux", "macos", "windows"; this
+// computer's when empty), a Linux distribution told by `os_release` (/etc/os-release's text; read when empty): "sudo
+// dnf install cmake gcc-c++". Empty when nothing is missing (QA of P8, B1).
+std::string plugin_build_tools_command(bool cmake, bool compiler, std::string_view system = {}, std::string_view os_release = {});
+
 // The installed SDK next to this binary: <prefix>/lib*/cmake/Paperboat, or empty in a build tree (pb#177).
 std::filesystem::path sdk_dir();
 

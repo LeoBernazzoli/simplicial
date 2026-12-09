@@ -1460,6 +1460,54 @@ std::string plugin_build_tools_missing(const std::string& cmake) {
   return out;
 }
 
+std::string plugin_build_tools_command(bool cmake, bool compiler, std::string_view system, std::string_view os_release) {
+  if (!cmake && !compiler) return {};
+  if (system.empty()) {
+#if defined(_WIN32)
+    system = "windows";
+#elif defined(__APPLE__)
+    system = "macos";
+#else
+    system = "linux";
+#endif
+  }
+  if (system == "macos") {
+    if (!cmake) return "xcode-select --install";
+    return compiler ? "xcode-select --install, then brew install cmake" : "brew install cmake";
+  }
+  const std::string vs = "Visual Studio Build Tools with \"Desktop development with C++\" (winget install Microsoft.VisualStudio.2022.BuildTools)";
+  if (system == "windows") return cmake ? "winget install Kitware.CMake" + (compiler ? ", then " + vs : std::string()) : vs;
+  // Linux: the package manager of the distribution or the one it is like (ID, then ID_LIKE)
+  std::string text(os_release);
+  if (text.empty()) {
+    std::ifstream in("/etc/os-release");
+    text.assign(std::istreambuf_iterator<char>(in), {});
+  }
+  std::vector<std::string> ids;
+  for (const char* key : {"ID=", "ID_LIKE="}) {
+    std::istringstream lines(text);
+    for (std::string line; std::getline(lines, line);) {
+      if (!line.starts_with(key)) continue;
+      std::string v = line.substr(std::string_view(key).size());
+      std::erase(v, '"');
+      std::istringstream words(v);
+      for (std::string w; words >> w;) ids.push_back(w);
+    }
+  }
+  const auto command = [&](const std::string& install, const char* cmake_pkg, const char* cxx_pkg) {
+    return install + (cmake ? std::string(" ") + cmake_pkg : "") + (compiler ? std::string(" ") + cxx_pkg : "");
+  };
+  for (const auto& id : ids) {
+    if (id == "fedora" || id == "rhel" || id == "centos") return command("sudo dnf install", "cmake", "gcc-c++");
+    if (id == "debian" || id == "ubuntu") return command("sudo apt install", "cmake", "g++");
+    if (id == "suse" || id == "opensuse" || id.starts_with("opensuse-")) return command("sudo zypper install", "cmake", "gcc-c++");
+    if (id == "arch") return command("sudo pacman -S", "cmake", "gcc");
+    if (id == "alpine") return command("sudo apk add", "cmake", "g++");
+  }
+  return command("sudo dnf install", "cmake", "gcc-c++") + " (Fedora), " + command("sudo apt install", "cmake", "g++") +
+         " (Debian, Ubuntu), or your system's packages for " + (cmake && compiler ? "CMake and a C++ compiler" : cmake ? "CMake" : "a C++ compiler");
+}
+
 namespace {
 
 
@@ -1649,8 +1697,9 @@ ToolkitResult install_toolkit(std::string_view name,
   if (!checkout && host.source_dir.empty() && !host.skip_rebuild && !order.empty()) {
     if (const std::string missing = plugin_build_tools_missing(platform::cmake_command(toolkits_dir(root) / ".build" / order.front()->name / "build")); !missing.empty())
       return {false, "toolkit \"" + std::string(name) + "\" was not installed: it is built here as a plugin, which needs " + missing +
-                         ", not found on this computer. Install " + (missing.find(" and ") != std::string::npos ? "them" : "it") +
-                         ", then install the toolkit again. The plugin gives its blocks to the scratchpad and to Python and Julia "
+                         ", not found on this computer. Install " + (missing.find(" and ") != std::string::npos ? "them" : "it") + ": " +
+                         plugin_build_tools_command(missing.starts_with("CMake"), missing.find("compiler") != std::string::npos) +
+                         "; then install the toolkit again. The plugin gives its blocks to the scratchpad and to Python and Julia "
                          "stations; a C++ station gets the toolkit from Paperboat's build image and needs neither"};
   }
 
