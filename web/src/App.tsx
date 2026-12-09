@@ -22,7 +22,6 @@ import {
   PageRail,
   Search,
   Toasts,
-  ExampleOffer,
   EXAMPLES_TO_INSTALL_LABEL,
   exampleCommands,
   exampleFromUrl,
@@ -44,17 +43,15 @@ import {
 } from "@paperboatlab/ui";
 import { useUndo } from "@paperboatlab/ui/canvas";
 import type { FileEntry } from "@paperboatlab/ui/files";
-import { ConnectHub, OpenFile, SaveFile, type Hub } from "@paperboatlab/ui/hub";
+import type { Hub } from "@paperboatlab/ui/hub";
 import { useScreenshot } from "@paperboatlab/ui/annotate";
 import {
   AppSwitcher,
-  AskOpen,
   HubFiles,
   Morph,
   ServerGone,
   Start,
   useSettings,
-  TypedPath,
   Unsaved,
   WorkspaceWell,
   baseName,
@@ -100,7 +97,6 @@ import { subsystemCards, type SubsystemCard } from "./flow/librarySearch.ts";
 import { toFlow, toGraph } from "./flow/flowGraph.ts";
 import { MaskDialog } from "./flow/MaskDialog.tsx";
 import { resolveMasks } from "./flow/pss.ts";
-import { MakePackage } from "./MakePackage.tsx";
 import { MAKE_LABEL, MAKE_WHY, makeItem } from "./make.ts";
 import { collapseLinks } from "./flow/pssLinks.ts";
 import { canArrangeFlow } from "./flow/flowLayout.ts";
@@ -140,7 +136,6 @@ import {
   writeFlow,
   writeShot,
   type Finding,
-  type HubEntry,
   type OpenedFile,
   type Place,
   type Root,
@@ -168,6 +163,7 @@ import { editLock, linkedLock, READ_ONLY, whyNoRun } from "./locks.ts";
 import { Review } from "./Review.tsx";
 import { ProjectNotice } from "./ProjectNotice.tsx";
 import { StationSplash } from "./StationSplash.tsx";
+import { WorkflowDialogs } from "./WorkflowDialogs.tsx";
 import { Bar } from "./Bar.tsx";
 import { useStationStart } from "./stationStart.ts";
 import { useExampleOffer } from "./exampleOffer.ts";
@@ -221,10 +217,11 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
   const { state: pageState, dispatch } = usePage();
   const { about, runSettings: runDialog, picker, library, review, console: consoleOpen } = pageState.dialogs;
   const { settings, search, toolkits } = pageState.dialogs;
-  // the workflow's dialogs (src/state/workflow.ts): the pickers, Open's asks, Unsaved, a typed folder, Make a package, Switch app
+  // the workflow's dialogs (src/state/workflow.ts): the pickers, Open's asks, Unsaved, a typed folder, Make a package, Switch
+  // app; most are drawn by WorkflowDialogs.tsx
   const workflow = useWorkflow();
-  const { filePick, ask, openTypes, unsaved, askFolder, making, switcher } = workflow;
-  const { setFilePick, setAsk, setOpenTypes, setUnsaved, setAskFolder, setMaking, setSwitcher } = workflow;
+  const { openTypes, unsaved, switcher } = workflow;
+  const { setFilePick, setAsk, setOpenTypes, setUnsaved, setMaking, setSwitcher } = workflow;
   const open = (dialog: PageDialog) => dispatch({ type: "dialogs/open", dialog });
   const close = (dialog: PageDialog | "settings" | "search" | "toolkits") =>
     dispatch({ type: "dialogs/close", dialog });
@@ -632,24 +629,6 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
     });
   };
 
-  /** The picker's preview of a flow or a station: its station, and where the flow points to it. */
-  const describe = (e: FileEntry) => {
-    const st = (e as HubEntry).station;
-    return (
-      st && (
-        <dl className="facts">
-          <dt>station</dt>
-          <dd>{named(st)}</dd>
-          {st.path && (
-            <>
-              <dt>at</dt>
-              <dd>{st.path}</dd>
-            </>
-          )}
-        </dl>
-      )
-    );
-  };
   /** The station's starter again, no file. */
   const fresh = () => {
     load(buildProject({ station: ref, flow: state.starter.graph ?? { nodes: [], edges: [] } }), null);
@@ -1064,10 +1043,6 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
           : notes.show(toast("simplicial.msg.no-app-opens", { name: baseName(path) })),
       before: settled,
     }).catch((e) => failed("simplicial.msg.not-opened", e, { name: baseName(p) }));
-  };
-  const pickFolder = (title: string): Promise<string | null> => {
-    const sh = shell();
-    return sh ? sh.pickFolder(title) : new Promise((done) => setAskFolder({ title, done }));
   };
   const makeFrom = (paths: string[]) => {
     setFly(false);
@@ -1790,156 +1765,29 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
           </HelpScope>
         )}
         {subsystemPicker}
-        {filePick === "find" && finding.current?.at.hub && (
-          <HelpScope id={HELP["find-station"]}>
-            <OpenFile
-              what="its station"
-              types={["pst"]}
-              hub={hubOf(finding.current.at.hub)}
-              list={() => listHub({ hub: finding.current!.at.hub! })}
-              onOpen={(p) => foundIt({ hub: finding.current!.at.hub! }, p)}
-              onClose={() => setFilePick(null)}
-            />
-          </HelpScope>
-        )}
-        {filePick === "open" && wsHub && (
-          <HelpScope id={HELP["open-from-hub"]}>
-            <OpenFile
-              what={openTypes.includes("psf") ? "a flow or a station" : "a station"}
-              types={openTypes}
-              hub={wsHub}
-              list={() => listHub({ hub: wsHub.id })}
-              describe={describe}
-              byParent={{ label: "By station", orphans: "No station" }}
-              onOpen={(p) => void openIn({ hub: wsHub.id }, p)}
-              onClose={() => setFilePick(null)}
-            />
-          </HelpScope>
-        )}
-        {filePick === "save" && wsHub && (
-          <HelpScope id={HELP["save-to-hub"]}>
-            <SaveFile
-              what="the flow"
-              types={["psf"]}
-              hub={wsHub}
-              list={() => listHub({ hub: wsHub.id })}
-              name={file ? stem(file.path) : state.engine}
-              onSave={(p) => void saveIn({ hub: wsHub.id }, p)}
-              onClose={() => setFilePick(null)}
-            />
-          </HelpScope>
-        )}
-        {ask === "open" && (
-          <HelpScope id={HELP.open}>
-            <AskOpen
-              what={openTypes.includes("psf") ? "a flow or a station" : "a station"}
-              types={openTypes}
-              hubs={hubs.length}
-              onLocal={() => {
-                setAsk(null);
-                void openLocal();
-              }}
-              onConnect={() => setAsk("connect-open")}
-              onClose={() => setAsk(null)}
-            />
-          </HelpScope>
-        )}
-        {(ask === "connect" || ask === "connect-open") && (
-          <HelpScope id={HELP["connect-hub"]}>
-            <ConnectHub
-              app="Simplicial"
-              hubs={hubs}
-              opening={opener.opening}
-              onNew={newHub}
-              onClose={() => setAsk(null)}
-              onConnect={(id) => {
-                setAsk(null);
-                connect(id, ask === "connect-open");
-              }}
-            />
-          </HelpScope>
-        )}
-        {ask === "folder" && (
-          <HelpScope id={HELP["open-folder"]}>
-            <TypedPath
-              title="Open folder"
-              initial={ws?.kind === "folder" ? ws.root : ""}
-              onClose={() => setAsk(null)}
-              onOpen={(p) => {
-                setAsk(null);
-                workInFolder(p);
-              }}
-            />
-          </HelpScope>
-        )}
-        {making && ws && rootOf(ws) && (
-          <HelpScope id={HELP["make-package"]}>
-            <MakePackage
-              paths={making}
-              root={rootOf(ws)!}
-              rootPath={ws.root}
-              hub={ws.kind === "hub" ? ws.name : undefined}
-              apps={appLabels}
-              show={notes.show}
-              pickFolder={pickFolder}
-              onClose={() => setMaking(null)}
-            />
-          </HelpScope>
-        )}
-        {askFolder && (
-          <HelpScope id={HELP["choose-folder"]}>
-            <TypedPath
-              title={askFolder.title}
-              onClose={() => {
-                askFolder.done(null);
-                setAskFolder(null);
-              }}
-              onOpen={(p) => {
-                askFolder.done(p);
-                setAskFolder(null);
-              }}
-            />
-          </HelpScope>
-        )}
-        {offer && (
-          <HelpScope id={HELP["example-offer"]}>
-            <ExampleOffer
-              name={offer.name}
-              pkg={offer.pkg}
-              version={offer.version}
-              index={offer.index}
-              adds={offer.adds}
-              onInstall={() => installAndOpen(offer)}
-              onClose={closeOffer}
-            />
-          </HelpScope>
-        )}
-        {ask === "copy-to" && (
-          <HelpScope id={HELP["copy-example"]}>
-            <TypedPath
-              title="Copy the example to"
-              onClose={() => setAsk(null)}
-              onOpen={(p) => {
-                setAsk(null);
-                copyTo(p);
-              }}
-            />
-          </HelpScope>
-        )}
-        {ask === "file" && (
-          <HelpScope id={HELP["open-file"]}>
-            <TypedPath
-              title="Open a local file"
-              what="file"
-              initial={ws?.kind === "folder" ? `${ws.root}/` : ""}
-              onClose={() => setAsk(null)}
-              onOpen={(p) => {
-                setAsk(null);
-                openPath(p);
-              }}
-            />
-          </HelpScope>
-        )}
+        <WorkflowDialogs
+          ws={ws}
+          wsHub={wsHub}
+          hubs={hubs}
+          hubOf={hubOf}
+          opening={opener.opening}
+          finding={finding}
+          foundIt={foundIt}
+          openIn={openIn}
+          saveName={file ? stem(file.path) : state.engine}
+          saveIn={saveIn}
+          openLocal={() => openLocal()}
+          newHub={newHub}
+          connect={connect}
+          workInFolder={workInFolder}
+          apps={appLabels}
+          notes={notes}
+          offer={offer}
+          installAndOpen={installAndOpen}
+          closeOffer={closeOffer}
+          copyTo={copyTo}
+          openPath={openPath}
+        />
         {unsaved && (
           <HelpScope id={HELP.unsaved}>
             <Unsaved
