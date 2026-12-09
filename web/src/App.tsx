@@ -136,7 +136,6 @@ import {
 import { fromGraph } from "./flow/flowGraph.ts";
 import { canArrangeFlow } from "./flow/flowLayout.ts";
 import { freeId, isBlock, type FlowNode, type Wire } from "./flow/flowModel.ts";
-import { isFrame, levelPath, type GroupNode } from "./flow/groups.ts";
 import { isPortType } from "./flow/portBlocks.ts";
 import { fileItems, MENUS, NO_STATION, PAGES, PANES, registry, type Mode, type Page, type Pane } from "./menus.ts";
 import {
@@ -225,6 +224,7 @@ import type {
 import type { Dialog as PageDialog } from "./state/dialogs.ts";
 import { drawersOf } from "./state/layout.ts";
 import { MODE_KEYS, PANE_NAME, rowOf, sketch } from "./windowLayout.ts";
+import { editLock, linkedLock, READ_ONLY, whyNoRun } from "./locks.ts";
 import { Review } from "./Review.tsx";
 import { useLayout, usePage, useWorkflow } from "./state/page.tsx";
 
@@ -264,9 +264,6 @@ const modeLabel = (m: Mode, name: string) => (
 );
 /** The Flow fitted with room round it, clear of the canvas tools and the run notch at its foot. */
 const FIT: FitViewOptions = { padding: { top: "32px", left: "32px", right: "32px", bottom: "56px" }, maxZoom: 1.2 }; // clear of the canvas tools
-const LOCKED = "A run is in progress: cancel it to edit the flow";
-/** Why nothing in an example's window can be edited or saved (paperboat#75): it opened where it is. */
-const READ_ONLY = "An example is read-only: copy it to change it";
 /** Names in words: "a", "a and b", "a, b and c". */
 const words = (names: string[]) =>
   names.length < 2 ? names.join("") : `${names.slice(0, -1).join(", ")} and ${names.at(-1)}`;
@@ -346,13 +343,7 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
   }, [state.workspace, state.connection, ws?.root, send]);
   const example = !!EXAMPLE || !!ws?.example;
   const opened = EXAMPLE ?? (ws?.example?.id ? { id: ws.example.id, name: ws.example.name, to: undefined } : null);
-  const lock = running
-    ? LOCKED
-    : WITHOUT
-      ? "No station: open the flow on its station to edit and run it"
-      : example
-        ? READ_ONLY
-        : "";
+  const lock = editLock({ running, noStation: WITHOUT, example });
   // The Flow canvas: its blocks and wires (what a run sends), the level open on it, undo, and what its menus do.
   const [nodes, setNodes, onNodesChange] = useNodesState<FlowNode>([]);
   const [edges, setEdges, onEdgesChange] = useEdgesState<Wire>([]);
@@ -1179,22 +1170,8 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
   });
   const go = (p: Page) => dispatch({ type: "layout/go", page: p, station });
 
-  const missing = nodes.some((n) => isBlock(n) && n.data.missing);
-  // inside a linked group the blocks are its file's: read-only here
-  const linkedTo = levelPath(level, nodes).find((g) => g.data.source)?.data.source;
-  const linkedLock = linkedTo ? `Linked to ${linkedTo.path}: Unlink it to edit it here` : "";
-  const lostLink = nodes.find((n): n is GroupNode => isFrame(n) && !!n.data.lost);
-  const whyNot = running
-    ? "A run is in progress"
-    : state.connection !== "open"
-      ? "Not connected to a station"
-      : !nodes.length
-        ? "The flow is empty: add a block (/)"
-        : missing
-          ? "A block this station doesn't have is on the flow: replace or delete it"
-          : lostLink
-            ? `${lostLink.data.label}'s subsystem file is missing: Locate it on its card`
-            : "";
+  const inLinked = linkedLock(level, nodes);
+  const whyNot = whyNoRun({ running, connected: state.connection === "open", nodes });
   /** Arrange the Board, in view: its page in Navigator, its drawer open in Commander. */
   const arrangeBoard = () => {
     if (!arranging && mode === "navigator") setPage("board");
@@ -2129,7 +2106,7 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
                                 minimap={minimap && mode === "navigator" && shownPage === "flow"}
                                 level={level}
                                 setLevel={setLevel}
-                                lock={lock || linkedLock}
+                                lock={lock || inLinked}
                                 controls={flow}
                                 onQuickAdd={quickAdd}
                                 onMask={setMaskOf}
