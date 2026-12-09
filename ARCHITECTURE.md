@@ -116,6 +116,7 @@ folder per block with its C++ and, for a monitor, a `web/` part that draws its i
 | `hubs.ts`, `MakePackage.tsx`, `make.ts`, `needs.ts` | The page server's HTTP routes: workspace, hubs, examples, packages, a flow's missing toolkits |
 | `traces.ts`, `replay.ts`, `ReplayBar.tsx` | Each monitor's history, and replaying a run's scene |
 | `RunNotch.tsx`, `runNotch.ts`, `runLength.ts`, `RunSettingsDialog.tsx`, `runSettings.ts` | Starting and stopping a run, its length and its solver settings |
+| `Review.tsx` | E4's review: a file's changes that don't fit the station it opens on, each kept or removed |
 | `SettingsWindow.tsx`, `Toolkits.tsx`, `StationPicker.tsx`, `stations.ts` | Settings, the Toolkits window, choosing a station |
 | `docs.ts`, `messages.ts`, `news.ts` | Help ids for F1, the message catalogue (the page's toasts and the engine's errors), toasts |
 
