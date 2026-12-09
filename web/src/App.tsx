@@ -17,7 +17,6 @@ import {
   About,
   AppMark,
   ConsoleWindow,
-  Dialog,
   DocsScope,
   HelpScope,
   ExampleBanner,
@@ -209,6 +208,7 @@ import { drawersOf } from "./state/layout.ts";
 import { MODE_KEYS, PANE_NAME, rowOf, sketch } from "./windowLayout.ts";
 import { editLock, linkedLock, READ_ONLY, whyNoRun } from "./locks.ts";
 import { Review } from "./Review.tsx";
+import { ProjectNotice } from "./ProjectNotice.tsx";
 import { splashWords, words } from "./splash.ts";
 import { useStationStart } from "./stationStart.ts";
 import { useExampleOffer } from "./exampleOffer.ts";
@@ -2494,43 +2494,7 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
             />
           </HelpScope>
         )}
-        {project.notice &&
-          (() => {
-            const n = project.notice,
-              choose = (run?: () => void) => {
-                project.close();
-                run?.();
-              };
-            return (
-              <Dialog
-                help={HELP["flow-station"]}
-                title={n.title}
-                wait
-                wide={!!n.looked}
-                onClose={() => choose(n.actions.at(-1)?.run)}
-                actions={n.actions.map((a) => (
-                  <Key key={a.label} kind={a.primary ? "primary" : undefined} onClick={() => choose(a.run)}>
-                    {a.label}
-                  </Key>
-                ))}
-              >
-                {n.text.map((t) => (
-                  <p key={t}>{t}</p>
-                ))}
-                {n.looked && (
-                  <ul className="looked">
-                    {n.looked.map(([w, what]) => (
-                      <li key={w}>
-                        <Icon name="error" />
-                        <code>{w}</code>
-                        <span>{what}</span>
-                      </li>
-                    ))}
-                  </ul>
-                )}
-              </Dialog>
-            );
-          })()}
+        {project.notice && <ProjectNotice notice={project.notice} onClose={project.close} />}
         {review && (
           <Review
             misfits={kept}
