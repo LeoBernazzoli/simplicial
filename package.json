@@ -21,7 +21,7 @@
     "docs:export": "node web/scripts/docs-export.ts"
   },
   "devDependencies": {
-    "@paperboatlab/ui": "github:paperboatlab/paperboat-ui#b23f7b1749866aa7ecca3442f1f7c6dcec74cae6",
+    "@paperboatlab/ui": "github:paperboatlab/paperboat-ui#a1613c2673b5ec6a8646820327a516faa129dbe8",
     "@types/node": "^22.19.0",
     "@types/react": "^19.3.0",
     "@types/react-dom": "^19.3.0",

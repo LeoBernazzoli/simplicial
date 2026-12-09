@@ -23,7 +23,7 @@ import type { FileEntry } from "@paperboatlab/ui/files";
 import { NeedsNotice, useNeeds, type NeedRow } from "@paperboatlab/ui/packages";
 import { ConnectHub, OpenFile, SaveFile, type Hub } from "@paperboatlab/ui/hub";
 import {
-  AppSwitcher, AskOpen, HubFiles, Morph, ServerGone, Start, useSettings, TypedPath, Unsaved, WorkspaceWell, baseName, fileMenu, hubCommands, openAnywhere, openElsewhere, recentFor, recentMenu, shell, switchItems, tilde, useOpening,
+  AppSwitcher, AskOpen, HubFiles, Morph, ServerGone, Start, useSettings, TypedPath, Unsaved, WorkspaceWell, baseName, fileMenu, hubCommands, openAnywhere, openInApp as openPage, recentFor, reloadAt, recentMenu, shell, switchItems, tilde, useOpening,
   type AppEntry, type Opening, type RecentEntry, type LoadedSettings, type SwitchItem, type Workspace,
 } from "@paperboatlab/ui/workspace";
 import { useEdgesState, useNodesState, useReactFlow, type FitViewOptions } from "@xyflow/react";
@@ -403,7 +403,7 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
       const port = "where" in to && to.port ? to.port : (await startStation(start!)).port;
       const search = toSearch({ station: `ws://localhost:${port}`, open: open ? { hub: open.hub, path: open.path } : undefined, use: o.use, start: start ?? undefined }, location.search);
       if (o.tab) o.tab.location.href = `${location.pathname}?${search}`;
-      else location.search = search;
+      else reloadAt(`${location.pathname}?${search}${location.hash}`);   // a morph's way back kept (QA of Morph mode, B1)
       return true;
     } catch (e) {
       o.tab?.close();
@@ -420,7 +420,7 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
     return switchTo(running ?? { ...root, path }, null);
   };
   /** Open the flow without a station: read only, its blocks lost blocks, nothing runs. */
-  const without = (at: OpenedFile) => { location.search = toSearch({ open: { hub: at.hub, path: at.path }, nostation: true }, location.search); };
+  const without = (at: OpenedFile) => reloadAt(`${location.pathname}?${toSearch({ open: { hub: at.hub, path: at.path }, nostation: true }, location.search)}${location.hash}`);
   // E1: no station found anywhere it looked.
   const cantFind = (doc: StationFlow | StationFlow0, at: OpenedFile, f: Finding | null) => {
     const made = stationOf(doc), name = baseName(at.path);
@@ -1075,7 +1075,8 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
           <MenuBar commands={commands} menus={MENUS} groupTitles={{ theme: "Theme" }} />
           {ws && <WorkspaceWell workspace={ws} home={userHome} recent={recentItems} hubs={hubs} opening={opener.opening} onOpenFolder={() => void openFolder()}
             onConnect={hubs.length ? () => void askConnect() : undefined} onClose={closeWorkspace} onSwitchHub={(id) => connect(id)} onNewHub={newHub} onFiles={showFiles} filesOpen={fly} barFold={1}
-            onOpenInMalachite={ws.hub ? () => void openInMalachite(ws.hub!).catch((e) => failed("simplicial.msg.malachite-not-opened", e)) : undefined}
+            onOpenInMalachite={ws.hub ? () => void openPage({ app: "malachite", label: appLabels.malachite ?? "Malachite" }, () => openInMalachite(ws.hub!), { mode: shared.open, before: settled, path: "" })
+              .catch((e) => failed("simplicial.msg.malachite-not-opened", e)) : undefined}
             onUseFolder={() => void openFolder()} />}
           <span className="bend">
             <span className="modes" title="View mode (Alt M steps through them)" data-bar-fold="2">
@@ -1108,7 +1109,7 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
             }}>Install {words(needs)}</Key></div>
           )}
           {startFailed && !needs && OPENING.open && (
-            <div className="splash-more"><Key kind="quiet" onClick={() => { location.search = toSearch({ open: OPENING.open, nostation: true }, location.search); }}>Open without a station</Key></div>
+            <div className="splash-more"><Key kind="quiet" onClick={() => reloadAt(`${location.pathname}?${toSearch({ open: OPENING.open, nostation: true }, location.search)}${location.hash}`)}>Open without a station</Key></div>
           )}
         </>
       ) : <>
@@ -1235,8 +1236,9 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
           setLibrary(false);
           placeCopy(c.pss, c.id, `From the package ${c.package}: a copy, so it stays as it is when the package changes`);
         }} />}
-      {switcher && <HelpScope id={HELP["app-switcher"]}><AppSwitcher items={switcher} labels={appLabels} onClose={() => setSwitcher(null)} onFile={(p) => { setSwitcher(null); openHubFile(p); }}
-        onApp={(it) => { setSwitcher(null); guard(() => void openElsewhere(it.url, { app: it.app, label: appLabels[it.app] ?? it.app, file: it.file }, shared.open).catch((e) => failed("simplicial.msg.switch-failed", e, { app: appLabels[it.app] ?? it.app }))); }} /></HelpScope>}
+      {switcher && <HelpScope id={HELP["app-switcher"]}><AppSwitcher items={switcher} example={example} labels={appLabels} onClose={() => setSwitcher(null)} onFile={(p) => { setSwitcher(null); openHubFile(p); }}
+        onApp={(it) => { setSwitcher(null); void openPage({ app: it.app, label: appLabels[it.app] ?? it.app, file: it.file }, async () => ({ url: it.url }), { mode: shared.open, before: settled, path: "" })
+          .catch((e) => failed("simplicial.msg.switch-failed", e, { app: appLabels[it.app] ?? it.app })); }} /></HelpScope>}
       {search && <HelpScope id={HELP.search}><Search items={searchItems} footer={search.at ? undefined : exampleFooter} at={search.at} action={search.at ? "add here" : "run"} onClose={() => setSearch(null)}
         scopes={search.at ? [] : ["All", "Commands", "Blocks", "Variables", "Stations"]}
         placeholder={search.at ? "Add a block here" : "Search commands, blocks, variables and stations"} /></HelpScope>}

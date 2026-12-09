@@ -693,10 +693,25 @@ ix::HttpResponsePtr hub_route(const std::string& path, const ix::HttpRequestPtr&
   std::error_code ec;
   if (root.empty() || !fs::is_directory(root, ec)) return refuse(404, say("simplicial.msg.no-hub-or-folder"));
   if (path == "/__paperboat/hub/files") return respond(200, "application/json", hubs::entries(root, hubs::elsewhere()).dump());
-  if (path == "/__paperboat/hub/malachite") {  // Open in Malachite
+  // another app's page on this hub or folder: `paperboat app open <app> <root> --no-open`'s url, ending in "/"; the
+  // CLI's refusal as a 502 (else null). Never a window the CLI opens: the page morphs or opens one as the setting says
+  // (the kit's openInApp)
+  const auto page_of = [&](const std::string& app, std::string& url) -> ix::HttpResponsePtr {
+    const auto r = ProcessRunner::run_sync({cli, "app", "open", app, root.string(), "--no-open", "--json"}, {}, {}, std::chrono::seconds(60));
+    const json said = json::parse(r.stdout_text, nullptr, false);
+    if (!r.ok() || !said.is_object() || !said.contains("url") || !said["url"].is_string())
+      return refuse(502, say("simplicial.msg.paperboat-said", {{"why", said.is_object() && said.contains("error") && said["error"].is_string() ? said["error"].get<std::string>() : "can't open " + app}}));
+    url = said["url"].get<std::string>();
+    if (url.empty() || url.back() != '/') url += '/';
+    return nullptr;
+  };
+  // POST: Open in Malachite (the well's menu): Malachite's page on this hub, for the page to go to (QA of Morph mode, B3:
+  // it opened a second window and server, whatever the setting said)
+  if (path == "/__paperboat/hub/malachite") {
     if (request->method != "POST" || !from_page(request)) return refuse(405, say("simplicial.msg.post-from-page", {{"what", ""}}));
-    const int pid = ProcessRunner::run_detached({cli, "app", "open", "malachite", root.string()}, {}, {}, {});
-    return pid > 0 ? respond(200, "application/json", "{}") : refuse(500, say("simplicial.msg.paperboat-said", {{"why", "can't run " + cli}}));
+    std::string url;
+    if (auto refused = page_of("malachite", url)) return refused;
+    return respond(200, "application/json", json{{"url", url}}.dump());
   }
   // POST /__paperboat/hub/open?hub=|folder=&path=<in it>&app=<name>: another app's page on this hub or folder, at that
   // file (`paperboat app open <app> <root> --no-open`, `?open=<path>`): a file the hub tree picks that the app opens
@@ -706,12 +721,8 @@ ix::HttpResponsePtr hub_route(const std::string& path, const ix::HttpRequestPtr&
     const bool named = !app.empty() && std::all_of(app.begin(), app.end(), [](char c) { return (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || c == '-'; });
     const auto at = hubs::inside(root, rel);
     if (!named || !at || !fs::is_regular_file(*at, ec)) return refuse(400, say("simplicial.msg.request", {{"why", "an app and a file in the hub or folder"}}));
-    const auto r = ProcessRunner::run_sync({cli, "app", "open", app, root.string(), "--no-open", "--json"}, {}, {}, std::chrono::seconds(60));
-    const json said = json::parse(r.stdout_text, nullptr, false);
-    if (!r.ok() || !said.is_object() || !said.contains("url") || !said["url"].is_string())
-      return refuse(502, say("simplicial.msg.paperboat-said", {{"why", said.is_object() && said.contains("error") ? said["error"].get<std::string>() : "can't open " + app}}));
-    std::string url = said["url"].get<std::string>();
-    if (url.empty() || url.back() != '/') url += '/';
+    std::string url;
+    if (auto refused = page_of(app, url)) return refused;
     std::string open;  // the path, percent-encoded but for what a path keeps
     for (const unsigned char c : at->lexically_relative(fs::weakly_canonical(root, ec)).generic_string()) {
       if (std::isalnum(c) || std::strchr("-._~/", c)) open += static_cast<char>(c);

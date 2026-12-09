@@ -232,11 +232,21 @@ TEST_CASE("the page server lists the CLI's apps and sessions, and opens a file o
   // the refusal's id in the catalogue (web/src/messages.ts) beside its words: the page's toast links its docs
   CHECK(gone.find("X-Paperboat-Msg: simplicial.msg.request") != std::string::npos);
   CHECK(gone.find("an app and a file in the hub or folder") != std::string::npos);
+  // Open in Malachite: its page on the folder for the page to go to (a morph, or a window as the setting says), never a
+  // window the CLI opens (QA of Morph mode, B3)
+  const auto malachite = answer_of(port, "POST", "/__paperboat/hub/malachite?" + folder);
+  CHECK(malachite.starts_with("HTTP/1.1 200"));
+  CHECK(malachite.find(R"({"url":"http://127.0.0.1:30474/"})") != std::string::npos);
+  CHECK(answer_of(port, "GET", "/__paperboat/hub/malachite?" + folder).starts_with("HTTP/1.1 405"));
   std::ifstream in(said);
   std::string line;
-  int opens = 0;
-  while (std::getline(in, line)) opens += line.starts_with("app open malachite " + (root / "ws").string() + " --no-open");
-  CHECK(opens == 1);
+  int opens = 0, windows = 0;
+  while (std::getline(in, line)) {
+    opens += line.starts_with("app open malachite " + (root / "ws").string() + " --no-open");
+    windows += line == "app open malachite " + (root / "ws").string();
+  }
+  CHECK(opens == 2);
+  CHECK(windows == 0);
 
   core::ProcessRunner::kill_pid(pid);
   fs::remove_all(root);

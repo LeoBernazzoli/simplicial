@@ -140,8 +140,9 @@ export const listSessions = async (): Promise<AppSession[]> => {
 /** Another app's page on this hub or folder, at `path` in it (`paperboat app open <app> <root> --no-open`). */
 export const openInApp = async (r: Root, app: string, path: string): Promise<{ url: string }> =>
   (await ask(`/__paperboat/hub/open${q(r, path)}&app=${encodeURIComponent(app)}`, page())).json();
-/** Open in Malachite: the CLI opens the hub there. */
-export const openInMalachite = async (hub: string) => void (await ask(`/__paperboat/hub/malachite${q({ hub })}`, page()));
+/** Open in Malachite: Malachite's page on the hub (`paperboat app open malachite <hub> --no-open`), for the window to
+ *  morph into or open as the setting says (the kit's openInApp). */
+export const openInMalachite = async (hub: string): Promise<{ url: string }> => (await ask(`/__paperboat/hub/malachite${q({ hub })}`, page())).json();
 /** Manage runtimes…: the CLI opens the Paperboat Launcher on its Runtimes page. */
 export const manageRuntimes = async () => void (await ask("/__paperboat/launcher", page()));
 /** Find in Packages… (a need no index has): the Launcher on its Packages page. */
