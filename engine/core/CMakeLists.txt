@@ -63,7 +63,14 @@ add_library(paperboat_core ${PAPERBOAT_LIB_TYPE}
   src/record.cpp
   src/main.cpp
   ${PAPERBOAT_PROCESS_SOURCE}
-  src/station_manager.cpp
+  src/station_manager/ports.cpp
+  src/station_manager/records.cpp
+  src/station_manager/builds.cpp
+  src/station_manager/environments.cpp
+  src/station_manager/lifecycle.cpp
+  src/station_manager/web_app.cpp
+  src/station_manager/check.cpp
+  src/station_manager/package.cpp
   src/remote.cpp
   ${CMAKE_CURRENT_BINARY_DIR}/station_js.cpp
 )
