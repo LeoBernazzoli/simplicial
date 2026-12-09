@@ -326,7 +326,8 @@ load falls back to a native plugin of the same name, and the load's message says
   ``<name>/…`` (another toolkit's plugin), before anything is written. It
   builds nothing for that toolkit and asks for no compiler, and it doesn't rebuild a WebAssembly toolkit when one it
   requires changes, because the module carries its own copy. Without a plugin, the toolkit's native plugin is built
-  as before, and no older module is left behind. ``toolkit list --json`` says ``"plugin": "wasm"`` or ``"native"``.
+  as before, and no older module is left behind. ``toolkit list --json`` says ``"plugin": "wasm"`` or ``"native"``, and so does
+  each installed toolkit's ``ToolkitStatus`` in the protocol's ``hello`` and ``toolkits.status``.
 - **Compiled once.** A module's machine code is kept in Paperboat's precompile cache, by its rules (Paperboat's
   ``docs/runtime.md``): ``<PAPERBOAT_HOME>/cache/modules/<wasmtime version>/<cpu>/<sha256>.cwasm``, with its header,
   files ``0600`` in folders ``0700``. Later loads read it (``toolkit/src/module_cache.cpp``, a port of Paperboat's).

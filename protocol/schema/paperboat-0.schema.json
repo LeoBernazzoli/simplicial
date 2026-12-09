@@ -980,6 +980,10 @@
           "type": "string",
           "description": "Suggested default release version to install."
         },
+        "plugin": {
+          "enum": ["wasm", "native"],
+          "description": "On an installed toolkit: the host plugin the engine loads for its blocks, its WebAssembly plugin (lib/<name>.plugin.wasm) or its native library. Absent when it has neither (a checkout compiles it in)."
+        },
         "builtin": {
           "type": "boolean",
           "description": "Ships with the engine (always installed)."

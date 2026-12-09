@@ -725,6 +725,22 @@ fs::path fake_paperboat(const fs::path& dir, const std::string& mode, int abi = 
   return bin;
 }
 
+// PAPERBOAT_BIN as `bin` for one test, put back after: what the test asks `paperboat` (a module's toolkits and its
+// build image's digest, #429) is the stand-in's, never the paperboat on the host's PATH (QA of 0.4.0, R2).
+struct UsePaperboat {
+  std::optional<std::string> was;
+  explicit UsePaperboat(const fs::path& bin) {
+    if (const char* v = std::getenv("PAPERBOAT_BIN")) was = v;
+    ::setenv("PAPERBOAT_BIN", bin.c_str(), 1);
+  }
+  ~UsePaperboat() {
+    if (was) ::setenv("PAPERBOAT_BIN", was->c_str(), 1);
+    else ::unsetenv("PAPERBOAT_BIN");
+  }
+  UsePaperboat(const UsePaperboat&) = delete;
+  UsePaperboat& operator=(const UsePaperboat&) = delete;
+};
+
 // package_station.py's cmd_pack of `src` into `pkg`, with PAPERBOAT_BIN = `bin`: its result
 // (and what it said on stderr, to `said`)
 nlohmann::json pack_with(const fs::path& bin, const fs::path& src, const fs::path& pkg, const std::string& before = "",
@@ -1674,6 +1690,8 @@ TEST_CASE("a .pst carries the station's module, station.wasm, with its sha256, A
   };
   about(sources);
   std::ofstream(src / "build-wasm" / "CMakeCache.txt") << "junk\n";
+  // a Paperboat that says no build image's digest (0.5.0): the module's made-up image is current
+  const UsePaperboat paperboat(fake_paperboat(fs::temp_directory_path() / "pb_pst_module_paperboat", "no-podman"));
 
   const auto packed = core::StationManager::pack_station(src, pkg, /*fast=*/true);
   INFO((packed.errors.empty() ? std::string() : packed.errors.front()));
@@ -1901,6 +1919,57 @@ TEST_CASE("the host's PYTHONPATH and JULIA_* never reach a station (#322)") {
   fs::remove_all(dir);
 }
 
+// What check's smoke test asks of an engine-hosted station's hello (QA of 0.4.0, R1): every toolkit's status in the
+// protocol's schema, with an installed toolkit's plugin ("wasm" or "native", #426) among them.
+TEST_CASE("an installed toolkit's status, with its plugin, is in the protocol's schema, as check's smoke test asks") {
+  const fs::path root = fs::temp_directory_path() / "pb_toolkit_status_schema";
+  std::error_code ec;
+  fs::remove_all(root, ec);
+  // a checkout, its registry naming two optional toolkits, each installed with a plugin of its own kind
+  fs::create_directories(root / "engine");
+  std::ofstream(root / "engine" / "CMakeLists.txt") << "";
+  fs::create_directories(root / "registry");
+  std::ofstream(root / "registry" / "toolkits.toml")
+      << "[[toolkits]]\nname = \"wasmtk\"\nkind = \"optional\"\n[[toolkits]]\nname = \"nativetk\"\nkind = \"optional\"\n";
+  for (const auto& [name, lib] :
+       {std::pair{"wasmtk", "wasmtk.plugin.wasm"}, std::pair{"nativetk", "libpaperboat_plugin_nativetk.so"}}) {
+    const fs::path dir = root / "engine" / "toolkit" / name;
+    fs::create_directories(dir / "lib");
+    std::ofstream(dir / "toolkit.toml") << "name = \"" << name << "\"\noptional = true\n";
+    std::ofstream(dir / "lib" / lib) << "";
+  }
+  const auto data =
+      std::getenv("PAPERBOAT_DATA_DIR") ? std::optional<std::string>(std::getenv("PAPERBOAT_DATA_DIR")) : std::nullopt;
+  ::setenv("PAPERBOAT_DATA_DIR", (root / "registry").c_str(), 1);
+  const auto list = tk::list_toolkits(root, {});
+  if (data) ::setenv("PAPERBOAT_DATA_DIR", data->c_str(), 1);
+  else ::unsetenv("PAPERBOAT_DATA_DIR");
+
+  const auto toolkits = nlohmann::json::parse(tk::toolkits_json(list));
+  const auto plugin_of = [&](const std::string& name) {
+    for (const auto& t : toolkits)
+      if (t.value("name", "") == name) return t.value("plugin", "");
+    return std::string("(not listed)");
+  };
+  CHECK(plugin_of("wasmtk") == "wasm");
+  CHECK(plugin_of("nativetk") == "native");
+  // the hello as the engine sends it, checked as protocol/smoke_test.py checks it
+  const nlohmann::json hello = {
+      {"type", "hello"}, {"protocol", "paperboat/0"}, {"engine", "test"}, {"toolkits", toolkits}};
+  const fs::path protocol = tk::find_repo_root() / "protocol";
+  const auto checked = core::ProcessRunner::run_sync(
+      {"python3", "-I", "-c",
+       "import json, sys; sys.path.insert(0, sys.argv[1]); from conformance import Validator\n"
+       "schema = json.load(open(sys.argv[1] + '/schema/paperboat-0.schema.json'))\n"
+       "errors = list(Validator({**schema, '$ref': '#/$defs/toUI'}).iter_errors(json.loads(sys.argv[2])))\n"
+       "print('; '.join('/'.join(map(str, e.path)) + ': ' + e.message for e in errors))\n"
+       "sys.exit(1 if errors else 0)",
+       protocol.string(), hello.dump()});
+  INFO(checked.stdout_text << checked.stderr_text);
+  CHECK(checked.exit_code == 0);
+  fs::remove_all(root, ec);
+}
+
 TEST_CASE("list_toolkits includes built-in toolkit and inspect_toolkit categorizes blocks and instruments") {
   const auto list = tk::list_toolkits();
   REQUIRE_FALSE(list.empty());
@@ -2032,6 +2101,8 @@ TEST_CASE("paperboat open validates project file and station") {
   // a C++ station runs in the station host from its module (paperboat#301): the script stands in for the host
   give_module(station_dir);
   ::setenv("PAPERBOAT_STATION", (station_dir / "server.sh").c_str(), 1);
+  // a Paperboat that says no build image's digest (0.5.0): the module's made-up image is current
+  const UsePaperboat paperboat(fake_paperboat(fs::temp_directory_path() / "pb_test_station-paperboat", "no-podman"));
 
   const fs::path valid_proj = fs::temp_directory_path() / "test_run.psf";
   std::ofstream(valid_proj) << "{\"paperboat\": 0, \"station\": \"" + station_dir.string() +
@@ -2079,6 +2150,8 @@ TEST_CASE("paperboat open --run finds a format-1 flow's station at its relative 
   // a C++ station runs in the station host from its module (paperboat#301): the script stands in for the host
   give_module(station);
   ::setenv("PAPERBOAT_STATION", (station / "server.sh").c_str(), 1);
+  // a Paperboat that says no build image's digest (0.5.0): the module's made-up image is current
+  const UsePaperboat paperboat(fake_paperboat(hub.parent_path() / "pb_test_hub_66-paperboat", "no-podman"));
 
   const auto flow = [&](const std::string& path) {
     const fs::path psf = hub / "flows" / "x.psf";

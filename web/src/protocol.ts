@@ -340,6 +340,8 @@ export type ToolkitStatus = {
   versions?: string[];
   /** Suggested default release version to install. */
   default?: string;
+  /** On an installed toolkit: the host plugin the engine loads for its blocks, its WebAssembly plugin (lib/<name>.plugin.wasm) or its native library. Absent when it has neither (a checkout compiles it in). */
+  plugin?: "wasm" | "native";
   /** Ships with the engine (always installed). */
   builtin?: boolean;
   /** On the built-in entry: the packages that ship with the engine, which the block library shelves as built in. */
