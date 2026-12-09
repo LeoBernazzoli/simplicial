@@ -24,6 +24,57 @@ export type Plan =
 
 export type Hint = { plan: Plan; x: number; y: number; label: string };
 
+/** A port's handle on the canvas, where it is on the screen. */
+export type Handle = { node: string; handle: string; side: "source" | "target"; hx: number; hy: number };
+
+/**
+ * What dropping `def` at (x, y) would do: on `wire` (the wire under the pointer), whose type the block both takes and
+ * gives, insert it; else, near a free port of a type it has (within 56 px, the nearest), connect to it; else place it.
+ */
+export function planDrop(
+  def: BlockDef,
+  at: { x: number; y: number; wire?: Wire; handles: Handle[] },
+  edges: Wire[],
+  defOf: (id: string) => BlockDef | undefined,
+): Plan {
+  const { x, y, wire } = at;
+  if (wire) {
+    const from = portDef(defOf(wire.source), wire.sourceHandle, "outputs");
+    const to = portDef(defOf(wire.target), wire.targetHandle, "inputs");
+    const input = from && def.inputs.find((q) => !wireMismatch(from, q));
+    const output = to && def.outputs.find((q) => !wireMismatch(q, to));
+    if (input && output) return { kind: "insert", wire, input, output };
+  }
+  // Near a free port of a type the block has: connect to it.
+  let best: { plan: Plan; d: number } | null = null;
+  for (const { node, handle, side, hx, hy } of at.handles) {
+    if (!node || !handle || handle.includes("::")) continue;
+    const d = Math.hypot(hx - x, hy - y);
+    if (d > 56 || (best && best.d <= d)) continue;
+    const theirs = portDef(defOf(node), handle, side === "source" ? "outputs" : "inputs");
+    if (!theirs) continue;
+    const t = typeOf(theirs);
+    const port =
+      side === "source"
+        ? def.inputs.find((q) => !wireMismatch(theirs, q))
+        : def.outputs.find((q) => !wireMismatch(q, theirs));
+    const taken =
+      side === "target" && t !== "step" && edges.some((w) => w.target === node && w.targetHandle === handle);
+    if (port && !taken) best = { plan: { kind: "port", node, handle, side, port, hx, hy }, d };
+  }
+  return best?.plan ?? { kind: "place" };
+}
+
+/** What a drop's hint says it will do. */
+export const describeDrop = (def: BlockDef, pl: Plan) =>
+  pl.kind === "insert"
+    ? `Insert ${def.label}: ${pl.wire.source}.${pl.wire.sourceHandle} → ${pl.input.id}, ${pl.output.id} → ${pl.wire.target}.${pl.wire.targetHandle}`
+    : pl.kind === "port"
+      ? pl.side === "source"
+        ? `Connect ${pl.node}.${pl.handle} → ${pl.port.id}`
+        : `Connect ${pl.port.id} → ${pl.node}.${pl.handle}`
+      : `Place ${def.label} here`;
+
 export function useCardDrop(
   wrap: RefObject<HTMLDivElement | null>,
   nodes: FlowNode[],
@@ -36,49 +87,20 @@ export function useCardDrop(
 ) {
   const [hint, setHint] = useState<Hint | null>(null);
   const plan = (def: BlockDef, x: number, y: number): Plan => {
-    // On a wire whose type the block both takes and gives: insert it.
     const hit = document.elementsFromPoint(x, y).find((el) => el instanceof SVGElement && el.dataset.wire);
     const wire = hit ? edges.find((w) => w.id === (hit as SVGElement).dataset.wire) : undefined;
-    if (wire) {
-      const from = portDef(defOf(wire.source), wire.sourceHandle, "outputs");
-      const to = portDef(defOf(wire.target), wire.targetHandle, "inputs");
-      const input = from && def.inputs.find((q) => !wireMismatch(from, q));
-      const output = to && def.outputs.find((q) => !wireMismatch(q, to));
-      if (input && output) return { kind: "insert", wire, input, output };
-    }
-    // Near a free port of a type the block has: connect to it.
-    let best: { plan: Plan; d: number } | null = null;
-    for (const el of wrap.current?.querySelectorAll<HTMLElement>(".react-flow__handle") ?? []) {
-      const node = el.dataset.nodeid ?? "";
-      const handle = el.dataset.handleid ?? "";
-      if (!node || !handle || handle.includes("::")) continue;
+    const handles = [...(wrap.current?.querySelectorAll<HTMLElement>(".react-flow__handle") ?? [])].map((el) => {
       const r = el.getBoundingClientRect();
-      const hx = r.left + r.width / 2;
-      const hy = r.top + r.height / 2;
-      const d = Math.hypot(hx - x, hy - y);
-      if (d > 56 || (best && best.d <= d)) continue;
-      const side = el.classList.contains("source") ? "source" : "target";
-      const theirs = portDef(defOf(node), handle, side === "source" ? "outputs" : "inputs");
-      if (!theirs) continue;
-      const t = typeOf(theirs);
-      const port =
-        side === "source"
-          ? def.inputs.find((q) => !wireMismatch(theirs, q))
-          : def.outputs.find((q) => !wireMismatch(q, theirs));
-      const taken =
-        side === "target" && t !== "step" && edges.some((w) => w.target === node && w.targetHandle === handle);
-      if (port && !taken) best = { plan: { kind: "port", node, handle, side, port, hx, hy }, d };
-    }
-    return best?.plan ?? { kind: "place" };
+      return {
+        node: el.dataset.nodeid ?? "",
+        handle: el.dataset.handleid ?? "",
+        side: el.classList.contains("source") ? ("source" as const) : ("target" as const),
+        hx: r.left + r.width / 2,
+        hy: r.top + r.height / 2,
+      };
+    });
+    return planDrop(def, { x, y, wire, handles }, edges, defOf);
   };
-  const describe = (def: BlockDef, pl: Plan) =>
-    pl.kind === "insert"
-      ? `Insert ${def.label}: ${pl.wire.source}.${pl.wire.sourceHandle} → ${pl.input.id}, ${pl.output.id} → ${pl.wire.target}.${pl.wire.targetHandle}`
-      : pl.kind === "port"
-        ? pl.side === "source"
-          ? `Connect ${pl.node}.${pl.handle} → ${pl.port.id}`
-          : `Connect ${pl.port.id} → ${pl.node}.${pl.handle}`
-        : `Place ${def.label} here`;
   const ours = (e: DragEvent) => e.dataTransfer.types.includes(BLOCK_DRAG) && !!dragging.current;
   const onDragOver = (e: DragEvent) => {
     if (!ours(e)) return;
@@ -86,7 +108,7 @@ export function useCardDrop(
     e.dataTransfer.dropEffect = "copy";
     const def = dragging.current!;
     const pl = plan(def, e.clientX, e.clientY);
-    setHint({ plan: pl, x: e.clientX, y: e.clientY, label: describe(def, pl) });
+    setHint({ plan: pl, x: e.clientX, y: e.clientY, label: describeDrop(def, pl) });
   };
   const onDrop = (e: DragEvent) => {
     if (!ours(e)) return;

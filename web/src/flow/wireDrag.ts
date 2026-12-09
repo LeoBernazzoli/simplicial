@@ -9,7 +9,25 @@ import { useEffect, useRef, useState, type Dispatch, type SetStateAction } from 
 import { connectionOf, nearestAccepting, SNAP, type Anchor } from "@paperboatlab/ui/canvas";
 import { connect, portDef, type Wire } from "./flowModel.ts";
 import { GHOST_IN, GHOST_OUT } from "./groups.ts";
+import type { BlockDef } from "../protocol.ts";
 import type { wireRules } from "./wireRules.ts";
+
+/** A wire to or from a subsystem's dashed + port (GHOST_IN, GHOST_OUT): it adds a port. */
+export const isGhost = (c: Connection) => c.targetHandle === GHOST_IN || c.sourceHandle === GHOST_OUT;
+
+/** The type of the port a wire to a dashed + port adds: into a new In, its source's; out of a new Out, its reader's. */
+export const newPortType = (
+  c: Connection,
+  wireType: (c: Connection) => string,
+  defOf: (id: string) => BlockDef | undefined,
+) =>
+  c.targetHandle === GHOST_IN ? wireType(c) : (portDef(defOf(c.target), c.targetHandle, "inputs")?.type ?? "signal");
+
+/** A wire's end being moved: the end that stays put is the anchor. */
+export const reconnectAnchor = (wire: Wire, end: HandleType): Anchor =>
+  end === "target"
+    ? { nodeId: wire.source, handleId: wire.sourceHandle ?? null, type: "source" }
+    : { nodeId: wire.target, handleId: wire.targetHandle ?? null, type: "target" };
 
 export function useWireDrag(
   { real, wireType, isValidConnection, refusal, defOf }: ReturnType<typeof wireRules>,
@@ -19,17 +37,9 @@ export function useWireDrag(
   /** A wire dropped on a subsystem's dashed + port (GHOST_IN, GHOST_OUT): add the port, wired. */
   addPort: (c: Connection, type: string) => void,
 ) {
-  const ghost = (c: Connection) => c.targetHandle === GHOST_IN || c.sourceHandle === GHOST_OUT;
   const onConnect = (shown: Connection) => {
     const c = real(shown);
-    // Into a new In: the wire's type is its source's; out of a new Out, its reader's.
-    if (ghost(c))
-      return addPort(
-        c,
-        c.targetHandle === GHOST_IN
-          ? wireType(c)
-          : (portDef(defOf(c.target), c.targetHandle, "inputs")?.type ?? "signal"),
-      );
+    if (isGhost(c)) return addPort(c, newPortType(c, wireType, defOf));
     setEdges((ws) => connect(ws, c, wireType(c)));
   };
 
@@ -38,7 +48,7 @@ export function useWireDrag(
   const onReconnect = (old: Wire, shownC: Connection) => {
     moved.current = true;
     const c = real(shownC);
-    if (ghost(c)) {
+    if (isGhost(c)) {
       setEdges((ws) => ws.filter((w) => w.id !== old.id));
       return addPort(c, old.data?.type ?? "signal");
     }
@@ -102,12 +112,7 @@ export function useWireDrag(
   // What the canvas calls: React Flow's connect and reconnect events.
   const onReconnectStart = (_: unknown, wire: Wire, end: HandleType) => {
     moved.current = false;
-    // The end that stays put is the anchor.
-    startWire(
-      end === "target"
-        ? { nodeId: wire.source, handleId: wire.sourceHandle ?? null, type: "source" }
-        : { nodeId: wire.target, handleId: wire.targetHandle ?? null, type: "target" },
-    );
+    startWire(reconnectAnchor(wire, end));
   };
   const onConnectStart: OnConnectStart = (_, from) =>
     from.nodeId &&
