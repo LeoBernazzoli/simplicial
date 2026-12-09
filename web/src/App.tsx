@@ -126,7 +126,6 @@ import {
   type Served,
   setWorkspace,
   PAGE_SERVER,
-  startStation,
   stationLog,
   stem,
   TYPES,
@@ -136,7 +135,6 @@ import {
   type OpenedFile,
   type Place,
   type Root,
-  type Which,
 } from "./hubs.ts";
 import {
   apartNote,
@@ -147,7 +145,6 @@ import {
   refOf,
   named,
   otherWay,
-  startOf,
   startedNote,
   toSearch,
   versionNote,
@@ -170,6 +167,7 @@ import { useExampleOffer } from "./exampleOffer.ts";
 import { useExampleCopy } from "./exampleCopy.ts";
 import { usePageKeys } from "./pageKeys.ts";
 import { useServedFlow } from "./servedFlow.ts";
+import { stationSwitch } from "./stationSwitch.ts";
 import { useFileNeeds } from "./fileNeeds.tsx";
 import { useSubsystemFiles } from "./flow/subsystemFiles.tsx";
 import { useLayout, usePage, useWorkflow } from "./state/page.tsx";
@@ -384,6 +382,8 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
   );
   /** A failure as a toast: the catalogue's message (its `{error}`: what failed said), Learn more on its page. */
   const failed = (id: MessageId, err: unknown, params: Values = {}) => notes.show(failure(id, err, params));
+  // the window on another station, or on its flow without one (stationSwitch.ts)
+  const { switchTo, openExampleStation, without } = stationSwitch(failed);
   // the examples, and opening one: one of a package you don't have offered first, with the package to install
   const { examples, loadExamples, offer, closeOffer, offerExample, openAnExample, installAndOpen } = useExampleOffer(
     example ? opened?.to : ws?.root,
@@ -490,50 +490,6 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
       if (v) notes.show(shown(v)); // E3 says it opened, and what to look at
     });
   };
-  /** Open the page on another station (started first when it isn't running), the flow to open on it in the address. */
-  const switchTo = async (
-    to: Place | Which,
-    open: OpenedFile | null,
-    o: { use?: boolean; tab?: Window | null } = {},
-  ) => {
-    const start = "where" in to ? startOf(to, rootOf(open)) : to;
-    try {
-      const port = "where" in to && to.port ? to.port : (await startStation(start!)).port;
-      const search = toSearch(
-        {
-          station: `ws://localhost:${port}`,
-          open: open ? { hub: open.hub, path: open.path } : undefined,
-          use: o.use,
-          start: start ?? undefined,
-        },
-        location.search,
-      );
-      if (o.tab) o.tab.location.href = `${location.pathname}?${search}`;
-      else reloadAt(`${location.pathname}?${search}${location.hash}`); // a morph's way back kept (QA of Morph mode, B1)
-      return true;
-    } catch (e) {
-      o.tab?.close();
-      failed("simplicial.msg.station-not-started", e, { station: "name" in to && to.name ? to.name : "the station" });
-      return false;
-    }
-  };
-  /** An example's window: the station of its folder `at`, the one running if there is one (findStation, as a .psf's). */
-  const openExampleStation = async (at: string) => {
-    const root = { folder: at.replace(/[\\/][^\\/]+[\\/]*$/, "") || "/" },
-      path = baseName(at);
-    const st = await listHub(root).then(
-      () => listedAt(root, path)?.station,
-      () => undefined,
-    );
-    const f = st?.name ? await findStation({ ...root, name: st.name, version: st.version }).catch(() => null) : null;
-    const running = f && "found" in f && f.found.port ? f.found : null;
-    return switchTo(running ?? { ...root, path }, null);
-  };
-  /** Open the flow without a station: read only, its blocks lost blocks, nothing runs. */
-  const without = (at: OpenedFile) =>
-    reloadAt(
-      `${location.pathname}?${toSearch({ open: { hub: at.hub, path: at.path }, nostation: true }, location.search)}${location.hash}`,
-    );
   // E1: no station found anywhere it looked.
   const cantFind = (doc: StationFlow | StationFlow0, at: OpenedFile, f: Finding | null) => {
     const made = stationOf(doc),

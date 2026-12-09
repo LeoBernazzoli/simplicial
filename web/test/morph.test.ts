@@ -8,11 +8,13 @@ import { test } from "node:test";
 const ROOT = process.cwd(); // npm test runs here
 const app = () => fs.readFileSync(path.join(ROOT, "web/src/App.tsx"), "utf8");
 const hubs = () => fs.readFileSync(path.join(ROOT, "web/src/hubs.ts"), "utf8");
+const switching = () => fs.readFileSync(path.join(ROOT, "web/src/stationSwitch.ts"), "utf8");
 
 test("the page reloads on its station with the kit's reloadAt: Back through the morph that brought it still works (B1)", () => {
   // `location.search = …` made a new history entry with an empty history.state: the kit's way back was gone
   assert.doesNotMatch(app(), /location\.search\s*=[^=]/);
-  assert.match(app(), /reloadAt\(`\$\{location\.pathname\}\?\$\{search\}/);
+  assert.doesNotMatch(switching(), /location\.search\s*=[^=]/);
+  assert.match(switching(), /reloadAt\(`\$\{location\.pathname\}\?\$\{search\}/);
 });
 
 test("Open in Malachite and Switch app open through openInApp: a morph or a window as the setting says (B3, B4)", () => {
