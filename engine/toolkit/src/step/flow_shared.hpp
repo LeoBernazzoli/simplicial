@@ -17,8 +17,8 @@ namespace paperboat::toolkit::step {
 inline PortDef step_port(std::string id) { return {std::move(id), "step"}; }
 
 inline Template make_step_template(std::string type, std::string label, std::vector<PortDef> inputs,
-                            std::vector<PortDef> outputs, std::vector<ParamDef> params,
-                            decltype(Template::make_step) make, std::string description) {
+                                   std::vector<PortDef> outputs, std::vector<ParamDef> params,
+                                   decltype(Template::make_step) make, std::string description) {
   Template t;
   t.name = "step/" + type;
   t.def.type = std::move(type);

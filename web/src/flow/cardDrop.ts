@@ -61,8 +61,12 @@ export function useCardDrop(
       const theirs = portDef(defOf(node), handle, side === "source" ? "outputs" : "inputs");
       if (!theirs) continue;
       const t = typeOf(theirs);
-      const port = side === "source" ? def.inputs.find((q) => !wireMismatch(theirs, q)) : def.outputs.find((q) => !wireMismatch(q, theirs));
-      const taken = side === "target" && t !== "step" && edges.some((w) => w.target === node && w.targetHandle === handle);
+      const port =
+        side === "source"
+          ? def.inputs.find((q) => !wireMismatch(theirs, q))
+          : def.outputs.find((q) => !wireMismatch(q, theirs));
+      const taken =
+        side === "target" && t !== "step" && edges.some((w) => w.target === node && w.targetHandle === handle);
       if (port && !taken) best = { plan: { kind: "port", node, handle, side, port, hx, hy }, d };
     }
     return best?.plan ?? { kind: "place" };
@@ -93,15 +97,26 @@ export function useCardDrop(
     const pl = plan(def, e.clientX, e.clientY);
     const at = screenToFlowPosition({ x: e.clientX, y: e.clientY });
     const id = freeId(def.type, nodes);
-    const node = { ...inLevel(makeNode(def, id, Math.round(at.x - BLOCK_SIZE.w / 2), Math.round(at.y - 16)), level, nodes), selected: true };
+    const node = {
+      ...inLevel(makeNode(def, id, Math.round(at.x - BLOCK_SIZE.w / 2), Math.round(at.y - 16)), level, nodes),
+      selected: true,
+    };
     setNodes((ns) => [...ns.map((n) => (n.selected ? { ...n, selected: false } : n)), node]);
     if (pl.kind === "insert") {
       const w = pl.wire;
       const t = w.data?.type ?? "signal";
       setEdges((ws) => {
         const rest = ws.filter((x) => x.id !== w.id);
-        const a = connect(rest, { source: w.source, sourceHandle: w.sourceHandle ?? null, target: id, targetHandle: pl.input.id }, t);
-        return connect(a, { source: id, sourceHandle: pl.output.id, target: w.target, targetHandle: w.targetHandle ?? null }, t);
+        const a = connect(
+          rest,
+          { source: w.source, sourceHandle: w.sourceHandle ?? null, target: id, targetHandle: pl.input.id },
+          t,
+        );
+        return connect(
+          a,
+          { source: id, sourceHandle: pl.output.id, target: w.target, targetHandle: w.targetHandle ?? null },
+          t,
+        );
       });
     } else if (pl.kind === "port") {
       const t = typeOf(pl.port);

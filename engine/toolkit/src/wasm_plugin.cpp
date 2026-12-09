@@ -91,39 +91,46 @@ class Plugin {
     wasmtime_store_limiter(store_.get(), kMemory, -1, 1, -1, 1);
     wasmtime_module_t* module = nullptr;
     // nan-ok: the module's bytes
-    check(wasmtime_module_new(engine(), reinterpret_cast<const uint8_t*>(bytes.data()), bytes.size(), &module), "not a WebAssembly module");
+    check(wasmtime_module_new(engine(), reinterpret_cast<const uint8_t*>(bytes.data()), bytes.size(), &module),
+          "not a WebAssembly module");
     module_.reset(module);
     wasi_config_t* wasi = wasi_config_new();
     wasi_config_inherit_stderr(wasi);
     for (const auto& dir : files.read)
       if (fs::is_directory(dir)) wasi_config_preopen_dir(wasi, dir.string().c_str(), dir.string().c_str(), false);
     for (const auto& dir : files.write)
-      if (fs::is_directory(dir) && !fs::is_symlink(dir)) wasi_config_preopen_dir(wasi, dir.string().c_str(), dir.string().c_str(), true);
+      if (fs::is_directory(dir) && !fs::is_symlink(dir))
+        wasi_config_preopen_dir(wasi, dir.string().c_str(), dir.string().c_str(), true);
     check(wasmtime_context_set_wasi(context_, wasi), "WASI");
     linker_.reset(wasmtime_linker_new(engine()));
     check(wasmtime_linker_define_wasi(linker_.get()), "WASI");
     const auto define = [&](std::string_view fn, wasm_functype_t* type, wasmtime_func_callback_t cb) {
-      check(wasmtime_linker_define_func(linker_.get(), "paperboat_plugin", 16, fn.data(), fn.size(), type, cb, this, nullptr), "imports");
+      check(wasmtime_linker_define_func(linker_.get(), "paperboat_plugin", 16, fn.data(), fn.size(), type, cb, this,
+                                        nullptr),
+            "imports");
       wasm_functype_delete(type);
     };
     define("log", functype({WASM_I32, WASM_I32, WASM_I32, WASM_I32}, {}), &Plugin::on_log);
     define("progress", functype({WASM_F64}, {}), &Plugin::on_progress);
-    define("metric", functype({WASM_I32, WASM_I32, WASM_I32, WASM_F64, WASM_F64, WASM_I32, WASM_I32}, {}), &Plugin::on_metric);
+    define("metric", functype({WASM_I32, WASM_I32, WASM_I32, WASM_F64, WASM_F64, WASM_I32, WASM_I32}, {}),
+           &Plugin::on_metric);
     define("monitor_state", functype({WASM_I32, WASM_F64, WASM_I32, WASM_I32}, {}), &Plugin::on_monitor_state);
     define("set_variable", functype({WASM_I32, WASM_I32, WASM_I32, WASM_I32}, {WASM_I32}), &Plugin::on_set_variable);
     wasm_trap_t* trap = nullptr;
-    check(wasmtime_linker_instantiate(linker_.get(), context_, module_.get(), &instance_, &trap), "can't instantiate it");
+    check(wasmtime_linker_instantiate(linker_.get(), context_, module_.get(), &instance_, &trap),
+          "can't instantiate it");
     if (trap) throw std::runtime_error("can't instantiate it: " + message_of(nullptr, trap));
     wasmtime_extern_t memory;
-    if (!wasmtime_instance_export_get(context_, &instance_, "memory", 6, &memory) || memory.kind != WASMTIME_EXTERN_MEMORY)
+    if (!wasmtime_instance_export_get(context_, &instance_, "memory", 6, &memory) ||
+        memory.kind != WASMTIME_EXTERN_MEMORY)
       throw std::runtime_error("not a plugin module (no memory)");
     memory_ = memory.of.memory;
     if (wasmtime_func_t f; find("_initialize", f)) invoke(f, {}, nullptr);
-    const bool plugin = find("pb_plugin_abi", abi_) && find("pb_plugin_alloc", alloc_) && find("pb_plugin_free", free_) &&
-                        find("pb_plugin_error", error_) && find("pb_plugin_result", result_) &&
-                        find("pb_plugin_result_size", result_size_) && find("pb_plugin_catalog", catalog_) &&
-                        find("pb_plugin_check", check_) && find("pb_plugin_make", make_) && find("pb_plugin_call", call_) &&
-                        find("pb_plugin_drop", drop_);
+    const bool plugin = find("pb_plugin_abi", abi_) && find("pb_plugin_alloc", alloc_) &&
+                        find("pb_plugin_free", free_) && find("pb_plugin_error", error_) &&
+                        find("pb_plugin_result", result_) && find("pb_plugin_result_size", result_size_) &&
+                        find("pb_plugin_catalog", catalog_) && find("pb_plugin_check", check_) &&
+                        find("pb_plugin_make", make_) && find("pb_plugin_call", call_) && find("pb_plugin_drop", drop_);
     if (!plugin) throw std::runtime_error("not a toolkit plugin module (no pb_plugin_* exports)");
     const int32_t abi = scalar(abi_, {});
     if (abi != PB_PLUGIN_ABI)
@@ -191,7 +198,8 @@ class Plugin {
 
   bool find(std::string_view export_name, wasmtime_func_t& out) {
     wasmtime_extern_t item;
-    if (!wasmtime_instance_export_get(context_, &instance_, export_name.data(), export_name.size(), &item) || item.kind != WASMTIME_EXTERN_FUNC)
+    if (!wasmtime_instance_export_get(context_, &instance_, export_name.data(), export_name.size(), &item) ||
+        item.kind != WASMTIME_EXTERN_FUNC)
       return false;
     out = item.of.func;
     return true;
@@ -199,7 +207,8 @@ class Plugin {
 
   void invoke(wasmtime_func_t& f, std::initializer_list<wasmtime_val_t> args, wasmtime_val_t* result) {
     wasm_trap_t* trap = nullptr;
-    wasmtime_error_t* error = wasmtime_func_call(context_, &f, args.begin(), args.size(), result, result ? 1 : 0, &trap);
+    wasmtime_error_t* error =
+        wasmtime_func_call(context_, &f, args.begin(), args.size(), result, result ? 1 : 0, &trap);
     if (error || trap) throw std::runtime_error("toolkit plugin " + name_ + " stopped: " + message_of(error, trap));
   }
 
@@ -214,13 +223,15 @@ class Plugin {
 
   // Bytes the module wrote at `ptr`, `size` long, checked against its memory.
   std::string read(uint32_t ptr, uint32_t size) {
-    if (uint64_t(ptr) + size > memory_size()) throw std::runtime_error("toolkit plugin " + name_ + ": an answer outside its memory");
+    if (uint64_t(ptr) + size > memory_size())
+      throw std::runtime_error("toolkit plugin " + name_ + ": an answer outside its memory");
     return {reinterpret_cast<const char*>(memory()) + ptr, size};  // nan-ok: bytes, as they are
   }
 
   // Calls f(input, size, ...): the input in the module's buffer, which grows as needed and is kept.
   int32_t with_input(wasmtime_func_t& f, const std::string& bytes, std::initializer_list<int32_t> before) {
-    if (bytes.size() > static_cast<uint64_t>(kMemory)) throw std::runtime_error("toolkit plugin " + name_ + ": an input larger than its memory");
+    if (bytes.size() > static_cast<uint64_t>(kMemory))
+      throw std::runtime_error("toolkit plugin " + name_ + ": an input larger than its memory");
     if (bytes.size() > in_capacity_) {
       if (in_) invoke(free_, {i32(static_cast<int32_t>(in_))}, nullptr);
       const uint32_t want = static_cast<uint32_t>(std::max<size_t>(bytes.size(), 2 * in_capacity_ + 256));
@@ -229,7 +240,8 @@ class Plugin {
       in_capacity_ = want;
     }
     // where the module said its buffer is, checked against its memory now (it may have grown, never shrinks)
-    if (uint64_t(in_) + bytes.size() > memory_size()) throw std::runtime_error("toolkit plugin " + name_ + ": an input buffer outside its memory");
+    if (uint64_t(in_) + bytes.size() > memory_size())
+      throw std::runtime_error("toolkit plugin " + name_ + ": an input buffer outside its memory");
     if (!bytes.empty()) std::memcpy(memory() + in_, bytes.data(), bytes.size());  // nan-ok: bytes, as they are
     std::vector<wasmtime_val_t> args;
     for (const int32_t a : before) args.push_back(i32(a));
@@ -257,7 +269,8 @@ class Plugin {
     size_t end = ptr;
     while (end < n && m[end]) ++end;
     // nan-ok: text
-    const std::string message(reinterpret_cast<const char*>(m) + std::min<size_t>(ptr, n), end - std::min<size_t>(ptr, n));
+    const std::string message(reinterpret_cast<const char*>(m) + std::min<size_t>(ptr, n),
+                              end - std::min<size_t>(ptr, n));
     if (code == PB_PLUGIN_E_UNSUPPORTED) throw wire::Unsupported(message);
     throw std::runtime_error(message);
   }
@@ -278,21 +291,26 @@ class Plugin {
       return wasmtime_trap_new("a host call failed", 18);
     }
   }
-  std::string text(const wasmtime_val_t* args, int at) { return read(static_cast<uint32_t>(args[at].of.i32), static_cast<uint32_t>(args[at + 1].of.i32)); }
+  std::string text(const wasmtime_val_t* args, int at) {
+    return read(static_cast<uint32_t>(args[at].of.i32), static_cast<uint32_t>(args[at + 1].of.i32));
+  }
 
-  static wasm_trap_t* on_log(void* env, wasmtime_caller_t*, const wasmtime_val_t* args, size_t, wasmtime_val_t*, size_t) {
+  static wasm_trap_t* on_log(void* env, wasmtime_caller_t*, const wasmtime_val_t* args, size_t, wasmtime_val_t*,
+                             size_t) {
     return guarded([&] {
       Plugin& p = self(env);
       if (p.current_) p.current_->log(p.text(args, 2), p.text(args, 0));
     });
   }
-  static wasm_trap_t* on_progress(void* env, wasmtime_caller_t*, const wasmtime_val_t* args, size_t, wasmtime_val_t*, size_t) {
+  static wasm_trap_t* on_progress(void* env, wasmtime_caller_t*, const wasmtime_val_t* args, size_t, wasmtime_val_t*,
+                                  size_t) {
     return guarded([&] {
       Plugin& p = self(env);
       if (p.current_) p.current_->progress(args[0].of.f64);
     });
   }
-  static wasm_trap_t* on_metric(void* env, wasmtime_caller_t*, const wasmtime_val_t* args, size_t, wasmtime_val_t*, size_t) {
+  static wasm_trap_t* on_metric(void* env, wasmtime_caller_t*, const wasmtime_val_t* args, size_t, wasmtime_val_t*,
+                                size_t) {
     return guarded([&] {
       Plugin& p = self(env);
       if (!p.current_) return;
@@ -301,14 +319,17 @@ class Plugin {
       else p.current_->metric(series, args[4].of.f64, unit);
     });
   }
-  static wasm_trap_t* on_monitor_state(void* env, wasmtime_caller_t*, const wasmtime_val_t* args, size_t, wasmtime_val_t*, size_t) {
+  static wasm_trap_t* on_monitor_state(void* env, wasmtime_caller_t*, const wasmtime_val_t* args, size_t,
+                                       wasmtime_val_t*, size_t) {
     return guarded([&] {
       Plugin& p = self(env);
       const int32_t s = args[0].of.i32;
-      if (p.current_ && s >= 0 && s <= 2) p.current_->monitor_state(static_cast<MonitorState>(s), args[1].of.f64, p.text(args, 2));
+      if (p.current_ && s >= 0 && s <= 2)
+        p.current_->monitor_state(static_cast<MonitorState>(s), args[1].of.f64, p.text(args, 2));
     });
   }
-  static wasm_trap_t* on_set_variable(void* env, wasmtime_caller_t*, const wasmtime_val_t* args, size_t, wasmtime_val_t* results, size_t) {
+  static wasm_trap_t* on_set_variable(void* env, wasmtime_caller_t*, const wasmtime_val_t* args, size_t,
+                                      wasmtime_val_t* results, size_t) {
     return guarded([&] {
       Plugin& p = self(env);
       bool set = false;
@@ -328,7 +349,8 @@ class Plugin {
   std::unique_ptr<wasmtime_linker_t, decltype(&wasmtime_linker_delete)> linker_{nullptr, wasmtime_linker_delete};
   wasmtime_instance_t instance_{};
   wasmtime_memory_t memory_{};
-  wasmtime_func_t abi_{}, alloc_{}, free_{}, error_{}, result_{}, result_size_{}, catalog_{}, check_{}, make_{}, call_{}, drop_{};
+  wasmtime_func_t abi_{}, alloc_{}, free_{}, error_{}, result_{}, result_size_{}, catalog_{}, check_{}, make_{},
+      call_{}, drop_{};
   uint32_t in_ = 0;
   size_t in_capacity_ = 0;
   const Context* current_ = nullptr;
@@ -342,7 +364,9 @@ struct Instance {
   ~Instance() { plugin->drop(handle); }
   Instance(const Instance&) = delete;
   Instance& operator=(const Instance&) = delete;
-  std::string call(int32_t op, const wire::Writer& in = {}, const Context* ctx = nullptr) const { return plugin->call(handle, op, in, ctx); }
+  std::string call(int32_t op, const wire::Writer& in = {}, const Context* ctx = nullptr) const {
+    return plugin->call(handle, op, in, ctx);
+  }
   std::shared_ptr<Plugin> plugin;
   int32_t handle;
 };
@@ -372,32 +396,32 @@ std::optional<LinearModel> linear_of(const std::string& r) {
 }
 
 // The calls a Block and a NumericBlock share, beside their own.
-#define PB_WASM_BLOCK_COMMON                                                                                   \
-  bool set_param(std::string_view id, double value) override {                                                \
-    wire::Writer w;                                                                                            \
-    w.text(id);                                                                                                \
-    w.f64(value);                                                                                              \
-    return flag(i.call(PB_OP_SET_PARAM, w));                                                                   \
-  }                                                                                                            \
-  bool stateless() const override { return flag(i.call(PB_OP_STATELESS)); }                                    \
-  bool feedthrough() const override { return flag(i.call(PB_OP_FEEDTHROUGH)); }                                \
-  std::optional<LinearModel> linearize(const Values& in) const override {                                      \
-    wire::Writer w;                                                                                            \
-    w.values(in);                                                                                              \
-    return linear_of(i.call(PB_OP_LINEARIZE, w));                                                              \
-  }                                                                                                            \
-  std::size_t states() const override { return wire::Reader(i.call(PB_OP_STATES)).u32(); }                    \
-  void integrated() override { i.call(PB_OP_INTEGRATED); }                                                     \
-  std::vector<double> state() const override { return wire::Reader(i.call(PB_OP_STATE)).f64s(); }             \
-  void set_state(const std::vector<double>& x) override {                                                     \
-    wire::Writer w;                                                                                            \
-    w.f64s(x);                                                                                                 \
-    i.call(PB_OP_SET_STATE, w);                                                                                \
-  }                                                                                                            \
-  double next_breakpoint(double t) const override {                                                           \
-    wire::Writer w;                                                                                            \
-    w.f64(t);                                                                                                  \
-    return wire::Reader(i.call(PB_OP_NEXT_BREAKPOINT, w)).f64();                                               \
+#define PB_WASM_BLOCK_COMMON                                                                      \
+  bool set_param(std::string_view id, double value) override {                                    \
+    wire::Writer w;                                                                               \
+    w.text(id);                                                                                   \
+    w.f64(value);                                                                                 \
+    return flag(i.call(PB_OP_SET_PARAM, w));                                                      \
+  }                                                                                               \
+  bool stateless() const override { return flag(i.call(PB_OP_STATELESS)); }                       \
+  bool feedthrough() const override { return flag(i.call(PB_OP_FEEDTHROUGH)); }                   \
+  std::optional<LinearModel> linearize(const Values& in) const override {                         \
+    wire::Writer w;                                                                               \
+    w.values(in);                                                                                 \
+    return linear_of(i.call(PB_OP_LINEARIZE, w));                                                 \
+  }                                                                                               \
+  std::size_t states() const override { return wire::Reader(i.call(PB_OP_STATES)).u32(); }        \
+  void integrated() override { i.call(PB_OP_INTEGRATED); }                                        \
+  std::vector<double> state() const override { return wire::Reader(i.call(PB_OP_STATE)).f64s(); } \
+  void set_state(const std::vector<double>& x) override {                                         \
+    wire::Writer w;                                                                               \
+    w.f64s(x);                                                                                    \
+    i.call(PB_OP_SET_STATE, w);                                                                   \
+  }                                                                                               \
+  double next_breakpoint(double t) const override {                                               \
+    wire::Writer w;                                                                               \
+    w.f64(t);                                                                                     \
+    return wire::Reader(i.call(PB_OP_NEXT_BREAKPOINT, w)).f64();                                  \
   }
 
 class WasmBlock final : public Block {
@@ -438,7 +462,9 @@ class WasmNumericBlock final : public NumericBlock {
  public:
   WasmNumericBlock(std::shared_ptr<Plugin> p, int32_t h) : i(std::move(p), h) {}
   void step_into(const Context& ctx, Ports ports) override { spans(PB_OP_STEP_INTO, ctx, ports); }
-  bool outputs_for_into(const Context& ctx, Ports ports) const override { return spans(PB_OP_OUTPUTS_FOR_INTO, ctx, ports); }
+  bool outputs_for_into(const Context& ctx, Ports ports) const override {
+    return spans(PB_OP_OUTPUTS_FOR_INTO, ctx, ports);
+  }
   void outputs_into(std::span<double> out) const override {
     named();
     wire::Writer w;

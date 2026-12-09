@@ -1,6 +1,13 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { directionName, directionOf, directionTitle, keepAttr, typeFromClasses, writeAttr } from "../src/flow/portDirection.ts";
+import {
+  directionName,
+  directionOf,
+  directionTitle,
+  keepAttr,
+  typeFromClasses,
+  writeAttr,
+} from "../src/flow/portDirection.ts";
 
 test("a target handle takes a wire in, a source sends one out", () => {
   assert.equal(directionOf("target"), "in");
@@ -28,7 +35,10 @@ test("the hover title says the direction and type, and keeps what was there afte
   assert.equal(directionTitle("in", "signal", undefined), "Input (signal)");
   assert.equal(directionTitle("out", undefined, ""), "Output");
   assert.equal(directionTitle("in", "signal", "Unit: m"), "Input (signal) · Unit: m");
-  assert.equal(directionTitle("in", "step", "A step port only takes a step wire"), "Input (step) · A step port only takes a step wire");
+  assert.equal(
+    directionTitle("in", "step", "A step port only takes a step wire"),
+    "Input (step) · A step port only takes a step wire",
+  );
 });
 
 /** An element's attributes, as React and the observer see them. */

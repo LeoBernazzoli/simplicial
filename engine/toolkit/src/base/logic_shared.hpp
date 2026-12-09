@@ -51,8 +51,8 @@ inline std::vector<Form> forms(std::initializer_list<const char*> inputs) {
 }
 
 inline void add_test(Registry& registry, const std::string& type, const std::string& label,
-              std::initializer_list<const char*> inputs, std::vector<ParamDef> params, Test test,
-              std::string description, View view = {}, std::string ports_from = {}) {
+                     std::initializer_list<const char*> inputs, std::vector<ParamDef> params, Test test,
+                     std::string description, View view = {}, std::string ports_from = {}) {
   Template t;
   t.name = "base/" + type;
   t.def = magic_def(type, label, forms(inputs), std::move(params));

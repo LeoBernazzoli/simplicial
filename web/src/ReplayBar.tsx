@@ -20,7 +20,19 @@ export const digitsOf = (from: number, to: number) => (to - from < 10 ? 2 : 1);
  * `from`–`to` with the playhead (or the run's progress) at `time`. With `controls` it is the replay's slider; without,
  * the run's progress, to read only.
  */
-export function RunLine({ from, to, time, playing = false, controls }: { from: number; to: number; time: number; playing?: boolean; controls?: ReplayControls }) {
+export function RunLine({
+  from,
+  to,
+  time,
+  playing = false,
+  controls,
+}: {
+  from: number;
+  to: number;
+  time: number;
+  playing?: boolean;
+  controls?: ReplayControls;
+}) {
   const line = useRef<HTMLDivElement>(null);
   const pct = to > from ? Math.min(100, Math.max(0, ((time - from) / (to - from)) * 100)) : 0;
   const digits = digitsOf(from, to);
@@ -30,24 +42,47 @@ export function RunLine({ from, to, time, playing = false, controls }: { from: n
   };
   if (!controls) {
     return (
-      <div className="replay-line live" role="progressbar" aria-label="Run progress" aria-valuemin={from} aria-valuemax={to} aria-valuenow={time}>
+      <div
+        className="replay-line live"
+        role="progressbar"
+        aria-label="Run progress"
+        aria-valuemin={from}
+        aria-valuemax={to}
+        aria-valuenow={time}
+      >
         <i className="done" style={{ width: `${pct}%` }} />
       </div>
     );
   }
   return (
-    <div ref={line} className="replay-line" role="slider" tabIndex={0} aria-label="Replay position, s" aria-valuemin={from} aria-valuemax={to} aria-valuenow={time}
-      aria-valuetext={`${time.toFixed(digits)} of ${to.toFixed(digits)} s`} title="Esc or a new run leaves the replay"
-      onPointerDown={(e) => { e.currentTarget.setPointerCapture(e.pointerId); at(e.clientX); }}
-      onPointerMove={(e) => { if (e.currentTarget.hasPointerCapture(e.pointerId)) at(e.clientX); }}
+    <div
+      ref={line}
+      className="replay-line"
+      role="slider"
+      tabIndex={0}
+      aria-label="Replay position, s"
+      aria-valuemin={from}
+      aria-valuemax={to}
+      aria-valuenow={time}
+      aria-valuetext={`${time.toFixed(digits)} of ${to.toFixed(digits)} s`}
+      title="Esc or a new run leaves the replay"
+      onPointerDown={(e) => {
+        e.currentTarget.setPointerCapture(e.pointerId);
+        at(e.clientX);
+      }}
+      onPointerMove={(e) => {
+        if (e.currentTarget.hasPointerCapture(e.pointerId)) at(e.clientX);
+      }}
       onKeyDown={(e) => {
         if (e.key === "ArrowLeft" || e.key === "ArrowRight") controls.step(e.key === "ArrowLeft" ? -1 : 1);
         else if (e.key === "Home" || e.key === "End") controls.seek(e.key === "Home" ? from : to);
         else if (e.key === " ") controls.play(!playing);
         else return;
         e.preventDefault();
-      }}>
-      <i className="done" style={{ width: `${pct}%` }} /><i className="thumb" style={{ left: `${pct}%` }} />
+      }}
+    >
+      <i className="done" style={{ width: `${pct}%` }} />
+      <i className="thumb" style={{ left: `${pct}%` }} />
     </div>
   );
 }

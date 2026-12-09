@@ -29,7 +29,8 @@ namespace {
 
 // A tank: x' = (u − x)/tau, outputs x, y = x + d·u (feedthrough) and u.
 struct Tank final : tk::Model {
-  explicit Tank(const tk::Values& p) : Model({tk::get_or(p, "x0")}), tau(tk::get_or(p, "tau", 1)), d(tk::get_or(p, "d")) {}
+  explicit Tank(const tk::Values& p)
+      : Model({tk::get_or(p, "x0")}), tau(tk::get_or(p, "tau", 1)), d(tk::get_or(p, "d")) {}
   tk::solve::State derivatives(double, const tk::solve::State& x, const tk::Values& in) const override {
     return {(tk::get_or(in, "u") - x[0]) / tau};
   }
@@ -40,7 +41,12 @@ struct Tank final : tk::Model {
   bool feedthrough() const override { return d != 0; }
   std::vector<tk::StateDef> states() const override { return {{.id = "level", .unit = "m"}}; }
   std::optional<tk::LinearModel> linear() const override {
-    return tk::LinearModel{.inputs = {"u"}, .outputs = {"x", "y", "u"}, .states = 1, .A = {-1 / tau}, .B = {1 / tau}, .C = {1, 1, 0},
+    return tk::LinearModel{.inputs = {"u"},
+                           .outputs = {"x", "y", "u"},
+                           .states = 1,
+                           .A = {-1 / tau},
+                           .B = {1 / tau},
+                           .C = {1, 1, 0},
                            .D = {0, d, 1}};
   }
   tk::Values read() const override { return {{"x", x()[0]}}; }
@@ -87,8 +93,10 @@ struct Grower final : tk::Model {
 
 // The tank and rig::CountingBall on numbers (#258): the ABI hands them its arrays as they are.
 struct NumericTank final : tk::NumericModel {
-  explicit NumericTank(const tk::Values& p) : NumericModel({tk::get_or(p, "x0")}), tau(tk::get_or(p, "tau", 1)), d(tk::get_or(p, "d")) {}
-  void derivatives_into(double, std::span<const double> x, std::span<const double> u, std::span<double> dx) const override {
+  explicit NumericTank(const tk::Values& p)
+      : NumericModel({tk::get_or(p, "x0")}), tau(tk::get_or(p, "tau", 1)), d(tk::get_or(p, "d")) {}
+  void derivatives_into(double, std::span<const double> x, std::span<const double> u,
+                        std::span<double> dx) const override {
     dx[0] = (u[0] - x[0]) / tau;
   }
   void outputs_into(double, std::span<const double> x, std::span<const double> u, std::span<double> y) const override {
@@ -99,7 +107,12 @@ struct NumericTank final : tk::NumericModel {
   bool feedthrough() const override { return d != 0; }
   std::vector<tk::StateDef> states() const override { return {{.id = "level", .unit = "m"}}; }
   std::optional<tk::LinearModel> linear() const override {
-    return tk::LinearModel{.inputs = {"u"}, .outputs = {"x", "y", "u"}, .states = 1, .A = {-1 / tau}, .B = {1 / tau}, .C = {1, 1, 0},
+    return tk::LinearModel{.inputs = {"u"},
+                           .outputs = {"x", "y", "u"},
+                           .states = 1,
+                           .A = {-1 / tau},
+                           .B = {1 / tau},
+                           .C = {1, 1, 0},
                            .D = {0, d, 1}};
   }
   std::vector<tk::Entity> entities(const std::string&, double) const override { return {}; }
@@ -111,7 +124,8 @@ struct NumericCountingBall final : tk::NumericModel {
       : NumericModel({tk::get_or(p, "h0", 1), 0.0}), e(tk::get_or(p, "e", 0.8)), stop(tk::get_or(p, "stop", 1e9)) {
     discrete() = {0.0};
   }
-  void derivatives_into(double, std::span<const double> s, std::span<const double>, std::span<double> dx) const override {
+  void derivatives_into(double, std::span<const double> s, std::span<const double>,
+                        std::span<double> dx) const override {
     dx[0] = s[1];
     dx[1] = d()[0] >= stop ? 0.0 : -9.81;
   }
@@ -121,7 +135,9 @@ struct NumericCountingBall final : tk::NumericModel {
     y[2] = d()[0];
   }
   std::size_t event_count() const override { return 1; }
-  void events_into(double, std::span<const double> s, std::span<const double>, std::span<double> g) const override { g[0] = s[0]; }
+  void events_into(double, std::span<const double> s, std::span<const double>, std::span<double> g) const override {
+    g[0] = s[0];
+  }
   void take_event(std::size_t, double t, std::span<double> s, std::span<const double>) override {
     if (s[1] >= 0) return;
     s[0] = 0.0;
@@ -140,33 +156,56 @@ const tk::Registry& registry() {
     out.add(tk::define_object<Tank>(
         "rig", {.type = "tank",
                 .label = "Tank",
-                .props = {{.id = "x0", .default_value = 0, .unit = "m"}, {.id = "tau", .default_value = 1, .unit = "s"},
-                          {.id = "d", .default_value = 0}, {.id = "label", .type = "text", .default_text = "a tank"}},
-                .block = tk::BlockDef{.type = "tank", .label = "Tank", .kind = tk::Kind::Source, .inputs = {{.id = "u", .unit = "m"}},
-                                      .outputs = {{.id = "x", .unit = "m"}, {.id = "y", .unit = "m"}, {.id = "u", .unit = "m"}}}}));
+                .props = {{.id = "x0", .default_value = 0, .unit = "m"},
+                          {.id = "tau", .default_value = 1, .unit = "s"},
+                          {.id = "d", .default_value = 0},
+                          {.id = "label", .type = "text", .default_text = "a tank"}},
+                .block = tk::BlockDef{
+                    .type = "tank",
+                    .label = "Tank",
+                    .kind = tk::Kind::Source,
+                    .inputs = {{.id = "u", .unit = "m"}},
+                    .outputs = {{.id = "x", .unit = "m"}, {.id = "y", .unit = "m"}, {.id = "u", .unit = "m"}}}}));
     out.add(tk::define_object<NumericTank>(
         "rig", {.type = "numeric-tank",
                 .label = "Tank",
-                .props = {{.id = "x0", .default_value = 0, .unit = "m"}, {.id = "tau", .default_value = 1, .unit = "s"},
-                          {.id = "d", .default_value = 0}, {.id = "label", .type = "text", .default_text = "a tank"}},
-                .block = tk::BlockDef{.type = "numeric-tank", .label = "Tank", .kind = tk::Kind::Source, .inputs = {{.id = "u", .unit = "m"}},
-                                      .outputs = {{.id = "x", .unit = "m"}, {.id = "y", .unit = "m"}, {.id = "u", .unit = "m"}}}}));
-    out.add(tk::define_object<NumericCountingBall>(
-        "rig", {.type = "numeric-counting-ball",
-                .label = "Ball",
-                .props = {{.id = "h0", .default_value = 1}, {.id = "e", .default_value = 0.8}, {.id = "stop", .default_value = 1e9}},
-                .block = tk::BlockDef{.type = "numeric-counting-ball", .label = "Ball", .kind = tk::Kind::Source,
-                                      .outputs = {{"h"}, {"v"}, {"bounces"}}}}));
+                .props = {{.id = "x0", .default_value = 0, .unit = "m"},
+                          {.id = "tau", .default_value = 1, .unit = "s"},
+                          {.id = "d", .default_value = 0},
+                          {.id = "label", .type = "text", .default_text = "a tank"}},
+                .block = tk::BlockDef{
+                    .type = "numeric-tank",
+                    .label = "Tank",
+                    .kind = tk::Kind::Source,
+                    .inputs = {{.id = "u", .unit = "m"}},
+                    .outputs = {{.id = "x", .unit = "m"}, {.id = "y", .unit = "m"}, {.id = "u", .unit = "m"}}}}));
+    out.add(
+        tk::define_object<NumericCountingBall>("rig", {.type = "numeric-counting-ball",
+                                                       .label = "Ball",
+                                                       .props = {{.id = "h0", .default_value = 1},
+                                                                 {.id = "e", .default_value = 0.8},
+                                                                 {.id = "stop", .default_value = 1e9}},
+                                                       .block = tk::BlockDef{.type = "numeric-counting-ball",
+                                                                             .label = "Ball",
+                                                                             .kind = tk::Kind::Source,
+                                                                             .outputs = {{"h"}, {"v"}, {"bounces"}}}}));
     out.add(tk::define_object<Grower>(
-        "rig", {.type = "grower", .label = "Grower", .block = tk::BlockDef{.type = "grower", .label = "Grower", .kind = tk::Kind::Source, .outputs = {{"x"}}}}));
+        "rig",
+        {.type = "grower",
+         .label = "Grower",
+         .block = tk::BlockDef{.type = "grower", .label = "Grower", .kind = tk::Kind::Source, .outputs = {{"x"}}}}));
     out.add(tk::define_object<Latch>(
-        "rig", {.type = "latch", .label = "Latch", .block = tk::BlockDef{.type = "latch", .label = "Latch", .kind = tk::Kind::Source, .outputs = {{"x"}}}}));
+        "rig",
+        {.type = "latch",
+         .label = "Latch",
+         .block = tk::BlockDef{.type = "latch", .label = "Latch", .kind = tk::Kind::Source, .outputs = {{"x"}}}}));
     return out;
   }();
   return r;
 }
 
-constexpr std::string_view kDescriptor = "domain = \"rig\"\nimport = [\"base\", \"math\", \"signal\", \"continuous\", \"step\", \"board\"]\n";
+constexpr std::string_view kDescriptor =
+    "domain = \"rig\"\nimport = [\"base\", \"math\", \"signal\", \"continuous\", \"step\", \"board\"]\n";
 
 // The station pb_open gives: the descriptor handed in, on the tests' registry. A fresh ABI per test.
 struct Open {
@@ -174,7 +213,9 @@ struct Open {
     core::close_system();
     core::set_system_opener([this](std::string_view descriptor) -> const core::Station& {
       catalog = tk::load_descriptor(descriptor, registry());
-      station = {.engine = "rig", .catalog = &catalog, .run = {.dt = 0.01, .duration = 1, .emit_every = 3, .real_time = false}};
+      station = {.engine = "rig",
+                 .catalog = &catalog,
+                 .run = {.dt = 0.01, .duration = 1, .emit_every = 3, .real_time = false}};
       return station;
     });
     REQUIRE(pb_open(kDescriptor.data(), kDescriptor.size()) == PB_OK);
@@ -195,7 +236,8 @@ int32_t system_of(std::string_view type, std::string_view props = "") {
 std::string text(const char* s) { return s ? s : "(null)"; }
 
 int32_t flow(const json& graph, const json& station, const json& settings = nullptr) {
-  const std::string g = graph.dump(), s = station.is_null() ? "" : station.dump(), set = settings.is_null() ? "" : settings.dump();
+  const std::string g = graph.dump(), s = station.is_null() ? "" : station.dump(),
+                    set = settings.is_null() ? "" : settings.dump();
   return pb_run_flow(g.data(), g.size(), s.data(), s.size(), nullptr, 0, set.data(), set.size());
 }
 
@@ -293,7 +335,8 @@ TEST_CASE("a linear system gives its matrices exactly; another kind is an ODE") 
   CHECK(text(pb_system_name(spring, PB_STATES, 1)) == "x2");  // the default names
 }
 
-TEST_CASE("a hybrid system: its discrete state, got and set, its events, and an event changing x and d (articula#183)") {
+TEST_CASE(
+    "a hybrid system: its discrete state, got and set, its events, and an event changing x and d (articula#183)") {
   Open open;
   const int32_t s = system_of("counting-ball", R"({"h0": 2, "e": 0.5, "stop": 1})");
   REQUIRE(s > 0);
@@ -386,7 +429,8 @@ TEST_CASE("an event that resizes the discrete state, or throws what isn't a std:
   CHECK(d[1] == -1);
 }
 
-TEST_CASE("a NumericModel's system gives the bits of the same Model on Values, its arrays crossing as they are (#258)") {
+TEST_CASE(
+    "a NumericModel's system gives the bits of the same Model on Values, its arrays crossing as they are (#258)") {
   Open open;
   for (const char* props : {R"({"x0": 0.5, "tau": 2, "d": 0.25})", R"({"x0": 0.5, "tau": 2})"}) {
     const int32_t a = system_of("tank", props), b = system_of("numeric-tank", props);
@@ -456,10 +500,13 @@ TEST_CASE("a system refused: an unknown type, an object that isn't a Model, bad 
 TEST_CASE("a flow run gives core::run's records and messages, a step at a time") {
   Open open;
   const json station = {{"objects", {{{"id", "spring-1"}, {"type", "spring"}, {"props", {{"k", 4}, {"x0", 1}}}}}}};
-  const json graph = {{"nodes", {node("spring-1", "spring"), node("mux", "mux", {{"names", "x v"}, {"units", "m m/s"}}),
-                                 node("scope", "scope"), node("disp", "display")}},
-                      {"edges", {wire("spring-1", "x", "mux", "x"), wire("spring-1", "v", "mux", "v"), wire("mux", "y", "scope", "a"),
-                                 wire("spring-1", "x", "scope", "b"), wire("mux", "y", "disp", "in")}}};
+  const json graph = {
+      {"nodes",
+       {node("spring-1", "spring"), node("mux", "mux", {{"names", "x v"}, {"units", "m m/s"}}), node("scope", "scope"),
+        node("disp", "display")}},
+      {"edges",
+       {wire("spring-1", "x", "mux", "x"), wire("spring-1", "v", "mux", "v"), wire("mux", "y", "scope", "a"),
+        wire("spring-1", "x", "scope", "b"), wire("mux", "y", "disp", "in")}}};
   const json settings = {{"solver", "rk45"}};
 
   // the engine's own run, with the same settings and run id
@@ -467,8 +514,9 @@ TEST_CASE("a flow run gives core::run's records and messages, a step at a time")
   const core::Records sink = [&](std::span<const core::Sample> samples) {
     for (const auto& s : samples) want_records.push_back(core::signal_message(s));
   };
-  core::SteppedRun reference("run-x", graph, station, open.station, [&](const json& m) { want_messages.push_back(m); }, settings, nullptr,
-                             sink);
+  core::SteppedRun reference(
+      "run-x", graph, station, open.station, [&](const json& m) { want_messages.push_back(m); }, settings, nullptr,
+      sink);
   while (reference.step()) {
   }
 
@@ -492,7 +540,8 @@ TEST_CASE("a flow run gives core::run's records and messages, a step at a time")
       // rebuilt as the host would write it
       json m = {{"type", "signal"}, {"node", pb_run_name(r, one.node)}, {"t", one.t}};
       if (one.kind == PB_RECORD_NUMBER) m["v"] = values[one.first];
-      else if (one.kind == PB_RECORD_VECTOR) m["v"] = std::vector<double>(values + one.first, values + one.first + one.count);
+      else if (one.kind == PB_RECORD_VECTOR)
+        m["v"] = std::vector<double>(values + one.first, values + one.first + one.count);
       else m["v"] = text_buf.substr(one.first, one.count);
       if (one.components != PB_NONE) m["components"] = json::parse(pb_run_name(r, one.components));
       if (const std::string port = pb_run_name(r, one.port); !port.empty()) m["port"] = port;
@@ -560,14 +609,16 @@ TEST_CASE("a system run fed a held table is the engine's own run of a flow with 
     xs.push_back(y[0]);
   }
   const json station = {{"objects", {{{"id", "tank-1"}, {"type", "tank"}, {"props", {{"d", 0.5}, {"x0", 0.2}}}}}}};
-  const json graph = {{"nodes", {node("one", "constant", {{"value", 0.7}}), node("tank-1", "tank"), node("scope", "scope")}},
-                      {"edges", {wire("one", "y", "tank-1", "u"), wire("tank-1", "x", "scope", "a")}}};
+  const json graph = {
+      {"nodes", {node("one", "constant", {{"value", 0.7}}), node("tank-1", "tank"), node("scope", "scope")}},
+      {"edges", {wire("one", "y", "tank-1", "u"), wire("tank-1", "x", "scope", "a")}}};
   std::vector<double> want;
   const core::Records sink = [&](std::span<const core::Sample> samples) {
     for (const auto& sample : samples) want.push_back(std::get<double>(sample.v));
   };
-  REQUIRE(core::run("r", graph, station, open.station, [](const json&) {}, nullptr, {}, nullptr, nullptr, nullptr, nullptr, nullptr, sink) ==
-          "done");
+  REQUIRE(core::run(
+              "r", graph, station, open.station, [](const json&) {}, nullptr, {}, nullptr, nullptr, nullptr, nullptr,
+              nullptr, sink) == "done");
   REQUIRE(xs.size() == want.size());
   for (std::size_t i = 0; i < xs.size(); ++i) {
     INFO("step " << i);
@@ -578,7 +629,8 @@ TEST_CASE("a system run fed a held table is the engine's own run of a flow with 
 TEST_CASE("a system run's input from the host's callback, at the run's times") {
   Open open;
   static double slope = 2.0;
-  pb_set_host_input([](void* user, int32_t, int32_t input, double t) { return *static_cast<double*>(user) * t + input; }, &slope);
+  pb_set_host_input(
+      [](void* user, int32_t, int32_t input, double t) { return *static_cast<double*>(user) * t + input; }, &slope);
   const int32_t s = system_of("tank", R"({"d": 1})");  // feedthrough: its outputs show u
   const int32_t r = pb_run_system(s, nullptr, 0);
   REQUIRE(pb_run_callback(r, 0) == PB_OK);
@@ -601,11 +653,13 @@ TEST_CASE("a run refused: inputs to a flow, a table that doesn't increase, a Ste
   CHECK(pb_run_table(r, 0, times, values, 1, 9) == PB_E_ARGUMENT);
   CHECK(pb_run_callback(99, 0) == PB_E_NOT_FOUND);
 
-  const json sine = {{"nodes", {node("sine", "sine"), node("scope", "scope")}}, {"edges", {wire("sine", "y", "scope", "a")}}};
+  const json sine = {{"nodes", {node("sine", "sine"), node("scope", "scope")}},
+                     {"edges", {wire("sine", "y", "scope", "a")}}};
   const int32_t f = flow(sine, nullptr);
   CHECK(pb_run_callback(f, 0) == PB_E_ARGUMENT);
 
-  const json steps = {{"nodes", {node("start", "start"), node("say", "say")}}, {"edges", {wire("start", "next", "say", "in")}}};
+  const json steps = {{"nodes", {node("start", "start"), node("say", "say")}},
+                      {"edges", {wire("start", "next", "say", "in")}}};
   CHECK(flow(steps, nullptr) == PB_E_UNSUPPORTED);
   CHECK(text(pb_error()).find("Step flow") != std::string::npos);
 
@@ -647,7 +701,8 @@ struct PageHost {
       else m["t"] = one.t;
       const uint32_t kind = one.kind & ~PB_RECORD_INDEX;
       if (kind == PB_RECORD_NUMBER) m["v"] = values[one.first];
-      else if (kind == PB_RECORD_VECTOR) m["v"] = std::vector<double>(values + one.first, values + one.first + one.count);
+      else if (kind == PB_RECORD_VECTOR)
+        m["v"] = std::vector<double>(values + one.first, values + one.first + one.count);
       else m["v"] = text_buf.substr(one.first, one.count);
       if (one.components != PB_NONE) m["components"] = json::parse(pb_run_name(run, one.components));
       if (const std::string port = pb_run_name(run, one.port); !port.empty()) m["port"] = port;
@@ -667,16 +722,19 @@ json page_json(const char* out) {
   return json::parse(out);
 }
 
-int32_t page_run(int32_t page, const std::string& id, const json& graph, const json& station, const json& settings, bool paced = false) {
+int32_t page_run(int32_t page, const std::string& id, const json& graph, const json& station, const json& settings,
+                 bool paced = false) {
   const std::string g = graph.dump(), s = station.dump(), set = settings.is_null() ? "" : settings.dump();
-  return pb_page_run(page, id.data(), id.size(), g.data(), g.size(), s.data(), s.size(), nullptr, 0, set.data(), set.size(), paced ? 1 : 0);
+  return pb_page_run(page, id.data(), id.size(), g.data(), g.size(), s.data(), s.size(), nullptr, 0, set.data(),
+                     set.size(), paced ? 1 : 0);
 }
 
 const json kSpring = {{"objects", {{{"id", "spring-1"}, {"type", "spring"}, {"props", {{"k", 4}, {"x0", 1}}}}}}};
 
 }  // namespace
 
-TEST_CASE("a page over the open station: its info, handshake, shows, values, analyses and flow files are its own page's (ABI 2)") {
+TEST_CASE(
+    "a page over the open station: its info, handshake, shows, values, analyses and flow files are its own page's (ABI 2)") {
   Open open;
   const auto native = core::native_page(open.station);
   const int32_t page = pb_page_new(nullptr, 0, nullptr, 0);
@@ -718,13 +776,16 @@ TEST_CASE("a page over the open station: its info, handshake, shows, values, ana
   const std::string v = vars.dump();
   CHECK(page_json(pb_page_values(page, v.data(), v.size()))["values"] == native->values(vars));
 
-  const json request = {{"type", "analysis.request"}, {"id", "a1"}, {"analysis", "no/such"}, {"graph", {{"nodes", json::array()}}}};
+  const json request = {
+      {"type", "analysis.request"}, {"id", "a1"}, {"analysis", "no/such"}, {"graph", {{"nodes", json::array()}}}};
   const std::string req = request.dump(), st = kSpring.dump();
   CHECK(page_json(pb_page_analyse(page, req.data(), req.size(), st.data(), st.size(), v.data(), v.size())) ==
         native->analyse(request, kSpring, vars));
 
-  const json psf = {{"paperboat", 1}, {"flow", {{"nodes", {node("sine", "sine")}}, {"edges", json::array()}}},
-                    {"overrides", {{"variables", {{"nope", 3}}}}}, {"run", {{"duration", 2}}}};
+  const json psf = {{"paperboat", 1},
+                    {"flow", {{"nodes", {node("sine", "sine")}}, {"edges", json::array()}}},
+                    {"overrides", {{"variables", {{"nope", 3}}}}},
+                    {"run", {{"duration", 2}}}};
   const std::string f = psf.dump();
   const json start = page_json(pb_page_flow_start(page, f.data(), f.size()));
   const core::FlowStart want_start = native->flow_start(psf);
@@ -759,12 +820,16 @@ TEST_CASE("a page over the open station: its info, handshake, shows, values, ana
   CHECK(text(pb_error()).find("no page") != std::string::npos);
 }
 
-TEST_CASE("a page's run gives what the station's own page's run gives: its messages and records, through the host (ABI 2)") {
+TEST_CASE(
+    "a page's run gives what the station's own page's run gives: its messages and records, through the host (ABI 2)") {
   Open open;
-  const json graph = {{"nodes", {node("spring-1", "spring"), node("mux", "mux", {{"names", "x v"}, {"units", "m m/s"}}),
-                                 node("scope", "scope"), node("disp", "display")}},
-                      {"edges", {wire("spring-1", "x", "mux", "x"), wire("spring-1", "v", "mux", "v"), wire("mux", "y", "scope", "a"),
-                                 wire("spring-1", "x", "scope", "b"), wire("mux", "y", "disp", "in")}}};
+  const json graph = {
+      {"nodes",
+       {node("spring-1", "spring"), node("mux", "mux", {{"names", "x v"}, {"units", "m m/s"}}), node("scope", "scope"),
+        node("disp", "display")}},
+      {"edges",
+       {wire("spring-1", "x", "mux", "x"), wire("spring-1", "v", "mux", "v"), wire("mux", "y", "scope", "a"),
+        wire("spring-1", "x", "scope", "b"), wire("mux", "y", "disp", "in")}}};
   const json settings = {{"solver", "rk45"}};
 
   std::vector<json> want_messages, want_records;
@@ -774,8 +839,9 @@ TEST_CASE("a page's run gives what the station's own page's run gives: its messa
       for (const auto& s : samples) want_records.push_back(core::signal_message(s));
     };
     std::stop_source stop;
-    CHECK(native->run("run-x", graph, kSpring, nullptr, settings, [&](const json& m) { want_messages.push_back(m); }, sink,
-                      core::LiveRun{.paced = false}, stop.get_token()) == "done");
+    CHECK(native->run(
+              "run-x", graph, kSpring, nullptr, settings, [&](const json& m) { want_messages.push_back(m); }, sink,
+              core::LiveRun{.paced = false}, stop.get_token()) == "done");
   }
 
   PageHost host;
@@ -800,12 +866,14 @@ TEST_CASE("a page's run gives what the station's own page's run gives: its messa
   // a run that fails: PB_E_FAILED and its error
   host = {};
   host.install();
-  CHECK(page_run(page, "run-y", {{"nodes", {node("what", "no_such_block")}}, {"edges", json::array()}}, kSpring, nullptr) == PB_E_FAILED);
+  CHECK(page_run(page, "run-y", {{"nodes", {node("what", "no_such_block")}}, {"edges", json::array()}}, kSpring,
+                 nullptr) == PB_E_FAILED);
   CHECK(text(pb_error()).find("no_such_block") != std::string::npos);
   CHECK(host.messages.back()["type"] == "run.finished");
 }
 
-TEST_CASE("a live page run reads keys, variables and speed the host gives as it polls, and stops when the host says (ABI 2)") {
+TEST_CASE(
+    "a live page run reads keys, variables and speed the host gives as it polls, and stops when the host says (ABI 2)") {
   Open open;
   PageHost host;
   int32_t live_run = 0;
@@ -826,7 +894,8 @@ TEST_CASE("a live page run reads keys, variables and speed the host gives as it 
   host.install();
   const int32_t page = pb_page_new(nullptr, 0, nullptr, 0);
   REQUIRE(page > 0);
-  const json graph = {{"nodes", {node("k", "key"), node("scope", "scope")}}, {"edges", {wire("k", "pressed", "scope", "a")}}};
+  const json graph = {{"nodes", {node("k", "key"), node("scope", "scope")}},
+                      {"edges", {wire("k", "pressed", "scope", "a")}}};
   CHECK(page_run(page, "run-k", graph, kSpring, {{"duration", 10}}) == PB_CANCELLED);
   CHECK(host.polls >= 40);
   bool pressed = false;

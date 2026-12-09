@@ -49,7 +49,7 @@ class RunCache {
     toolkit::Values outputs;
     std::vector<toolkit::Entity> entities;                 // what it drew (Block::entities)
     std::vector<std::pair<std::string, std::string>> logs;  // (level, text) it wrote, shown again
-    std::vector<nlohmann::json> events;                     // metric, monitor.state, frame messages it sent, sent again
+    std::vector<nlohmann::json> events;  // metric, monitor.state, frame messages it sent, sent again
   };
 
   // The entry for `node` if it was made from `signature` and `inputs`, and each variable it

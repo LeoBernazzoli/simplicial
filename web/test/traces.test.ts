@@ -20,8 +20,12 @@ test("a long run thins evenly: its first seconds keep the resolution its last on
   }
   const t = b.times;
   const gaps = Array.from(t.slice(1), (x, i) => x - t[i]);
-  const first = gaps.slice(0, 100), last = gaps.slice(-101, -1);
-  assert.ok(Math.max(...first) <= Math.max(...last) + 1e-9, `start ${Math.max(...first)} s apart, end ${Math.max(...last)} s`);
+  const first = gaps.slice(0, 100),
+    last = gaps.slice(-101, -1);
+  assert.ok(
+    Math.max(...first) <= Math.max(...last) + 1e-9,
+    `start ${Math.max(...first)} s apart, end ${Math.max(...last)} s`,
+  );
   assert.ok(Math.max(...gaps.slice(0, -1)) <= 0.16 + 1e-9, `widest gap ${Math.max(...gaps)} s`); // 4 × dt, not 32 ×
   assert.equal(t[b.n - 1], 2560); // the latest still ends the trace
   const lastZero = Array.from(b.values).lastIndexOf(0);
@@ -42,10 +46,20 @@ test("the store makes one channel per input, and per component of a vector", () 
   s.add({ node: "sc", port: "a", t: 0, v: 1 });
   s.add({ node: "sc", port: "c", t: 0, v: [1, 2], components: [{ id: "x", unit: "m" }, { id: "v" }] });
   s.add({ node: "g", t: 0, v: "text" });
-  assert.deepEqual(s.channels("sc").map((c) => [c.id, c.label, c.unit]), [["a", "a", undefined], ["c.x", "c.x", "m"], ["c.v", "c.v", undefined]]);
+  assert.deepEqual(
+    s.channels("sc").map((c) => [c.id, c.label, c.unit]),
+    [
+      ["a", "a", undefined],
+      ["c.x", "c.x", "m"],
+      ["c.v", "c.v", undefined],
+    ],
+  );
   assert.equal(s.channels("g").length, 0);
   s.add({ node: "g", t: 0, v: [5, 6] }); // a Graph's vector: components by index
-  assert.deepEqual(s.channels("g").map((c) => c.label), ["0", "1"]);
+  assert.deepEqual(
+    s.channels("g").map((c) => c.label),
+    ["0", "1"],
+  );
 });
 
 test("replay reads the span, the sample spacing and each input's value at a time (#284)", () => {
@@ -69,7 +83,13 @@ test("a record loads channels back into the store", () => {
   ]);
   assert.deepEqual(s.span(), [0, 1]);
   assert.deepEqual(s.valuesAt("sc", 1), { a: 3, c: [5] });
-  assert.deepEqual(s.channels("sc").map((c) => [c.id, c.unit]), [["a", undefined], ["c.x", "m"]]);
+  assert.deepEqual(
+    s.channels("sc").map((c) => [c.id, c.unit]),
+    [
+      ["a", undefined],
+      ["c.x", "m"],
+    ],
+  );
 });
 
 test("until(t): every channel's samples up to a replay's playhead, as a view", () => {
@@ -79,7 +99,7 @@ test("until(t): every channel's samples up to a replay's playhead, as a view", (
   const [c] = cut.channels("sc");
   assert.deepEqual(Array.from(c.buf.times), [0, 0.1, 0.2, 0.3, 0.4]);
   assert.equal(c.buf.last, 4);
-  assert.equal(store.channels("sc")[0].buf.n, 11);  // the store keeps every sample
-  assert.equal(store.until(-1).channels("sc")[0].buf.n, 0);  // before the first: nothing yet
-  assert.deepEqual(cut.valuesAt("sc", 1), { a: 10 });  // the rest is the store's own
+  assert.equal(store.channels("sc")[0].buf.n, 11); // the store keeps every sample
+  assert.equal(store.until(-1).channels("sc")[0].buf.n, 0); // before the first: nothing yet
+  assert.deepEqual(cut.valuesAt("sc", 1), { a: 10 }); // the rest is the store's own
 });

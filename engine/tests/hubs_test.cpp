@@ -70,15 +70,25 @@ TEST_CASE("the hubs come from paperboat hub list --json; none without it") {
   write(dir / "lab" / "two.psf");
   write(dir / "lab" / "st.pst");
   const fs::path cli = dir / "paperboat";
-  write(cli, "#!/bin/sh\n[ \"$1 $2 $3\" = \"hub list --json\" ] || exit 2\ncat <<'EOF'\n"
-             "[{\"id\": \"h1\", \"name\": \"lab\", \"path\": \"" + (dir / "lab").string() + "\", \"place\": \"local\", \"shown\": \"~/lab\","
-             " \"conflicts\": [\"a (conflicted copy).psf\"]},\n"
-             " {\"id\": \"h2\", \"name\": \"gone\", \"path\": \"/nowhere/gone\", \"place\": \"dropbox\", \"shown\": \"/nowhere/gone\", \"missing\": true},\n"
-             " {\"name\": \"no id\"}]\nEOF\n");
+  write(
+      cli,
+      "#!/bin/sh\n[ \"$1 $2 $3\" = \"hub list --json\" ] || exit 2\ncat <<'EOF'\n"
+      "[{\"id\": \"h1\", \"name\": \"lab\", \"path\": \"" +
+          (dir / "lab").string() +
+          "\", \"place\": \"local\", \"shown\": \"~/lab\","
+          " \"conflicts\": [\"a (conflicted copy).psf\"]},\n"
+          " {\"id\": \"h2\", \"name\": \"gone\", \"path\": \"/nowhere/gone\", \"place\": \"dropbox\", \"shown\": \"/nowhere/gone\", \"missing\": true},\n"
+          " {\"name\": \"no id\"}]\nEOF\n");
   fs::permissions(cli, fs::perms::owner_all);
   const auto got = hubs::list(cli.string());
   REQUIRE(got.size() == 2);
-  CHECK(got[0] == nlohmann::json{{"id", "h1"}, {"name", "lab"}, {"place", "local"}, {"path", "~/lab"}, {"psf", 2}, {"pst", 1}, {"conflicts", 1}});
+  CHECK(got[0] == nlohmann::json{{"id", "h1"},
+                                 {"name", "lab"},
+                                 {"place", "local"},
+                                 {"path", "~/lab"},
+                                 {"psf", 2},
+                                 {"pst", 1},
+                                 {"conflicts", 1}});
   CHECK(got[1]["missing"] == true);
   CHECK(got[1]["place"] == "dropbox");
   CHECK(hubs::list((dir / "no-such-paperboat").string()).empty());  // no Malachite, no hub
@@ -91,19 +101,21 @@ TEST_CASE("the examples come from paperboat example list; none without it; open 
   const fs::path dir = fs::temp_directory_path() / "pb_hubs_examples";
   fs::remove_all(dir);
   const fs::path cli = dir / "paperboat";
-  write(cli, "#!/bin/sh\n"
-             "if [ \"$*\" = \"example list --app simplicial --json\" ]; then cat <<'EOF'\n"
-             "[{\"id\": \"simplicial/09-modular-synth-cpp\", \"app\": \"simplicial\", \"kind\": \"simplicial\", \"name\": \"09 Modular Synth\","
-             " \"description\": \"A synth\", \"path\": \"/x/09\"}, {\"name\": \"no id\"}]\nEOF\n"
-             "elif [ \"$*\" = \"example open simplicial/09-modular-synth-cpp --json\" ]; then\n"
-             "  echo '{\"id\": \"simplicial/09-modular-synth-cpp\", \"path\": \"/home/me/09\", \"session\": \"s1\"}'\n"
-             "elif [ \"$*\" = \"example open simplicial/09-modular-synth-cpp --to /home/me/work --json\" ]; then\n"
-             "  echo '{\"id\": \"simplicial/09-modular-synth-cpp\", \"path\": \"/x/09\", \"session\": \"s2\"}'\n"
-             "elif [ \"$*\" = \"example copy simplicial/09-modular-synth-cpp --to /home/me/my work --open --json\" ]; then\n"
-             "  echo '{\"id\": \"simplicial/09-modular-synth-cpp\", \"path\": \"/home/me/my work/09\", \"session\": \"s3\"}'\n"
-             "elif [ \"$2\" = copy ]; then echo '{\"error\": \"/home/me/09 is there already; copy it to another folder\"}'; exit 2\n"
-             "elif [ \"$2\" = open ]; then echo '{\"error\": \"no example simplicial/nope\"}'; exit 2\n"
-             "else exit 1; fi\n");
+  write(
+      cli,
+      "#!/bin/sh\n"
+      "if [ \"$*\" = \"example list --app simplicial --json\" ]; then cat <<'EOF'\n"
+      "[{\"id\": \"simplicial/09-modular-synth-cpp\", \"app\": \"simplicial\", \"kind\": \"simplicial\", \"name\": \"09 Modular Synth\","
+      " \"description\": \"A synth\", \"path\": \"/x/09\"}, {\"name\": \"no id\"}]\nEOF\n"
+      "elif [ \"$*\" = \"example open simplicial/09-modular-synth-cpp --json\" ]; then\n"
+      "  echo '{\"id\": \"simplicial/09-modular-synth-cpp\", \"path\": \"/home/me/09\", \"session\": \"s1\"}'\n"
+      "elif [ \"$*\" = \"example open simplicial/09-modular-synth-cpp --to /home/me/work --json\" ]; then\n"
+      "  echo '{\"id\": \"simplicial/09-modular-synth-cpp\", \"path\": \"/x/09\", \"session\": \"s2\"}'\n"
+      "elif [ \"$*\" = \"example copy simplicial/09-modular-synth-cpp --to /home/me/my work --open --json\" ]; then\n"
+      "  echo '{\"id\": \"simplicial/09-modular-synth-cpp\", \"path\": \"/home/me/my work/09\", \"session\": \"s3\"}'\n"
+      "elif [ \"$2\" = copy ]; then echo '{\"error\": \"/home/me/09 is there already; copy it to another folder\"}'; exit 2\n"
+      "elif [ \"$2\" = open ]; then echo '{\"error\": \"no example simplicial/nope\"}'; exit 2\n"
+      "else exit 1; fi\n");
   fs::permissions(cli, fs::perms::owner_all);
   const auto got = hubs::examples(cli.string());
   REQUIRE(got.size() == 1);
@@ -122,24 +134,28 @@ TEST_CASE("the examples come from paperboat example list; none without it; open 
     const auto r = hubs::copy_example(cli.string(), "simplicial/09-modular-synth-cpp", bad);
     CHECK((r["error"] == "no folder" || r["error"] == bad + " is not an absolute folder"));
   }
-  CHECK(hubs::open_example(cli.string(), "simplicial/09-modular-synth-cpp", "-x") == nlohmann::json{{"error", "-x is not an absolute folder"}});
+  CHECK(hubs::open_example(cli.string(), "simplicial/09-modular-synth-cpp", "-x") ==
+        nlohmann::json{{"error", "-x is not an absolute folder"}});
   fs::remove_all(dir);
 }
 
-TEST_CASE("examples of packages you don't have: listed with --index, open says the install, the plan says what it adds") {
+TEST_CASE(
+    "examples of packages you don't have: listed with --index, open says the install, the plan says what it adds") {
   const fs::path dir = fs::temp_directory_path() / "pb_hubs_index_examples";
   fs::remove_all(dir);
   const fs::path cli = dir / "paperboat";
-  write(cli, "#!/bin/sh\n"
-             "if [ \"$*\" = \"example list --app simplicial --index --json\" ]; then cat <<'EOF'\n"
-             "[{\"id\": \"optimization/opt-01\", \"app\": \"simplicial\", \"name\": \"Beam sizing (QP)\", \"description\": \"\","
-             " \"source\": \"index\", \"package\": \"optimization\", \"version\": \"0.2.0\", \"index\": \"paperboatlab\", \"path\": null}]\nEOF\n"
-             "elif [ \"$*\" = \"example open optimization/opt-01 --json\" ]; then\n"
-             "  echo '{\"error\": \"optimization/opt-01 is in optimization, which you do not have\", \"install\": {\"package\": \"optimization\", \"version\": \"0.2.0\", \"command\": \"paperboat package install optimization\"}}'; exit 2\n"
-             "elif [ \"$*\" = \"package install optimization --dry-run --json\" ]; then\n"
-             "  echo '{\"dry_run\": true, \"ok\": true, \"package\": \"optimization\", \"addons\": [{\"kind\": \"toolkit\", \"name\": \"optimization\", \"state\": \"install\"}]}'\n"
-             "elif [ \"$1 $2\" = \"package install\" ]; then echo '{\"error\": \"no package nope in the indexes\"}'; exit 2\n"
-             "else exit 1; fi\n");
+  write(
+      cli,
+      "#!/bin/sh\n"
+      "if [ \"$*\" = \"example list --app simplicial --index --json\" ]; then cat <<'EOF'\n"
+      "[{\"id\": \"optimization/opt-01\", \"app\": \"simplicial\", \"name\": \"Beam sizing (QP)\", \"description\": \"\","
+      " \"source\": \"index\", \"package\": \"optimization\", \"version\": \"0.2.0\", \"index\": \"paperboatlab\", \"path\": null}]\nEOF\n"
+      "elif [ \"$*\" = \"example open optimization/opt-01 --json\" ]; then\n"
+      "  echo '{\"error\": \"optimization/opt-01 is in optimization, which you do not have\", \"install\": {\"package\": \"optimization\", \"version\": \"0.2.0\", \"command\": \"paperboat package install optimization\"}}'; exit 2\n"
+      "elif [ \"$*\" = \"package install optimization --dry-run --json\" ]; then\n"
+      "  echo '{\"dry_run\": true, \"ok\": true, \"package\": \"optimization\", \"addons\": [{\"kind\": \"toolkit\", \"name\": \"optimization\", \"state\": \"install\"}]}'\n"
+      "elif [ \"$1 $2\" = \"package install\" ]; then echo '{\"error\": \"no package nope in the indexes\"}'; exit 2\n"
+      "else exit 1; fi\n");
   fs::permissions(cli, fs::perms::owner_all);
   const auto got = hubs::examples(cli.string());
   REQUIRE(got.size() == 1);
@@ -169,8 +185,9 @@ namespace {
 void pack(const fs::path& pst, const std::string& name, const std::string& version) {
   fs::create_directories(pst.parent_path());
   const auto r = paperboat::core::ProcessRunner::run_sync(
-      {"python3", "-c", "import sys, zipfile\nwith zipfile.ZipFile(sys.argv[1], 'w', zipfile.ZIP_DEFLATED) as z:\n"
-                        " z.writestr('station.toml', '[station]\\nformat = 0\\nname = \"' + sys.argv[2] + '\"\\nversion = \"' + sys.argv[3] + '\"\\n')",
+      {"python3", "-c",
+       "import sys, zipfile\nwith zipfile.ZipFile(sys.argv[1], 'w', zipfile.ZIP_DEFLATED) as z:\n"
+       " z.writestr('station.toml', '[station]\\nformat = 0\\nname = \"' + sys.argv[2] + '\"\\nversion = \"' + sys.argv[3] + '\"\\n')",
        pst.string(), name, version});
   REQUIRE(r.ok());
 }
@@ -210,10 +227,15 @@ TEST_CASE("finding a flow's station: its path, the hub, installed, running, by n
   fs::remove_all(hub);
   pack(hub / "stations" / "cart-pole.pst", "cart-pole", "0.2.0");
   pack(hub / "old" / "cart-pole-0.1.pst", "cart-pole", "0.1.0");
-  write(hub / "flows" / "here.psf", R"({"paperboat": 1, "station": {"name": "cart-pole", "version": "0.2.0", "path": "../stations/cart-pole.pst"}, "flow": {"nodes": [], "edges": []}})");
-  write(hub / "flows" / "moved.psf", R"({"paperboat": 1, "station": {"name": "cart-pole", "version": "0.1.0", "path": "../cart-pole.pst"}, "flow": {"nodes": [], "edges": []}})");
+  write(
+      hub / "flows" / "here.psf",
+      R"({"paperboat": 1, "station": {"name": "cart-pole", "version": "0.2.0", "path": "../stations/cart-pole.pst"}, "flow": {"nodes": [], "edges": []}})");
+  write(
+      hub / "flows" / "moved.psf",
+      R"({"paperboat": 1, "station": {"name": "cart-pole", "version": "0.1.0", "path": "../cart-pole.pst"}, "flow": {"nodes": [], "edges": []}})");
   write(hub / "old.psf", R"({"paperboat": 0, "station": "cart-pole", "flow": {"nodes": [], "edges": []}})");
-  write(hub / "lost.psf", R"({"paperboat": 1, "station": {"name": "pump-rig", "version": "0.1.0"}, "flow": {"nodes": [], "edges": []}})");
+  write(hub / "lost.psf",
+        R"({"paperboat": 1, "station": {"name": "pump-rig", "version": "0.1.0"}, "flow": {"nodes": [], "edges": []}})");
   write(hub / "ex.psf", R"({"paperboat": 1, "station": {"name": "thermostat"}, "flow": {"nodes": [], "edges": []}})");
   const hubs::Elsewhere outside{{{"/home/u/.paperboat/stations/thermostat", "thermostat", "0.1.0", "", 0}},
                                 {{"/tmp/run/pendulum", "pendulum", "0.4.0", "", 51302}}};
@@ -226,7 +248,8 @@ TEST_CASE("finding a flow's station: its path, the hub, installed, running, by n
   f = hubs::find(hub, "flows/moved.psf", "", "", outside);  // not at its path: the hub's, the exact version first
   CHECK(f["found"]["where"] == "workspace");
   CHECK(f["found"]["path"] == "old/cart-pole-0.1.pst");
-  CHECK(hubs::find(hub, "old.psf", "", "", outside)["found"]["path"] == "stations/cart-pole.pst");  // format 0: the newest
+  CHECK(hubs::find(hub, "old.psf", "", "", outside)["found"]["path"] ==
+        "stations/cart-pole.pst");  // format 0: the newest
   CHECK(hubs::find(hub, "ex.psf", "", "", outside)["found"]["where"] == "installed");
   f = hubs::find({}, "", "pendulum", "", outside);
   CHECK(f["found"]["where"] == "running");
@@ -238,7 +261,8 @@ TEST_CASE("finding a flow's station: its path, the hub, installed, running, by n
   // the picker's tree: a station on each .pst, and each flow's parent (null and a warning when found nowhere)
   const auto tree = hubs::entries(hub, outside);
   const auto at = [&](const std::string& p) {
-    for (const auto& e : tree) if (e["path"] == p) return e;
+    for (const auto& e : tree)
+      if (e["path"] == p) return e;
     return nlohmann::json();
   };
   CHECK(at("stations/cart-pole.pst")["station"] == nlohmann::json{{"name", "cart-pole"}, {"version", "0.2.0"}});
@@ -257,7 +281,9 @@ TEST_CASE("a station in a folder is running only when one runs from that folder,
   fs::remove_all(dir);
   station_folder(dir / "a" / "scratchpad", "scratchpad", "9.9.9-twin");
   station_folder(dir / "b" / "scratchpad", "scratchpad", "9.9.9-twin");
-  write(dir / "a" / "here.psf", R"({"paperboat": 1, "station": {"name": "scratchpad", "version": "9.9.9-twin", "path": "scratchpad"}, "flow": {"nodes": [], "edges": []}})");
+  write(
+      dir / "a" / "here.psf",
+      R"({"paperboat": 1, "station": {"name": "scratchpad", "version": "9.9.9-twin", "path": "scratchpad"}, "flow": {"nodes": [], "edges": []}})");
   const hubs::Elsewhere outside{{}, {{dir / "b" / "scratchpad", "scratchpad", "9.9.9-twin", "", 51302}}};
 
   auto f = hubs::find(dir / "a", "", "scratchpad", "9.9.9-twin", outside);
@@ -268,7 +294,8 @@ TEST_CASE("a station in a folder is running only when one runs from that folder,
   CHECK_FALSE(f["found"].contains("port"));
   f = hubs::find(dir / "b", "", "scratchpad", "9.9.9-twin", outside);
   CHECK(f["found"]["port"] == 51302);  // its own, running
-  f = hubs::find(dir / "b", "", "scratchpad", "9.9.9-twin", {{}, {{dir / "a" / ".." / "b" / "scratchpad", "scratchpad", "9.9.9-twin", "", 51303}}});
+  f = hubs::find(dir / "b", "", "scratchpad", "9.9.9-twin",
+                 {{}, {{dir / "a" / ".." / "b" / "scratchpad", "scratchpad", "9.9.9-twin", "", 51303}}});
   CHECK(f["found"]["port"] == 51303);  // the same folder, however it is spelled
   fs::remove_all(dir);
 }

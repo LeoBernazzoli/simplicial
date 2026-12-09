@@ -71,7 +71,8 @@ const tk::Registry& wasm_registry() {
   return r;
 }
 
-const char* kDescriptor = "domain = \"abi\"\nimport = [\"base\", \"math\", \"signal\", \"board\", \"step\", \"abitest\"]\n";
+const char* kDescriptor =
+    "domain = \"abi\"\nimport = [\"base\", \"math\", \"signal\", \"board\", \"step\", \"abitest\"]\n";
 
 struct Run {
   std::vector<std::string> records;  // node, t and value bits
@@ -87,14 +88,17 @@ std::string bits(double v) {
 
 Run run(const tk::Registry& registry, const json& graph, double duration, double dt = 0.01) {
   const tk::Catalog catalog = tk::load_descriptor(kDescriptor, registry);
-  const core::Station station{.engine = "abi", .catalog = &catalog, .run = {.dt = dt, .duration = duration, .real_time = false}};
+  const core::Station station{
+      .engine = "abi", .catalog = &catalog, .run = {.dt = dt, .duration = duration, .real_time = false}};
   Run out;
   out.status = core::run(
       "r", graph, nullptr, station,
       [&](const json& m) {
-        if (m.value("type", "") == "log") out.logs.push_back(m.value("node", "") + " " + m.value("level", "") + " " + m.value("text", ""));
+        if (m.value("type", "") == "log")
+          out.logs.push_back(m.value("node", "") + " " + m.value("level", "") + " " + m.value("text", ""));
       },
-      nullptr, {}, nullptr, nullptr, nullptr, nullptr, nullptr, [&](std::span<const core::Sample> samples) {
+      nullptr, {}, nullptr, nullptr, nullptr, nullptr, nullptr,
+      [&](std::span<const core::Sample> samples) {
         for (const auto& s : samples) {
           std::string v;
           if (const double* d = std::get_if<double>(&s.v)) v = bits(*d);
@@ -113,9 +117,12 @@ json edge(const std::string& from, const std::string& out, const std::string& to
 
 // A sine through the numeric amplify block, and into the tank (a state the run's solver integrates, logs on each step).
 json signal_flow() {
-  return {{"nodes", {node("s", "sine"), node("k", "amplify", {{"k", 3}}), node("i", "tank", {{"a", 2}}), node("g1", "graph"),
-                     node("g2", "graph")}},
-          {"edges", {edge("s", "y", "k", "u"), edge("k", "y", "g1", "in"), edge("s", "y", "i", "u"), edge("i", "y", "g2", "in")}}};
+  return {
+      {"nodes",
+       {node("s", "sine"), node("k", "amplify", {{"k", 3}}), node("i", "tank", {{"a", 2}}), node("g1", "graph"),
+        node("g2", "graph")}},
+      {"edges",
+       {edge("s", "y", "k", "u"), edge("k", "y", "g1", "in"), edge("s", "y", "i", "u"), edge("i", "y", "g2", "in")}}};
 }
 
 }  // namespace
@@ -156,10 +163,12 @@ TEST_CASE("a flow with a WebAssembly plugin's blocks gives the native plugin's r
 TEST_CASE("a WebAssembly plugin's step runs in a Step flow as the native one", "[wasm-plugin]") {
   if (!ready()) return;
   const json flow = {{"flow", "step"},
-                     {"nodes", {node("start", "start"), node("c", "constant", {{"value", 7}}), node("t", "take"), node("g", "graph"),
-                                node("stop", "stop")}},
-                     {"edges", {edge("start", "next", "t", "in"), edge("c", "y", "t", "x"), edge("t", "out", "stop", "in"),
-                                edge("t", "took", "g", "in")}}};
+                     {"nodes",
+                      {node("start", "start"), node("c", "constant", {{"value", 7}}), node("t", "take"),
+                       node("g", "graph"), node("stop", "stop")}},
+                     {"edges",
+                      {edge("start", "next", "t", "in"), edge("c", "y", "t", "x"), edge("t", "out", "stop", "in"),
+                       edge("t", "took", "g", "in")}}};
   const Run native = run(native_registry(), flow, 1.0, 0.1);
   const Run wasm = run(wasm_registry(), flow, 1.0, 0.1);
   CHECK(wasm.status == native.status);
@@ -200,13 +209,15 @@ constexpr int kTrapSignals[] = {SIGILL, SIGSEGV, SIGBUS, SIGFPE};
 struct sigaction g_wasmtime_handlers[std::size(kTrapSignals)];
 [[maybe_unused]] const bool kWasmtimeHandlers = [] {
   wasm_engine_delete(wasm_engine_new());  // Wasmtime's handlers, installed once per process
-  for (std::size_t i = 0; i < std::size(kTrapSignals); ++i) sigaction(kTrapSignals[i], nullptr, &g_wasmtime_handlers[i]);
+  for (std::size_t i = 0; i < std::size(kTrapSignals); ++i)
+    sigaction(kTrapSignals[i], nullptr, &g_wasmtime_handlers[i]);
   return true;
 }();
 struct WasmtimeSignals {
   struct sigaction catch2[std::size(kTrapSignals)];
   WasmtimeSignals() {
-    for (std::size_t i = 0; i < std::size(kTrapSignals); ++i) sigaction(kTrapSignals[i], &g_wasmtime_handlers[i], &catch2[i]);
+    for (std::size_t i = 0; i < std::size(kTrapSignals); ++i)
+      sigaction(kTrapSignals[i], &g_wasmtime_handlers[i], &catch2[i]);
   }
   ~WasmtimeSignals() {
     for (std::size_t i = 0; i < std::size(kTrapSignals); ++i) sigaction(kTrapSignals[i], &catch2[i], nullptr);
@@ -231,20 +242,25 @@ fs::path hostile(const std::string& name, const std::string& alloc, const std::s
   (import "paperboat_plugin" "log" (func $log (param i32 i32 i32 i32)))
   (import "paperboat_plugin" "set_variable" (func $set_variable (param i32 i32 i32 i32) (result i32)))
   (memory (export "memory") 1)
-  (data (i32.const 1024) ")" + data + R"(")
+  (data (i32.const 1024) ")" +
+                          data + R"(")
   (global $rp (mut i32) (i32.const 1024))
-  (global $rs (mut i32) (i32.const )" + n + R"())
+  (global $rs (mut i32) (i32.const )" +
+                          n + R"())
   (func (export "pb_plugin_abi") (result i32) i32.const 1)
-  (func (export "pb_plugin_alloc") (param i32) (result i32) )" + alloc + R"()
+  (func (export "pb_plugin_alloc") (param i32) (result i32) )" +
+                          alloc + R"()
   (func (export "pb_plugin_free") (param i32))
   (func (export "pb_plugin_error") (result i32) i32.const 0)
   (func (export "pb_plugin_result") (result i32) global.get $rp)
   (func (export "pb_plugin_result_size") (result i32) global.get $rs)
-  (func (export "pb_plugin_catalog") (result i32) (global.set $rp (i32.const 1024)) (global.set $rs (i32.const )" + n + R"()) i32.const 0)
+  (func (export "pb_plugin_catalog") (result i32) (global.set $rp (i32.const 1024)) (global.set $rs (i32.const )" +
+                          n + R"()) i32.const 0)
   (func (export "pb_plugin_check") (param i32 i32) (result i32) i32.const 0)
   (func (export "pb_plugin_make") (param i32 i32) (result i32)
     (i32.store8 (i32.const 512) (i32.const 0)) (global.set $rp (i32.const 512)) (global.set $rs (i32.const 1)) i32.const 1)
-  (func (export "pb_plugin_call") (param i32 i32 i32 i32) (result i32) )" + call + R"()
+  (func (export "pb_plugin_call") (param i32 i32 i32 i32) (result i32) )" +
+                          call + R"()
   (func (export "pb_plugin_drop") (param i32) (result i32) i32.const 0)))";
   wasm_byte_vec_t bytes;
   if (wasmtime_error_t* e = wasmtime_wat2wasm(wat.data(), wat.size(), &bytes)) {
@@ -277,11 +293,13 @@ TEST_CASE("a WebAssembly plugin's pointers, lengths and traps are errors, never 
   const std::string fine = "i32.const 4096";
   SECTION("an input buffer outside its memory") {
     tk::Registry r;
-    CHECK_THROWS_WITH(make_hostile(r, hostile("alloc", "i32.const 0xffff0000", "unreachable")), ContainsSubstring("outside its memory"));
+    CHECK_THROWS_WITH(make_hostile(r, hostile("alloc", "i32.const 0xffff0000", "unreachable")),
+                      ContainsSubstring("outside its memory"));
   }
   SECTION("an input buffer that ends outside its memory") {
     tk::Registry r;
-    CHECK_THROWS_WITH(make_hostile(r, hostile("alloc-end", "i32.const 65530", "unreachable")), ContainsSubstring("outside its memory"));
+    CHECK_THROWS_WITH(make_hostile(r, hostile("alloc-end", "i32.const 65530", "unreachable")),
+                      ContainsSubstring("outside its memory"));
   }
   SECTION("a trap") {
     tk::Registry r;
@@ -291,17 +309,22 @@ TEST_CASE("a WebAssembly plugin's pointers, lengths and traps are errors, never 
   }
   SECTION("an answer outside its memory") {
     tk::Registry r;
-    auto b = make_hostile(r, hostile("answer", fine, "(global.set $rp (i32.const 65000)) (global.set $rs (i32.const 1000)) i32.const 0"));
+    auto b = make_hostile(
+        r, hostile("answer", fine, "(global.set $rp (i32.const 65000)) (global.set $rs (i32.const 1000)) i32.const 0"));
     CHECK_THROWS_WITH(b->step(tk::Context{}, {}), ContainsSubstring("outside its memory"));
   }
   SECTION("a log whose text is outside its memory: a trap in the module, not an exception through Wasmtime") {
     tk::Registry r;
-    auto b = make_hostile(r, hostile("log", fine, "(call $log (i32.const 0xffffff00) (i32.const 64) (i32.const 0) (i32.const 0)) i32.const 0"));
+    auto b = make_hostile(
+        r, hostile("log", fine,
+                   "(call $log (i32.const 0xffffff00) (i32.const 64) (i32.const 0) (i32.const 0)) i32.const 0"));
     CHECK_THROWS_WITH(b->step(tk::Context{}, {}), ContainsSubstring("outside its memory"));
   }
   SECTION("a variable whose value doesn't read") {
     tk::Registry r;
-    auto b = make_hostile(r, hostile("variable", fine, "(drop (call $set_variable (i32.const 0) (i32.const 0) (i32.const 0) (i32.const 5))) i32.const 0"));
+    auto b = make_hostile(
+        r, hostile("variable", fine,
+                   "(drop (call $set_variable (i32.const 0) (i32.const 0) (i32.const 0) (i32.const 5))) i32.const 0"));
     CHECK_THROWS_WITH(b->step(tk::Context{}, {}), ContainsSubstring("ends too soon"));
   }
   fs::remove_all(fs::temp_directory_path() / "pb-wasm-plugin-hostile");
@@ -333,6 +356,6 @@ TEST_CASE("the cost of a call into a WebAssembly plugin, per tick", "[wasm-plugi
   (void)time(native_registry());
   (void)time(wasm_registry());
   const double native = time(native_registry()), wasm = time(wasm_registry());
-  std::printf("per step, 20 numeric amplify blocks: native %.2f us, WebAssembly %.2f us; per call %.3f us more\n", native, wasm,
-              (wasm - native) / 20);
+  std::printf("per step, 20 numeric amplify blocks: native %.2f us, WebAssembly %.2f us; per call %.3f us more\n",
+              native, wasm, (wasm - native) / 20);
 }

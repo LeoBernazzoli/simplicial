@@ -4,7 +4,29 @@ import { useCallback, useEffect, useReducer, useRef } from "react";
 import { PAGE_SERVER } from "./hubs.ts";
 import { TraceStore } from "./traces.ts";
 import { ReplayStore, runSpan, type Playback, type ReplayRecord, type ReplayState } from "./replay.ts";
-import type { AnalysisDef, BlockDef, ClientMsg, Connectors, BoardLayout, Entity, FlowType, Graph, MonitorState, ObjectDef, RunSettings, RunStatus, ServerMsg, Station, StationFlow, StationFlow0, StationView, ToolkitStatus, Variables, VectorComponent, View } from "./protocol.ts";
+import type {
+  AnalysisDef,
+  BlockDef,
+  ClientMsg,
+  Connectors,
+  BoardLayout,
+  Entity,
+  FlowType,
+  Graph,
+  MonitorState,
+  ObjectDef,
+  RunSettings,
+  RunStatus,
+  ServerMsg,
+  Station,
+  StationFlow,
+  StationFlow0,
+  StationView,
+  ToolkitStatus,
+  Variables,
+  VectorComponent,
+  View,
+} from "./protocol.ts";
 
 /** The run the station is on, or last ran. */
 export type RunState = {
@@ -190,7 +212,13 @@ export type ReplayAction =
 export type Opened = { flow: Graph; station: Station | null; variables: Variables };
 export type OpenAction = { type: "file.open"; opened: Opened };
 
-export type Action = ServerMsg | ReplayAction | OpenAction | { type: "signals"; list: SignalMsg[] } | { type: "reset" } | { type: "connection"; value: EngineState["connection"] }
+export type Action =
+  | ServerMsg
+  | ReplayAction
+  | OpenAction
+  | { type: "signals"; list: SignalMsg[] }
+  | { type: "reset" }
+  | { type: "connection"; value: EngineState["connection"] }
   /** The page's own edit of what the station keeps without sending back. */
   | { type: "edit"; station?: Station; variables?: Variables }
   /** Julix's variables as the page's server has them. */
@@ -213,7 +241,12 @@ export function missingRequiredToolkits(
 
 /** The word for what the last run says of a block, if anything: failed, running, queued, cached (done says nothing). */
 export function runWord(
-  states: { active: ReadonlySet<string>; failed: ReadonlySet<string>; queued: ReadonlySet<string>; cached: ReadonlySet<string> },
+  states: {
+    active: ReadonlySet<string>;
+    failed: ReadonlySet<string>;
+    queued: ReadonlySet<string>;
+    cached: ReadonlySet<string>;
+  },
   id: string,
 ): "failed" | "running" | "queued" | "cached" | undefined {
   if (states.failed.has(id)) return "failed";
@@ -243,7 +276,15 @@ export function reduce(s: EngineState, m: Action): EngineState {
   switch (m.type) {
     case "reset":
       // A new URL may be a different station: drop everything the old one sent, keeping Console logs.
-      return { ...initial, logs: s.logs, traces: s.traces, traceVersion: s.traceVersion + 1, pageVariables: s.pageVariables, pageSource: s.pageSource, playback: s.playback };
+      return {
+        ...initial,
+        logs: s.logs,
+        traces: s.traces,
+        traceVersion: s.traceVersion + 1,
+        pageVariables: s.pageVariables,
+        pageSource: s.pageSource,
+        playback: s.playback,
+      };
     case "connection": {
       if (m.value !== "closed") return { ...s, connection: m.value };
       if (s.connection === "open") {
@@ -253,7 +294,11 @@ export function reduce(s: EngineState, m: Action): EngineState {
         return { ...s, connection: "closed", run, logs };
       }
       if (s.connection === "connecting" && s.logs.at(-1)?.text !== "waiting for station, reconnecting…") {
-        return { ...s, connection: "closed", logs: pushLog(s.logs, { level: "warn", text: "waiting for station, reconnecting…" }) };
+        return {
+          ...s,
+          connection: "closed",
+          logs: pushLog(s.logs, { level: "warn", text: "waiting for station, reconnecting…" }),
+        };
       }
       return { ...s, connection: "closed" };
     }
@@ -267,12 +312,19 @@ export function reduce(s: EngineState, m: Action): EngineState {
       const station = same && s.station !== s.starter.station && s.station ? s.station : undefined;
       const variables = same && s.variables !== s.starter.variables ? s.variables : undefined;
       const kept = [station && "Station", variables && "variables"].filter(Boolean).join(" and ");
-      if (kept) logs = pushLog(logs, { level: "info", text: `kept the page's ${kept} and sent them back to ${m.engine}` });
+      if (kept)
+        logs = pushLog(logs, { level: "info", text: `kept the page's ${kept} and sent them back to ${m.engine}` });
       return {
         ...s,
-        back: kept || graph
-          ? { n: (s.back?.n ?? 0) + 1, ...(graph ? { graph } : {}), ...(station ? { station } : {}), ...(variables ? { variables } : {}) }
-          : undefined,
+        back:
+          kept || graph
+            ? {
+                n: (s.back?.n ?? 0) + 1,
+                ...(graph ? { graph } : {}),
+                ...(station ? { station } : {}),
+                ...(variables ? { variables } : {}),
+              }
+            : undefined,
         ...(s.engine && !same ? { starter: initial.starter } : {}),
         engine: m.engine,
         version: m.version,
@@ -287,7 +339,14 @@ export function reduce(s: EngineState, m: Action): EngineState {
     case "toolkits.status":
       return { ...s, toolkits: m.toolkits, ...(m.changed ? { toolkitChange: { ...m.changed } } : {}) };
     case "catalog":
-      return { ...s, blocks: m.blocks, connectors: m.connectors ?? {}, objects: m.objects ?? [], board: m.board, analyses: m.analyses ?? [] };
+      return {
+        ...s,
+        blocks: m.blocks,
+        connectors: m.connectors ?? {},
+        objects: m.objects ?? [],
+        board: m.board,
+        analyses: m.analyses ?? [],
+      };
     case "scene": {
       const entities = Object.fromEntries(m.entities.map((e) => [e.id, e]));
       // A run's scene comes after its run.started: its replay starts from it, as its patches say only what changed (#126).
@@ -304,13 +363,23 @@ export function reduce(s: EngineState, m: Action): EngineState {
       return { ...s, ...(m.station ? { station: m.station } : {}), ...(m.variables ? { variables: m.variables } : {}) };
     case "variables.remote":
       // A message without a list (or a malformed one) means none, never `undefined`.
-      return { ...s, remoteVariables: Array.isArray(m.variables) ? m.variables : [], remoteSource: typeof m.source === "string" ? m.source : "" };
+      return {
+        ...s,
+        remoteVariables: Array.isArray(m.variables) ? m.variables : [],
+        remoteSource: typeof m.source === "string" ? m.source : "",
+      };
     case "variables.page":
       return { ...s, pageVariables: m.variables, pageSource: m.source };
-    case "psf.load":  // the flow file the station was started with (--psf): App opens it on the starter, as File › Open does
+    case "psf.load": // the flow file the station was started with (--psf): App opens it on the starter, as File › Open does
       return { ...s, served: { ...(m.name ? { name: m.name } : {}), psf: m.psf } };
     case "file.open":
-      return { ...s, loaded: m.opened.flow, station: m.opened.station ?? s.station, variables: m.opened.variables, opened: s.opened + 1 };
+      return {
+        ...s,
+        loaded: m.opened.flow,
+        station: m.opened.station ?? s.station,
+        variables: m.opened.variables,
+        opened: s.opened + 1,
+      };
     case "variables.values":
       return { ...s, varValues: m.values, varError: m.error ? { text: m.error, at: m.at } : null };
     case "variables.patch":
@@ -322,7 +391,10 @@ export function reduce(s: EngineState, m: Action): EngineState {
       if (running) s.sceneHistory.add(m.t ?? running.simTime ?? 0, m.entities);
       const entities = { ...s.entities };
       for (const p of m.entities) if (entities[p.id]) entities[p.id] = { ...entities[p.id], ...p };
-      const run = running && m.t !== undefined && Number.isFinite(m.t) ? { ...running, simTime: Math.max(running.simTime ?? 0, m.t) } : s.run;
+      const run =
+        running && m.t !== undefined && Number.isFinite(m.t)
+          ? { ...running, simTime: Math.max(running.simTime ?? 0, m.t) }
+          : s.run;
       return { ...s, entities, run };
     }
     case "run.started":
@@ -343,25 +415,45 @@ export function reduce(s: EngineState, m: Action): EngineState {
         metrics: {},
         monitorStates: {},
         frames: {},
-        sampleTimes: {},  // the run's come in run.sample_times; a run with none (a run-once) leaves none
+        sampleTimes: {}, // the run's come in run.sample_times; a run with none (a run-once) leaves none
       };
     case "run.progress":
       return s.run?.id === m.run ? { ...s, run: { ...s.run, progress: m.fraction } } : s;
     case "run.finished":
       // What never got its turn (the run failed or was cancelled first) is no longer waiting.
-      return s.run?.id === m.run ? { ...s, run: { ...s.run, status: m.status, integrated: m.integrated, error: m.error }, active: [], queued: [] } : s;
+      return s.run?.id === m.run
+        ? {
+            ...s,
+            run: { ...s.run, status: m.status, integrated: m.integrated, error: m.error },
+            active: [],
+            queued: [],
+          }
+        : s;
     case "run.sample_times":
       return s.run?.id === m.run ? { ...s, sampleTimes: m.nodes } : s;
     case "run.speed":
       // The run took a new speed (#219): from here on it paces at it.
       if (!s.run || s.run.status !== "running" || (m.run !== undefined && m.run !== s.run.id)) return s;
-      return { ...s, run: { ...s.run, speed: m.speed, pacedFrom: { at: Date.now(), simTime: s.run.simTime, progress: s.run.progress } } };
+      return {
+        ...s,
+        run: {
+          ...s.run,
+          speed: m.speed,
+          pacedFrom: { at: Date.now(), simTime: s.run.simTime, progress: s.run.progress },
+        },
+      };
     case "node.state": {
       // A block is in one of active, queued and cached at a time (done: none); failed stays.
       const without = (list: string[]) => list.filter((id) => id !== m.node);
       const add = (list: string[], state: string) => (m.state === state ? [...without(list), m.node] : without(list));
       const failed = m.state === "failed" ? add(s.failed, "failed") : s.failed;
-      return { ...s, active: add(s.active, "running"), queued: add(s.queued, "queued"), cached: add(s.cached, "cached"), failed };
+      return {
+        ...s,
+        active: add(s.active, "running"),
+        queued: add(s.queued, "queued"),
+        cached: add(s.cached, "cached"),
+        failed,
+      };
     }
     case "node.progress":
       return { ...s, progress: { ...s.progress, [m.node]: m.fraction } };
@@ -373,7 +465,8 @@ export function reduce(s: EngineState, m: Action): EngineState {
       return { ...s, metrics: { ...s.metrics, [m.node]: { ...series, [m.series]: one } } };
     }
     case "monitor.state": {
-      const reading: MonitorReading = m.v === undefined ? { state: m.state, t: m.t } : { state: m.state, t: m.t, v: m.v };
+      const reading: MonitorReading =
+        m.v === undefined ? { state: m.state, t: m.t } : { state: m.state, t: m.t, v: m.v };
       const ports = { ...s.monitorStates[m.node], [m.port ?? "in"]: reading };
       return { ...s, monitorStates: { ...s.monitorStates, [m.node]: ports } };
     }
@@ -425,7 +518,9 @@ export function reduce(s: EngineState, m: Action): EngineState {
     }
     case "replay.speed": {
       const r = replayOf(s);
-      return r && Number.isFinite(m.speed) && m.speed > 0 ? { ...s, replay: r, playback: { ...s.playback, speed: m.speed } } : s;
+      return r && Number.isFinite(m.speed) && m.speed > 0
+        ? { ...s, replay: r, playback: { ...s.playback, speed: m.speed } }
+        : s;
     }
     case "replay.loop": {
       const r = replayOf(s);
@@ -433,11 +528,13 @@ export function reduce(s: EngineState, m: Action): EngineState {
     }
     case "replay.advance": {
       if (!s.replay?.playing) return s;
-      const { from, to } = s.replay, { speed, loop } = s.playback;
+      const { from, to } = s.replay,
+        { speed, loop } = s.playback;
       const ahead = s.replay.time + Math.max(0, m.dt) * speed;
       // looping, at or past the end goes on from the start (by as much as it went past): frames of
       // 1/60 s at 10× land on the end exactly, and stopping there would end the loop
-      if (loop && ahead >= to) return { ...s, replay: { ...s.replay, time: to > from ? from + ((ahead - from) % (to - from)) : from } };
+      if (loop && ahead >= to)
+        return { ...s, replay: { ...s.replay, time: to > from ? from + ((ahead - from) % (to - from)) : from } };
       const time = clampTime(ahead, from, to);
       return { ...s, replay: { ...s.replay, time, playing: time < to } };
     }
@@ -458,8 +555,19 @@ export function reduce(s: EngineState, m: Action): EngineState {
       const [from, to] = span;
       const said = m.record.run?.status;
       const status: RunState["status"] = said === "failed" || said === "cancelled" ? said : "done";
-      const run: RunState = { id: m.record.run?.id ?? "record", progress: 1, status, startedAt: m.record.run?.started, simTime: to };
-      return { ...s, run, replay: { active: true, playing: false, time: to, from, to }, traceVersion: s.traceVersion + 1 };
+      const run: RunState = {
+        id: m.record.run?.id ?? "record",
+        progress: 1,
+        status,
+        startedAt: m.record.run?.started,
+        simTime: to,
+      };
+      return {
+        ...s,
+        run,
+        replay: { active: true, playing: false, time: to, from, to },
+        traceVersion: s.traceVersion + 1,
+      };
     }
     default: {
       const type = (m as { type?: unknown }).type;
@@ -515,7 +623,7 @@ export function useEngine(url: string) {
         try {
           const msg = JSON.parse(e.data) as ServerMsg;
           if (serverReplaced(url) || (msg.type === "hello" && msg.server && !heardServer(url, msg.server))) {
-            ws.close();  // another station: nothing of it reaches the page, nothing of the page reaches it
+            ws.close(); // another station: nothing of it reaches the page, nothing of the page reaches it
             return;
           }
           if (heard.current !== ws) {
@@ -537,7 +645,11 @@ export function useEngine(url: string) {
           }
           for (const listen of listeners.current) listen(msg);
         } catch (err) {
-          dispatch({ type: "log", level: "error", text: `bad message from station: ${err instanceof Error ? err.message : String(err)}` });
+          dispatch({
+            type: "log",
+            level: "error",
+            text: `bad message from station: ${err instanceof Error ? err.message : String(err)}`,
+          });
         }
       };
       ws.onclose = () => {
@@ -548,7 +660,7 @@ export function useEngine(url: string) {
       };
     };
     dispatch({ type: "reset" });
-    if (!url) return;  // a flow opened without a station (?nostation): nothing to connect to
+    if (!url) return; // a flow opened without a station (?nostation): nothing to connect to
     connect();
     return () => {
       stopped = true;
@@ -573,14 +685,18 @@ export function useEngine(url: string) {
         const response = await serverFetch("/__paperboat/variables.remote", { cache: "no-store" }, PAGE_SERVER);
         if (!response.ok) return;
         const body = (await response.json()) as { source?: string; variables?: Variables };
-        if (!stopped && Array.isArray(body.variables)) dispatch({ type: "variables.page", source: body.source ?? "", variables: body.variables });
+        if (!stopped && Array.isArray(body.variables))
+          dispatch({ type: "variables.page", source: body.source ?? "", variables: body.variables });
       } catch {
         // not served by the engine (a test page), or between restarts: the next tick tries again
       }
     };
     void poll();
     const timer = window.setInterval(() => void poll(), 1000);
-    return () => { stopped = true; window.clearInterval(timer); };
+    return () => {
+      stopped = true;
+      window.clearInterval(timer);
+    };
   }, []);
   // The same station back (#298): the page's own variables, then its Station (the scene is built with them), as File ›
   // Open tells them; the station handles them after the starter it sends on connect.
@@ -592,14 +708,19 @@ export function useEngine(url: string) {
     if (back.variables) ws.send(JSON.stringify({ type: "variables.set", variables: back.variables }));
     if (back.station) ws.send(JSON.stringify({ type: "station.set", station: back.station }));
   }, [backN]); // eslint-disable-line react-hooks/exhaustive-deps -- once per return
-  const handed = useRef("[]");  // the list this connection's station last had from the page
+  const handed = useRef("[]"); // the list this connection's station last had from the page
   useEffect(() => {
-    if (state.connection !== "open") { handed.current = "[]"; return; }
+    if (state.connection !== "open") {
+      handed.current = "[]";
+      return;
+    }
     const list = JSON.stringify(state.pageVariables);
     if (list === handed.current) return;
     handed.current = list;
     // as Julix sends them: the station keeps this connection's list apart, and drops it when the page goes
-    heard.current?.send(JSON.stringify({ type: "variables.set", source: state.pageSource || "julix", variables: state.pageVariables }));
+    heard.current?.send(
+      JSON.stringify({ type: "variables.set", source: state.pageSource || "julix", variables: state.pageVariables }),
+    );
   }, [state.connection, state.pageVariables, state.pageSource]);
 
   // Playback (#284): while a replay plays, advance its clock once per frame. The reducer stops it
@@ -640,7 +761,8 @@ export function useEngine(url: string) {
    *  variables first (the scene is built with them). */
   const open = useCallback((o: Opened) => {
     dispatch({ type: "file.open", opened: o });
-    const tell = (m: ClientMsg) => heard.current?.readyState === WebSocket.OPEN && heard.current.send(JSON.stringify(m));
+    const tell = (m: ClientMsg) =>
+      heard.current?.readyState === WebSocket.OPEN && heard.current.send(JSON.stringify(m));
     tell({ type: "variables.set", variables: o.variables });
     if (o.station) tell({ type: "station.set", station: o.station });
   }, []);

@@ -80,8 +80,7 @@ TEST_CASE("matrix ports travel on signal wires; values must be rectangular table
   CHECK_FALSE(wire_mismatch(matrix, {.id = "u"}).has_value());
   CHECK(wire_mismatch(matrix, points_port("p")).value() == "joins a signal port to a points port");
   CHECK_FALSE(vector_value_mismatch(matrix, Value{Table{{1, 2}, {3, 4}}}));
-  CHECK(vector_value_mismatch(matrix, Value{Table{{1, 2}, {3}}}).value() ==
-        "has row 1 of 1 columns, expected 2");
+  CHECK(vector_value_mismatch(matrix, Value{Table{{1, 2}, {3}}}).value() == "has row 1 of 1 columns, expected 2");
   CHECK(vector_value_mismatch(matrix, Value{Vector{1, 2}}).value() == "expects a matrix (rows of numbers)");
 }
 

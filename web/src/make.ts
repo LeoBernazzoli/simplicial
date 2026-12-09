@@ -10,10 +10,13 @@ const base = (p: string) => p.slice(p.lastIndexOf("/") + 1);
 export const MAKE_LEAD = "From Simplicial: the subsystems you selected. Add files of other kinds if you like.";
 
 /** Beside the licence: a subsystems package alone is CC-BY-4.0; another mix, the kit's own words. */
-export const makeLicenceHint = (kinds: string[]) => (kinds.length === 1 && kinds[0] === "subsystem-library" ? "subsystems: CC-BY-4.0; free, always" : undefined);
+export const makeLicenceHint = (kinds: string[]) =>
+  kinds.length === 1 && kinds[0] === "subsystem-library" ? "subsystems: CC-BY-4.0; free, always" : undefined;
 
 /** Needs: each toolkit the chosen .pss files use (at the range they were saved with), once, with the files using it. */
-export function makeNeeds(pss: { path: string; toolkits?: { name: string; version?: string }[] }[]): { what: string; from: string }[] {
+export function makeNeeds(
+  pss: { path: string; toolkits?: { name: string; version?: string }[] }[],
+): { what: string; from: string }[] {
   const by = new Map<string, { what: string; files: string[] }>();
   for (const f of pss)
     for (const t of f.toolkits ?? []) {

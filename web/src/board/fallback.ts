@@ -17,7 +17,10 @@ export function fallbackView(latest: unknown): FallbackView {
 /** The optional toolkit a monitor whose face isn't loaded comes from (its block's palette group, when that is one of
  *  the station's optional toolkits), and whether it is installed here: not installed, the Board offers Install (a
  *  station module links it from Paperboat's build image, paperboat#452); installed, its web part didn't load. */
-export function missingPart(group: string | undefined, toolkits: readonly ToolkitStatus[]): { toolkit: string; installed: boolean } | undefined {
+export function missingPart(
+  group: string | undefined,
+  toolkits: readonly ToolkitStatus[],
+): { toolkit: string; installed: boolean } | undefined {
   const t = group ? toolkits.find((k) => k.name === group && !k.builtin) : undefined;
   return t ? { toolkit: t.name, installed: t.installed } : undefined;
 }

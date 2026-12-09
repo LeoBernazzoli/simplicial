@@ -89,8 +89,8 @@ struct Breaks {
 // A <package>/<type> function template with signal ports.
 inline Template make_template(const std::string& package, std::string type, std::string label,
                               std::vector<std::string> inputs, std::vector<std::string> outputs,
-                              std::vector<ParamDef> params, decltype(Template::make) make,
-                              std::string description = {}, View view = {}) {
+                              std::vector<ParamDef> params, decltype(Template::make) make, std::string description = {},
+                              View view = {}) {
   Template t;
   t.name = package + "/" + type;
   t.def.type = std::move(type);

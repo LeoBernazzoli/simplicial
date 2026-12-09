@@ -44,7 +44,10 @@ test("toolkits status updates from hello and toolkits.status and detects missing
   });
   assert.equal(s1.toolkits.length, 1);
   assert.equal(s1.toolkits[0].installed, false);
-  assert.deepEqual(missingRequiredToolkits(s1.toolkits).map((t) => t.name), ["opencv"]);
+  assert.deepEqual(
+    missingRequiredToolkits(s1.toolkits).map((t) => t.name),
+    ["opencv"],
+  );
 
   const s2 = reduce(s1, {
     type: "toolkits.status",
@@ -68,11 +71,20 @@ test("toolkits status updates from hello and toolkits.status and detects missing
 
   // Also detects missing toolkits from missing block types in an opened project/flow.
   assert.deepEqual(
-    missingRequiredToolkits([{ name: "audio", repo: "https://example.com/audio.git", installed: false, blocks: ["oscillator"] }], ["oscillator"]).map((t) => t.name),
+    missingRequiredToolkits(
+      [{ name: "audio", repo: "https://example.com/audio.git", installed: false, blocks: ["oscillator"] }],
+      ["oscillator"],
+    ).map((t) => t.name),
     ["audio"],
   );
   // A toolkit that does not list the missing type is not blamed for it.
-  assert.deepEqual(missingRequiredToolkits([{ name: "audio", repo: "https://example.com/audio.git", installed: false }], ["oscillator"]), []);
+  assert.deepEqual(
+    missingRequiredToolkits(
+      [{ name: "audio", repo: "https://example.com/audio.git", installed: false }],
+      ["oscillator"],
+    ),
+    [],
+  );
 });
 
 test("reducer ignores unknown message types without crashing or dropping state", () => {
@@ -87,7 +99,12 @@ test("reducer ignores unknown message types without crashing or dropping state",
 
 test("run.speed (#219): the running run takes the speed and where it was; another run's, or none running, changes nothing", () => {
   const started = reduce(initial, { type: "run.started", run: "run-1" });
-  const going = reduce(reduce(started, { type: "run.progress", run: "run-1", fraction: 0.3 }), { type: "signal", node: "g", t: 3, v: 1 });
+  const going = reduce(reduce(started, { type: "run.progress", run: "run-1", fraction: 0.3 }), {
+    type: "signal",
+    node: "g",
+    t: 3,
+    v: 1,
+  });
   const fast = reduce(going, { type: "run.speed", run: "run-1", speed: 4 });
   assert.equal(fast.run?.speed, 4);
   assert.deepEqual({ ...fast.run?.pacedFrom, at: 0 }, { at: 0, simTime: 3, progress: 0.3 });

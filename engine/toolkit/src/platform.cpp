@@ -100,7 +100,7 @@ fs::path runtime_dir() {
   std::error_code ec;
   const fs::path tmp = fs::temp_directory_path(ec) / ("paperboat-" + std::to_string(getuid()));
   ::mkdir(tmp.c_str(), 0700);
-  struct stat st {};
+  struct stat st{};
   if (::lstat(tmp.c_str(), &st) == 0 && S_ISDIR(st.st_mode) && st.st_uid == getuid()) {
     // an older one made under the umask (0755): ours, in a sticky dir nobody else can swap it in
     if ((st.st_mode & 077) != 0) ::chmod(tmp.c_str(), 0700);

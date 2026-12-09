@@ -54,52 +54,54 @@ extern "C" {
 
 /* Statuses. */
 #define PB_PLUGIN_OK 0
-#define PB_PLUGIN_E_ARGUMENT (-1)     /* input that doesn't read: truncated, an unknown op, a template that isn't there */
-#define PB_PLUGIN_E_NOT_FOUND (-3)    /* no such handle */
-#define PB_PLUGIN_E_FAILED (-4)       /* the toolkit's code threw: pb_plugin_error() says why */
-#define PB_PLUGIN_E_UNSUPPORTED (-5)  /* what ABI 1 can't carry: a Handle value, a station object, an op of another kind */
+#define PB_PLUGIN_E_ARGUMENT (-1) /* input that doesn't read: truncated, an unknown op, a template that isn't there */
+#define PB_PLUGIN_E_NOT_FOUND (-3) /* no such handle */
+#define PB_PLUGIN_E_FAILED (-4) /* the toolkit's code threw: pb_plugin_error() says why */
+#define PB_PLUGIN_E_UNSUPPORTED \
+  (-5) /* what ABI 1 can't carry: a Handle value, a station object, an op of another kind */
 
 /* What pb_plugin_make made: the first byte of its result. */
-#define PB_PLUGIN_BLOCK 0    /* a Block: the Values ops */
-#define PB_PLUGIN_NUMERIC 1  /* a NumericBlock: the Values ops and the span ops */
-#define PB_PLUGIN_STEP 2     /* a Step */
+#define PB_PLUGIN_BLOCK 0 /* a Block: the Values ops */
+#define PB_PLUGIN_NUMERIC 1 /* a NumericBlock: the Values ops and the span ops */
+#define PB_PLUGIN_STEP 2 /* a Step */
 
 /* pb_plugin_call's ops: what goes in → what comes out (in the result). ctx is a Context (plugin_wire's context()). */
 /* A Block's (and a NumericBlock's). */
-#define PB_OP_STEP 1               /* ctx, values → values */
-#define PB_OP_OUTPUTS 2            /* → values */
-#define PB_OP_OUTPUTS_FOR 3        /* ctx, values → u8 has, [values] */
-#define PB_OP_FEEDTHROUGH 4        /* → u8 */
-#define PB_OP_STATELESS 5          /* → u8 */
-#define PB_OP_SET_PARAM 6          /* text id, f64 → u8 */
-#define PB_OP_STATES 7             /* → u32 */
-#define PB_OP_STATE 8              /* → f64 list */
-#define PB_OP_SET_STATE 9          /* f64 list → */
-#define PB_OP_DERIVATIVES 10       /* ctx, values → f64 list */
-#define PB_OP_INTEGRATED 11        /* → */
-#define PB_OP_ZERO_CROSSINGS 12    /* ctx, values → f64 list */
-#define PB_OP_NEXT_BREAKPOINT 13   /* f64 t → f64 */
-#define PB_OP_LINEARIZE 14         /* values → u8 has, [text list inputs, text list outputs, u32 states, f64 lists A, B,
+#define PB_OP_STEP 1 /* ctx, values → values */
+#define PB_OP_OUTPUTS 2 /* → values */
+#define PB_OP_OUTPUTS_FOR 3 /* ctx, values → u8 has, [values] */
+#define PB_OP_FEEDTHROUGH 4 /* → u8 */
+#define PB_OP_STATELESS 5 /* → u8 */
+#define PB_OP_SET_PARAM 6 /* text id, f64 → u8 */
+#define PB_OP_STATES 7 /* → u32 */
+#define PB_OP_STATE 8 /* → f64 list */
+#define PB_OP_SET_STATE 9 /* f64 list → */
+#define PB_OP_DERIVATIVES 10 /* ctx, values → f64 list */
+#define PB_OP_INTEGRATED 11 /* → */
+#define PB_OP_ZERO_CROSSINGS 12 /* ctx, values → f64 list */
+#define PB_OP_NEXT_BREAKPOINT 13 /* f64 t → f64 */
+#define PB_OP_LINEARIZE \
+  14 /* values → u8 has, [text list inputs, text list outputs, u32 states, f64 lists A, B,
                                       C, D, u8 discrete, f64 sample_time] */
 /* A NumericBlock's span forms: its ports by position, as set_ports names them. */
-#define PB_OP_SET_PORTS 20             /* text list inputs, text list outputs → */
-#define PB_OP_STEP_INTO 21             /* ctx, u64 wired, f64 list in, u32 outputs → f64 list out */
-#define PB_OP_OUTPUTS_INTO 22          /* u32 outputs → f64 list */
-#define PB_OP_OUTPUTS_FOR_INTO 23      /* ctx, u64 wired, f64 list in, u32 outputs → u8 has, f64 list out */
-#define PB_OP_DERIVATIVES_INTO 24      /* ctx, f64 list in, u32 states → f64 list */
-#define PB_OP_ZERO_CROSSING_COUNT 25   /* → u32 */
-#define PB_OP_ZERO_CROSSINGS_INTO 26   /* ctx, f64 list in, u32 count → f64 list */
+#define PB_OP_SET_PORTS 20 /* text list inputs, text list outputs → */
+#define PB_OP_STEP_INTO 21 /* ctx, u64 wired, f64 list in, u32 outputs → f64 list out */
+#define PB_OP_OUTPUTS_INTO 22 /* u32 outputs → f64 list */
+#define PB_OP_OUTPUTS_FOR_INTO 23 /* ctx, u64 wired, f64 list in, u32 outputs → u8 has, f64 list out */
+#define PB_OP_DERIVATIVES_INTO 24 /* ctx, f64 list in, u32 states → f64 list */
+#define PB_OP_ZERO_CROSSING_COUNT 25 /* → u32 */
+#define PB_OP_ZERO_CROSSINGS_INTO 26 /* ctx, f64 list in, u32 count → f64 list */
 /* A Step's. */
-#define PB_OP_ENTER 40      /* ctx, values → */
-#define PB_OP_TICK 41       /* ctx, values → text (the step output to leave by, "" to stay) */
-#define PB_OP_STEP_OUTPUTS 42  /* → values */
-#define PB_OP_STEP_FLAGS 43    /* → u8: 1 may_start, 2 ends_run, 4 restarts, 8 shared */
+#define PB_OP_ENTER 40 /* ctx, values → */
+#define PB_OP_TICK 41 /* ctx, values → text (the step output to leave by, "" to stay) */
+#define PB_OP_STEP_OUTPUTS 42 /* → values */
+#define PB_OP_STEP_FLAGS 43 /* → u8: 1 may_start, 2 ends_run, 4 restarts, 8 shared */
 
 /* The module. */
 PB_PLUGIN_API(pb_plugin_abi) uint32_t pb_plugin_abi(void); /* PB_PLUGIN_ABI */
-PB_PLUGIN_API(pb_plugin_alloc) void* pb_plugin_alloc(size_t size);  /* null when out of memory */
+PB_PLUGIN_API(pb_plugin_alloc) void* pb_plugin_alloc(size_t size); /* null when out of memory */
 PB_PLUGIN_API(pb_plugin_free) void pb_plugin_free(void* p);
-PB_PLUGIN_API(pb_plugin_error) const char* pb_plugin_error(void);  /* the last error's message, "" after a success */
+PB_PLUGIN_API(pb_plugin_error) const char* pb_plugin_error(void); /* the last error's message, "" after a success */
 PB_PLUGIN_API(pb_plugin_result) const uint8_t* pb_plugin_result(void);
 PB_PLUGIN_API(pb_plugin_result_size) size_t pb_plugin_result_size(void);
 
@@ -124,8 +126,8 @@ typedef struct pb_plugin_host {
   void* user;
   void (*log)(void* user, const char* level, size_t level_size, const char* text, size_t text_size);
   void (*progress)(void* user, double fraction);
-  void (*metric)(void* user, const char* series, size_t series_size, int32_t has_x, double x, double y, const char* unit,
-                 size_t unit_size);
+  void (*metric)(void* user, const char* series, size_t series_size, int32_t has_x, double x, double y,
+                 const char* unit, size_t unit_size);
   void (*monitor_state)(void* user, int32_t state, double value, const char* port, size_t port_size);
   int32_t (*set_variable)(void* user, const char* name, size_t name_size, const uint8_t* value, size_t value_size);
 } pb_plugin_host;

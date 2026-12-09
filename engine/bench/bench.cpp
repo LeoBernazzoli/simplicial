@@ -50,7 +50,7 @@ namespace {
 struct Fixture {
   std::string name;
   std::string station;  // stations/<station>/descriptor.toml
-  std::string flow;     // flows/<flow>
+  std::string flow;  // flows/<flow>
   std::vector<std::string> solvers;
   bool numbers = false;  // QA's stations on NumericModel (numbers/), not as generated today
 };
@@ -174,10 +174,11 @@ class Bench {
       if (m.value("type", "") == "log" && m.value("level", "") == "error" && error.empty()) error = m.value("text", "");
     };
     const auto start = std::chrono::steady_clock::now();
-    r.status = core::run("bench", psf.at("flow"), station, spec, emit, nullptr, {}, settings, nullptr, nullptr, nullptr, nullptr,
-                         sink);
+    r.status = core::run("bench", psf.at("flow"), station, spec, emit, nullptr, {}, settings, nullptr, nullptr, nullptr,
+                         nullptr, sink);
     r.ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - start).count();
-    if (r.status != "done") throw std::runtime_error(f.name + " on " + solver + ": " + r.status + (error.empty() ? "" : ": " + error));
+    if (r.status != "done")
+      throw std::runtime_error(f.name + " on " + solver + ": " + r.status + (error.empty() ? "" : ": " + error));
     r.digest = d.hex();
     return r;
   }
@@ -187,7 +188,10 @@ class Bench {
     const auto key = station + (numbers ? " numbers" : "");
     auto it = catalogs_.find(key);
     if (it == catalogs_.end())
-      it = catalogs_.emplace(key, tk::load_descriptor_file(dir_ + "/stations/" + station + "/descriptor.toml", registry(numbers))).first;
+      it = catalogs_
+               .emplace(key,
+                        tk::load_descriptor_file(dir_ + "/stations/" + station + "/descriptor.toml", registry(numbers)))
+               .first;
     return it->second;
   }
   std::string dir_;
@@ -208,9 +212,10 @@ std::map<std::string, std::string> digests(Bench& bench) {
 }
 
 int usage() {
-  std::fprintf(stderr,
-               "usage: paperboat_bench <bench dir> [--fixture <name>] [--solver <name>] [--duration <s>] [--repeat <n>]\n"
-               "       paperboat_bench <bench dir> --check <file> | --write <file>\n");
+  std::fprintf(
+      stderr,
+      "usage: paperboat_bench <bench dir> [--fixture <name>] [--solver <name>] [--duration <s>] [--repeat <n>]\n"
+      "       paperboat_bench <bench dir> --check <file> | --write <file>\n");
   return 2;
 }
 
@@ -240,7 +245,8 @@ int main(int argc, char** argv) {
       const auto got = digests(bench);
       if (write) {
         std::ofstream out(*write);
-        out << "# paperboat_bench digests (" << kCheckDuration << " s of each fixture): fixture solver fnv1a64 records\n";
+        out << "# paperboat_bench digests (" << kCheckDuration
+            << " s of each fixture): fixture solver fnv1a64 records\n";
         for (const auto& [k, v] : got) out << k << " " << v << "\n";
         return 0;
       }
@@ -257,7 +263,8 @@ int main(int argc, char** argv) {
       for (const auto& [k, v] : got) {
         const auto it = want.find(k);
         if (it == want.end() || it->second != v) {
-          std::fprintf(stderr, "%s: got %s, want %s\n", k.c_str(), v.c_str(), it == want.end() ? "(none)" : it->second.c_str());
+          std::fprintf(stderr, "%s: got %s, want %s\n", k.c_str(), v.c_str(),
+                       it == want.end() ? "(none)" : it->second.c_str());
           ++bad;
         }
       }
@@ -278,10 +285,16 @@ int main(int argc, char** argv) {
         std::ranges::sort(ms);
         const double median = ms[ms.size() / 2];
         const auto& last = runs.back();
-        const json line = {{"fixture", f.name}, {"solver", s},          {"median_ms", median},
-                           {"min_ms", ms.front()}, {"max_ms", ms.back()}, {"steps", last.steps},
+        const json line = {{"fixture", f.name},
+                           {"solver", s},
+                           {"median_ms", median},
+                           {"min_ms", ms.front()},
+                           {"max_ms", ms.back()},
+                           {"steps", last.steps},
                            {"ns_per_step", last.steps ? median * 1e6 / static_cast<double>(last.steps) : 0.0},
-                           {"records", last.records}, {"nans", last.nans}, {"digest", last.digest}};
+                           {"records", last.records},
+                           {"nans", last.nans},
+                           {"digest", last.digest}};
         std::printf("%s\n", line.dump().c_str());
         std::fflush(stdout);
       }

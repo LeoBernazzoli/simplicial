@@ -1,6 +1,16 @@
 import type { GroupNode } from "./groups.ts";
 import type { BlockNode, FlowNode, Wire } from "./flowModel.ts";
-import { layoutGraph, type LayoutEdge, type LayoutNode, type LayoutPoint, routeWires, scoreWireRoutes, type Obstacle, type RouteInput, type RouteScore } from "@paperboatlab/ui/canvas";
+import {
+  layoutGraph,
+  type LayoutEdge,
+  type LayoutNode,
+  type LayoutPoint,
+  routeWires,
+  scoreWireRoutes,
+  type Obstacle,
+  type RouteInput,
+  type RouteScore,
+} from "@paperboatlab/ui/canvas";
 
 const BLOCK_W = 190;
 const BLOCK_H = 130;
@@ -9,7 +19,8 @@ const FRAME_HEAD = 34;
 
 const isFrame = (n: FlowNode | undefined): n is GroupNode => n?.type === "frame";
 const isBlock = (n: FlowNode | undefined): n is BlockNode => n?.type === "block";
-const positive = (value: number | undefined, fallback: number) => (value !== undefined && Number.isFinite(value) && value > 0 ? value : fallback);
+const positive = (value: number | undefined, fallback: number) =>
+  value !== undefined && Number.isFinite(value) && value > 0 ? value : fallback;
 const samePoint = (a: LayoutPoint, b: LayoutPoint) => a.x === b.x && a.y === b.y;
 
 /** A node's current size. An open frame's saved size wins over a stale measurement after a refit. */
@@ -108,10 +119,16 @@ export function arrangeFlowNodes(
 
   type Container = { id: string | null; node?: GroupNode };
   const containers: Container[] = [
-    ...nodes.filter((n): n is GroupNode => isFrame(n) && n.id !== level && inScope(n)).map((node) => ({ id: node.id, node })),
+    ...nodes
+      .filter((n): n is GroupNode => isFrame(n) && n.id !== level && inScope(n))
+      .map((node) => ({ id: node.id, node })),
     ...(rootGroup ? [{ id: rootGroup.id, node: rootGroup }] : [{ id: null }]),
   ];
-  containers.sort((a, b) => (b.node ? depth(b.node) : -1) - (a.node ? depth(a.node) : -1) || (String(a.id) < String(b.id) ? -1 : String(a.id) > String(b.id) ? 1 : 0));
+  containers.sort(
+    (a, b) =>
+      (b.node ? depth(b.node) : -1) - (a.node ? depth(a.node) : -1) ||
+      (String(a.id) < String(b.id) ? -1 : String(a.id) > String(b.id) ? 1 : 0),
+  );
 
   let changed = false;
   for (const container of containers) {
@@ -149,7 +166,11 @@ export function arrangeFlowNodes(
       return bid;
     };
 
-    const resolveOffset = (nodeId: string, handleId: string | null | undefined, dir: "source" | "target"): number | undefined => {
+    const resolveOffset = (
+      nodeId: string,
+      handleId: string | null | undefined,
+      dir: "source" | "target",
+    ): number | undefined => {
       if (portOffset) {
         const off = portOffset(nodeId, handleId, dir);
         if (off !== undefined) return off;
@@ -221,7 +242,8 @@ export function arrangeFlowNodes(
       .filter((x): x is NonNullable<typeof x> => x !== null);
 
     const evaluate = (positions: Map<string, LayoutPoint>): RouteScore => {
-      if (directEdges.length === 0) return { insideBlocks: 0, clearanceHits: 0, collinearOverlaps: 0, crossings: 0, bends: 0, length: 0 };
+      if (directEdges.length === 0)
+        return { insideBlocks: 0, clearanceHits: 0, collinearOverlaps: 0, crossings: 0, bends: 0, length: 0 };
       const obstacles: Obstacle[] = direct.map((n) => {
         const at = positions.get(n.id)!;
         const sz = sizeOf(n);
@@ -264,7 +286,10 @@ export function arrangeFlowNodes(
     let positions = baseline;
     let bestScore = baseScore;
 
-    if (directEdges.length > 0 && (bestScore.insideBlocks > 0 || bestScore.collinearOverlaps > 0 || bestScore.clearanceHits > 0)) {
+    if (
+      directEdges.length > 0 &&
+      (bestScore.insideBlocks > 0 || bestScore.collinearOverlaps > 0 || bestScore.clearanceHits > 0)
+    ) {
       const candidates = [
         layoutGraph(layoutList, layoutEdges, { origin, reserveDummies: true }),
         layoutGraph(layoutList, layoutEdges, { origin, reserveDummies: true, columnGap: 120 }),

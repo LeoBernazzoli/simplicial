@@ -3,10 +3,27 @@
 
 import { useContext, useMemo, type Dispatch, type SetStateAction } from "react";
 import type { Connection } from "@xyflow/react";
-import { descendants, frameAround, GHOST_IN, isFrame, isLevel, ordered, withoutFrame, type GroupData } from "./groups.ts";
+import {
+  descendants,
+  frameAround,
+  GHOST_IN,
+  isFrame,
+  isLevel,
+  ordered,
+  withoutFrame,
+  type GroupData,
+} from "./groups.ts";
 import { RunStates } from "./flowContexts.ts";
 import { connect, freeId, hasStepPorts, isBlock, portsOf, type FlowNode, type Wire } from "./flowModel.ts";
-import { isPortBlock, OUTER, PORT_IN, PORT_OUT, placePortBlock, withoutPortBlocks, withPortBlocks } from "./portBlocks.ts";
+import {
+  isPortBlock,
+  OUTER,
+  PORT_IN,
+  PORT_OUT,
+  placePortBlock,
+  withoutPortBlocks,
+  withPortBlocks,
+} from "./portBlocks.ts";
 import type { BlockDef } from "../protocol.ts";
 import { toGraph } from "./flowGraph.ts";
 import { resolveMasks } from "./pss.ts";
@@ -40,8 +57,14 @@ export function useFlowGroups(
         const filled = resolveMasks(toGraph(nodes, edges), id);
         const params = new Map(filled.nodes.map((n) => [n.id, n.params]));
         const values = new Map((filled.groups ?? []).map((g) => [g.id, g.values]));
-        const ns = nodes.map((n): FlowNode => (isBlock(n) ? { ...n, data: { ...n.data, params: params.get(n.id) ?? n.data.params } }
-          : isFrame(n) && n.id !== id && values.get(n.id) ? { ...n, data: { ...n.data, values: values.get(n.id) } } : n));
+        const ns = nodes.map(
+          (n): FlowNode =>
+            isBlock(n)
+              ? { ...n, data: { ...n.data, params: params.get(n.id) ?? n.data.params } }
+              : isFrame(n) && n.id !== id && values.get(n.id)
+                ? { ...n, data: { ...n.data, values: values.get(n.id) } }
+                : n,
+        );
         const ports = new Set(nodes.filter((n) => n.parentId === id && isPortBlock(n)).map((n) => n.id));
         const loose = edges.filter((w) => w.source !== id && w.target !== id); // a story's step wires go
         const r = withoutPortBlocks(withoutFrame(ns, id), loose, ports);
@@ -54,7 +77,13 @@ export function useFlowGroups(
         if (!portDefs) return;
         const block = placePortBlock(into ? portDefs.in : portDefs.out, nodes, into ? c.target : c.source);
         setNodes([...nodes, block]);
-        setEdges((ws) => connect(ws, into ? { ...c, target: block.id, targetHandle: OUTER } : { ...c, source: block.id, sourceHandle: OUTER }, type));
+        setEdges((ws) =>
+          connect(
+            ws,
+            into ? { ...c, target: block.id, targetHandle: OUTER } : { ...c, source: block.id, sourceHandle: OUTER },
+            type,
+          ),
+        );
       },
     }),
     [nodes, edges, portDefs, setNodes, setEdges],
@@ -67,7 +96,11 @@ export function useFlowGroups(
   }, [nodes]);
   const stateOf = (id: string) => {
     const all = [id, ...(inside.get(id) ?? [])];
-    return all.some((x) => runStates.failed.has(x)) ? ("failed" as const) : all.some((x) => runStates.active.has(x)) ? ("running" as const) : undefined;
+    return all.some((x) => runStates.failed.has(x))
+      ? ("failed" as const)
+      : all.some((x) => runStates.active.has(x))
+        ? ("running" as const)
+        : undefined;
   };
   const picked = choosable(nodes, shownIds);
   const sameParent = picked.length > 0 && picked.every((n) => n.parentId === picked[0].parentId);
@@ -81,7 +114,9 @@ export function useFlowGroups(
     if (chosen.length === 0) return;
     const host = chosen[0].parentId ? nodes.find((n) => n.id === chosen[0].parentId) : undefined;
     const inFrame = !!host && isFrame(host) && host.data.kind === "visual";
-    const { frame, children } = frameAround(freeId(kind === "visual" ? "frame" : kind, nodes), kind, chosen, { inFrame });
+    const { frame, children } = frameAround(freeId(kind === "visual" ? "frame" : kind, nodes), kind, chosen, {
+      inFrame,
+    });
     const moved = new Map(children.map((c) => [c.id, c]));
     const next = ordered([...nodes.map((n) => moved.get(n.id) ?? n), { ...frame, selected: kind !== "visual" }]);
     if (kind === "visual" || !portDefs) return setNodes(next);

@@ -19,7 +19,8 @@ class SignalSwitch final : public Block {
   SignalSwitch(double threshold, int kind) : threshold_(threshold), kind_(kind) {}
   Values step(const Context& ctx, const Values& in) override {
     const double u2 = get_or(in, "u2");
-    if (!ctx.minor || !known_) pass_ = kind_ == 2 ? u2 != 0 : kind_ == 1 ? u2 > threshold_ : u2 >= threshold_, known_ = true;
+    if (!ctx.minor || !known_)
+      pass_ = kind_ == 2 ? u2 != 0 : kind_ == 1 ? u2 > threshold_ : u2 >= threshold_, known_ = true;
     return {{"y", get_or(in, pass_ ? "u1" : "u3")}};
   }
   bool stateless() const override { return true; }  // its mode is u2's again at the next major step
@@ -48,8 +49,11 @@ void add_signal_switch(Registry& registry) {
         return std::make_unique<SignalSwitch>(threshold, kind);
       },
       "u1 when u2 meets the criterion (u2 ≥ threshold by default), else u3.");
-  t.def.view = {.compact = true, .value = "{threshold}",
-                .icon = nlohmann::json::parse(R"({"w":1,"h":1,"g":[{"t":"line","p":[[10,25],[40,25]]},{"t":"line","p":[[10,75],[40,75]]},{"t":"line","p":[[40,25],[70,50],[90,50]]},{"t":"line","p":[[10,50],[30,50]],"stroke":"muted","weight":"thin"}]})")};
+  t.def.view = {
+      .compact = true,
+      .value = "{threshold}",
+      .icon = nlohmann::json::parse(
+          R"({"w":1,"h":1,"g":[{"t":"line","p":[[10,25],[40,25]]},{"t":"line","p":[[10,75],[40,75]]},{"t":"line","p":[[40,25],[70,50],[90,50]]},{"t":"line","p":[[10,50],[30,50]],"stroke":"muted","weight":"thin"}]})")};
   add_pointwise(registry, std::move(t));
 }
 

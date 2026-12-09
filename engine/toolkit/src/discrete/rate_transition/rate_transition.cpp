@@ -40,8 +40,8 @@ void add_rate_transition(Registry& registry) {
                 0.1),
       [](const Values& p, const Config& c) -> std::unique_ptr<Block> {
         period_of(p, 0.1);
-        return std::make_unique<RateTransition>(continuous::enum_text(p, c, "mode", {"hold", "delay"}, "hold") == "delay",
-                                                get_or(p, "initial"));
+        return std::make_unique<RateTransition>(
+            continuous::enum_text(p, c, "mode", {"hold", "delay"}, "hold") == "delay", get_or(p, "initial"));
       },
       "Between rates: takes its input at its own hits and holds it, or (delay) gives the one from its previous hit.");
   t.def.elementwise = true;

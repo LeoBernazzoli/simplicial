@@ -6,6 +6,7 @@
 
 int main(int argc, char** argv) {
   static const paperboat::Catalog catalog = paperboat::load_descriptor_file(PAPERBOAT_DESCRIPTOR, rig::registry());
-  return paperboat::main({.engine = "solver-station", .catalog = &catalog, .run = {.duration = 20, .speed = 0, .solver = "rk45"}},
-                         argc, argv, 8782);
+  return paperboat::main(
+      {.engine = "solver-station", .catalog = &catalog, .run = {.duration = 20, .speed = 0, .solver = "rk45"}}, argc,
+      argv, 8782);
 }

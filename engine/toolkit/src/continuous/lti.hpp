@@ -74,7 +74,9 @@ inline Coefficients poly_from_roots(const std::vector<Complex>& roots, std::stri
 
 // Roots as text, "-1 -2+3j -2-3j" (i works for j), as zpk and place take them.
 inline Complex parse_root(std::string token, std::string_view param) {
-  const auto bad = [&] { return std::invalid_argument(std::string(param) + ": \"" + token + "\" is not a number like -2 or -2+3j"); };
+  const auto bad = [&] {
+    return std::invalid_argument(std::string(param) + ": \"" + token + "\" is not a number like -2 or -2+3j");
+  };
   if (token.back() != 'j' && token.back() != 'i') {
     std::size_t i = 0;
     double re = 0;
@@ -256,8 +258,7 @@ class Lti : public NumericBlock {
     double y = 0.0;
     if (s_domain_)
       for (std::size_t i = 0; i < order_; ++i) y += C_[i] * x_[i];
-    else if (order_ > 0)
-      y = s_[0];
+    else if (order_ > 0) y = s_[0];
     return y;
   }
   void outputs_into(std::span<double> out) const override { out[0] = held(); }
@@ -399,11 +400,15 @@ class Designed : public NumericBlock {
   // Continuous form: the Lti's, when it is integrated on the run's solver (a Tustin build has none).
   std::size_t states() const override { return lti_ && !tustin_ ? lti_->states() : 0; }
   std::vector<double> state() const override { return lti_ ? lti_->state() : std::vector<double>{}; }
-  void set_state(const std::vector<double>& x) override { if (lti_) lti_->set_state(x); }
+  void set_state(const std::vector<double>& x) override {
+    if (lti_) lti_->set_state(x);
+  }
   void derivatives_into(const Context& ctx, std::span<const double> in, std::span<double> dx) const override {
     if (lti_) lti_->derivatives_into(ctx, in, dx);
   }
-  void integrated() override { if (lti_) lti_->integrated(); }
+  void integrated() override {
+    if (lti_) lti_->integrated();
+  }
   bool outputs_for_into(const Context& ctx, Ports ports) const override {
     const double T = options_.sample_time > 0 ? options_.sample_time : ctx.dt;
     if (!lti_ || (tustin_ && T != T_)) return false;  // built at its first step

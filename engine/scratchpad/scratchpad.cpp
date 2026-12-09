@@ -25,7 +25,8 @@ namespace {
 // A starter of Sine into a Graph: the scratchpad runs as soon as it opens. The Station page
 // is hidden by default (the scratchpad has no objects), and installed toolkits are loaded into
 // its catalog so their blocks appear on the palette.
-constexpr std::string_view kDescriptorPrefix = R"(# The scratchpad: Flow and Board with the standard and installed toolkits, no domain.
+constexpr std::string_view kDescriptorPrefix =
+    R"(# The scratchpad: Flow and Board with the standard and installed toolkits, no domain.
 domain = "scratchpad"
 import = [)";
 

@@ -240,7 +240,8 @@ class Run {
   int reused_ = 0;
   bool evaluated_ = false;  // evaluate() ran: a run that ends done drops other nodes' entries
   json pending_;  // the variables list with this pass's set_variable writes; null when none
-  std::map<std::string, std::chrono::steady_clock::time_point, std::less<>> progress_sent_;  // node → last node.progress
+  std::map<std::string, std::chrono::steady_clock::time_point, std::less<>>
+      progress_sent_;  // node → last node.progress
   double progress_framed_ = -1;  // the fraction of the last run.progress frame() sent
   // Pacing's anchor (#219): run time pace_t_ was due at wall time pace_wall_, at settings_.speed
   // since. A speed change moves it to now, so the run neither jumps ahead nor stalls.
@@ -297,8 +298,8 @@ class Run {
   std::vector<double> rest_side_;  // the side each function was on before the last event left it at zero (0: none)
   struct Chatter {
     double last = -1e300;  // its last event, s
-    int close = 0;         // events in a row closer than 1e-6 s
-    bool on = false;       // chattering: taken at each step's end, no longer ending steps
+    int close = 0;  // events in a row closer than 1e-6 s
+    bool on = false;  // chattering: taken at each step's end, no longer ending steps
   };
   std::map<std::pair<std::size_t, std::size_t>, Chatter> chatter_;  // by owner (kNoModel, index for a block's)
   toolkit::solve::State crossings(double t, const toolkit::solve::State& x);
@@ -334,12 +335,12 @@ class Run {
   json changed(json patch);
   std::chrono::steady_clock::time_point last_lag_warn_{};
   toolkit::Context ctx_;
-  json graph_given_;               // as the UI sent it, references and all (to resolve again when a variable is tuned)
+  json graph_given_;  // as the UI sent it, references and all (to resolve again when a variable is tuned)
   json station_given_;
-  json variables_given_;           // the variables list now: the run's own, with each tunable one's latest value
-  toolkit::Variables vars_;        // ... resolved
-  toolkit::Values live_variables_; // ... for Context::variable
-  std::set<std::string> told_;     // "block.param" the user was told takes a change only with the next run
+  json variables_given_;  // the variables list now: the run's own, with each tunable one's latest value
+  toolkit::Variables vars_;  // ... resolved
+  toolkit::Values live_variables_;  // ... for Context::variable
+  std::set<std::string> told_;  // "block.param" the user was told takes a change only with the next run
   StationObjects objects_;
   std::unique_ptr<toolkit::DomainState> state_;
   Graph g_;
@@ -347,7 +348,8 @@ class Run {
   std::vector<Node*> order_;  // g_.order's nodes
   void plan();
   std::vector<Node*> nodes_of(const std::vector<std::string>& ids);
-  std::map<std::string, Samples, std::less<>> story_samples_;  // monitor → its latest story pass's samples, until the next frame
+  std::map<std::string, Samples, std::less<>>
+      story_samples_;  // monitor → its latest story pass's samples, until the next frame
   std::vector<char> scope_series_;  // by Sample::series: a Scope's or a Graph's (plan())
 };
 
@@ -376,8 +378,8 @@ class ClockSteps {
 
  private:
   Run& run_;
-  int steps_ = 0;     // the clock steps in the duration (0: no end)
-  double eps_ = 0;    // how close to the duration counts as there
+  int steps_ = 0;  // the clock steps in the duration (0: no end)
+  double eps_ = 0;  // how close to the duration counts as there
   bool fixed_ = true;  // every step so far the clock step: t is k·dt, as it always was
   double t_ = 0, framed_ = 0;
   int k_ = 0;
@@ -399,8 +401,8 @@ std::unique_ptr<Executor> default_executor(const Graph& graph, const RunSettings
 // a host stops it by no longer calling step() and destroying it.
 class SteppedRun {
  public:
-  SteppedRun(std::string id, const json& graph, const json& station, const Station& spec, Emit emit, const json& settings = nullptr,
-             const json& variables = nullptr, Records records = nullptr);
+  SteppedRun(std::string id, const json& graph, const json& station, const Station& spec, Emit emit,
+             const json& settings = nullptr, const json& variables = nullptr, Records records = nullptr);
   ~SteppedRun();
   SteppedRun(const SteppedRun&) = delete;
   SteppedRun& operator=(const SteppedRun&) = delete;

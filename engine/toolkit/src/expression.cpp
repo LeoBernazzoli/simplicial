@@ -52,10 +52,10 @@ double fmod2(double a, double b) { return std::fmod(a, b); }
 double pow2(double a, double b) { return std::pow(a, b); }
 
 const std::map<std::string, double (*)(double), std::less<>> kOne = {
-    {"sin", sin1},   {"cos", cos1},     {"tan", tan1},     {"asin", asin1}, {"acos", acos1},   {"atan", atan1},
-    {"sinh", sinh1}, {"cosh", cosh1},   {"tanh", tanh1},   {"exp", exp1},   {"log", log1},     {"log10", log101},
-    {"sqrt", sqrt1}, {"abs", abs1},     {"floor", floor1}, {"ceil", ceil1}, {"round", round1}, {"sign", sign},
-    {"frac", frac}};
+    {"sin", sin1},   {"cos", cos1},     {"tan", tan1},   {"asin", asin1}, {"acos", acos1},
+    {"atan", atan1}, {"sinh", sinh1},   {"cosh", cosh1}, {"tanh", tanh1}, {"exp", exp1},
+    {"log", log1},   {"log10", log101}, {"sqrt", sqrt1}, {"abs", abs1},   {"floor", floor1},
+    {"ceil", ceil1}, {"round", round1}, {"sign", sign},  {"frac", frac}};
 const std::map<std::string, double (*)(double, double), std::less<>> kTwo = {
     {"atan2", atan22}, {"min", fmin2}, {"max", fmax2}, {"mod", fmod2}, {"pow", pow2}};
 
@@ -88,7 +88,8 @@ class Parser {
     space();
     if (s_.substr(i_, token.size()) != token) return false;
     // "<" must not eat the start of "<=", "!" not of "!=", "=" doesn't exist alone.
-    if (token.size() == 1 && i_ + 1 < s_.size() && s_[i_ + 1] == '=' && std::string_view("<>!").find(token[0]) != std::string_view::npos)
+    if (token.size() == 1 && i_ + 1 < s_.size() && s_[i_ + 1] == '=' &&
+        std::string_view("<>!").find(token[0]) != std::string_view::npos)
       return false;
     i_ += token.size();
     return true;

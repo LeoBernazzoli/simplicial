@@ -62,9 +62,8 @@ class WrongVector final : public tk::Block {
 const tk::Registry& vector_registry() {
   static const tk::Registry registry = [] {
     tk::Registry r = tk::builtins();
-    r.add(tk::define_block<WrongVector>("vectors", {.type = "wrong-vector",
-                                                       .label = "Wrong vector",
-                                                       .outputs = {tk::vector_port("state", 3)}}));
+    r.add(tk::define_block<WrongVector>(
+        "vectors", {.type = "wrong-vector", .label = "Wrong vector", .outputs = {tk::vector_port("state", 3)}}));
     return r;
   }();
   return registry;
@@ -76,7 +75,8 @@ domain = "vectors"
 [graph]
 nodes = [{ id = "bad", type = "wrong-vector" }]
 edges = []
-)", vector_registry());
+)",
+                                                         vector_registry());
   return catalog;
 }
 
@@ -92,9 +92,8 @@ class Waiter final : public tk::Block {
 const tk::Registry& stop_registry() {
   static const tk::Registry registry = [] {
     tk::Registry r = tk::builtins();
-    r.add(tk::define_block<Waiter>("stop", {.type = "wait-for-stop",
-                                             .label = "Wait for stop",
-                                             .outputs = {{"y", "signal"}}}));
+    r.add(tk::define_block<Waiter>("stop",
+                                   {.type = "wait-for-stop", .label = "Wait for stop", .outputs = {{"y", "signal"}}}));
     return r;
   }();
   return registry;
@@ -106,7 +105,8 @@ domain = "stop"
 [graph]
 nodes = [{ id = "wait", type = "wait-for-stop" }]
 edges = []
-)", stop_registry());
+)",
+                                                         stop_registry());
   return catalog;
 }
 
@@ -115,7 +115,8 @@ edges = []
 TEST_CASE("the starter run matches the reference result") {
   Collected out;
   const core::Station station{.engine = "test", .catalog = &rig::catalog(), .run = {.real_time = false}};
-  const auto status = core::run("run-1", starter_graph(), starter_station(), station, out.emit(), nullptr, std::stop_token{});
+  const auto status =
+      core::run("run-1", starter_graph(), starter_station(), station, out.emit(), nullptr, std::stop_token{});
   CHECK(status == "done");
   CHECK(out.messages.front()["type"] == "run.started");
   CHECK(out.messages.back()["type"] == "run.finished");
@@ -141,9 +142,8 @@ TEST_CASE("a block sees the run's stop token") {
 TEST_CASE("a vector output must match its declared dimension") {
   const core::Station station{.engine = "test", .catalog = &vector_catalog(), .run = {.real_time = false}};
   const json catalog = json::parse(tk::catalog_message(vector_catalog()));
-  const auto definition = std::ranges::find_if(catalog.at("blocks"), [](const json& block) {
-    return block.at("type") == "wrong-vector";
-  });
+  const auto definition =
+      std::ranges::find_if(catalog.at("blocks"), [](const json& block) { return block.at("type") == "wrong-vector"; });
   REQUIRE(definition != catalog.at("blocks").end());
   CHECK(definition->at("outputs").at(0).at("type") == "vector");
   CHECK(definition->at("outputs").at(0).at("dimension") == 3);
@@ -167,11 +167,11 @@ TEST_CASE("a wire into a linked block is not a cycle; a missing station object f
   CHECK(g.order.front() == "slider-1");  // read before anything uses it
 
   core::StationObjects empty;
-  CHECK_THROWS_WITH(core::prepare_graph(starter_graph(), rig::catalog(), empty),
-                    ContainsSubstring("isn't there"));
+  CHECK_THROWS_WITH(core::prepare_graph(starter_graph(), rig::catalog(), empty), ContainsSubstring("isn't there"));
 
-  const json loop = {{"nodes", {{{"id", "a"}, {"type", "gain"}}, {{"id", "b"}, {"type", "gain"}}}},
-                     {"edges", {{{"from", {"a", "y"}}, {"to", {"b", "u"}}}, {{"from", {"b", "y"}}, {"to", {"a", "u"}}}}}};
+  const json loop = {
+      {"nodes", {{{"id", "a"}, {"type", "gain"}}, {{"id", "b"}, {"type", "gain"}}}},
+      {"edges", {{{"from", {"a", "y"}}, {"to", {"b", "u"}}}, {{"from", {"b", "y"}}, {"to", {"a", "u"}}}}}};
   const auto looped = core::prepare_graph(loop, rig::catalog(), station);  // an algebraic loop, solved by the run
   REQUIRE(looped.loops.size() == 1);
   CHECK(looped.loops.at("a").blocks == std::vector<std::string>{"a", "b"});
@@ -181,10 +181,12 @@ TEST_CASE("a wire into a linked block is not a cycle; a missing station object f
 TEST_CASE("a session started on a flow file sends the station's starter, and the file for the page to apply (#261)") {
   const auto& catalog = rig::catalog();
   const json starter = json::parse(catalog.station);
-  json one = {{"paperboat", 1}, {"station", {{"name", "rig"}, {"version", "0.1.0"}}}, {"flow", json::parse(catalog.graph)}};
+  json one = {
+      {"paperboat", 1}, {"station", {{"name", "rig"}, {"version", "0.1.0"}}}, {"flow", json::parse(catalog.graph)}};
   one["overrides"]["objects"]["slider-1"]["props"]["mass"] = 4;
   one["variables"] = json::array({json{{"name", "gain"}, {"type", "number"}, {"value", 3}}});
-  const json zero = {{"paperboat", 0}, {"station", "rig"}, {"flow", json::parse(catalog.graph)}, {"station_objects", starter}};
+  const json zero = {
+      {"paperboat", 0}, {"station", "rig"}, {"flow", json::parse(catalog.graph)}, {"station_objects", starter}};
   for (const json& psf : {one, zero}) {
     core::Station station{.engine = "rig", .catalog = &catalog, .run = {.real_time = false}};
     station.initial_psf = psf;
@@ -231,7 +233,8 @@ TEST_CASE("a session sends the handshake, checks station edits and runs") {
       return json();
     };
     CHECK(last("variables.values")["values"] == json{{"k", 2.0}, {"k2", 4.0}});
-    session.on_message(R"({"type": "variables.set", "variables": [{"name": "k2", "type": "number", "expr": "kk * 2"}]})");
+    session.on_message(
+        R"({"type": "variables.set", "variables": [{"name": "k2", "type": "number", "expr": "kk * 2"}]})");
     CHECK(last("variables.values")["at"] == "k2");
     CHECK_THAT(last("variables.values")["error"].get<std::string>(), ContainsSubstring("unknown variable \"kk\""));
     session.on_message(R"({"type": "variables.set", "variables": []})");
@@ -272,8 +275,12 @@ TEST_CASE("the hello says who the server is: the same id on every connection of 
   const auto catalog = tk::load_descriptor("domain = \"rig\"\n", rig::registry());
   const core::Station station{.engine = "test", .catalog = &catalog};
   std::vector<json> first, second;
-  { core::Session session(station, [&](const std::string& text) { receive(first, text); }); }
-  { core::Session session(station, [&](const std::string& text) { receive(second, text); }); }
+  {
+    core::Session session(station, [&](const std::string& text) { receive(first, text); });
+  }
+  {
+    core::Session session(station, [&](const std::string& text) { receive(second, text); });
+  }
   REQUIRE(!first.empty());
   REQUIRE(!second.empty());
   const json id = first.front()["server"];
@@ -342,7 +349,8 @@ TEST_CASE("variables (#36): the same run with its numbers given by variables, an
     Collected out;
     const json loop = json::array({{{"name", "kp"}, {"type", "number"}, {"expr", "kp + 1"}}, variables[1]});
     CHECK(core::run("r", graph, station, spec, out.emit(), nullptr, {}, nullptr, loop) == "failed");
-    CHECK_THAT(out.messages.at(out.messages.size() - 2)["text"].get<std::string>(), ContainsSubstring("variables loop: kp → kp"));
+    CHECK_THAT(out.messages.at(out.messages.size() - 2)["text"].get<std::string>(),
+               ContainsSubstring("variables loop: kp → kp"));
   }
 }
 
@@ -362,9 +370,11 @@ edges = [{ from = ["c", "y"], to = ["show", "in"] }]
   CHECK(core::with_vars(catalog, {{"level", "5"}})[0]["value"] == 5.0);
   CHECK(core::with_vars(catalog, {{"double", "7"}})[1]["value"] == 7.0);  // a formula set by hand
   CHECK(!core::with_vars(catalog, {{"double", "7"}})[1].contains("expr"));
-  CHECK_THROWS_WITH(core::with_vars(catalog, {{"lvl", "5"}}), ContainsSubstring("no such variable (this station has level, double)"));
+  CHECK_THROWS_WITH(core::with_vars(catalog, {{"lvl", "5"}}),
+                    ContainsSubstring("no such variable (this station has level, double)"));
   CHECK_THROWS_WITH(core::with_vars(catalog, {{"level", "high"}}), ContainsSubstring("a number, not \"high\""));
-  const core::Station station{.engine = "test", .catalog = &catalog, .run = {.mode = core::RunSettings::Mode::Once, .real_time = false}};
+  const core::Station station{
+      .engine = "test", .catalog = &catalog, .run = {.mode = core::RunSettings::Mode::Once, .real_time = false}};
   std::ostringstream out;
   CHECK(core::run_starter(station, out, {{"level", "5"}}) == "done");
   CHECK_THAT(out.str(), ContainsSubstring(R"("node":"show")"));
@@ -394,7 +404,8 @@ edges = [{ from = ["c", "y"], to = ["show", "in"] }]
   CHECK(start.variables[0]["value"] == 5);
   CHECK(start.variables[1]["name"] == "gain");  // the flow's own
   CHECK(start.misfits == std::vector<std::string>{"variables.gone: the station has no variable gone"});
-  core::Station station{.engine = "v", .catalog = &catalog, .run = {.mode = core::RunSettings::Mode::Once, .real_time = false}};
+  core::Station station{
+      .engine = "v", .catalog = &catalog, .run = {.mode = core::RunSettings::Mode::Once, .real_time = false}};
   station.initial_psf = psf;
   std::ostringstream out;
   CHECK(core::run_starter(station, out) == "done");
@@ -412,7 +423,8 @@ TEST_CASE("a format 1 flow file removes, changes and adds station objects, leavi
   psf["overrides"]["objects"]["slider-1"]["props"] = {{"max_force", 9}, {"colour", 1}};
   psf["overrides"]["objects"]["slider-1"]["pos"] = json::array({4, 2});
   psf["overrides"]["objects"]["nobody"]["props"]["mass"] = 1;
-  psf["overrides"]["added"] = json::array({json{{"id", "top-1"}, {"type", "spinner"}}, json{{"id", "x-1"}, {"type", "nothing"}}});
+  psf["overrides"]["added"] =
+      json::array({json{{"id", "top-1"}, {"type", "spinner"}}, json{{"id", "x-1"}, {"type", "nothing"}}});
   const auto start = core::flow_start(catalog, psf);
   const json& objects = start.station.at("objects");
   REQUIRE(objects.size() == 2);
@@ -430,7 +442,8 @@ TEST_CASE("a format 1 flow file's station_objects are left out with a word, not 
   const auto& catalog = rig::catalog();
   // format 0's copies in a file that says format 1 (hand-written): format 1 reads overrides only
   json psf = {{"paperboat", 1}, {"station", {{"name", "rig"}}}, {"flow", json::parse(catalog.graph)}};
-  psf["station_objects"] = {{"objects", json::array({json{{"id", "slider-1"}, {"type", "slider"}, {"props", {{"mass", 9}}}}})}};
+  psf["station_objects"] = {
+      {"objects", json::array({json{{"id", "slider-1"}, {"type", "slider"}, {"props", {{"mass", 9}}}}})}};
   const auto start = core::flow_start(catalog, psf);
   CHECK(start.station.at("objects").at(0).at("props").at("mass") == 1);  // the starter's
   REQUIRE(start.misfits.size() == 1);
@@ -450,9 +463,12 @@ TEST_CASE("a format 1 flow file's station_objects are left out with a word, not 
 
 TEST_CASE("a malformed flow file is refused with a message, never an abort (#253)") {
   const auto& catalog = rig::catalog();
-  for (const char* text : {R"({"paperboat": "1"})", R"({"paperboat": 1, "overrides": []})", R"({"paperboat": 1, "overrides": {"added": ["x"]}})",
-                           R"({"paperboat": 1, "overrides": {"objects": {"slider-1": 5}}})", R"({"paperboat": 1, "overrides": {"variables": []}})",
-                           R"({"paperboat": 1, "overrides": {"removed": "slider-1"}})", R"({"paperboat": 1, "overrides": {"objects": {"slider-1": {"props": []}}}})",
+  for (const char* text : {R"({"paperboat": "1"})", R"({"paperboat": 1, "overrides": []})",
+                           R"({"paperboat": 1, "overrides": {"added": ["x"]}})",
+                           R"({"paperboat": 1, "overrides": {"objects": {"slider-1": 5}}})",
+                           R"({"paperboat": 1, "overrides": {"variables": []}})",
+                           R"({"paperboat": 1, "overrides": {"removed": "slider-1"}})",
+                           R"({"paperboat": 1, "overrides": {"objects": {"slider-1": {"props": []}}}})",
                            R"({"paperboat": 1, "variables": {}})", R"({"paperboat": 0, "variables": [1]})"}) {
     INFO(text);
     CHECK_THROWS_WITH(core::flow_start(catalog, json::parse(text)), ContainsSubstring("flow file: "));
@@ -475,7 +491,8 @@ nodes = [{ id = "c", type = "constant", params = { value = 1 } }, { id = "show",
 edges = [{ from = ["c", "y"], to = ["show", "in"] }]
 )");
   // a flow file: refused as the other malformed shapes are, "flow file: …" (the station exits 2)
-  for (const char* nodes : {R"([{"id": 7, "type": "constant", "params": {"value": 1}}])", R"([{"id": "c", "type": 3}])", R"([5])", R"({"c": {}})"}) {
+  for (const char* nodes : {R"([{"id": 7, "type": "constant", "params": {"value": 1}}])", R"([{"id": "c", "type": 3}])",
+                            R"([5])", R"({"c": {}})"}) {
     INFO(nodes);
     json psf = {{"paperboat", 1}, {"station", {{"name", "v"}}}, {"flow", json::parse(catalog.graph)}};
     psf["flow"]["nodes"] = json::parse(nodes);
@@ -487,15 +504,18 @@ edges = [{ from = ["c", "y"], to = ["show", "in"] }]
   // a graph from the page (graph.run): the run fails, with a message; nothing escapes the run's thread
   json graph = json::parse(catalog.graph);
   graph["nodes"][0]["id"] = 7;
-  const core::Station station{.engine = "v", .catalog = &catalog, .run = {.mode = core::RunSettings::Mode::Once, .real_time = false}};
+  const core::Station station{
+      .engine = "v", .catalog = &catalog, .run = {.mode = core::RunSettings::Mode::Once, .real_time = false}};
   Collected out;
   std::string status;
   CHECK_NOTHROW(status = core::run("r", graph, nullptr, station, out.emit(), nullptr, {}));
   CHECK(status == "failed");
-  CHECK(std::ranges::any_of(out.messages, [](const json& m) { return m.value("type", "") == "log" && m.value("level", "") == "error"; }));
+  CHECK(std::ranges::any_of(
+      out.messages, [](const json& m) { return m.value("type", "") == "log" && m.value("level", "") == "error"; }));
 }
 
-TEST_CASE("a flow file reads as the page reads it: a null pos is no place, a format 0 list keeps the station's variables it leaves out (#253)") {
+TEST_CASE(
+    "a flow file reads as the page reads it: a null pos is no place, a format 0 list keeps the station's variables it leaves out (#253)") {
   static const auto catalog = tk::load_descriptor(R"(domain = "v"
 import = ["base", "board"]
 [[variables]]
@@ -509,7 +529,8 @@ nodes = [{ id = "c", type = "constant", params = { value = { var = "level" } } }
 edges = [{ from = ["c", "y"], to = ["show", "in"] }]
 )");
   json zero = {{"paperboat", 0}, {"station", "v"}};
-  zero["variables"] = json::array({json{{"name", "level"}, {"type", "number"}, {"value", 5}}, json{{"name", "own"}, {"type", "number"}, {"value", 7}}});
+  zero["variables"] = json::array({json{{"name", "level"}, {"type", "number"}, {"value", 5}},
+                                   json{{"name", "own"}, {"type", "number"}, {"value", 7}}});
   const auto vars = core::flow_start(catalog, zero).variables;
   REQUIRE(vars.size() == 3);  // the station's, in its order, then the file's own (upgrade() in project.ts)
   CHECK(vars[0]["value"] == 5);
@@ -522,7 +543,8 @@ edges = [{ from = ["c", "y"], to = ["show", "in"] }]
 
 TEST_CASE("a headless run prints only the protocol's JSON lines, whatever the station's code prints (#254)") {
   const auto began = std::chrono::steady_clock::now();
-  const auto r = core::ProcessRunner::run_sync({PAPERBOAT_TEST_CHATTY_STATION, "--run"}, {}, {}, std::chrono::seconds(60));
+  const auto r =
+      core::ProcessRunner::run_sync({PAPERBOAT_TEST_CHATTY_STATION, "--run"}, {}, {}, std::chrono::seconds(60));
   // the helper it leaves running (sleep 3) doesn't hold its stdout open: the protocol's copy isn't inherited
   CHECK(std::chrono::steady_clock::now() - began < std::chrono::milliseconds(2500));
   INFO("stdout:\n" << r.stdout_text << "\nstderr:\n" << r.stderr_text);
@@ -587,7 +609,8 @@ edges = [
   { from = ["clock", "t"], to = ["graph", "in"] },
 ]
 )");
-  const core::Station station{.engine = "test", .catalog = &catalog, .run = {.dt = 0.01, .duration = 5, .real_time = false}};
+  const core::Station station{
+      .engine = "test", .catalog = &catalog, .run = {.dt = 0.01, .duration = 5, .real_time = false}};
   const json graph = json::parse(catalog.graph);
 
   SECTION("without the key, the path ends and the When listens until the limit") {
@@ -595,7 +618,8 @@ edges = [
     CHECK(core::run("r", graph, nullptr, station, out.emit(), nullptr, {}) == "done");
     std::vector<std::string> states;
     for (const auto& m : out.messages)
-      if (m["type"] == "node.state") states.push_back(m["node"].get<std::string>() + ":" + m["state"].get<std::string>());
+      if (m["type"] == "node.state")
+        states.push_back(m["node"].get<std::string>() + ":" + m["state"].get<std::string>());
     CHECK(states == std::vector<std::string>{"wait:running", "wait:done"});
     CHECK(logs(out).back() == "stopped after 5 s");
   }
@@ -616,14 +640,20 @@ import = ["step", "base", "signal"]
 nodes = [{ id = "start", type = "start" }, { id = "key", type = "key" }, { id = "when", type = "when" }]
 edges = [{ from = ["key", "pressed"], to = ["when", "cond"] }]
 )");
-  const core::Station station{.engine = "test", .catalog = &catalog, .run = {.dt = 0.01, .duration = 1, .real_time = true, .speed = 1000}};
+  const core::Station station{
+      .engine = "test", .catalog = &catalog, .run = {.dt = 0.01, .duration = 1, .real_time = true, .speed = 1000}};
   const json graph = json::parse(catalog.graph);
   Collected out;
-  core::KeysNow slow = [] { std::this_thread::sleep_for(std::chrono::milliseconds(4)); return tk::KeySet{}; };  // ~0.4 s of work for 1 ms of wall budget
+  core::KeysNow slow = [] {
+    std::this_thread::sleep_for(std::chrono::milliseconds(4));
+    return tk::KeySet{};
+  };  // ~0.4 s of work for 1 ms of wall budget
   core::run("r", graph, nullptr, station, out.emit(), slow, {});
   bool warned = false;
   for (const auto& m : out.messages)
-    if (m["type"] == "log" && m["level"] == "warn" && m["text"].get<std::string>().find("computation delay") != std::string::npos) warned = true;
+    if (m["type"] == "log" && m["level"] == "warn" &&
+        m["text"].get<std::string>().find("computation delay") != std::string::npos)
+      warned = true;
   CHECK(warned);
 }
 
@@ -632,7 +662,8 @@ TEST_CASE("a Step flow joins paths, says what it sees, loops while and restarts 
 domain = "steps2"
 import = ["step", "base", "signal"]
 )");
-  const core::Station station{.engine = "test", .catalog = &catalog, .run = {.dt = 0.01, .duration = 5, .real_time = false}};
+  const core::Station station{
+      .engine = "test", .catalog = &catalog, .run = {.dt = 0.01, .duration = 5, .real_time = false}};
   auto run = [&](const json& graph, core::KeysNow keys = nullptr) {
     Collected out;
     CHECK(core::run("r", graph, nullptr, station, out.emit(), keys, {}) == "done");
@@ -646,26 +677,30 @@ import = ["step", "base", "signal"]
   };
 
   SECTION("Join waits for both paths, then one goes on") {
-    const json graph{{"nodes", {node("start", "start"), node("one", "constant"), node("when", "when"),
-                                node("a", "wait", {{"seconds", 0.1}}), node("b", "wait", {{"seconds", 0.3}}),
-                                node("join", "join"), node("say", "say", {{"text", "both here"}}), node("stop", "stop")}},
-                     {"edges", {wire("one", "y", "when", "cond"), wire("start", "next", "a", "in"),
-                                wire("when", "next", "b", "in"), wire("a", "next", "join", "in"),
-                                wire("b", "next", "join", "in"), wire("join", "next", "say", "in"),
-                                wire("say", "next", "stop", "in")}}};
+    const json graph{
+        {"nodes",
+         {node("start", "start"), node("one", "constant"), node("when", "when"), node("a", "wait", {{"seconds", 0.1}}),
+          node("b", "wait", {{"seconds", 0.3}}), node("join", "join"), node("say", "say", {{"text", "both here"}}),
+          node("stop", "stop")}},
+        {"edges",
+         {wire("one", "y", "when", "cond"), wire("start", "next", "a", "in"), wire("when", "next", "b", "in"),
+          wire("a", "next", "join", "in"), wire("b", "next", "join", "in"), wire("join", "next", "say", "in"),
+          wire("say", "next", "stop", "in")}}};
     const auto out = run(graph);
     const auto text = logs(out);
     CHECK(std::ranges::count(text, "both here") == 1);
     CHECK(text.back() == "stopped by stop at t = 0.30 s");
   }
   SECTION("Repeat's count reaches a Say in the same lap; While ends the loop") {
-    const json graph{{"nodes", {node("start", "start"), node("repeat", "repeat", {{"times", 3.0}}),
-                                node("say", "say", {{"text", "lap"}}), node("wait", "wait", {{"seconds", 0.05}}),
-                                node("one", "constant"), node("again", "while"), node("stop", "stop")}},
-                     {"edges", {wire("start", "next", "repeat", "in"), wire("repeat", "loop", "say", "in"),
-                                wire("repeat", "count", "say", "value"), wire("say", "next", "wait", "in"),
-                                wire("wait", "next", "repeat", "in"), wire("repeat", "done", "again", "in"),
-                                wire("one", "y", "again", "cond"), wire("again", "loop", "stop", "in")}}};
+    const json graph{{"nodes",
+                      {node("start", "start"), node("repeat", "repeat", {{"times", 3.0}}),
+                       node("say", "say", {{"text", "lap"}}), node("wait", "wait", {{"seconds", 0.05}}),
+                       node("one", "constant"), node("again", "while"), node("stop", "stop")}},
+                     {"edges",
+                      {wire("start", "next", "repeat", "in"), wire("repeat", "loop", "say", "in"),
+                       wire("repeat", "count", "say", "value"), wire("say", "next", "wait", "in"),
+                       wire("wait", "next", "repeat", "in"), wire("repeat", "done", "again", "in"),
+                       wire("one", "y", "again", "cond"), wire("again", "loop", "stop", "in")}}};
     const auto text = logs(run(graph));
     std::vector<std::string> laps;
     std::ranges::copy_if(text, std::back_inserter(laps), [](const std::string& t) { return t.starts_with("lap"); });
@@ -673,10 +708,12 @@ import = ["step", "base", "signal"]
     CHECK(text.back() == "stopped by stop at t = 0.15 s");
   }
   SECTION("a When set to restart starts its running path over") {
-    const json graph{{"nodes", {node("key", "key"), node("when", "when", {{"running", "restart"}}),
-                                node("wait", "wait", {{"seconds", 0.5}}), node("stop", "stop")}},
-                     {"edges", {wire("key", "pressed", "when", "cond"), wire("when", "next", "wait", "in"),
-                                wire("wait", "next", "stop", "in")}}};
+    const json graph{{"nodes",
+                      {node("key", "key"), node("when", "when", {{"running", "restart"}}),
+                       node("wait", "wait", {{"seconds", 0.5}}), node("stop", "stop")}},
+                     {"edges",
+                      {wire("key", "pressed", "when", "cond"), wire("when", "next", "wait", "in"),
+                       wire("wait", "next", "stop", "in")}}};
     int calls = 0;
     // Pressed at the first step, released, pressed again at 0.2 s: the wait starts over.
     core::KeysNow keys = [&] {
@@ -742,13 +779,19 @@ const tk::Registry& registry() {
   static const tk::Registry r = [] {
     tk::Registry out = tk::builtins();
     out.add(tk::define_block<Lengths>("words", {.type = "lengths", .label = "Lengths", .outputs = {{"y", "numbers"}}}));
-    out.add(tk::define_block<Total>("words", {.type = "total", .label = "Total", .inputs = {{"u", "numbers"}}, .outputs = {{"y"}}}));
+    out.add(tk::define_block<Total>(
+        "words", {.type = "total", .label = "Total", .inputs = {{"u", "numbers"}}, .outputs = {{"y"}}}));
     out.add(tk::define_block<Count>("words", {.type = "count", .label = "Count", .outputs = {{"y"}}}));
     out.add(tk::define_block<Boom>("words", {.type = "boom", .label = "Boom", .outputs = {{"y"}}}));
-    out.add(tk::define_block<Slide>("words", {.type = "slide", .label = "Slide", .inputs = {{"in", "step"}, {"curve"}},
+    out.add(tk::define_block<Slide>("words", {.type = "slide",
+                                              .label = "Slide",
+                                              .inputs = {{"in", "step"}, {"curve"}},
                                               .outputs = {{"next", "step"}, {"progress"}}}));
-    out.add(tk::define_block<Shown>("words", {.type = "graph", .label = "Graph", .kind = tk::Kind::Monitor,
-                                              .inputs = {{"in", "numbers"}}, .instrument = "graph"}));
+    out.add(tk::define_block<Shown>("words", {.type = "graph",
+                                              .label = "Graph",
+                                              .kind = tk::Kind::Monitor,
+                                              .inputs = {{"in", "numbers"}},
+                                              .instrument = "graph"}));
     return out;
   }();
   return r;
@@ -762,7 +805,8 @@ domain = "words"
 [graph]
 nodes = [{ id = "l", type = "lengths" }, { id = "t", type = "total" }, { id = "g", type = "graph" }]
 edges = [{ from = ["l", "y"], to = ["t", "u"] }, { from = ["l", "y"], to = ["g", "in"] }]
-)", words::registry());
+)",
+                                                         words::registry());
 
   const core::Station station{
       .engine = "test",
@@ -784,7 +828,8 @@ edges = [{ from = ["l", "y"], to = ["t", "u"] }, { from = ["l", "y"], to = ["g",
     if (m["type"] == "node.state") states.push_back(m["node"].get<std::string>() + ":" + m["state"].get<std::string>());
     if (m["type"] == "node.progress" && m["node"] == "l") progress.push_back(m["fraction"]);
   }
-  CHECK(states == std::vector<std::string>{"l:queued", "t:queued", "g:queued", "l:running", "l:done", "t:running", "t:done", "g:running", "g:done"});
+  CHECK(states == std::vector<std::string>{"l:queued", "t:queued", "g:queued", "l:running", "l:done", "t:running",
+                                           "t:done", "g:running", "g:done"});
   REQUIRE(progress.size() >= 2);
   CHECK_THAT(progress.front(), WithinAbs(1.0 / 3, 1e-9));
   CHECK(progress.back() == 1.0);
@@ -798,8 +843,11 @@ edges = [{ from = ["l", "y"], to = ["t", "u"] }, { from = ["l", "y"], to = ["g",
 
 TEST_CASE("a run names the block at fault: an unknown type, or one that throws") {
   static const tk::Catalog catalog = tk::load_descriptor("domain = \"words\"\n", words::registry());
-  const core::Station station{.engine = "test", .catalog = &catalog, .state = [] { return std::make_unique<words::Words>(); },
-                              .view = nullptr, .run = {.mode = core::RunSettings::Mode::Once, .real_time = false}};
+  const core::Station station{.engine = "test",
+                              .catalog = &catalog,
+                              .state = [] { return std::make_unique<words::Words>(); },
+                              .view = nullptr,
+                              .run = {.mode = core::RunSettings::Mode::Once, .real_time = false}};
   auto failed_node = [](const Collected& out) {
     for (const auto& m : out.messages)
       if (m["type"] == "node.state" && m["state"] == "failed") return m["node"].get<std::string>();
@@ -812,36 +860,40 @@ TEST_CASE("a run names the block at fault: an unknown type, or one that throws")
   CHECK(failed_node(lost) == "w-1");
   CHECK_THAT(logs(lost).back(), ContainsSubstring("unknown type \"wordcount\""));
 
-  static const tk::Catalog signals = tk::load_descriptor("domain = \"f\"\nimport = [\"signal\", \"base\", \"board\"]\n");
-  const core::Station fb{.engine = "test", .catalog = &signals, .run = {.mode = core::RunSettings::Mode::Once, .real_time = false}};
+  static const tk::Catalog signals =
+      tk::load_descriptor("domain = \"f\"\nimport = [\"signal\", \"base\", \"board\"]\n");
+  const core::Station fb{
+      .engine = "test", .catalog = &signals, .run = {.mode = core::RunSettings::Mode::Once, .real_time = false}};
   Collected bad_f;
-  const json typo = {{"nodes", {{{"id", "f-1"}, {"type", "function"}, {"params", {{"f", "sinn(t)"}}}}}}, {"edges", json::array()}};
+  const json typo = {{"nodes", {{{"id", "f-1"}, {"type", "function"}, {"params", {{"f", "sinn(t)"}}}}}},
+                     {"edges", json::array()}};
   CHECK(core::run("r", typo, nullptr, fb, bad_f.emit(), nullptr, {}) == "failed");
   CHECK(failed_node(bad_f) == "f-1");
   CHECK_THAT(logs(bad_f).back(), ContainsSubstring("unknown function \"sinn\""));
 
   Collected bad_reserved;
-  const json reserved = {{"nodes", {{{"id", "f-1"}, {"type", "function"}, {"params", {{"f", "sin + 1"}}}}}}, {"edges", json::array()}};
+  const json reserved = {{"nodes", {{{"id", "f-1"}, {"type", "function"}, {"params", {{"f", "sin + 1"}}}}}},
+                         {"edges", json::array()}};
   CHECK(core::run("r", reserved, nullptr, fb, bad_reserved.emit(), nullptr, {}) == "failed");
   CHECK(failed_node(bad_reserved) == "f-1");
   CHECK_THAT(logs(bad_reserved).back(), ContainsSubstring("unknown name \"sin\""));
 
   Collected wired_fn;
-  const json wired_graph = {
-      {"nodes",
-       {{{"id", "c1"}, {"type", "constant"}, {"params", {{"value", 3.0}}}},
-        {{"id", "c2"}, {"type", "constant"}, {"params", {{"value", 4.0}}}},
-        {{"id", "fn"}, {"type", "function"}, {"params", {{"f", "2 * x + y"}}}},
-        {{"id", "show"}, {"type", "display"}}}},
-      {"edges",
-       {{{"from", {"c1", "y"}}, {"to", {"fn", "x"}}},
-        {{"from", {"c2", "y"}}, {"to", {"fn", "y"}}},
-        {{"from", {"fn", "y"}}, {"to", {"show", "in"}}}}}};
+  const json wired_graph = {{"nodes",
+                             {{{"id", "c1"}, {"type", "constant"}, {"params", {{"value", 3.0}}}},
+                              {{"id", "c2"}, {"type", "constant"}, {"params", {{"value", 4.0}}}},
+                              {{"id", "fn"}, {"type", "function"}, {"params", {{"f", "2 * x + y"}}}},
+                              {{"id", "show"}, {"type", "display"}}}},
+                            {"edges",
+                             {{{"from", {"c1", "y"}}, {"to", {"fn", "x"}}},
+                              {{"from", {"c2", "y"}}, {"to", {"fn", "y"}}},
+                              {{"from", {"fn", "y"}}, {"to", {"show", "in"}}}}}};
   CHECK(core::run("r", wired_graph, nullptr, fb, wired_fn.emit(), nullptr, {}) == "done");
   CHECK(wired_fn.last_signal("show") == 10.0);
 
   Collected boom;
-  const json graph = {{"nodes", {{{"id", "l"}, {"type", "lengths"}}, {{"id", "b-1"}, {"type", "boom"}}}}, {"edges", json::array()}};
+  const json graph = {{"nodes", {{{"id", "l"}, {"type", "lengths"}}, {{"id", "b-1"}, {"type", "boom"}}}},
+                      {"edges", json::array()}};
   CHECK(core::run("r", graph, nullptr, station, boom.emit(), nullptr, {}) == "failed");
   CHECK(failed_node(boom) == "b-1");
   CHECK(logs(boom).back() == "b-1: boom");
@@ -852,7 +904,8 @@ TEST_CASE("story groups run as steps, in sequence, handing on their results") {
 domain = "stories"
 import = ["step", "base", "signal", "math", "board"]
 )");
-  const core::Station station{.engine = "test", .catalog = &catalog, .run = {.dt = 0.01, .duration = 5, .emit_every = 1, .real_time = false}};
+  const core::Station station{
+      .engine = "test", .catalog = &catalog, .run = {.dt = 0.01, .duration = 5, .emit_every = 1, .real_time = false}};
   // Start → [simulate: ramp → gain, for 1 s] → [report: gain's result + 10, once].
   const json graph = {
       {"nodes",
@@ -899,16 +952,20 @@ import = ["step", "base", "signal", "math", "board"]
 }
 
 TEST_CASE("a step's signal output feeds signal blocks, and back into it, a clock step later") {
-  static const tk::Catalog catalog = tk::load_descriptor("domain = \"words\"\nimport = [\"step\", \"math\", \"board\"]\n",
-                                                         words::registry());
-  const core::Station station{.engine = "test", .catalog = &catalog, .run = {.dt = 0.1, .duration = 5, .emit_every = 1, .real_time = false}};
-  const json graph = {
-      {"nodes", {{{"id", "start"}, {"type", "start"}}, {{"id", "s"}, {"type", "slide"}},
-                 {{"id", "half"}, {"type", "gain"}, {"params", {{"k", 0.5}}}}, {{"id", "g"}, {"type", "display"}}}},
-      {"edges", {{{"from", {"start", "next"}}, {"to", {"s", "in"}}},
-                 {{"from", {"s", "progress"}}, {"to", {"half", "u"}}},
-                 {{"from", {"half", "y"}}, {"to", {"s", "curve"}}},  // back into the step: not a cycle
-                 {{"from", {"half", "y"}}, {"to", {"g", "in"}}}}}};
+  static const tk::Catalog catalog =
+      tk::load_descriptor("domain = \"words\"\nimport = [\"step\", \"math\", \"board\"]\n", words::registry());
+  const core::Station station{
+      .engine = "test", .catalog = &catalog, .run = {.dt = 0.1, .duration = 5, .emit_every = 1, .real_time = false}};
+  const json graph = {{"nodes",
+                       {{{"id", "start"}, {"type", "start"}},
+                        {{"id", "s"}, {"type", "slide"}},
+                        {{"id", "half"}, {"type", "gain"}, {"params", {{"k", 0.5}}}},
+                        {{"id", "g"}, {"type", "display"}}}},
+                      {"edges",
+                       {{{"from", {"start", "next"}}, {"to", {"s", "in"}}},
+                        {{"from", {"s", "progress"}}, {"to", {"half", "u"}}},
+                        {{"from", {"half", "y"}}, {"to", {"s", "curve"}}},  // back into the step: not a cycle
+                        {{"from", {"half", "y"}}, {"to", {"g", "in"}}}}}};
   Collected out;
   CHECK(core::run("r", graph, nullptr, station, out.emit(), nullptr, {}) == "done");
   // The last pass saw the progress after the clock step before the last: 0.9, halved.
@@ -916,46 +973,57 @@ TEST_CASE("a step's signal output feeds signal blocks, and back into it, a clock
 }
 
 TEST_CASE("Step → Signal: a path sets a signal that signal blocks read, and it holds") {
-  static const tk::Catalog catalog = tk::load_descriptor("domain = \"words\"\nimport = [\"step\", \"board\"]\n",
-                                                         words::registry());
-  const core::Station station{.engine = "test", .catalog = &catalog, .run = {.dt = 0.1, .duration = 1, .emit_every = 1, .real_time = false}};
+  static const tk::Catalog catalog =
+      tk::load_descriptor("domain = \"words\"\nimport = [\"step\", \"board\"]\n", words::registry());
+  const core::Station station{
+      .engine = "test", .catalog = &catalog, .run = {.dt = 0.1, .duration = 1, .emit_every = 1, .real_time = false}};
   // Start → [on: 2] → Wait 0.3 s → [off: 0]; one display reads each.
-  const json graph = {
-      {"nodes", {{{"id", "start"}, {"type", "start"}}, {{"id", "on"}, {"type", "step_signal"}, {"params", {{"value", 2}}}},
-                 {{"id", "wait"}, {"type", "wait"}, {"params", {{"seconds", 0.3}}}},
-                 {{"id", "off"}, {"type", "step_signal"}, {"params", {{"value", 0}}}},
-                 {{"id", "shown_on"}, {"type", "display"}}, {{"id", "shown_off"}, {"type", "display"}}}},
-      {"edges", {{{"from", {"start", "next"}}, {"to", {"on", "in"}}},
-                 {{"from", {"on", "next"}}, {"to", {"wait", "in"}}},
-                 {{"from", {"wait", "next"}}, {"to", {"off", "in"}}},
-                 {{"from", {"on", "y"}}, {"to", {"shown_on", "in"}}},
-                 {{"from", {"off", "y"}}, {"to", {"shown_off", "in"}}}}}};
+  const json graph = {{"nodes",
+                       {{{"id", "start"}, {"type", "start"}},
+                        {{"id", "on"}, {"type", "step_signal"}, {"params", {{"value", 2}}}},
+                        {{"id", "wait"}, {"type", "wait"}, {"params", {{"seconds", 0.3}}}},
+                        {{"id", "off"}, {"type", "step_signal"}, {"params", {{"value", 0}}}},
+                        {{"id", "shown_on"}, {"type", "display"}},
+                        {{"id", "shown_off"}, {"type", "display"}}}},
+                      {"edges",
+                       {{{"from", {"start", "next"}}, {"to", {"on", "in"}}},
+                        {{"from", {"on", "next"}}, {"to", {"wait", "in"}}},
+                        {{"from", {"wait", "next"}}, {"to", {"off", "in"}}},
+                        {{"from", {"on", "y"}}, {"to", {"shown_on", "in"}}},
+                        {{"from", {"off", "y"}}, {"to", {"shown_off", "in"}}}}}};
   Collected out;
   CHECK(core::run("r", graph, nullptr, station, out.emit(), nullptr, {}) == "done");
-  CHECK(out.last_signal("shown_on") == 2.0);   // set once, held after the path moved on
+  CHECK(out.last_signal("shown_on") == 2.0);  // set once, held after the path moved on
   CHECK(out.last_signal("shown_off") == 0.0);
 }
 
 TEST_CASE("a story with reset starts its blocks afresh each time a path arrives") {
-  static const tk::Catalog catalog = tk::load_descriptor("domain = \"words\"\nimport = [\"step\", \"board\"]\n",
-                                                         words::registry());
-  const core::Station station{.engine = "test", .catalog = &catalog, .run = {.dt = 0.1, .duration = 5, .emit_every = 1, .real_time = false}};
+  static const tk::Catalog catalog =
+      tk::load_descriptor("domain = \"words\"\nimport = [\"step\", \"board\"]\n", words::registry());
+  const core::Station station{
+      .engine = "test", .catalog = &catalog, .run = {.dt = 0.1, .duration = 5, .emit_every = 1, .real_time = false}};
   // Start → Repeat ×2 → [count, 0.3 s] → back to Repeat: the story runs twice, 3 passes each.
   auto graph = [](bool reset) {
-    return json{
-        {"nodes", {{{"id", "start"}, {"type", "start"}}, {{"id", "rep"}, {"type", "repeat"}, {"params", {{"times", 2}}}},
-                   {{"id", "c"}, {"type", "count"}}, {{"id", "shown"}, {"type", "display"}}}},
-        {"edges", {{{"from", {"start", "next"}}, {"to", {"rep", "in"}}},
-                   {{"from", {"rep", "loop"}}, {"to", {"story", "in"}}},
-                   {{"from", {"story", "next"}}, {"to", {"rep", "in"}}},
-                   {{"from", {"c", "y"}}, {"to", {"shown", "in"}}}}},
-        {"groups", {{{"id", "story"}, {"kind", "story"}, {"nodes", {"c", "shown"}},
-                     {"params", {{"seconds", 0.3}, {"reset", reset}}}}}}};
+    return json{{"nodes",
+                 {{{"id", "start"}, {"type", "start"}},
+                  {{"id", "rep"}, {"type", "repeat"}, {"params", {{"times", 2}}}},
+                  {{"id", "c"}, {"type", "count"}},
+                  {{"id", "shown"}, {"type", "display"}}}},
+                {"edges",
+                 {{{"from", {"start", "next"}}, {"to", {"rep", "in"}}},
+                  {{"from", {"rep", "loop"}}, {"to", {"story", "in"}}},
+                  {{"from", {"story", "next"}}, {"to", {"rep", "in"}}},
+                  {{"from", {"c", "y"}}, {"to", {"shown", "in"}}}}},
+                {"groups",
+                 {{{"id", "story"},
+                   {"kind", "story"},
+                   {"nodes", {"c", "shown"}},
+                   {"params", {{"seconds", 0.3}, {"reset", reset}}}}}}};
   };
   Collected kept, fresh;
   CHECK(core::run("r", graph(false), nullptr, station, kept.emit(), nullptr, {}) == "done");
   CHECK(core::run("r", graph(true), nullptr, station, fresh.emit(), nullptr, {}) == "done");
-  CHECK(kept.last_signal("shown") == 6.0);   // the same block, counting on
+  CHECK(kept.last_signal("shown") == 6.0);  // the same block, counting on
   CHECK(fresh.last_signal("shown") == 3.0);  // a fresh block the second time
 }
 
@@ -964,32 +1032,35 @@ TEST_CASE("a story ends when its until input says so, and drops what it releases
 domain = "until"
 import = ["step", "base", "signal", "math", "board"]
 )");
-  const core::Station station{.engine = "test", .catalog = &catalog, .run = {.dt = 0.1, .duration = 5, .emit_every = 1, .real_time = false}};
+  const core::Station station{
+      .engine = "test", .catalog = &catalog, .run = {.dt = 0.1, .duration = 5, .emit_every = 1, .real_time = false}};
   // Start → [drive: ramp → push, estimate; until ramp > 0.45] → [after: 2 s].
   // push (released) drives something; estimate (held) is a result.
   auto graph = [](json until_from, double seconds) {
-    json g = {
-        {"nodes",
-         {{{"id", "start"}, {"type", "start"}},
-          {{"id", "ramp"}, {"type", "ramp"}, {"params", {{"start", 0}, {"slope", 1}}}},
-          {{"id", "push"}, {"type", "gain"}, {"params", {{"k", 1}}}},
-          {{"id", "estimate"}, {"type", "gain"}, {"params", {{"k", 2}}}},
-          {{"id", "over"}, {"type", "threshold"}, {"params", {{"level", 0.45}}}},
-          {{"id", "wait"}, {"type", "constant"}},
-          {{"id", "force"}, {"type", "display"}},
-          {{"id", "result"}, {"type", "display"}}}},
-        {"edges",
-         {{{"from", {"start", "next"}}, {"to", {"drive", "in"}}},
-          {{"from", {"drive", "next"}}, {"to", {"after", "in"}}},
-          {{"from", {"ramp", "y"}}, {"to", {"push", "u"}}},
-          {{"from", {"ramp", "y"}}, {"to", {"estimate", "u"}}},
-          {{"from", {"ramp", "y"}}, {"to", {"over", "u"}}},
-          {{"from", {"push", "y"}}, {"to", {"force", "in"}}},
-          {{"from", {"estimate", "y"}}, {"to", {"result", "in"}}}}},
-        {"groups",
-         {{{"id", "drive"}, {"kind", "story"}, {"nodes", {"ramp", "push", "estimate", "over"}},
-           {"params", {{"seconds", seconds}}}, {"release", json::array({json::array({"push", "y"})})}},
-          {{"id", "after"}, {"kind", "story"}, {"nodes", {"wait"}}, {"params", {{"seconds", 2}}}}}}};
+    json g = {{"nodes",
+               {{{"id", "start"}, {"type", "start"}},
+                {{"id", "ramp"}, {"type", "ramp"}, {"params", {{"start", 0}, {"slope", 1}}}},
+                {{"id", "push"}, {"type", "gain"}, {"params", {{"k", 1}}}},
+                {{"id", "estimate"}, {"type", "gain"}, {"params", {{"k", 2}}}},
+                {{"id", "over"}, {"type", "threshold"}, {"params", {{"level", 0.45}}}},
+                {{"id", "wait"}, {"type", "constant"}},
+                {{"id", "force"}, {"type", "display"}},
+                {{"id", "result"}, {"type", "display"}}}},
+              {"edges",
+               {{{"from", {"start", "next"}}, {"to", {"drive", "in"}}},
+                {{"from", {"drive", "next"}}, {"to", {"after", "in"}}},
+                {{"from", {"ramp", "y"}}, {"to", {"push", "u"}}},
+                {{"from", {"ramp", "y"}}, {"to", {"estimate", "u"}}},
+                {{"from", {"ramp", "y"}}, {"to", {"over", "u"}}},
+                {{"from", {"push", "y"}}, {"to", {"force", "in"}}},
+                {{"from", {"estimate", "y"}}, {"to", {"result", "in"}}}}},
+              {"groups",
+               {{{"id", "drive"},
+                 {"kind", "story"},
+                 {"nodes", {"ramp", "push", "estimate", "over"}},
+                 {"params", {{"seconds", seconds}}},
+                 {"release", json::array({json::array({"push", "y"})})}},
+                {{"id", "after"}, {"kind", "story"}, {"nodes", {"wait"}}, {"params", {{"seconds", 2}}}}}}};
     if (!until_from.is_null()) g["edges"].push_back({{"from", until_from}, {"to", {"drive", "until"}}});
     return g;
   };
@@ -1009,7 +1080,7 @@ import = ["step", "base", "signal", "math", "board"]
   // ramp passes 0.45 at t = 0.45: an event (#126), so drive leaves there, between clock steps, after a pass
   // there, and `after` starts then (its first frame on the clock, at 0.5).
   CHECK_THAT(left_at(out), WithinAbs(0.5, 1e-9));
-  CHECK(out.last_signal("force") == 0.0);                  // released: unwired once drive is over
+  CHECK(out.last_signal("force") == 0.0);  // released: unwired once drive is over
   CHECK_THAT(out.last_signal("result"), WithinAbs(0.9, 1e-9));  // held: drive's estimate at the crossing, 2 · 0.45
 
   // `seconds` is then a time limit: a condition that never comes still ends the story.
@@ -1033,27 +1104,30 @@ TEST_CASE("a released output reads 0 each time its story is over, the story run 
 domain = "until"
 import = ["step", "base", "signal", "math", "board"]
 )");
-  const core::Station station{.engine = "test", .catalog = &catalog, .run = {.dt = 0.1, .duration = 3, .emit_every = 1, .real_time = false}};
+  const core::Station station{
+      .engine = "test", .catalog = &catalog, .run = {.dt = 0.1, .duration = 3, .emit_every = 1, .real_time = false}};
   // Start → Repeat ×3 → [drive: ramp → push, 0.3 s, releases push.y] → [after: 0.3 s] → back to Repeat.
-  const json g = {
-      {"nodes",
-       {{{"id", "start"}, {"type", "start"}},
-        {{"id", "rep"}, {"type", "repeat"}, {"params", {{"times", 3}}}},
-        {{"id", "ramp"}, {"type", "ramp"}, {"params", {{"start", 0}, {"slope", 1}}}},
-        {{"id", "push"}, {"type", "gain"}, {"params", {{"k", 1}}}},
-        {{"id", "wait"}, {"type", "constant"}},
-        {{"id", "force"}, {"type", "display"}}}},
-      {"edges",
-       {{{"from", {"start", "next"}}, {"to", {"rep", "in"}}},
-        {{"from", {"rep", "loop"}}, {"to", {"drive", "in"}}},
-        {{"from", {"drive", "next"}}, {"to", {"after", "in"}}},
-        {{"from", {"after", "next"}}, {"to", {"rep", "in"}}},
-        {{"from", {"ramp", "y"}}, {"to", {"push", "u"}}},
-        {{"from", {"push", "y"}}, {"to", {"force", "in"}}}}},
-      {"groups",
-       {{{"id", "drive"}, {"kind", "story"}, {"nodes", {"ramp", "push"}},
-         {"params", {{"seconds", 0.3}}}, {"release", json::array({json::array({"push", "y"})})}},
-        {{"id", "after"}, {"kind", "story"}, {"nodes", {"wait"}}, {"params", {{"seconds", 0.3}}}}}}};
+  const json g = {{"nodes",
+                   {{{"id", "start"}, {"type", "start"}},
+                    {{"id", "rep"}, {"type", "repeat"}, {"params", {{"times", 3}}}},
+                    {{"id", "ramp"}, {"type", "ramp"}, {"params", {{"start", 0}, {"slope", 1}}}},
+                    {{"id", "push"}, {"type", "gain"}, {"params", {{"k", 1}}}},
+                    {{"id", "wait"}, {"type", "constant"}},
+                    {{"id", "force"}, {"type", "display"}}}},
+                  {"edges",
+                   {{{"from", {"start", "next"}}, {"to", {"rep", "in"}}},
+                    {{"from", {"rep", "loop"}}, {"to", {"drive", "in"}}},
+                    {{"from", {"drive", "next"}}, {"to", {"after", "in"}}},
+                    {{"from", {"after", "next"}}, {"to", {"rep", "in"}}},
+                    {{"from", {"ramp", "y"}}, {"to", {"push", "u"}}},
+                    {{"from", {"push", "y"}}, {"to", {"force", "in"}}}}},
+                  {"groups",
+                   {{{"id", "drive"},
+                     {"kind", "story"},
+                     {"nodes", {"ramp", "push"}},
+                     {"params", {{"seconds", 0.3}}},
+                     {"release", json::array({json::array({"push", "y"})})}},
+                    {{"id", "after"}, {"kind", "story"}, {"nodes", {"wait"}}, {"params", {{"seconds", 0.3}}}}}}};
   Collected out;
   REQUIRE(core::run("r", g, nullptr, station, out.emit(), nullptr, {}) == "done");
   // `after`'s first frame shows drive's last pass (drive leaves after a pass there); its later ones read 0.
@@ -1084,22 +1158,24 @@ TEST_CASE("a magic block takes the ports of its form in a run") {
 domain = "magic"
 import = ["step", "base", "board"]
 )");
-  const core::Station station{.engine = "test", .catalog = &catalog, .run = {.dt = 0.1, .duration = 2, .emit_every = 1, .real_time = false}};
+  const core::Station station{
+      .engine = "test", .catalog = &catalog, .run = {.dt = 0.1, .duration = 2, .emit_every = 1, .real_time = false}};
   // Step form: Start → Compare(1 > 0) → yes → Stop. Signal form: If chooses 7 or 9.
-  const json graph = {
-      {"nodes", {{{"id", "start"}, {"type", "start"}},
-                 {{"id", "check"}, {"type", "compare"}, {"params", {{"form", "step"}, {"op", ">"}}}},
-                 {{"id", "one"}, {"type", "constant"}, {"params", {{"value", 1}}}},
-                 {{"id", "stop"}, {"type", "stop"}},
-                 {{"id", "seven"}, {"type", "constant"}, {"params", {{"value", 7}}}},
-                 {{"id", "pick"}, {"type", "if"}},
-                 {{"id", "shown"}, {"type", "display"}}}},
-      {"edges", {{{"from", {"start", "next"}}, {"to", {"check", "in"}}},
-                 {{"from", {"one", "y"}}, {"to", {"check", "a"}}},
-                 {{"from", {"check", "yes"}}, {"to", {"stop", "in"}}},
-                 {{"from", {"one", "y"}}, {"to", {"pick", "cond"}}},
-                 {{"from", {"seven", "y"}}, {"to", {"pick", "a"}}},
-                 {{"from", {"pick", "y"}}, {"to", {"shown", "in"}}}}}};
+  const json graph = {{"nodes",
+                       {{{"id", "start"}, {"type", "start"}},
+                        {{"id", "check"}, {"type", "compare"}, {"params", {{"form", "step"}, {"op", ">"}}}},
+                        {{"id", "one"}, {"type", "constant"}, {"params", {{"value", 1}}}},
+                        {{"id", "stop"}, {"type", "stop"}},
+                        {{"id", "seven"}, {"type", "constant"}, {"params", {{"value", 7}}}},
+                        {{"id", "pick"}, {"type", "if"}},
+                        {{"id", "shown"}, {"type", "display"}}}},
+                      {"edges",
+                       {{{"from", {"start", "next"}}, {"to", {"check", "in"}}},
+                        {{"from", {"one", "y"}}, {"to", {"check", "a"}}},
+                        {{"from", {"check", "yes"}}, {"to", {"stop", "in"}}},
+                        {{"from", {"one", "y"}}, {"to", {"pick", "cond"}}},
+                        {{"from", {"seven", "y"}}, {"to", {"pick", "a"}}},
+                        {{"from", {"pick", "y"}}, {"to", {"shown", "in"}}}}}};
   Collected out;
   CHECK(core::run("r", graph, nullptr, station, out.emit(), nullptr, {}) == "done");
   CHECK_THAT(logs(out).back(), ContainsSubstring("stopped by stop"));
@@ -1138,9 +1214,11 @@ TEST_CASE("a station can bring its own executor, driving the same run") {
   Collected out;
   CHECK(core::run("r", starter_graph(), starter_station(), station, out.emit(), nullptr, {}) == "done");
   CHECK(asked == 1);
-  const auto samples = std::ranges::count_if(out.messages, [](const json& m) { return m["type"] == "signal" && m["node"] == "graph-v"; });
+  const auto samples = std::ranges::count_if(
+      out.messages, [](const json& m) { return m["type"] == "signal" && m["node"] == "graph-v"; });
   CHECK(samples == 10);
-  CHECK(std::ranges::any_of(out.messages, [](const json& m) { return m["type"] == "log" && m["text"] == "ten passes"; }));
+  CHECK(
+      std::ranges::any_of(out.messages, [](const json& m) { return m["type"] == "log" && m["text"] == "ten passes"; }));
 }
 
 TEST_CASE("graph.run's settings override the station's run settings") {
@@ -1163,31 +1241,38 @@ TEST_CASE("graph.run's settings override the station's run settings") {
   CHECK(std::ranges::find(hello["solvers"], "discrete") != hello["solvers"].end());
 
   // The solver and its options (#196): given ones over the station's, checked.
-  const auto o = core::with_overrides(base, json{{"solver", "rk45"}, {"solver_options", {{"rtol", 1e-8}, {"max_step", 0.001}}}});
+  const auto o =
+      core::with_overrides(base, json{{"solver", "rk45"}, {"solver_options", {{"rtol", 1e-8}, {"max_step", 0.001}}}});
   CHECK(o.solver == "rk45");
   CHECK(o.solver_options.rtol == 1e-8);
   CHECK(o.solver_options.max_step == 0.001);
   CHECK(o.solver_options.atol == paperboat::toolkit::solve::Options{}.atol);
   CHECK(core::settings_json(o)["solver_options"]["max_step"] == 0.001);
-  CHECK_THROWS_WITH(core::with_overrides(base, json{{"solver_options", {{"tol", 1}}}}), ContainsSubstring("no solver option tol"));
-  CHECK_THROWS_WITH(core::with_overrides(base, json{{"solver_options", {{"sub_steps", 1.5}}}}), ContainsSubstring("whole number"));
-  CHECK_THROWS_WITH(core::with_overrides(base, json{{"solver_options", {{"sub_steps", 0}}}}), ContainsSubstring("sub_steps"));
+  CHECK_THROWS_WITH(core::with_overrides(base, json{{"solver_options", {{"tol", 1}}}}),
+                    ContainsSubstring("no solver option tol"));
+  CHECK_THROWS_WITH(core::with_overrides(base, json{{"solver_options", {{"sub_steps", 1.5}}}}),
+                    ContainsSubstring("whole number"));
+  CHECK_THROWS_WITH(core::with_overrides(base, json{{"solver_options", {{"sub_steps", 0}}}}),
+                    ContainsSubstring("sub_steps"));
 
   // A run takes them: a shorter clock run ends sooner, a bad one fails before it starts.
   const core::Station station{.engine = "test", .catalog = &rig::catalog(), .run = base};
   Collected out;
-  CHECK(core::run("r", starter_graph(), starter_station(), station, out.emit(), nullptr, {}, json{{"duration", 0.5}}) == "done");
+  CHECK(core::run("r", starter_graph(), starter_station(), station, out.emit(), nullptr, {}, json{{"duration", 0.5}}) ==
+        "done");
   double last_t = 0;
   for (const auto& m : out.messages)
     if (m["type"] == "signal") last_t = m["t"];
   CHECK_THAT(last_t, WithinAbs(0.5, 1e-9));
   Collected bad;
-  CHECK(core::run("r", starter_graph(), starter_station(), station, bad.emit(), nullptr, {}, json{{"dt", -1}}) == "failed");
+  CHECK(core::run("r", starter_graph(), starter_station(), station, bad.emit(), nullptr, {}, json{{"dt", -1}}) ==
+        "failed");
   CHECK(bad.messages.back()["status"] == "failed");
   // A run's "auto" solvers are its own (set on the thread that runs it, while it runs): the
   // thread's are as they were after it, so the next run, or a test, isn't on its solver.
   Collected euler;
-  CHECK(core::run("r", starter_graph(), starter_station(), station, euler.emit(), nullptr, {}, json{{"solver", "euler"}, {"duration", 0.1}}) == "done");
+  CHECK(core::run("r", starter_graph(), starter_station(), station, euler.emit(), nullptr, {},
+                  json{{"solver", "euler"}, {"duration", 0.1}}) == "done");
   CHECK(paperboat::toolkit::solve::make()->name() == "rk4");
 
   // An infinite run (duration = 0) runs until cancelled
@@ -1198,30 +1283,34 @@ TEST_CASE("graph.run's settings override the station's run settings") {
       if (++steps_seen >= 5) stop.request_stop();
     }
   };
-  CHECK(core::run("inf", starter_graph(), starter_station(), station, emit_fn, nullptr, stop.get_token(), json{{"duration", 0}}) == "cancelled");
+  CHECK(core::run("inf", starter_graph(), starter_station(), station, emit_fn, nullptr, stop.get_token(),
+                  json{{"duration", 0}}) == "cancelled");
   CHECK(steps_seen >= 5);
 }
 
-TEST_CASE("a feedback loop through a block without feedthrough runs; an unsolvable algebraic loop fails, naming a block") {
+TEST_CASE(
+    "a feedback loop through a block without feedthrough runs; an unsolvable algebraic loop fails, naming a block") {
   // x' = -k x as a loop: integrator → gain (k = -2) → back into the integrator. No station
   // object closes it: the integrator gives its state before it reads its input.
-  const json loop = {
-      {"nodes",
-       {{{"id", "int"}, {"type", "test_integrator"}, {"params", {{"initial", 1.0}}}},
-        {{"id", "k"}, {"type", "gain"}, {"params", {{"k", -2.0}}}},
-        {{"id", "plot"}, {"type", "graph"}}}},
-      {"edges",
-       {{{"from", {"int", "y"}}, {"to", {"k", "u"}}},
-        {{"from", {"k", "y"}}, {"to", {"int", "u"}}},
-        {{"from", {"int", "y"}}, {"to", {"plot", "in"}}}}}};
-  const core::Station station{.engine = "test", .catalog = &rig::catalog(), .run = {.dt = 0.01, .duration = 1, .emit_every = 1, .real_time = false}};
+  const json loop = {{"nodes",
+                      {{{"id", "int"}, {"type", "test_integrator"}, {"params", {{"initial", 1.0}}}},
+                       {{"id", "k"}, {"type", "gain"}, {"params", {{"k", -2.0}}}},
+                       {{"id", "plot"}, {"type", "graph"}}}},
+                     {"edges",
+                      {{{"from", {"int", "y"}}, {"to", {"k", "u"}}},
+                       {{"from", {"k", "y"}}, {"to", {"int", "u"}}},
+                       {{"from", {"int", "y"}}, {"to", {"plot", "in"}}}}}};
+  const core::Station station{.engine = "test",
+                              .catalog = &rig::catalog(),
+                              .run = {.dt = 0.01, .duration = 1, .emit_every = 1, .real_time = false}};
   Collected out;
   REQUIRE(core::run("r", loop, nullptr, station, out.emit(), nullptr, {}) == "done");
   // Forward Euler of x' = -2x from 1: (1 - 0.02)^100 at t = 1; e^-2 ≈ 0.1353 in the limit.
   CHECK_THAT(out.last_signal("plot"), WithinAbs(std::pow(0.98, 100), 1e-12));
 
-  const json algebraic = {{"nodes", {{{"id", "a"}, {"type", "gain"}}, {{"id", "b"}, {"type", "gain"}}}},
-                          {"edges", {{{"from", {"a", "y"}}, {"to", {"b", "u"}}}, {{"from", {"b", "y"}}, {"to", {"a", "u"}}}}}};
+  const json algebraic = {
+      {"nodes", {{{"id", "a"}, {"type", "gain"}}, {{"id", "b"}, {"type", "gain"}}}},
+      {"edges", {{{"from", {"a", "y"}}, {"to", {"b", "u"}}}, {{"from", {"b", "y"}}, {"to", {"a", "u"}}}}}};
   Collected bad;
   CHECK(core::run("r", algebraic, nullptr, station, bad.emit(), nullptr, {}) == "failed");
   CHECK(std::ranges::any_of(bad.messages, [](const json& m) {
@@ -1235,26 +1324,28 @@ TEST_CASE("a feedback loop through a block without feedthrough runs; an unsolvab
 TEST_CASE("an algebraic loop of stateless blocks is solved each pass; a block with state in one fails") {
   static const tk::Catalog catalog =
       tk::load_descriptor("domain = \"test\"\nimport = [\"base\", \"math\", \"board\"]\n", tk::builtins());
-  const core::Station station{.engine = "test", .catalog = &catalog, .run = {.dt = 0.01, .duration = 0.05, .emit_every = 1, .real_time = false}};
+  const core::Station station{.engine = "test",
+                              .catalog = &catalog,
+                              .run = {.dt = 0.01, .duration = 0.05, .emit_every = 1, .real_time = false}};
   // y = 2 (r - y), r = 1: y = 2/3. The monitor sits outside the loop, after it.
-  const json loop = {
-      {"nodes",
-       {{{"id", "r"}, {"type", "constant"}, {"params", {{"value", 1.0}}}},
-        {{"id", "e"}, {"type", "sum"}, {"params", {{"signs", "+-"}}}},
-        {{"id", "k"}, {"type", "gain"}, {"params", {{"k", 2.0}}}},
-        {{"id", "plot"}, {"type", "graph"}}}},
-      {"edges",
-       {{{"from", {"r", "y"}}, {"to", {"e", "a"}}},
-        {{"from", {"k", "y"}}, {"to", {"e", "b"}}},
-        {{"from", {"e", "y"}}, {"to", {"k", "u"}}},
-        {{"from", {"k", "y"}}, {"to", {"plot", "in"}}}}}};
+  const json loop = {{"nodes",
+                      {{{"id", "r"}, {"type", "constant"}, {"params", {{"value", 1.0}}}},
+                       {{"id", "e"}, {"type", "sum"}, {"params", {{"signs", "+-"}}}},
+                       {{"id", "k"}, {"type", "gain"}, {"params", {{"k", 2.0}}}},
+                       {{"id", "plot"}, {"type", "graph"}}}},
+                     {"edges",
+                      {{{"from", {"r", "y"}}, {"to", {"e", "a"}}},
+                       {{"from", {"k", "y"}}, {"to", {"e", "b"}}},
+                       {{"from", {"e", "y"}}, {"to", {"k", "u"}}},
+                       {{"from", {"k", "y"}}, {"to", {"plot", "in"}}}}}};
   Collected out;
   REQUIRE(core::run("r", loop, nullptr, station, out.emit(), nullptr, {}) == "done");
   CHECK_THAT(out.last_signal("plot"), WithinAbs(2.0 / 3.0, 1e-9));
 
   // A PD controller keeps its last error: it can't be called again within a pass.
-  const json stateful = {{"nodes", {{{"id", "c"}, {"type", "pd"}}, {{"id", "k"}, {"type", "gain"}, {"params", {{"k", 0.5}}}}}},
-                         {"edges", {{{"from", {"c", "u"}}, {"to", {"k", "u"}}}, {{"from", {"k", "y"}}, {"to", {"c", "e"}}}}}};
+  const json stateful = {
+      {"nodes", {{{"id", "c"}, {"type", "pd"}}, {{"id", "k"}, {"type", "gain"}, {"params", {{"k", 0.5}}}}}},
+      {"edges", {{{"from", {"c", "u"}}, {"to", {"k", "u"}}}, {{"from", {"k", "y"}}, {"to", {"c", "e"}}}}}};
   Collected bad;
   const core::Station rig_station{.engine = "test", .catalog = &rig::catalog(), .run = station.run};
   CHECK(core::run("r", stateful, nullptr, rig_station, bad.emit(), nullptr, {}) == "failed");
@@ -1264,12 +1355,15 @@ TEST_CASE("an algebraic loop of stateless blocks is solved each pass; a block wi
 }
 
 TEST_CASE("a delay gives its input from n clock steps ago, any value") {
-  const json graph = {{"nodes",
-                       {{{"id", "clock"}, {"type", "clock"}},
-                        {{"id", "d"}, {"type", "delay"}, {"params", {{"steps", 3.0}, {"initial", -1.0}}}},
-                        {{"id", "plot"}, {"type", "graph"}}}},
-                      {"edges", {{{"from", {"clock", "t"}}, {"to", {"d", "u"}}}, {{"from", {"d", "y"}}, {"to", {"plot", "in"}}}}}};
-  const core::Station station{.engine = "test", .catalog = &rig::catalog(), .run = {.dt = 0.1, .duration = 1, .emit_every = 1, .real_time = false}};
+  const json graph = {
+      {"nodes",
+       {{{"id", "clock"}, {"type", "clock"}},
+        {{"id", "d"}, {"type", "delay"}, {"params", {{"steps", 3.0}, {"initial", -1.0}}}},
+        {{"id", "plot"}, {"type", "graph"}}}},
+      {"edges", {{{"from", {"clock", "t"}}, {"to", {"d", "u"}}}, {{"from", {"d", "y"}}, {"to", {"plot", "in"}}}}}};
+  const core::Station station{.engine = "test",
+                              .catalog = &rig::catalog(),
+                              .run = {.dt = 0.1, .duration = 1, .emit_every = 1, .real_time = false}};
   Collected out;
   REQUIRE(core::run("r", graph, nullptr, station, out.emit(), nullptr, {}) == "done");
   std::vector<double> v;
@@ -1278,7 +1372,7 @@ TEST_CASE("a delay gives its input from n clock steps ago, any value") {
   REQUIRE(v.size() == 11);
   CHECK(v[0] == -1.0);
   CHECK(v[2] == -1.0);
-  CHECK_THAT(v[3], WithinAbs(0.0, 1e-12));   // t = 0, three steps late
+  CHECK_THAT(v[3], WithinAbs(0.0, 1e-12));  // t = 0, three steps late
   CHECK_THAT(v[10], WithinAbs(0.7, 1e-12));  // t = 1.0 shows t = 0.7
 }
 
@@ -1305,9 +1399,8 @@ TEST_CASE("session reports toolkits in hello and triggers restart handler on sta
   }
   core::set_restart_handler(nullptr);
   CHECK(restarted);
-  CHECK(std::ranges::any_of(sent, [](const json& m) {
-    return m["type"] == "log" && m["text"] == "restarting station…";
-  }));
+  CHECK(std::ranges::any_of(sent,
+                            [](const json& m) { return m["type"] == "log" && m["text"] == "restarting station…"; }));
 }
 
 // --- Tunable variables (#75)
@@ -1342,7 +1435,8 @@ edges = [
   { from = ["one", "y"], to = ["pid", "e"] }, { from = ["pid", "u"], to = ["see-pid", "in"] },
   { from = ["one", "y"], to = ["lag", "u"] },
 ]
-)", rig::registry());
+)",
+                                                         rig::registry());
   return catalog;
 }
 
@@ -1373,8 +1467,11 @@ edges = [
   { from = ["bound", "y"], to = ["see-bound", "in"] },
   { from = ["julix", "y"], to = ["det-julix", "a"] }, { from = ["det-julix", "det"], to = ["see-julix", "in"] },
 ]
-)", rig::registry());
-  const core::Station station{.engine = "test", .catalog = &catalog, .run = {.dt = 0.01, .duration = 0.05, .emit_every = 1, .real_time = false}};
+)",
+                                                         rig::registry());
+  const core::Station station{.engine = "test",
+                              .catalog = &catalog,
+                              .run = {.dt = 0.01, .duration = 0.05, .emit_every = 1, .real_time = false}};
   // Julix's A, under the flow's own (as Session::with_live adds it): its rows as Julix sends them
   const json vars = tk::with_live(json::parse(catalog.variables),
                                   json::array({{{"name", "A"}, {"type", "matrix"}, {"value", "1.0 2.0; 3.0 4.0"}}}));
@@ -1392,7 +1489,8 @@ edges = [
 
 TEST_CASE("a tunable variable reaches the Variable block and bound params during a run; the rest stay") {
   const auto& catalog = tune_catalog();
-  const core::Station station{.engine = "test", .catalog = &catalog, .run = {.dt = 0.01, .duration = 1, .emit_every = 1, .real_time = false}};
+  const core::Station station{
+      .engine = "test", .catalog = &catalog, .run = {.dt = 0.01, .duration = 1, .emit_every = 1, .real_time = false}};
   const json graph = json::parse(catalog.graph);
   const json start = json::parse(catalog.variables);
   int calls = 0;
@@ -1415,7 +1513,8 @@ TEST_CASE("a tunable variable reaches the Variable block and bound params during
   }
   SECTION("g is tunable: its Variable block, a stateless block (made again) and a PID (set_param) follow; h does not") {
     Collected out;
-    CHECK(core::run("r", graph, nullptr, station, out.emit(), nullptr, {}, nullptr, start, change(tuned_list(5, 9))) == "done");
+    CHECK(core::run("r", graph, nullptr, station, out.emit(), nullptr, {}, nullptr, start, change(tuned_list(5, 9))) ==
+          "done");
     CHECK(out.last_signal("see-live") == 5.0);
     CHECK(out.last_signal("see-held") == 3.0);
     CHECK(out.last_signal("see-gain") == 5.0);
@@ -1427,7 +1526,8 @@ TEST_CASE("a tunable variable reaches the Variable block and bound params during
   }
   SECTION("a value its range refuses is ignored, with a word") {
     Collected out;
-    CHECK(core::run("r", graph, nullptr, station, out.emit(), nullptr, {}, nullptr, start, change(tuned_list(50, 3))) == "done");
+    CHECK(core::run("r", graph, nullptr, station, out.emit(), nullptr, {}, nullptr, start, change(tuned_list(50, 3))) ==
+          "done");
     CHECK(out.last_signal("see-live") == 2.0);
     CHECK_THAT(warnings(out), ContainsSubstring("variable change ignored"));
   }
@@ -1445,7 +1545,9 @@ TEST_CASE("a tunable variable reaches the Variable block and bound params during
 
 TEST_CASE("variables.set during a run goes to the run, not to the scene") {
   const auto& catalog = tune_catalog();
-  const core::Station station{.engine = "test", .catalog = &catalog, .run = {.dt = 0.01, .duration = 0.6, .emit_every = 1, .real_time = true, .speed = 1}};
+  const core::Station station{.engine = "test",
+                              .catalog = &catalog,
+                              .run = {.dt = 0.01, .duration = 0.6, .emit_every = 1, .real_time = true, .speed = 1}};
   std::vector<json> sent;
   std::mutex mutex;
   core::Session session(station, [&](const std::string& text) {
@@ -1479,11 +1581,14 @@ TEST_CASE("variables.set during a run goes to the run, not to the scene") {
 }
 
 TEST_CASE("a board Switch runs from its descriptor params and is sampled as a signal") {
-  static const tk::Catalog catalog = tk::load_descriptor("domain = \"switches\"\nimport = [\"board\"]\n", tk::builtins());
-  const core::Station station{.engine = "test", .catalog = &catalog, .run = {.dt = 0.01, .duration = 0.5, .emit_every = 1, .real_time = false}};
+  static const tk::Catalog catalog =
+      tk::load_descriptor("domain = \"switches\"\nimport = [\"board\"]\n", tk::builtins());
+  const core::Station station{
+      .engine = "test", .catalog = &catalog, .run = {.dt = 0.01, .duration = 0.5, .emit_every = 1, .real_time = false}};
   const auto graph = [](const std::string& mode) {
-    return json{{"nodes", {{{"id", "sw"}, {"type", "switch"}, {"params", {{"mode", mode}, {"initial", false}}}},
-                           {{"id", "d"}, {"type", "display"}}}},
+    return json{{"nodes",
+                 {{{"id", "sw"}, {"type", "switch"}, {"params", {{"mode", mode}, {"initial", false}}}},
+                  {{"id", "d"}, {"type", "display"}}}},
                 {"edges", {{{"from", {"sw", "y"}}, {"to", {"d", "in"}}}}}};
   };
   int calls = 0;
@@ -1505,7 +1610,8 @@ TEST_CASE("a board Switch runs from its descriptor params and is sampled as a si
 TEST_CASE("a board Lamp runs from its descriptor params, is sampled as a signal and can stop a run") {
   static const tk::Catalog catalog =
       tk::load_descriptor("domain = \"lamps\"\nimport = [\"step\", \"signal\", \"board\"]\n", tk::builtins());
-  const core::Station station{.engine = "test", .catalog = &catalog, .run = {.dt = 0.01, .duration = 0.5, .emit_every = 1, .real_time = false}};
+  const core::Station station{
+      .engine = "test", .catalog = &catalog, .run = {.dt = 0.01, .duration = 0.5, .emit_every = 1, .real_time = false}};
   // sin(2π t) over half a second: above 0.9 only around t = 0.25, back near 0 at the end.
   const auto graph = [](const json& params) {
     return json{{"nodes", {{{"id", "wave"}, {"type", "sine"}}, {{"id", "lamp"}, {"type", "lamp"}, {"params", params}}}},
@@ -1519,7 +1625,8 @@ TEST_CASE("a board Lamp runs from its descriptor params, is sampled as a signal 
   };
   SECTION("unlatched: on only while the wave is above the threshold") {
     Collected out;
-    CHECK(core::run("r", graph({{"threshold", 0.9}, {"op", ">"}}), nullptr, station, out.emit(), nullptr, {}) == "done");
+    CHECK(core::run("r", graph({{"threshold", 0.9}, {"op", ">"}}), nullptr, station, out.emit(), nullptr, {}) ==
+          "done");
     const auto v = lamp_signals(out);
     REQUIRE(v.size() > 10);
     CHECK(v.front() == 0.0);
@@ -1528,13 +1635,15 @@ TEST_CASE("a board Lamp runs from its descriptor params, is sampled as a signal 
   }
   SECTION("latched: stays on to the end of the run") {
     Collected out;
-    CHECK(core::run("r", graph({{"threshold", 0.9}, {"op", ">"}, {"latch", true}}), nullptr, station, out.emit(), nullptr, {}) == "done");
+    CHECK(core::run("r", graph({{"threshold", 0.9}, {"op", ">"}, {"latch", true}}), nullptr, station, out.emit(),
+                    nullptr, {}) == "done");
     CHECK(lamp_signals(out).front() == 0.0);
     CHECK(out.last_signal("lamp") == 1.0);
   }
   SECTION("below: the op chosen in the UI reaches the block") {
     Collected out;
-    CHECK(core::run("r", graph({{"threshold", 0.9}, {"op", "<"}}), nullptr, station, out.emit(), nullptr, {}) == "done");
+    CHECK(core::run("r", graph({{"threshold", 0.9}, {"op", "<"}}), nullptr, station, out.emit(), nullptr, {}) ==
+          "done");
     CHECK(lamp_signals(out).front() == 1.0);
     CHECK(out.last_signal("lamp") == 1.0);
   }
@@ -1552,26 +1661,30 @@ TEST_CASE("a board Lamp runs from its descriptor params, is sampled as a signal 
 }
 
 TEST_CASE("commented out blocks are excluded from simulation and do not create cycles") {
-  static const tk::Catalog catalog = tk::load_descriptor("domain = \"test\"\nimport = [\"math\", \"board\"]\n", tk::builtins());
-  const core::Station station{.engine = "test", .catalog = &catalog, .run = {.dt = 0.01, .duration = 0.1, .emit_every = 1, .real_time = false}};
+  static const tk::Catalog catalog =
+      tk::load_descriptor("domain = \"test\"\nimport = [\"math\", \"board\"]\n", tk::builtins());
+  const core::Station station{
+      .engine = "test", .catalog = &catalog, .run = {.dt = 0.01, .duration = 0.1, .emit_every = 1, .real_time = false}};
 
   // Loop a -> b -> a is an algebraic loop.
   const json loop_normal = {
-      {"nodes", {{{"id", "a"}, {"type", "gain"}, {"params", {{"k", 2.0}}}},
-                 {{"id", "b"}, {"type", "gain"}, {"params", {{"k", 3.0}}}}}},
-      {"edges", {{{"from", {"a", "y"}}, {"to", {"b", "u"}}},
-                 {{"from", {"b", "y"}}, {"to", {"a", "u"}}}}}};
+      {"nodes",
+       {{{"id", "a"}, {"type", "gain"}, {"params", {{"k", 2.0}}}},
+        {{"id", "b"}, {"type", "gain"}, {"params", {{"k", 3.0}}}}}},
+      {"edges", {{{"from", {"a", "y"}}, {"to", {"b", "u"}}}, {{"from", {"b", "y"}}, {"to", {"a", "u"}}}}}};
   core::StationObjects empty;
   CHECK(core::prepare_graph(loop_normal, catalog, empty).loops.size() == 1);
 
   // With block 'a' commented out (mode = "out"), no cycle error occurs and b receives default 0.0.
   const json loop_commented = {
-      {"nodes", {{{"id", "a"}, {"type", "gain"}, {"params", {{"k", 2.0}}}, {"commented", true}, {"comment_mode", "out"}},
-                 {{"id", "b"}, {"type", "gain"}, {"params", {{"k", 3.0}}}},
-                 {{"id", "disp"}, {"type", "display"}}}},
-      {"edges", {{{"from", {"a", "y"}}, {"to", {"b", "u"}}},
-                 {{"from", {"b", "y"}}, {"to", {"a", "u"}}},
-                 {{"from", {"b", "y"}}, {"to", {"disp", "in"}}}}}};
+      {"nodes",
+       {{{"id", "a"}, {"type", "gain"}, {"params", {{"k", 2.0}}}, {"commented", true}, {"comment_mode", "out"}},
+        {{"id", "b"}, {"type", "gain"}, {"params", {{"k", 3.0}}}},
+        {{"id", "disp"}, {"type", "display"}}}},
+      {"edges",
+       {{{"from", {"a", "y"}}, {"to", {"b", "u"}}},
+        {{"from", {"b", "y"}}, {"to", {"a", "u"}}},
+        {{"from", {"b", "y"}}, {"to", {"disp", "in"}}}}}};
   const auto g = core::prepare_graph(loop_commented, catalog, empty);
   CHECK(std::ranges::find(g.order, "a") == g.order.end());
   CHECK(std::ranges::find(g.order, "b") != g.order.end());
@@ -1582,16 +1695,18 @@ TEST_CASE("commented out blocks are excluded from simulation and do not create c
 }
 
 TEST_CASE("comment through passes signal values directly through to output ports") {
-  static const tk::Catalog catalog = tk::load_descriptor("domain = \"test\"\nimport = [\"base\", \"math\", \"board\"]\n", tk::builtins());
-  const core::Station station{.engine = "test", .catalog = &catalog, .run = {.dt = 0.01, .duration = 0.1, .emit_every = 1, .real_time = false}};
+  static const tk::Catalog catalog =
+      tk::load_descriptor("domain = \"test\"\nimport = [\"base\", \"math\", \"board\"]\n", tk::builtins());
+  const core::Station station{
+      .engine = "test", .catalog = &catalog, .run = {.dt = 0.01, .duration = 0.1, .emit_every = 1, .real_time = false}};
 
   // Number 42.0 -> Gain (k = 5, commented through) -> Display
   const json graph = {
-      {"nodes", {{{"id", "num"}, {"type", "constant"}, {"params", {{"value", 42.0}}}},
-                 {{"id", "g"}, {"type", "gain"}, {"params", {{"k", 5.0}}}, {"commented", true}, {"comment_mode", "through"}},
-                 {{"id", "disp"}, {"type", "display"}}}},
-      {"edges", {{{"from", {"num", "y"}}, {"to", {"g", "u"}}},
-                 {{"from", {"g", "y"}}, {"to", {"disp", "in"}}}}}};
+      {"nodes",
+       {{{"id", "num"}, {"type", "constant"}, {"params", {{"value", 42.0}}}},
+        {{"id", "g"}, {"type", "gain"}, {"params", {{"k", 5.0}}}, {"commented", true}, {"comment_mode", "through"}},
+        {{"id", "disp"}, {"type", "display"}}}},
+      {"edges", {{{"from", {"num", "y"}}, {"to", {"g", "u"}}}, {{"from", {"g", "y"}}, {"to", {"disp", "in"}}}}}};
 
   Collected out;
   CHECK(core::run("r", graph, nullptr, station, out.emit(), nullptr, {}) == "done");
@@ -1601,15 +1716,21 @@ TEST_CASE("comment through passes signal values directly through to output ports
 
 TEST_CASE("step block comment through immediately bypasses to next step output") {
   static const tk::Catalog catalog = tk::load_descriptor("domain = \"test\"\nimport = [\"step\"]\n", tk::builtins());
-  const core::Station station{.engine = "test", .catalog = &catalog, .run = {.dt = 0.1, .duration = 2.0, .emit_every = 1, .real_time = false}};
+  const core::Station station{
+      .engine = "test", .catalog = &catalog, .run = {.dt = 0.1, .duration = 2.0, .emit_every = 1, .real_time = false}};
 
   // start -> wait (10s, bypassed) -> stop
   const json graph = {
-      {"nodes", {{{"id", "start"}, {"type", "start"}},
-                 {{"id", "w"}, {"type", "wait"}, {"params", {{"seconds", 10.0}}}, {"commented", true}, {"comment_mode", "through"}},
-                 {{"id", "stop"}, {"type", "stop"}}}},
-      {"edges", {{{"from", {"start", "next"}}, {"to", {"w", "in"}}},
-                 {{"from", {"w", "next"}}, {"to", {"stop", "in"}}}}}};
+      {"nodes",
+       {{{"id", "start"}, {"type", "start"}},
+        {{"id", "w"},
+         {"type", "wait"},
+         {"params", {{"seconds", 10.0}}},
+         {"commented", true},
+         {"comment_mode", "through"}},
+        {{"id", "stop"}, {"type", "stop"}}}},
+      {"edges",
+       {{{"from", {"start", "next"}}, {"to", {"w", "in"}}}, {{"from", {"w", "next"}}, {"to", {"stop", "in"}}}}}};
 
   Collected out;
   CHECK(core::run("r", graph, nullptr, station, out.emit(), nullptr, {}) == "done");
@@ -1635,10 +1756,10 @@ class Tuner final : public tk::Block {
     seen = ctx.variable("g") ? std::get<double>(*ctx.variable("g")) : -1;
     if (++n == 10) {
       CHECK(ctx.set_variable(target, 4.0));
-      CHECK_FALSE(ctx.set_variable("h", 1.0));        // not tunable
-      CHECK_FALSE(ctx.set_variable("twice", 1.0));    // a formula
-      CHECK_FALSE(ctx.set_variable("nope", 1.0));     // unknown
-      CHECK_FALSE(ctx.set_variable(target, 99.0));    // above its max
+      CHECK_FALSE(ctx.set_variable("h", 1.0));  // not tunable
+      CHECK_FALSE(ctx.set_variable("twice", 1.0));  // a formula
+      CHECK_FALSE(ctx.set_variable("nope", 1.0));  // unknown
+      CHECK_FALSE(ctx.set_variable(target, 99.0));  // above its max
       CHECK_FALSE(ctx.set_variable(target, "text"));  // wrong type
       reads_before_commit = std::get<double>(*ctx.variable("g"));
     }
@@ -1653,7 +1774,9 @@ class Tuner final : public tk::Block {
 const tk::Catalog& writer_catalog() {
   static const tk::Registry registry = [] {
     tk::Registry r = tk::builtins();
-    r.add(tk::define_block<Tuner>("tune", {.type = "tuner", .label = "Tuner", .outputs = {{"y"}},
+    r.add(tk::define_block<Tuner>("tune", {.type = "tuner",
+                                           .label = "Tuner",
+                                           .outputs = {{"y"}},
                                            .params = {{.id = "target", .type = "variable", .default_text = "g"}}}));
     return r;
   }();
@@ -1682,22 +1805,27 @@ edges = [
   { from = ["tuner", "y"], to = ["see-seen", "in"] }, { from = ["live", "y"], to = ["see-live", "in"] },
   { from = ["one", "y"], to = ["gain", "u"] }, { from = ["gain", "y"], to = ["see-gain", "in"] },
 ]
-)", registry);
+)",
+                                                         registry);
   return catalog;
 }
 
 }  // namespace
 
-TEST_CASE("a block sets a tunable variable: applied at the end of the pass, formulas and bound params follow, the UI is told") {
+TEST_CASE(
+    "a block sets a tunable variable: applied at the end of the pass, formulas and bound params follow, the UI is told") {
   const auto& catalog = writer_catalog();
-  const core::Station station{.engine = "test", .catalog = &catalog, .run = {.dt = 0.01, .duration = 1, .emit_every = 1, .real_time = false}};
+  const core::Station station{
+      .engine = "test", .catalog = &catalog, .run = {.dt = 0.01, .duration = 1, .emit_every = 1, .real_time = false}};
   Collected out;
-  CHECK(core::run("r", json::parse(catalog.graph), nullptr, station, out.emit(), nullptr, {}, nullptr, json::parse(catalog.variables)) == "done");
+  CHECK(core::run("r", json::parse(catalog.graph), nullptr, station, out.emit(), nullptr, {}, nullptr,
+                  json::parse(catalog.variables)) == "done");
   CHECK(Tuner::reads_before_commit == 2.0);  // not yet: the pass finishes with the old value
   CHECK(out.last_signal("see-seen") == 4.0);  // the next pass reads the new one
   CHECK(out.last_signal("see-live") == 4.0);
   CHECK(out.last_signal("see-gain") == 4.0);  // a param bound to it follows
-  const auto patches = std::ranges::count_if(out.messages, [](const json& m) { return m["type"] == "variables.patch"; });
+  const auto patches =
+      std::ranges::count_if(out.messages, [](const json& m) { return m["type"] == "variables.patch"; });
   REQUIRE(patches == 1);
   const auto patch = std::ranges::find_if(out.messages, [](const json& m) { return m["type"] == "variables.patch"; });
   CHECK(patch->at("values") == json({{"g", 4.0}, {"twice", 8.0}}));
@@ -1710,7 +1838,8 @@ TEST_CASE("a block sets a tunable variable: applied at the end of the pass, form
 
 TEST_CASE("a variable a block set during a run is what the session starts the next run from") {
   const auto& catalog = writer_catalog();
-  const core::Station station{.engine = "test", .catalog = &catalog, .run = {.dt = 0.01, .duration = 0.3, .emit_every = 1, .real_time = false}};
+  const core::Station station{
+      .engine = "test", .catalog = &catalog, .run = {.dt = 0.01, .duration = 0.3, .emit_every = 1, .real_time = false}};
   std::vector<json> sent;
   std::mutex mutex;
   core::Session session(station, [&](const std::string& text) {
@@ -1747,7 +1876,9 @@ TEST_CASE("a variable a block set during a run is what the session starts the ne
 
 TEST_CASE("a fast run's samples go out in signals batches, in order, none after the run ends") {
   const auto& catalog = writer_catalog();
-  const core::Station station{.engine = "test", .catalog = &catalog, .run = {.dt = 0.0001, .duration = 2.0, .emit_every = 1, .real_time = false}};
+  const core::Station station{.engine = "test",
+                              .catalog = &catalog,
+                              .run = {.dt = 0.0001, .duration = 2.0, .emit_every = 1, .real_time = false}};
   std::vector<json> raw;
   std::mutex mutex;
   core::Session session(station, [&](const std::string& text) {
@@ -1783,7 +1914,7 @@ TEST_CASE("a fast run's samples go out in signals batches, in order, none after 
     }
   }
   CHECK(ended);
-  CHECK(batches > 0);          // 20,000 passes can't each be a message
+  CHECK(batches > 0);  // 20,000 passes can't each be a message
   CHECK(batches * 10 < samples);
   CHECK(ordered);
   CHECK_FALSE(after);
@@ -1798,7 +1929,8 @@ struct Trace {
 };
 // The rig's blocks and objects, with base's (Interval) too.
 const tk::Catalog& spring_catalog() {
-  static const tk::Catalog catalog = tk::load_descriptor("domain = \"rig\"\nimport = [\"base\", \"board\", \"control\", \"math\", \"signal\"]\n", rig::registry());
+  static const tk::Catalog catalog = tk::load_descriptor(
+      "domain = \"rig\"\nimport = [\"base\", \"board\", \"control\", \"math\", \"signal\"]\n", rig::registry());
   return catalog;
 }
 // `nodes` and `edges`: more of the graph, beside the spring and its graph `g`.
@@ -1822,7 +1954,8 @@ Trace spring_run(const json& settings, const json& nodes = json::array(), const 
   }
   return trace;
 }
-double worst_error(const Trace& trace, const std::function<double(double)>& exact = [](double t) { return std::cos(t); }) {
+double worst_error(
+    const Trace& trace, const std::function<double(double)>& exact = [](double t) { return std::cos(t); }) {
   double worst = 0;
   for (std::size_t i = 0; i < trace.t.size(); ++i) worst = std::max(worst, std::abs(trace.x[i] - exact(trace.t[i])));
   return worst;
@@ -1838,8 +1971,10 @@ TEST_CASE("a run on an adaptive solver samples at its steps: the tolerance shows
   const auto capped = spring_run({{"solver", "rk45"}, {"solver_options", {{"rtol", 1e-2}, {"atol", 1e-4}}}});
   CHECK(capped.t.size() >= 50);
   CHECK(capped.t.size() < 60);
-  const auto loose = spring_run({{"solver", "rk45"}, {"solver_options", {{"rtol", 1e-2}, {"atol", 1e-4}, {"max_step", 10}}}});
-  const auto tight = spring_run({{"solver", "rk45"}, {"solver_options", {{"rtol", 1e-9}, {"atol", 1e-12}, {"max_step", 10}}}});
+  const auto loose =
+      spring_run({{"solver", "rk45"}, {"solver_options", {{"rtol", 1e-2}, {"atol", 1e-4}, {"max_step", 10}}}});
+  const auto tight =
+      spring_run({{"solver", "rk45"}, {"solver_options", {{"rtol", 1e-9}, {"atol", 1e-12}, {"max_step", 10}}}});
   INFO("loose: " << loose.t.size() << " samples, error " << worst_error(loose) << "; tight: " << tight.t.size()
                  << " samples, error " << worst_error(tight));
   // The graph has a sample per step the solver took (every pass, not every emit_every-th): few
@@ -1866,10 +2001,12 @@ TEST_CASE("a run on an adaptive solver samples at its steps: the tolerance shows
 
 TEST_CASE("the Console says when no station object follows the solver settings") {
   Collected out;
-  const core::Station station{.engine = "test", .catalog = &rig::catalog(), .run = {.duration = 0.1, .real_time = false}};
+  const core::Station station{
+      .engine = "test", .catalog = &rig::catalog(), .run = {.duration = 0.1, .real_time = false}};
   const auto warned = [&] {
     return std::ranges::any_of(out.messages, [](const json& m) {
-      return m["type"] == "log" && m.value("text", "").find("the solver settings change nothing here") != std::string::npos;
+      return m["type"] == "log" &&
+             m.value("text", "").find("the solver settings change nothing here") != std::string::npos;
     });
   };
   // The rig's slider steps itself (x += v·dt): rk45 can't reach it.
@@ -1892,15 +2029,17 @@ TEST_CASE("run.finished says how the solver took part, for Run settings") {
   };
   // the rig's slider steps itself: nothing for the solver
   Collected out;
-  const core::Station station{.engine = "test", .catalog = &rig::catalog(), .run = {.duration = 0.1, .real_time = false}};
+  const core::Station station{
+      .engine = "test", .catalog = &rig::catalog(), .run = {.duration = 0.1, .real_time = false}};
   core::run("r", starter_graph(), starter_station(), station, out.emit(), nullptr, {}, {{"solver", "rk45"}});
   CHECK(integrated(out.messages) == "none");
   // a spring Model: rk45's own steps; rk4's, or rk45 beside a discrete PD, at the clock
   CHECK(integrated(spring_run({{"solver", "rk45"}}).messages) == "solver");
   CHECK(integrated(spring_run({{"solver", "rk4"}}).messages) == "clock");
   CHECK(integrated(spring_run({{"solver", "rk45"}}, json::array({{{"id", "pd"}, {"type", "pd"}}}),
-                              json::array({{{"from", {"spring-1", "x"}}, {"to", {"pd", "e"}}}, {{"from", {"pd", "u"}}, {"to", {"spring-1", "force"}}}}))
-            .messages) == "clock");
+                              json::array({{{"from", {"spring-1", "x"}}, {"to", {"pd", "e"}}},
+                                           {{"from", {"pd", "u"}}, {"to", {"spring-1", "force"}}}}))
+                       .messages) == "clock");
 }
 
 TEST_CASE("a feedback loop through a block keeps the clock step on an adaptive solver") {
@@ -1909,26 +2048,34 @@ TEST_CASE("a feedback loop through a block keeps the clock step on an adaptive s
   // is as accurate on rk45 or cvode as on rk4 (the clock step sizes its error), never 20× worse.
   const auto loop = [](double kp, double kd) {
     return std::pair{json::array({{{"id", "pd"}, {"type", "pd"}, {"params", {{"kp", kp}, {"kd", kd}}}}}),
-                     json::array({{{"from", {"spring-1", "x"}}, {"to", {"pd", "e"}}}, {{"from", {"pd", "u"}}, {"to", {"spring-1", "force"}}}})};
+                     json::array({{{"from", {"spring-1", "x"}}, {"to", {"pd", "e"}}},
+                                  {{"from", {"pd", "u"}}, {"to", {"spring-1", "force"}}}})};
   };
   const double wd = std::sqrt(1 - 0.0625);
   const auto p_exact = [](double t) { return std::cos(std::sqrt(1.5) * t); };
-  const auto d_exact = [wd](double t) { return std::exp(-0.25 * t) * (std::cos(wd * t) + 0.25 / wd * std::sin(wd * t)); };
-  for (const auto& [kp, kd, exact] : {std::tuple<double, double, std::function<double(double)>>{-0.5, 0, p_exact}, {0, -0.5, d_exact}}) {
+  const auto d_exact = [wd](double t) {
+    return std::exp(-0.25 * t) * (std::cos(wd * t) + 0.25 / wd * std::sin(wd * t));
+  };
+  for (const auto& [kp, kd, exact] :
+       {std::tuple<double, double, std::function<double(double)>>{-0.5, 0, p_exact}, {0, -0.5, d_exact}}) {
     const auto [nodes, edges] = loop(kp, kd);
     const double reference = worst_error(spring_run({{"solver", "rk4"}}, nodes, edges), exact);
     // the Console says why rk45 keeps the clock here
     CHECK(std::ranges::any_of(spring_run({{"solver", "rk45"}}, nodes, edges).logs, [](const json& m) {
-      return m.value("text", "") == "sample times: continuous, at rk45's steps: spring-1; discrete, every 0.01 s (rk45's steps stop at each): PD";
+      return m.value("text", "") ==
+             "sample times: continuous, at rk45's steps: spring-1; discrete, every 0.01 s (rk45's steps stop at each): PD";
     }));
-    CHECK(std::ranges::any_of(spring_run({{"solver", "rk45"}}).logs, [](const json& m) {  // Model-only: nothing discrete
-      return m.value("text", "") == "sample times: continuous, at rk45's steps: spring-1";
-    }));
+    CHECK(
+        std::ranges::any_of(spring_run({{"solver", "rk45"}}).logs, [](const json& m) {  // Model-only: nothing discrete
+          return m.value("text", "") == "sample times: continuous, at rk45's steps: spring-1";
+        }));
     for (const std::string solver : {"rk45", "cvode", "ida"}) {
       if (std::ranges::find(tk::solve::names(), solver) == tk::solve::names().end()) continue;
       for (const double rtol : {1e-3, 1e-6, 1e-9}) {
-        const auto run = spring_run({{"solver", solver}, {"solver_options", {{"rtol", rtol}, {"atol", rtol * 1e-3}}}}, nodes, edges);
-        INFO(solver << " kp " << kp << " kd " << kd << " rtol " << rtol << ": error " << worst_error(run, exact) << ", rk4 " << reference);
+        const auto run =
+            spring_run({{"solver", solver}, {"solver_options", {{"rtol", rtol}, {"atol", rtol * 1e-3}}}}, nodes, edges);
+        INFO(solver << " kp " << kp << " kd " << kd << " rtol " << rtol << ": error " << worst_error(run, exact)
+                    << ", rk4 " << reference);
         CHECK(run.t.size() == 1001);
         CHECK(on_the_clock(run));
         // cvode and ida start afresh at each hit the PD's output changes (a BDF's history is no history
@@ -1946,7 +2093,8 @@ TEST_CASE("blocks beside an adaptive Model keep the clock, and dt is the step si
                                   {{"id", "dx"}, {"type", "graph"}},
                                   {{"id", "tick"}, {"type", "interval"}, {"params", {{"interval", 50}}}},
                                   {{"id", "ticks"}, {"type", "graph"}}});
-  const json edges = json::array({{{"from", {"spring-1", "x"}}, {"to", {"pd", "e"}}}, {{"from", {"pd", "u"}}, {"to", {"dx", "in"}}},
+  const json edges = json::array({{{"from", {"spring-1", "x"}}, {"to", {"pd", "e"}}},
+                                  {{"from", {"pd", "u"}}, {"to", {"dx", "in"}}},
                                   {{"from", {"tick", "y"}}, {"to", {"ticks", "in"}}}});
   const auto run = spring_run({{"solver", "rk45"}, {"solver_options", {{"rtol", 1e-3}}}}, nodes, edges);
   CHECK(run.t.size() == 1001);
@@ -1956,7 +2104,8 @@ TEST_CASE("blocks beside an adaptive Model keep the clock, and dt is the step si
   for (const auto& m : run.messages) {
     if (m["type"] != "signal") continue;
     const double t = m["t"];
-    if (m["node"] == "dx" && t > 0.05) worst = std::max(worst, std::abs(m["v"].get<double>() + std::sin(t - 0.005)));  // Δx/Δt ≈ x'(t - dt/2)
+    if (m["node"] == "dx" && t > 0.05)
+      worst = std::max(worst, std::abs(m["v"].get<double>() + std::sin(t - 0.005)));  // Δx/Δt ≈ x'(t - dt/2)
     if (m["node"] == "ticks" && m["v"].get<double>() > 0.5) ++pulses;
   }
   CHECK(worst < 1e-4);
@@ -1966,7 +2115,8 @@ TEST_CASE("blocks beside an adaptive Model keep the clock, and dt is the step si
 
 TEST_CASE("a block on the auto solver follows the run's solver: no 'changes nothing' note") {
   Collected out;
-  const core::Station station{.engine = "test", .catalog = &rig::catalog(), .run = {.duration = 0.1, .real_time = false}};
+  const core::Station station{
+      .engine = "test", .catalog = &rig::catalog(), .run = {.duration = 0.1, .real_time = false}};
   json graph = starter_graph();
   graph["nodes"].push_back({{"id", "lag-1"}, {"type", "lag"}});
   graph["edges"].push_back({{"from", {"slider-1", "x"}}, {"to", {"lag-1", "u"}}});
@@ -1994,9 +2144,11 @@ TEST_CASE("a run goes as fast as it can by default; a flow with an interactive b
   keyed["nodes"].push_back({{"id", "switch-1"}, {"type", "switch"}});
   const auto [live, said] = timed(keyed);
   CHECK(live > 0.4);
-  CHECK(std::ranges::any_of(said.messages, [](const json& m) { return m["type"] == "run.speed" && m["speed"] == 1.0; }));
+  CHECK(
+      std::ranges::any_of(said.messages, [](const json& m) { return m["type"] == "run.speed" && m["speed"] == 1.0; }));
   CHECK(std::ranges::any_of(said.messages, [](const json& m) {
-    return m["type"] == "log" && m.value("text", "").find("running live, in real time: the flow has interactive blocks (Switch)") == 0;
+    return m["type"] == "log" &&
+           m.value("text", "").find("running live, in real time: the flow has interactive blocks (Switch)") == 0;
   }));
   // …unless it is commented out.
   keyed["nodes"].back()["commented"] = true;
@@ -2006,7 +2158,9 @@ TEST_CASE("a run goes as fast as it can by default; a flow with an interactive b
 TEST_CASE("at max, a Speaker, a tunable variable or a run without end runs live") {
   const auto said = [](const std::vector<json>& messages, const std::string& why) {
     return std::ranges::any_of(messages, [](const json& m) { return m["type"] == "run.speed" && m["speed"] == 1.0; }) &&
-           std::ranges::any_of(messages, [&](const json& m) { return m["type"] == "log" && m.value("text", "") == "running live, in real time: " + why; });
+           std::ranges::any_of(messages, [&](const json& m) {
+             return m["type"] == "log" && m.value("text", "") == "running live, in real time: " + why;
+           });
   };
   const core::Station station{.engine = "test", .catalog = &rig::catalog(), .run = {.duration = 0.3}};
   {  // heard as it plays
@@ -2019,7 +2173,8 @@ TEST_CASE("at max, a Speaker, a tunable variable or a run without end runs live"
   {  // tuned from the Variables card as it runs
     Collected out;
     const json variables = json::array({{{"name", "k"}, {"type", "number"}, {"value", 1}, {"tunable", true}}});
-    REQUIRE(core::run("r", starter_graph(), starter_station(), station, out.emit(), nullptr, {}, nullptr, variables) == "done");
+    REQUIRE(core::run("r", starter_graph(), starter_station(), station, out.emit(), nullptr, {}, nullptr, variables) ==
+            "done");
     CHECK(said(out.messages, "the flow has tunable variables (k)"));
   }
   {  // until cancelled: paced, not a stream without end
@@ -2030,7 +2185,8 @@ TEST_CASE("at max, a Speaker, a tunable variable or a run without end runs live"
       std::this_thread::sleep_for(std::chrono::milliseconds(300));
       stop.request_stop();
     });
-    REQUIRE(core::run("r", starter_graph(), starter_station(), forever, out.emit(), nullptr, stop.get_token()) == "cancelled");
+    REQUIRE(core::run("r", starter_graph(), starter_station(), forever, out.emit(), nullptr, stop.get_token()) ==
+            "cancelled");
     CHECK(said(out.messages, "it runs until cancelled"));
     double last = 0;
     for (const auto& m : out.messages)
@@ -2047,7 +2203,8 @@ TEST_CASE("a run at max keeps the Station's motion: a scene.patch per 1/30 s of 
     std::lock_guard lock(mutex);
     receive(sent, text);
   });
-  session.on_message(R"({"type": "graph.run", "graph": )" + rig::catalog().graph + R"(, "station": )" + rig::catalog().station + "}");
+  session.on_message(R"({"type": "graph.run", "graph": )" + rig::catalog().graph + R"(, "station": )" +
+                     rig::catalog().station + "}");
   for (int i = 0; i < 500; ++i) {
     {
       std::lock_guard lock(mutex);
@@ -2070,7 +2227,8 @@ TEST_CASE("a run at max keeps the Station's motion: a scene.patch per 1/30 s of 
 
 TEST_CASE("a scene.patch is stamped with the end of the step it shows, also on adaptive steps") {
   // The spring's body is at x = cos t: a patch's position matches its own t, never a step ahead.
-  for (const auto& settings : {json{{"solver", "rk4"}}, json{{"solver", "rk45"}, {"solver_options", {{"rtol", 1e-9}, {"atol", 1e-12}}}}}) {
+  for (const auto& settings :
+       {json{{"solver", "rk4"}}, json{{"solver", "rk45"}, {"solver_options", {{"rtol", 1e-9}, {"atol", 1e-12}}}}}) {
     const auto run = spring_run(settings);
     int patches = 0;
     for (const auto& m : run.messages) {
@@ -2087,8 +2245,8 @@ TEST_CASE("a scene.patch is stamped with the end of the step it shows, also on a
 TEST_CASE("a scene.patch sends a field an entity stops sending as its default: a rot back to zero (#126)") {
   Collected out;
   const core::Station spec{.engine = "test", .catalog = &spring_catalog(), .run = {.duration = 1, .real_time = false}};
-  REQUIRE(core::run("r", json{{"nodes", json::array()}, {"edges", json::array()}}, json{{"objects", {{{"id", "s"}, {"type", "spinner"}}}}},
-                    spec, out.emit(), nullptr, {}) == "done");
+  REQUIRE(core::run("r", json{{"nodes", json::array()}, {"edges", json::array()}},
+                    json{{"objects", {{{"id", "s"}, {"type", "spinner"}}}}}, spec, out.emit(), nullptr, {}) == "done");
   json top;  // the page's: the scene, then every patch over it
   for (const auto& m : out.messages) {
     if (m["type"] == "scene")
@@ -2114,7 +2272,7 @@ TEST_CASE("a scene.patch sends what changed since the scene, field by field: a m
     last = m["t"];
     for (const auto& e : m["entities"]) {
       REQUIRE(e["id"] == "spring-1/body");  // what doesn't move (nothing here) isn't sent
-      CHECK(e.size() == 2);                 // id and pos: shape, size and colour went once, in the scene
+      CHECK(e.size() == 2);  // id and pos: shape, size and colour went once, in the scene
       CHECK(e.contains("pos"));
       body.update(e);
       ++patches;
@@ -2129,9 +2287,12 @@ namespace {
 // The spring's force from a Gain on x (k = -0.5): x'' = -1.5x, x = cos(√1.5 t). A Gain is
 // continuous (#108): evaluated at the solver's minor steps, it closes the loop without a hold.
 const json gain_loop_nodes = json::array({{{"id", "gain-1"}, {"type", "gain"}, {"params", {{"k", -0.5}}}}});
-const json gain_loop_edges = json::array({{{"from", {"spring-1", "x"}}, {"to", {"gain-1", "u"}}}, {{"from", {"gain-1", "y"}}, {"to", {"spring-1", "force"}}}});
+const json gain_loop_edges = json::array({{{"from", {"spring-1", "x"}}, {"to", {"gain-1", "u"}}},
+                                          {{"from", {"gain-1", "y"}}, {"to", {"spring-1", "force"}}}});
 double cos15(double t) { return std::cos(std::sqrt(1.5) * t); }
-bool has(const std::string& solver) { return std::ranges::find(tk::solve::names(), solver) != tk::solve::names().end(); }
+bool has(const std::string& solver) {
+  return std::ranges::find(tk::solve::names(), solver) != tk::solve::names().end();
+}
 
 }  // namespace
 
@@ -2144,8 +2305,9 @@ TEST_CASE("continuous blocks run at the solver's minor steps: a loop through a G
     if (!has(solver)) continue;
     std::vector<std::pair<double, std::size_t>> runs;  // worst error, samples
     for (const double rtol : {1e-3, 1e-6, 1e-9}) {
-      const auto run = spring_run({{"solver", solver}, {"solver_options", {{"rtol", rtol}, {"atol", rtol * 1e-3}, {"max_step", 10}}}},
-                                  gain_loop_nodes, gain_loop_edges);
+      const auto run = spring_run(
+          {{"solver", solver}, {"solver_options", {{"rtol", rtol}, {"atol", rtol * 1e-3}, {"max_step", 10}}}},
+          gain_loop_nodes, gain_loop_edges);
       INFO(solver << " rtol " << rtol << ": error " << worst_error(run, cos15) << " in " << run.t.size() << " samples");
       CHECK(worst_error(run, cos15) < 300 * rtol);
       CHECK_FALSE(on_the_clock(run));  // the solver's own steps: nothing discrete forces the clock
@@ -2162,15 +2324,20 @@ TEST_CASE("a continuous PID around the plant: rk45's trace follows rtol (#108)")
   // The rig's continuous PID (its states the run's) on x drives the spring: no exact solution, so
   // a tight run is the reference for x(10). n = 5: a faster derivative filter makes the loop stiff,
   // and rk45's step is then held by stability, not by rtol (a job for cvode).
-  const json nodes = json::array({{{"id", "pid"}, {"type", "cpid"}, {"params", {{"kp", -2}, {"ki", -1}, {"kd", -0.5}, {"n", 5}}}}});
-  const json edges = json::array({{{"from", {"spring-1", "x"}}, {"to", {"pid", "e"}}}, {{"from", {"pid", "u"}}, {"to", {"spring-1", "force"}}}});
+  const json nodes =
+      json::array({{{"id", "pid"}, {"type", "cpid"}, {"params", {{"kp", -2}, {"ki", -1}, {"kd", -0.5}, {"n", 5}}}}});
+  const json edges = json::array(
+      {{{"from", {"spring-1", "x"}}, {"to", {"pid", "e"}}}, {{"from", {"pid", "u"}}, {"to", {"spring-1", "force"}}}});
   const auto at_end = [&](double rtol) {
-    const auto run = spring_run({{"solver", "rk45"}, {"solver_options", {{"rtol", rtol}, {"atol", rtol * 1e-3}, {"max_step", 10}}}}, nodes, edges);
+    const auto run =
+        spring_run({{"solver", "rk45"}, {"solver_options", {{"rtol", rtol}, {"atol", rtol * 1e-3}, {"max_step", 10}}}},
+                   nodes, edges);
     REQUIRE(run.t.back() == 10);
     return run;
   };
   const double reference = at_end(1e-12).x.back();
-  const auto loose = at_end(1e-3), tight = at_end(1e-7);  // measured: 1e-2 → 1.4e-2 off, 1e-4 → 3e-5, 1e-6 → 8e-7, 1e-8 → 9e-9
+  const auto loose = at_end(1e-3),
+             tight = at_end(1e-7);  // measured: 1e-2 → 1.4e-2 off, 1e-4 → 3e-5, 1e-6 → 8e-7, 1e-8 → 9e-9
   INFO("x(10): reference " << reference << ", rtol 1e-3 " << loose.x.back() << ", 1e-7 " << tight.x.back());
   CHECK(loose.x != tight.x);  // not bit-identical: the tolerance reaches the loop
   CHECK(std::abs(loose.x.back() - reference) > 10 * std::abs(tight.x.back() - reference));
@@ -2185,16 +2352,21 @@ TEST_CASE("discrete blocks fire exactly on their hits beside continuous ones; in
   // The Gain loop (continuous), a PD on x (discrete: Δx/dt), a 50 ms Interval (discrete) and an
   // Absolute fed by it (inherited: discrete). The hits force rk45's steps onto the clock.
   json nodes = gain_loop_nodes, edges = gain_loop_edges;
-  for (const auto& n : json::array({{{"id", "pd"}, {"type", "pd"}, {"params", {{"kp", 0}, {"kd", 1}}}}, {{"id", "dx"}, {"type", "graph"}},
+  for (const auto& n : json::array({{{"id", "pd"}, {"type", "pd"}, {"params", {{"kp", 0}, {"kd", 1}}}},
+                                    {{"id", "dx"}, {"type", "graph"}},
                                     {{"id", "tick"}, {"type", "interval"}, {"params", {{"interval", 50}}}},
-                                    {{"id", "abs-1"}, {"type", "absolute"}}, {{"id", "ticks"}, {"type", "graph"}}}))
+                                    {{"id", "abs-1"}, {"type", "absolute"}},
+                                    {{"id", "ticks"}, {"type", "graph"}}}))
     nodes.push_back(n);
-  for (const auto& e : json::array({{{"from", {"spring-1", "x"}}, {"to", {"pd", "e"}}}, {{"from", {"pd", "u"}}, {"to", {"dx", "in"}}},
-                                    {{"from", {"tick", "y"}}, {"to", {"abs-1", "u"}}}, {{"from", {"abs-1", "y"}}, {"to", {"ticks", "in"}}}}))
+  for (const auto& e : json::array({{{"from", {"spring-1", "x"}}, {"to", {"pd", "e"}}},
+                                    {{"from", {"pd", "u"}}, {"to", {"dx", "in"}}},
+                                    {{"from", {"tick", "y"}}, {"to", {"abs-1", "u"}}},
+                                    {{"from", {"abs-1", "y"}}, {"to", {"ticks", "in"}}}}))
     edges.push_back(e);
   for (const std::string solver : {"rk45", "cvode", "ida"}) {
     if (!has(solver)) continue;
-    const auto run = spring_run({{"solver", solver}, {"solver_options", {{"rtol", 1e-8}, {"atol", 1e-11}}}}, nodes, edges);
+    const auto run =
+        spring_run({{"solver", solver}, {"solver_options", {{"rtol", 1e-8}, {"atol", 1e-11}}}}, nodes, edges);
     INFO(solver);
     CHECK(run.t.size() == 1001);
     CHECK(on_the_clock(run));
@@ -2205,15 +2377,17 @@ TEST_CASE("discrete blocks fire exactly on their hits beside continuous ones; in
       if (m["type"] != "signal") continue;
       const double t = m["t"];
       const double w = std::sqrt(1.5);
-      if (m["node"] == "dx" && t > 0.05) worst = std::max(worst, std::abs(m["v"].get<double>() + w * std::sin(w * (t - 0.005))));
+      if (m["node"] == "dx" && t > 0.05)
+        worst = std::max(worst, std::abs(m["v"].get<double>() + w * std::sin(w * (t - 0.005))));
       if (m["node"] == "ticks" && m["v"].get<double>() > 0.5) ++pulses;
     }
     CHECK(worst < 1e-4);  // PD's dt is the step since its last hit
     CHECK(pulses >= 195);
     CHECK(pulses <= 202);
     CHECK(std::ranges::any_of(run.logs, [&](const json& m) {
-      return m.value("text", "") == "sample times: continuous, at " + solver + "'s steps: spring-1, Gain; discrete, every 0.01 s (" +
-                                        solver + "'s steps stop at each): Interval, PD, Absolute";
+      return m.value("text", "") == "sample times: continuous, at " + solver +
+                                        "'s steps: spring-1, Gain; discrete, every 0.01 s (" + solver +
+                                        "'s steps stop at each): Interval, PD, Absolute";
     }));
   }
 }
@@ -2233,15 +2407,18 @@ TEST_CASE("an algebraic loop through continuous blocks fails the run, naming it 
   const core::Station spec{.engine = "test", .catalog = &spring_catalog(), .run = {.duration = 1, .real_time = false}};
   CHECK(core::run("r", graph, station, spec, out.emit(), nullptr, {}) == "failed");
   CHECK(std::ranges::any_of(out.messages, [](const json& m) {
-    return m["type"] == "log" && m["level"] == "error" && m.value("text", "").find("an algebraic loop through continuous blocks (") != std::string::npos;
+    return m["type"] == "log" && m["level"] == "error" &&
+           m.value("text", "").find("an algebraic loop through continuous blocks (") != std::string::npos;
   }));
 }
 
 TEST_CASE("cvode and ida finish runs whose free steps go past the next end (#109 review)") {
   // CV_ONE_STEP may take a longer step than it proposed: the state at the end is interpolated, never a
   // stop time behind the solver's own t ("tstop is behind current t").
-  const json pid = json::array({{{"id", "pid"}, {"type", "cpid"}, {"params", {{"kp", -2}, {"ki", -0.5}, {"kd", -0.5}, {"n", 10}}}}});
-  const json pid_edges = json::array({{{"from", {"spring-1", "x"}}, {"to", {"pid", "e"}}}, {{"from", {"pid", "u"}}, {"to", {"spring-1", "force"}}}});
+  const json pid =
+      json::array({{{"id", "pid"}, {"type", "cpid"}, {"params", {{"kp", -2}, {"ki", -0.5}, {"kd", -0.5}, {"n", 10}}}}});
+  const json pid_edges = json::array(
+      {{{"from", {"spring-1", "x"}}, {"to", {"pid", "e"}}}, {{"from", {"pid", "u"}}, {"to", {"spring-1", "force"}}}});
   for (const std::string solver : {"cvode", "ida"}) {
     if (!has(solver)) continue;
     for (const double rtol : {1e-2, 1e-3, 1e-4}) {
@@ -2261,34 +2438,43 @@ TEST_CASE("an algebraic loop runs at the hits unless a continuous state reaches 
     const json station = {{"objects", {{{"id", "spring-1"}, {"type", "spring"}, {"props", {{"k", 1}, {"x0", 1}}}}}}};
     json graph = {{"nodes", {{{"id", "spring-1"}, {"type", "spring"}}}}, {"edges", edges}};
     for (const auto& n : nodes) graph["nodes"].push_back(n);
-    const core::Station spec{.engine = "test", .catalog = &spring_catalog(), .run = {.duration = 1, .real_time = false}};
+    const core::Station spec{
+        .engine = "test", .catalog = &spring_catalog(), .run = {.duration = 1, .real_time = false}};
     const bool done = core::run("r", graph, station, spec, out.emit(), nullptr, {}, {{"solver", "rk45"}}) == "done";
     for (const auto& m : out.messages)
       if (m["type"] == "log" && m["level"] == "error") UNSCOPED_INFO(m.value("text", ""));
     return done;
   };
-  const json sum_gain = json::array({{{"id", "s1"}, {"type", "sum"}}, {{"id", "g1"}, {"type", "gain"}, {"params", {{"k", 0.5}}}}});
+  const json sum_gain =
+      json::array({{{"id", "s1"}, {"type", "sum"}}, {{"id", "g1"}, {"type", "gain"}, {"params", {{"k", 0.5}}}}});
   // a Step into Sum ↔ Gain, the Model untouched: solved at the hits, as before
   json nodes = sum_gain;
   nodes.push_back({{"id", "step-1"}, {"type", "step"}});
-  CHECK(ran(nodes, json::array({{{"from", {"step-1", "y"}}, {"to", {"s1", "a"}}}, {{"from", {"g1", "y"}}, {"to", {"s1", "b"}}},
+  CHECK(ran(nodes, json::array({{{"from", {"step-1", "y"}}, {"to", {"s1", "a"}}},
+                                {{"from", {"g1", "y"}}, {"to", {"s1", "b"}}},
                                 {{"from", {"s1", "y"}}, {"to", {"g1", "u"}}}})));
   // x into Sum ↔ a discrete PID: the loop has state, solved at the hits
-  CHECK(ran(json::array({{{"id", "s1"}, {"type", "sum"}}, {{"id", "pd"}, {"type", "test_pid"}, {"params", {{"kp", 0.5}}}}}),
-            json::array({{{"from", {"spring-1", "x"}}, {"to", {"s1", "a"}}}, {{"from", {"pd", "u"}}, {"to", {"s1", "b"}}},
-                         {{"from", {"s1", "y"}}, {"to", {"pd", "e"}}}})));
+  CHECK(ran(
+      json::array({{{"id", "s1"}, {"type", "sum"}}, {{"id", "pd"}, {"type", "test_pid"}, {"params", {{"kp", 0.5}}}}}),
+      json::array({{{"from", {"spring-1", "x"}}, {"to", {"s1", "a"}}},
+                   {{"from", {"pd", "u"}}, {"to", {"s1", "b"}}},
+                   {{"from", {"s1", "y"}}, {"to", {"pd", "e"}}}})));
 }
 
 TEST_CASE("cvode around a discrete PID starts afresh at each hit its output changes (#109 review)") {
   // The rig's PID (discrete: Δe/dt, Σe·dt) on x drives the spring: its output jumps at every hit, and
   // BDF history from before a jump is no history for after it.
-  const json nodes = json::array({{{"id", "pid"}, {"type", "test_pid"}, {"params", {{"kp", -2}, {"ki", -0.5}, {"kd", -0.5}}}}});
-  const json edges = json::array({{{"from", {"spring-1", "x"}}, {"to", {"pid", "e"}}}, {{"from", {"pid", "u"}}, {"to", {"spring-1", "force"}}}});
-  const double reference = spring_run({{"solver", "rk45"}, {"solver_options", {{"rtol", 1e-12}, {"atol", 1e-15}}}}, nodes, edges).x.back();
+  const json nodes =
+      json::array({{{"id", "pid"}, {"type", "test_pid"}, {"params", {{"kp", -2}, {"ki", -0.5}, {"kd", -0.5}}}}});
+  const json edges = json::array(
+      {{{"from", {"spring-1", "x"}}, {"to", {"pid", "e"}}}, {{"from", {"pid", "u"}}, {"to", {"spring-1", "force"}}}});
+  const double reference =
+      spring_run({{"solver", "rk45"}, {"solver_options", {{"rtol", 1e-12}, {"atol", 1e-15}}}}, nodes, edges).x.back();
   for (const std::string solver : {"cvode", "ida"}) {
     if (!has(solver)) continue;
     for (const double rtol : {1e-6, 1e-9}) {
-      const auto run = spring_run({{"solver", solver}, {"solver_options", {{"rtol", rtol}, {"atol", rtol * 1e-3}}}}, nodes, edges);
+      const auto run =
+          spring_run({{"solver", solver}, {"solver_options", {{"rtol", rtol}, {"atol", rtol * 1e-3}}}}, nodes, edges);
       INFO(solver << " rtol " << rtol << ": x(10) " << run.x.back() << ", reference " << reference);
       REQUIRE(run.t.back() == 10);
       CHECK(std::abs(run.x.back() - reference) < 1e4 * rtol);
@@ -2296,7 +2482,8 @@ TEST_CASE("cvode around a discrete PID starts afresh at each hit its output chan
   }
 }
 
-TEST_CASE("the minor steps evaluate only what a continuous state reads: a long chain to a Scope costs no more (#109 review)") {
+TEST_CASE(
+    "the minor steps evaluate only what a continuous state reads: a long chain to a Scope costs no more (#109 review)") {
   // 1500 Gains from x to a graph, nothing fed back: evaluated at the major steps only, as fast as the
   // same chain fed by a discrete block (on the clock).
   const auto chain = [](const std::string& from) {
@@ -2334,17 +2521,20 @@ struct Samples {
   std::vector<json> messages;
   json times;  // run.sample_times' nodes
   bool logged(const std::string& text) const {
-    return std::ranges::any_of(messages, [&](const json& m) { return m["type"] == "log" && m.value("text", "") == text; });
+    return std::ranges::any_of(messages,
+                               [&](const json& m) { return m["type"] == "log" && m.value("text", "") == text; });
   }
 };
 const tk::Catalog& sample_catalog() {
-  static const tk::Catalog catalog =
-      tk::load_descriptor("domain = \"rig\"\nimport = [\"base\", \"board\", \"control\", \"math\", \"signal\", \"step\"]\n", rig::registry());
+  static const tk::Catalog catalog = tk::load_descriptor(
+      "domain = \"rig\"\nimport = [\"base\", \"board\", \"control\", \"math\", \"signal\", \"step\"]\n",
+      rig::registry());
   return catalog;
 }
 Samples sample_run(const json& graph, const json& settings, double duration = 10) {
   Collected out;
-  const core::Station spec{.engine = "test", .catalog = &sample_catalog(), .run = {.duration = duration, .real_time = false}};
+  const core::Station spec{
+      .engine = "test", .catalog = &sample_catalog(), .run = {.duration = duration, .real_time = false}};
   const auto status = core::run("r", graph, json{{"objects", json::array()}}, spec, out.emit(), nullptr, {}, settings);
   std::string errors;  // why, when it failed
   for (const auto& m : out.messages)
@@ -2359,15 +2549,17 @@ Samples sample_run(const json& graph, const json& settings, double duration = 10
   }
   return s;
 }
-const json sine_to_graph = {{"nodes", {{{"id", "sine"}, {"type", "sine"}, {"params", {{"frequency", 0.5}}}}, {{"id", "g"}, {"type", "graph"}}}},
-                            {"edges", {{{"from", {"sine", "y"}}, {"to", {"g", "in"}}}}}};
+const json sine_to_graph = {
+    {"nodes", {{{"id", "sine"}, {"type", "sine"}, {"params", {{"frequency", 0.5}}}}, {{"id", "g"}, {"type", "graph"}}}},
+    {"edges", {{{"from", {"sine", "y"}}, {"to", {"g", "in"}}}}}};
 
 }  // namespace
 
 TEST_CASE("a Sine on its own is continuous: it follows the solver's steps and max step (#126)") {
   const auto exact = [](double t) { return std::sin(std::numbers::pi * t); };
   const auto check_exact = [&](const Samples& s) {
-    for (const auto& [t, v] : s.by_node.at("g")) REQUIRE(std::abs(v - exact(t)) < 1e-12);  // evaluated at each major step, exactly
+    for (const auto& [t, v] : s.by_node.at("g"))
+      REQUIRE(std::abs(v - exact(t)) < 1e-12);  // evaluated at each major step, exactly
   };
   // A fixed-step solver: the clock step, as it always was.
   const auto rk4 = sample_run(sine_to_graph, {{"solver", "rk4"}});
@@ -2396,23 +2588,22 @@ TEST_CASE("a Sine on its own is continuous: it follows the solver's steps and ma
 
 TEST_CASE("sample times propagate: inherited from the inputs, constants, discrete hits (#126)") {
   // Number → Gain: constant. Sine + Number → Sum: continuous. Interval → Absolute: discrete, at the clock.
-  const json graph = {
-      {"nodes",
-       {{{"id", "k"}, {"type", "constant"}, {"params", {{"value", 2}}}},
-        {{"id", "gain"}, {"type", "gain"}, {"params", {{"k", 3}}}},
-        {{"id", "sine"}, {"type", "sine"}},
-        {{"id", "sum"}, {"type", "sum"}},
-        {{"id", "tick"}, {"type", "interval"}, {"params", {{"interval", 50}}}},
-        {{"id", "abs-1"}, {"type", "absolute"}},
-        {{"id", "g"}, {"type", "graph"}},
-        {{"id", "h"}, {"type", "graph"}}}},
-      {"edges",
-       {{{"from", {"k", "y"}}, {"to", {"gain", "u"}}},
-        {{"from", {"sine", "y"}}, {"to", {"sum", "a"}}},
-        {{"from", {"gain", "y"}}, {"to", {"sum", "b"}}},
-        {{"from", {"sum", "y"}}, {"to", {"g", "in"}}},
-        {{"from", {"tick", "y"}}, {"to", {"abs-1", "u"}}},
-        {{"from", {"abs-1", "y"}}, {"to", {"h", "in"}}}}}};
+  const json graph = {{"nodes",
+                       {{{"id", "k"}, {"type", "constant"}, {"params", {{"value", 2}}}},
+                        {{"id", "gain"}, {"type", "gain"}, {"params", {{"k", 3}}}},
+                        {{"id", "sine"}, {"type", "sine"}},
+                        {{"id", "sum"}, {"type", "sum"}},
+                        {{"id", "tick"}, {"type", "interval"}, {"params", {{"interval", 50}}}},
+                        {{"id", "abs-1"}, {"type", "absolute"}},
+                        {{"id", "g"}, {"type", "graph"}},
+                        {{"id", "h"}, {"type", "graph"}}}},
+                      {"edges",
+                       {{{"from", {"k", "y"}}, {"to", {"gain", "u"}}},
+                        {{"from", {"sine", "y"}}, {"to", {"sum", "a"}}},
+                        {{"from", {"gain", "y"}}, {"to", {"sum", "b"}}},
+                        {{"from", {"sum", "y"}}, {"to", {"g", "in"}}},
+                        {{"from", {"tick", "y"}}, {"to", {"abs-1", "u"}}},
+                        {{"from", {"abs-1", "y"}}, {"to", {"h", "in"}}}}}};
   const auto run = sample_run(graph, {{"solver", "rk45"}});
   CHECK(run.times == json{{"k", {{"kind", "constant"}}},
                           {"gain", {{"kind", "constant"}}},
@@ -2427,7 +2618,8 @@ TEST_CASE("sample times propagate: inherited from the inputs, constants, discret
     REQUIRE(std::abs(g[i].first - static_cast<double>(i) * 0.01) < 1e-9);
     REQUIRE(std::abs(g[i].second - (std::sin(2 * std::numbers::pi * g[i].first) + 6)) < 1e-9);
   }
-  CHECK(run.logged("sample times: continuous, at rk45's steps: Sine, Sum; discrete, every 0.01 s (rk45's steps stop at each): Interval, Absolute; constant: Number, Gain"));
+  CHECK(run.logged(
+      "sample times: continuous, at rk45's steps: Sine, Sum; discrete, every 0.01 s (rk45's steps stop at each): Interval, Absolute; constant: Number, Gain"));
   // No continuous state, and the Interval's hits hold every step to the clock: no solver setting changes
   // anything (rk45 and Euler draw the same), so the run says so, as before (#116; #142 review).
   const auto finished = std::ranges::find_if(run.messages, [](const json& m) { return m["type"] == "run.finished"; });
@@ -2447,7 +2639,8 @@ TEST_CASE("sample times propagate: inherited from the inputs, constants, discret
   CHECK(done->value("integrated", "") == "none");
 }
 
-TEST_CASE("a generator with its t wired, or an f(t) of other inputs, inherits its sample time, as Simulink's Fcn (#126)") {
+TEST_CASE(
+    "a generator with its t wired, or an f(t) of other inputs, inherits its sample time, as Simulink's Fcn (#126)") {
   const json graph = {{"nodes",
                        {{{"id", "tick"}, {"type", "interval"}, {"params", {{"interval", 50}}}},
                         {{"id", "shaped"}, {"type", "ease"}},  // t wired: a function of the Interval
@@ -2480,7 +2673,8 @@ TEST_CASE("a Step flow's signal blocks get sample times too, at the Step flow's 
   const auto run = sample_run(graph, {{"solver", "rk45"}});
   CHECK(run.times == json{{"sine", {{"kind", "continuous"}}}, {"k", {{"kind", "constant"}}}});
   CHECK(run.logged("sample times, at the Step flow's clock (every 0.01 s): continuous: Sine; constant: Number"));
-  for (const auto& [t, v] : run.by_node.at("g")) REQUIRE(std::abs(t * 100 - std::round(t * 100)) < 1e-6);  // on the clock
+  for (const auto& [t, v] : run.by_node.at("g"))
+    REQUIRE(std::abs(t * 100 - std::round(t * 100)) < 1e-6);  // on the clock
 }
 
 // Not run by default (`paperboat_tests "[bench]"`): the engine's own cost per block per step, for #126's
@@ -2501,11 +2695,14 @@ TEST_CASE("bench: 340 blocks for 20,000 clock steps", "[.][bench]") {
     edges.push_back({{"from", {last, "y"}}, {"to", {"o" + std::to_string(c), "in"}}});
   }
   std::size_t messages = 0;
-  const core::Station spec{.engine = "test", .catalog = &sample_catalog(), .run = {.dt = 0.001, .duration = 20, .real_time = false}};
+  const core::Station spec{
+      .engine = "test", .catalog = &sample_catalog(), .run = {.dt = 0.001, .duration = 20, .real_time = false}};
   const auto start = std::chrono::steady_clock::now();
-  REQUIRE(core::run("r", json{{"nodes", nodes}, {"edges", edges}}, json{{"objects", json::array()}}, spec, [&](const json&) { ++messages; }, nullptr, {}) == "done");
+  REQUIRE(core::run("r", json{{"nodes", nodes}, {"edges", edges}}, json{{"objects", json::array()}}, spec,
+                    [&](const json&) { ++messages; }, nullptr, {}) == "done");
   const double s = std::chrono::duration<double>(std::chrono::steady_clock::now() - start).count();
-  WARN("340 blocks × 20,000 steps in " << s << " s: " << s / 340 / 20000 * 1e9 << " ns per block per step; " << messages << " messages");
+  WARN("340 blocks × 20,000 steps in " << s << " s: " << s / 340 / 20000 * 1e9 << " ns per block per step; " << messages
+                                       << " messages");
 }
 
 // ---- Built-in continuous blocks (#126 b) ----
@@ -2527,7 +2724,8 @@ json rk45(double rtol) { return {{"solver", "rk45"}, {"solver_options", {{"rtol"
 
 }  // namespace
 
-TEST_CASE("the owner's tone.psf (a Sine into the control toolkit's Integrator) runs on the built-in one: 1 − cos, within rtol (#126)") {
+TEST_CASE(
+    "the owner's tone.psf (a Sine into the control toolkit's Integrator) runs on the built-in one: 1 − cos, within rtol (#126)") {
   // Saved against simplicial-toolkit-control 0.2.0's integrator: the same type and params, now built in.
   std::ifstream file(std::string(PAPERBOAT_TEST_DATA) + "/tone.psf");
   const json psf = json::parse(file);
@@ -2536,10 +2734,12 @@ TEST_CASE("the owner's tone.psf (a Sine into the control toolkit's Integrator) r
   // f(t) alone into an Integrator: rk45 is exact well within rtol at its largest step
   for (const double rtol : {1e-3, 1e-6, 1e-9}) {
     Collected out;
-    const core::Station spec{.engine = "test", .catalog = &sample_catalog(), .run = {.duration = 1, .real_time = false}};
+    const core::Station spec{
+        .engine = "test", .catalog = &sample_catalog(), .run = {.duration = 1, .real_time = false}};
     json settings = psf["run"];
     settings["solver_options"] = {{"rtol", rtol}, {"atol", rtol * 1e-3}};
-    REQUIRE(core::run("r", psf["flow"], json{{"objects", json::array()}}, spec, out.emit(), nullptr, {}, settings, psf["variables"]) == "done");
+    REQUIRE(core::run("r", psf["flow"], json{{"objects", json::array()}}, spec, out.emit(), nullptr, {}, settings,
+                      psf["variables"]) == "done");
     double err = 0;
     int n = 0;
     for (const auto& m : out.messages) {
@@ -2556,8 +2756,9 @@ TEST_CASE("the owner's tone.psf (a Sine into the control toolkit's Integrator) r
 TEST_CASE("Integrator: limits hold it, a rising reset puts it back to its initial value (#126)") {
   // sin(πt) into an Integrator limited to [-1, 0.5]: (1 − cos πt)/π until it reaches 0.5, held there
   // while u > 0 (to t = 1), then down from 0.5: at t = 2, 0.5 − 2/π.
-  const json limited = json::array({{{"id", "sine"}, {"type", "sine"}, {"params", {{"frequency", 0.5}}}},
-                                    {{"id", "int"}, {"type", "integrator"}, {"params", {{"limit", 1}, {"lower", -1}, {"upper", 0.5}}}}});
+  const json limited =
+      json::array({{{"id", "sine"}, {"type", "sine"}, {"params", {{"frequency", 0.5}}}},
+                   {{"id", "int"}, {"type", "integrator"}, {"params", {{"limit", 1}, {"lower", -1}, {"upper", 0.5}}}}});
   const json wire = json::array({{{"from", {"sine", "y"}}, {"to", {"int", "u"}}}});
   for (const auto& settings : {json{{"solver", "rk4"}}, rk45(1e-8)}) {
     const auto run = continuous_run(limited, wire, "int", settings, 2);
@@ -2575,62 +2776,73 @@ TEST_CASE("Integrator: limits hold it, a rising reset puts it back to its initia
   const json reset = json::array({{{"id", "one"}, {"type", "constant"}},
                                   {{"id", "at"}, {"type", "step"}, {"params", {{"at", 1}}}},
                                   {{"id", "int"}, {"type", "integrator"}}});
-  const json wires = json::array({{{"from", {"one", "y"}}, {"to", {"int", "u"}}}, {{"from", {"at", "y"}}, {"to", {"int", "reset"}}}});
+  const json wires =
+      json::array({{{"from", {"one", "y"}}, {"to", {"int", "u"}}}, {{"from", {"at", "y"}}, {"to", {"int", "reset"}}}});
   const auto run = continuous_run(reset, wires, "int", {{"solver", "rk4"}}, 2);
   // reset at the 1 s hit: its output (no feedthrough) shows it from the next sample
   CHECK(worst(run, [](double t) { return t < 1 + 1e-9 ? t : t - 1; }) < 1e-9);
 }
 
-TEST_CASE("Transfer function, zero-pole-gain, state space and derivative: their step and ramp responses, within rtol (#126)") {
+TEST_CASE(
+    "Transfer function, zero-pole-gain, state space and derivative: their step and ramp responses, within rtol (#126)") {
   const auto through = [](const json& block) {
     return continuous_run(json::array({{{"id", "one"}, {"type", "step"}, {"params", {{"at", 0}}}}, block}),
-                          json::array({{{"from", {"one", "y"}}, {"to", {block["id"], "u"}}}}), block["id"], rk45(1e-9), 4);
+                          json::array({{{"from", {"one", "y"}}, {"to", {block["id"], "u"}}}}), block["id"], rk45(1e-9),
+                          4);
   };
   const auto lag = [](double t) { return 1 - std::exp(-t); };  // 1/(s + 1)
-  CHECK(worst(through({{"id", "tf"}, {"type", "transfer_fn"}, {"params", {{"num", "1"}, {"den", "1 1"}}}}), lag) < 1e-6);
+  CHECK(worst(through({{"id", "tf"}, {"type", "transfer_fn"}, {"params", {{"num", "1"}, {"den", "1 1"}}}}), lag) <
+        1e-6);
   CHECK(worst(through({{"id", "zp"}, {"type", "zpk"}, {"params", {{"poles", "-1"}, {"gain", 1}}}}), lag) < 1e-6);
   // state space takes and gives vectors: a Mux in, a Demux out
-  const json ss = {{"nodes",
-                    {{{"id", "one"}, {"type", "step"}, {"params", {{"at", 0}}}},
-                     {{"id", "in"}, {"type", "mux"}, {"params", {{"names", "a"}}}},
-                     {{"id", "ss"}, {"type", "state_space"}, {"params", {{"A", "-1"}, {"B", "1"}, {"C", "1"}, {"D", "0"}}}},
-                     {{"id", "out"}, {"type", "demux"}, {"params", {{"names", "a"}}}},
-                     {{"id", "g"}, {"type", "graph"}}}},
-                   {"edges",
-                    {{{"from", {"one", "y"}}, {"to", {"in", "a"}}},
-                     {{"from", {"in", "y"}}, {"to", {"ss", "u"}}},
-                     {{"from", {"ss", "y"}}, {"to", {"out", "u"}}},
-                     {{"from", {"out", "a"}}, {"to", {"g", "in"}}}}}};
+  const json ss = {
+      {"nodes",
+       {{{"id", "one"}, {"type", "step"}, {"params", {{"at", 0}}}},
+        {{"id", "in"}, {"type", "mux"}, {"params", {{"names", "a"}}}},
+        {{"id", "ss"}, {"type", "state_space"}, {"params", {{"A", "-1"}, {"B", "1"}, {"C", "1"}, {"D", "0"}}}},
+        {{"id", "out"}, {"type", "demux"}, {"params", {{"names", "a"}}}},
+        {{"id", "g"}, {"type", "graph"}}}},
+      {"edges",
+       {{{"from", {"one", "y"}}, {"to", {"in", "a"}}},
+        {{"from", {"in", "y"}}, {"to", {"ss", "u"}}},
+        {{"from", {"ss", "y"}}, {"to", {"out", "u"}}},
+        {{"from", {"out", "a"}}, {"to", {"g", "in"}}}}}};
   CHECK(worst(sample_run(ss, rk45(1e-9), 4), lag) < 1e-6);
   // a Ramp's derivative through s/(τs + 1): 1 − e^(−t/τ) (realized on the solver; Tustin, its default, is discrete)
-  const auto ramp = continuous_run(json::array({{{"id", "r"}, {"type", "ramp"}}, {{"id", "d"}, {"type", "derivative"}, {"params", {{"tau", 0.1}, {"realize", "solver"}}}}}),
-                                   json::array({{{"from", {"r", "y"}}, {"to", {"d", "u"}}}}), "d", rk45(1e-9), 2);
+  const auto ramp = continuous_run(
+      json::array({{{"id", "r"}, {"type", "ramp"}},
+                   {{"id", "d"}, {"type", "derivative"}, {"params", {{"tau", 0.1}, {"realize", "solver"}}}}}),
+      json::array({{{"from", {"r", "y"}}, {"to", {"d", "u"}}}}), "d", rk45(1e-9), 2);
   CHECK(worst(ramp, [](double t) { return 1 - std::exp(-t / 0.1); }) < 1e-5);
 }
 
 TEST_CASE("Transport delay: the input delay seconds ago, its initial value until then; the hits exact (#126)") {
-  const auto run = continuous_run(json::array({{{"id", "sine"}, {"type", "sine"}}, {{"id", "late"}, {"type", "transport_delay"}, {"params", {{"delay", 0.25}}}}}),
-                                  json::array({{{"from", {"sine", "y"}}, {"to", {"late", "u"}}}}), "late", {{"solver", "rk4"}}, 2);
+  const auto run =
+      continuous_run(json::array({{{"id", "sine"}, {"type", "sine"}},
+                                  {{"id", "late"}, {"type", "transport_delay"}, {"params", {{"delay", 0.25}}}}}),
+                     json::array({{{"from", {"sine", "y"}}, {"to", {"late", "u"}}}}), "late", {{"solver", "rk4"}}, 2);
   CHECK(run.by_node.at("g").size() == 201);
-  CHECK(worst(run, [](double t) { return t < 0.25 - 1e-9 ? 0.0 : std::sin(2 * std::numbers::pi * (t - 0.25)); }) < 1e-9);
+  CHECK(worst(run, [](double t) { return t < 0.25 - 1e-9 ? 0.0 : std::sin(2 * std::numbers::pi * (t - 0.25)); }) <
+        1e-9);
   CHECK(run.times["late"]["kind"] == "discrete");  // it takes its input at the hits
 }
 
 TEST_CASE("an Integrator inside a story integrates while the story runs, for its seconds, and holds after (#126)") {
-  const json graph = {{"nodes",
-                       {{{"id", "start"}, {"type", "start"}},
-                        {{"id", "one"}, {"type", "constant"}},
-                        {{"id", "int"}, {"type", "integrator"}},
-                        {{"id", "wait"}, {"type", "wait"}, {"params", {{"seconds", 0.5}}}},
-                        {{"id", "stop"}, {"type", "stop"}},
-                        {{"id", "g"}, {"type", "graph"}}}},
-                      {"edges",
-                       {{{"from", {"start", "next"}}, {"to", {"ramp-up", "in"}}},
-                        {{"from", {"ramp-up", "next"}}, {"to", {"wait", "in"}}},
-                        {{"from", {"wait", "next"}}, {"to", {"stop", "in"}}},
-                        {{"from", {"one", "y"}}, {"to", {"int", "u"}}},
-                        {{"from", {"int", "y"}}, {"to", {"g", "in"}}}}},
-                      {"groups", {{{"id", "ramp-up"}, {"kind", "story"}, {"nodes", {"one", "int"}}, {"params", {{"seconds", 1.5}}}}}}};
+  const json graph = {
+      {"nodes",
+       {{{"id", "start"}, {"type", "start"}},
+        {{"id", "one"}, {"type", "constant"}},
+        {{"id", "int"}, {"type", "integrator"}},
+        {{"id", "wait"}, {"type", "wait"}, {"params", {{"seconds", 0.5}}}},
+        {{"id", "stop"}, {"type", "stop"}},
+        {{"id", "g"}, {"type", "graph"}}}},
+      {"edges",
+       {{{"from", {"start", "next"}}, {"to", {"ramp-up", "in"}}},
+        {{"from", {"ramp-up", "next"}}, {"to", {"wait", "in"}}},
+        {{"from", {"wait", "next"}}, {"to", {"stop", "in"}}},
+        {{"from", {"one", "y"}}, {"to", {"int", "u"}}},
+        {{"from", {"int", "y"}}, {"to", {"g", "in"}}}}},
+      {"groups", {{{"id", "ramp-up"}, {"kind", "story"}, {"nodes", {"one", "int"}}, {"params", {{"seconds", 1.5}}}}}}};
   const auto run = sample_run(graph, {{"solver", "rk45"}}, 10);
   const auto& g = run.by_node.at("g");
   REQUIRE_FALSE(g.empty());
@@ -2640,7 +2852,7 @@ TEST_CASE("an Integrator inside a story integrates while the story runs, for its
   CHECK_THAT(g.back().second, WithinAbs(1.49, 1e-9));
   for (const auto& [t, v] : g)
     if (t > 0.005 && t < 1.5 - 1e-9) REQUIRE_THAT(v, WithinAbs(t - 0.01, 1e-9));
-  CHECK(g.back().first > 1.9);                          // sampled through the Wait too
+  CHECK(g.back().first > 1.9);  // sampled through the Wait too
 }
 
 TEST_CASE("a Step flow's steps end at a Pulse's edges too, so what integrates it is exact (#158 review)") {
@@ -2668,7 +2880,8 @@ TEST_CASE("a Step flow's steps end at a Pulse's edges too, so what integrates it
   }
 }
 
-TEST_CASE("Refine: a Scope logs refine − 1 more points inside each major step, the continuous signals evaluated there (#126 c)") {
+TEST_CASE(
+    "Refine: a Scope logs refine − 1 more points inside each major step, the continuous signals evaluated there (#126 c)") {
   const auto exact = [](double t) { return std::sin(std::numbers::pi * t); };
   // rk45 with no state steps every 0.2 s; refine 4 draws the Sine at every 0.05 s, exactly
   const auto refined = sample_run(sine_to_graph, {{"solver", "rk45"}, {"refine", 4}});
@@ -2699,11 +2912,14 @@ TEST_CASE("Refine: a Scope logs refine − 1 more points inside each major step,
   CHECK(worst_inside < 1e-4);  // cubic Hermite: h^4 / 384 the fourth derivative at h = 0.2
 }
 
-TEST_CASE("Output step: a Scope logs at its multiples only, inside the steps too; a discrete flow is decimated (#126 c)") {
+TEST_CASE(
+    "Output step: a Scope logs at its multiples only, inside the steps too; a discrete flow is decimated (#126 c)") {
   const auto exact = [](double t) { return std::sin(std::numbers::pi * t); };
-  for (const auto& settings : {json{{"solver", "rk45"}, {"output_step", 0.05}},                                       // steps of 0.2 s
-                               json{{"solver", "rk45"}, {"output_step", 0.3}, {"solver_options", {{"max_step", 0.07}}}},  // steps across the grid
-                               json{{"solver", "rk4"}, {"output_step", 0.05}}}) {                                     // every 0.01 s
+  for (const auto& settings : {json{{"solver", "rk45"}, {"output_step", 0.05}},  // steps of 0.2 s
+                               json{{"solver", "rk45"},
+                                    {"output_step", 0.3},
+                                    {"solver_options", {{"max_step", 0.07}}}},  // steps across the grid
+                               json{{"solver", "rk4"}, {"output_step", 0.05}}}) {  // every 0.01 s
     INFO(settings.dump());
     const double step = settings["output_step"];
     const auto run = sample_run(sine_to_graph, settings);
@@ -2715,25 +2931,33 @@ TEST_CASE("Output step: a Scope logs at its multiples only, inside the steps too
     }
   }
   // An Interval (discrete) into a Graph, every 0.1 s instead of every clock step
-  const json ticks = {{"nodes", {{{"id", "tick"}, {"type", "interval"}, {"params", {{"interval", 200}}}}, {{"id", "g"}, {"type", "graph"}}}},
-                      {"edges", {{{"from", {"tick", "y"}}, {"to", {"g", "in"}}}}}};
+  const json ticks = {
+      {"nodes",
+       {{{"id", "tick"}, {"type", "interval"}, {"params", {{"interval", 200}}}}, {{"id", "g"}, {"type", "graph"}}}},
+      {"edges", {{{"from", {"tick", "y"}}, {"to", {"g", "in"}}}}}};
   CHECK(sample_run(ticks, {{"output_step", 0.1}}).by_node.at("g").size() == 101);
   // what isn't a setting is refused
   Collected out;
   const core::Station spec{.engine = "test", .catalog = &sample_catalog(), .run = {.duration = 1, .real_time = false}};
-  CHECK(core::run("r", sine_to_graph, json{{"objects", json::array()}}, spec, out.emit(), nullptr, {}, {{"refine", 0}}) == "failed");
-  CHECK(core::run("r", sine_to_graph, json{{"objects", json::array()}}, spec, out.emit(), nullptr, {}, {{"refine", 2.5}}) == "failed");
-  CHECK(core::run("r", sine_to_graph, json{{"objects", json::array()}}, spec, out.emit(), nullptr, {}, {{"output_step", -1}}) == "failed");
+  CHECK(core::run("r", sine_to_graph, json{{"objects", json::array()}}, spec, out.emit(), nullptr, {},
+                  {{"refine", 0}}) == "failed");
+  CHECK(core::run("r", sine_to_graph, json{{"objects", json::array()}}, spec, out.emit(), nullptr, {},
+                  {{"refine", 2.5}}) == "failed");
+  CHECK(core::run("r", sine_to_graph, json{{"objects", json::array()}}, spec, out.emit(), nullptr, {},
+                  {{"output_step", -1}}) == "failed");
 }
 
-TEST_CASE("a block with a sample time of its own runs at its hits only, its dt its own; the run stops at every rate's hits (#126)") {
+TEST_CASE(
+    "a block with a sample time of its own runs at its hits only, its dt its own; the run stops at every rate's hits (#126)") {
   // A Ramp (slope 2) into a discrete PD on Δe/dt every 0.05 s, beside a PD on the clock (0.01 s): 2 = 0.1 / 0.05.
   const json graph = {{"nodes",
                        {{{"id", "ramp"}, {"type", "ramp"}, {"params", {{"slope", 2}}}},
                         {{"id", "slow"}, {"type", "dpd"}, {"params", {{"kp", 0}, {"kd", 1}, {"sample_time", 0.05}}}},
                         {{"id", "fast"}, {"type", "pd"}, {"params", {{"kp", 0}, {"kd", 1}}}},
                         {{"id", "twice"}, {"type", "gain"}, {"params", {{"k", 2}}}},
-                        {{"id", "late"}, {"type", "dpd"}, {"params", {{"kp", 1}, {"kd", 0}, {"sample_time", 0.1}, {"sample_offset", 0.03}}}},
+                        {{"id", "late"},
+                         {"type", "dpd"},
+                         {"params", {{"kp", 1}, {"kd", 0}, {"sample_time", 0.1}, {"sample_offset", 0.03}}}},
                         {{"id", "g"}, {"type", "graph"}},
                         {{"id", "h"}, {"type", "graph"}}}},
                       {"edges",
@@ -2759,7 +2983,8 @@ TEST_CASE("a block with a sample time of its own runs at its hits only, its dt i
     }
     // every hit is a major step: 0.03, 0.13, … are sampled
     for (int k = 0; k < 19; ++k)
-      CHECK(std::ranges::any_of(run.by_node.at("h"), [&](const auto& s) { return std::abs(s.first - (0.03 + 0.1 * k)) < 1e-9; }));
+      CHECK(std::ranges::any_of(run.by_node.at("h"),
+                                [&](const auto& s) { return std::abs(s.first - (0.03 + 0.1 * k)) < 1e-9; }));
   }
   // rk45 with only the Ramp and the rated blocks: no clock, so its steps stop at 0.05 and 0.03 + 0.1k, nowhere else needed
   json no_clock = graph;
@@ -2767,20 +2992,23 @@ TEST_CASE("a block with a sample time of its own runs at its hits only, its dt i
   no_clock["edges"].erase(1);
   const auto rk45 = sample_run(no_clock, {{"solver", "rk45"}}, 2);
   CHECK(rk45.by_node.at("h").size() < 120);  // not every 0.01 s
-  CHECK(rk45.logged("sample times: continuous, at rk45's steps: Ramp; discrete, every 0.05 s: Discrete PD, Gain; discrete, every 0.1 s (offset 0.03 s): Discrete PD"));
+  CHECK(rk45.logged(
+      "sample times: continuous, at rk45's steps: Ramp; discrete, every 0.05 s: Discrete PD, Gain; discrete, every 0.1 s (offset 0.03 s): Discrete PD"));
 }
 
 TEST_CASE("a discrete flow of its own rates steps from hit to hit (#126)") {
-  const json graph = {{"nodes",
-                       {{{"id", "k"}, {"type", "constant"}, {"params", {{"value", 3}}}},
-                        {{"id", "every"}, {"type", "dpd"}, {"params", {{"kp", 1}, {"kd", 0}, {"sample_time", 0.25}}}},
-                        {{"id", "g"}, {"type", "graph"}}}},
-                      {"edges", {{{"from", {"k", "y"}}, {"to", {"every", "e"}}}, {{"from", {"every", "u"}}, {"to", {"g", "in"}}}}}};
+  const json graph = {
+      {"nodes",
+       {{{"id", "k"}, {"type", "constant"}, {"params", {{"value", 3}}}},
+        {{"id", "every"}, {"type", "dpd"}, {"params", {{"kp", 1}, {"kd", 0}, {"sample_time", 0.25}}}},
+        {{"id", "g"}, {"type", "graph"}}}},
+      {"edges", {{{"from", {"k", "y"}}, {"to", {"every", "e"}}}, {{"from", {"every", "u"}}, {"to", {"g", "in"}}}}}};
   const auto run = sample_run(graph, {{"solver", "rk4"}}, 10);
   const auto& g = run.by_node.at("g");
   CHECK(g.size() == 41);  // 0, 0.25, …, 10
   for (std::size_t i = 0; i < g.size(); ++i) REQUIRE(std::abs(g[i].first - 0.25 * static_cast<double>(i)) < 1e-9);
-  CHECK(run.logged("sample times: discrete; discrete, every 0.25 s: Discrete PD; constant: Number (the run steps from hit to hit)"));
+  CHECK(run.logged(
+      "sample times: discrete; discrete, every 0.25 s: Discrete PD; constant: Number (the run steps from hit to hit)"));
 }
 
 TEST_CASE("a discrete block on the clock runs at the clock's hits only, beside another rate's (#155 review)") {
@@ -2798,7 +3026,8 @@ TEST_CASE("a discrete block on the clock runs at the clock's hits only, beside a
                         {{"from", {"clock", "u"}}, {"to", {"g", "in"}}},
                         {{"from", {"other", "u"}}, {"to", {"h", "in"}}}}}};
   const auto run = sample_run(graph, {{"solver", "rk4"}}, 1);
-  CHECK(std::ranges::any_of(run.by_node.at("g"), [](const auto& s) { return std::abs(s.first - 0.025) < 1e-9; }));  // off the clock
+  CHECK(std::ranges::any_of(run.by_node.at("g"),
+                            [](const auto& s) { return std::abs(s.first - 0.025) < 1e-9; }));  // off the clock
   for (const auto& [t, v] : run.by_node.at("g")) {
     const double tk = 0.01 * std::floor(t / 0.01 + 1e-9);
     REQUIRE_THAT(v, WithinAbs(tk < 0.005 ? 0.0 : 2 * tk - 0.01, 1e-9));
@@ -2829,28 +3058,39 @@ TEST_CASE("a Model's discrete state: outside x, changed by its events, read by i
   };
   const Two two;
   REQUIRE(two.discrete_states().size() == 2);
-  CHECK((two.discrete_states()[0].id == "d1" && two.discrete_states()[1].id == "d2" && two.discrete_states()[0].unit.empty()));
+  CHECK((two.discrete_states()[0].id == "d1" && two.discrete_states()[1].id == "d2" &&
+         two.discrete_states()[0].unit.empty()));
 
   // in a run: each bounce counted by on_event; after the first (stop = 1) no gravity, so the ball rises steadily
   Collected out;
   const core::Station spec{.engine = "test", .catalog = &spring_catalog(), .run = {.duration = 1, .real_time = false}};
-  const json station = {{"objects", {{{"id", "ball"}, {"type", "counting-ball"}, {"props", {{"h0", 1}, {"e", 0.8}, {"stop", 1}}}}}}};
-  const json graph = {{"nodes", {{{"id", "ball"}, {"type", "counting-ball"}}, {{"id", "gh"}, {"type", "graph"}}, {{"id", "gn"}, {"type", "graph"}}}},
-                      {"edges", {{{"from", {"ball", "h"}}, {"to", {"gh", "in"}}}, {{"from", {"ball", "bounces"}}, {"to", {"gn", "in"}}}}}};
+  const json station = {
+      {"objects", {{{"id", "ball"}, {"type", "counting-ball"}, {"props", {{"h0", 1}, {"e", 0.8}, {"stop", 1}}}}}}};
+  const json graph = {
+      {"nodes",
+       {{{"id", "ball"}, {"type", "counting-ball"}},
+        {{"id", "gh"}, {"type", "graph"}},
+        {{"id", "gn"}, {"type", "graph"}}}},
+      {"edges",
+       {{{"from", {"ball", "h"}}, {"to", {"gh", "in"}}}, {{"from", {"ball", "bounces"}}, {"to", {"gn", "in"}}}}}};
   REQUIRE(core::run("r", graph, station, spec, out.emit(), nullptr, {},
-                    {{"solver", "rk45"}, {"solver_options", {{"rtol", 1e-9}, {"atol", 1e-12}, {"max_step", 0.02}}}}) == "done");
+                    {{"solver", "rk45"}, {"solver_options", {{"rtol", 1e-9}, {"atol", 1e-12}, {"max_step", 0.02}}}}) ==
+          "done");
   const double g = 9.81, t1 = std::sqrt(2 / g), v1 = g * t1;
   CHECK(out.last_signal("gn") == 1.0);
   CHECK_THAT(out.last_signal("gh"), WithinAbs(0.8 * v1 * (1 - t1), 1e-6));
 }
 
-TEST_CASE("events: a ball bounces at the floor exactly, its step ended at the crossing; the bounce's apex as e² h0 (#114)") {
+TEST_CASE(
+    "events: a ball bounces at the floor exactly, its step ended at the crossing; the bounce's apex as e² h0 (#114)") {
   Collected out;
   const core::Station spec{.engine = "test", .catalog = &spring_catalog(), .run = {.duration = 6, .real_time = false}};
   const json station = {{"objects", {{{"id", "ball"}, {"type", "ball"}, {"props", {{"h0", 1}, {"e", 0.8}}}}}}};
   const json graph = {{"nodes", {{{"id", "ball"}, {"type", "ball"}}, {{"id", "g"}, {"type", "graph"}}}},
                       {"edges", {{{"from", {"ball", "h"}}, {"to", {"g", "in"}}}}}};
-  REQUIRE(core::run("r", graph, station, spec, out.emit(), nullptr, {}, {{"solver", "rk45"}, {"solver_options", {{"rtol", 1e-9}, {"atol", 1e-12}, {"max_step", 0.02}}}}) == "done");
+  REQUIRE(core::run("r", graph, station, spec, out.emit(), nullptr, {},
+                    {{"solver", "rk45"}, {"solver_options", {{"rtol", 1e-9}, {"atol", 1e-12}, {"max_step", 0.02}}}}) ==
+          "done");
   std::vector<std::pair<double, double>> h;
   for (const auto& m : out.messages)
     if (m["type"] == "signal" && m["node"] == "g") h.emplace_back(m["t"], m["v"]);
@@ -2863,7 +3103,9 @@ TEST_CASE("events: a ball bounces at the floor exactly, its step ended at the cr
   CHECK(lowest > -1e-9);  // never through the floor, past its Zeno point (t1 (1 + e) / (1 − e) = 4.06 s) too
   CHECK(std::abs(h.back().first - 6) < 1e-9);  // and the run goes on to its end
   // the bounces come ever closer: from the tenth closer than 1e-6 s, taken at each step's end (#156 review)
-  CHECK(std::ranges::any_of(out.messages, [](const json& m) { return m.value("text", "").find("ball's event 0 chatters at") != std::string::npos; }));
+  CHECK(std::ranges::any_of(out.messages, [](const json& m) {
+    return m.value("text", "").find("ball's event 0 chatters at") != std::string::npos;
+  }));
   // a step ends at each impact
   CHECK(std::ranges::any_of(h, [&](const auto& s) { return std::abs(s.first - t1) < 1e-9; }));
   CHECK(std::ranges::any_of(h, [&](const auto& s) { return std::abs(s.first - t2) < 1e-6; }));
@@ -2872,18 +3114,22 @@ TEST_CASE("events: a ball bounces at the floor exactly, its step ended at the cr
 
 TEST_CASE("zero crossings: a Saturation's corner and an Integrator's limit end a step exactly (#114)") {
   // sin(πt) through a Saturation at 0.5: rk45 with no state steps every 0.2 s, but one ends at t = 1/6
-  const json sat = {{"nodes", {{{"id", "sine"}, {"type", "sine"}, {"params", {{"frequency", 0.5}}}},
-                               {{"id", "sat"}, {"type", "saturation"}, {"params", {{"min", -0.5}, {"max", 0.5}}}},
-                               {{"id", "g"}, {"type", "graph"}}}},
-                    {"edges", {{{"from", {"sine", "y"}}, {"to", {"sat", "u"}}}, {{"from", {"sat", "y"}}, {"to", {"g", "in"}}}}}};
+  const json sat = {
+      {"nodes",
+       {{{"id", "sine"}, {"type", "sine"}, {"params", {{"frequency", 0.5}}}},
+        {{"id", "sat"}, {"type", "saturation"}, {"params", {{"min", -0.5}, {"max", 0.5}}}},
+        {{"id", "g"}, {"type", "graph"}}}},
+      {"edges", {{{"from", {"sine", "y"}}, {"to", {"sat", "u"}}}, {{"from", {"sat", "y"}}, {"to", {"g", "in"}}}}}};
   const auto run = sample_run(sat, {{"solver", "rk45"}}, 2);
   for (const double corner : {1.0 / 6, 5.0 / 6, 7.0 / 6, 11.0 / 6})
     CHECK(std::ranges::any_of(run.by_node.at("g"), [&](const auto& s) { return std::abs(s.first - corner) < 1e-9; }));
   // ∫ sin(πt) limited to 0.5: a step lands where it reaches the limit, so at t = 2 it is 0.5 − 2/π to the tolerance
-  const json limited = {{"nodes", {{{"id", "sine"}, {"type", "sine"}, {"params", {{"frequency", 0.5}}}},
-                                   {{"id", "int"}, {"type", "integrator"}, {"params", {{"limit", 1}, {"lower", -1}, {"upper", 0.5}}}},
-                                   {{"id", "g"}, {"type", "graph"}}}},
-                        {"edges", {{{"from", {"sine", "y"}}, {"to", {"int", "u"}}}, {{"from", {"int", "y"}}, {"to", {"g", "in"}}}}}};
+  const json limited = {
+      {"nodes",
+       {{{"id", "sine"}, {"type", "sine"}, {"params", {{"frequency", 0.5}}}},
+        {{"id", "int"}, {"type", "integrator"}, {"params", {{"limit", 1}, {"lower", -1}, {"upper", 0.5}}}},
+        {{"id", "g"}, {"type", "graph"}}}},
+      {"edges", {{{"from", {"sine", "y"}}, {"to", {"int", "u"}}}, {{"from", {"int", "y"}}, {"to", {"g", "in"}}}}}};
   const auto lim = sample_run(limited, {{"solver", "rk45"}, {"solver_options", {{"rtol", 1e-9}, {"atol", 1e-12}}}}, 2);
   const double reach = std::acos(1 - std::numbers::pi / 2) / std::numbers::pi;  // (1 − cos πt)/π = 0.5
   CHECK(std::ranges::any_of(lim.by_node.at("g"), [&](const auto& s) { return std::abs(s.first - reach) < 1e-8; }));
@@ -2893,7 +3139,8 @@ TEST_CASE("zero crossings: a Saturation's corner and an Integrator's limit end a
 TEST_CASE("the run's state stays at its end: no solver step past the stop time (#114)") {
   // the spring (x = cos t) on rk4: its last log says x at t = 10, not one step later (cos 10.01 = −0.8336)
   const auto run = spring_run({{"solver", "rk4"}});
-  CHECK(std::ranges::any_of(run.logs, [](const json& m) { return m.value("text", "") == "spring-1: v = 0.544, x = -0.8391"; }));
+  CHECK(std::ranges::any_of(run.logs,
+                            [](const json& m) { return m.value("text", "") == "spring-1: v = 0.544, x = -0.8391"; }));
 }
 
 TEST_CASE("the run's finish log reads a Model as at the stop time, what it works out in derivatives() too (#114)") {
@@ -2903,7 +3150,8 @@ TEST_CASE("the run's finish log reads a Model as at the stop time, what it works
   const json station = {{"objects", {{{"id", "watch-1"}, {"type", "stopwatch"}}}}};
   const json graph = {{"nodes", {{{"id", "watch-1"}, {"type", "stopwatch"}}, {{"id", "g"}, {"type", "graph"}}}},
                       {"edges", {{{"from", {"watch-1", "seen"}}, {"to", {"g", "in"}}}}}};
-  const core::Station spec{.engine = "test", .catalog = &spring_catalog(), .run = {.dt = 0.1, .duration = 1, .real_time = false}};
+  const core::Station spec{
+      .engine = "test", .catalog = &spring_catalog(), .run = {.dt = 0.1, .duration = 1, .real_time = false}};
   REQUIRE(core::run("r", graph, station, spec, out.emit(), nullptr, {}, {{"solver", "euler"}}) == "done");
   std::vector<std::string> logs;
   for (const auto& m : out.messages)
@@ -2914,12 +3162,15 @@ TEST_CASE("the run's finish log reads a Model as at the stop time, what it works
 
 TEST_CASE("an Integrator's reset is an event: on an adaptive solver it lands where the reset rises (#156 review)") {
   // A Number 1 into an Integrator reset by a Step at 1.03 s, on rk45 (steps of 0.2 s): y = t − 1.03 after it, exactly
-  const json graph = {{"nodes", {{{"id", "one"}, {"type", "constant"}},
-                                 {{"id", "at"}, {"type", "step"}, {"params", {{"at", 1.03}}}},
-                                 {{"id", "int"}, {"type", "integrator"}},
-                                 {{"id", "g"}, {"type", "graph"}}}},
-                      {"edges", {{{"from", {"one", "y"}}, {"to", {"int", "u"}}}, {{"from", {"at", "y"}}, {"to", {"int", "reset"}}},
-                                 {{"from", {"int", "y"}}, {"to", {"g", "in"}}}}}};
+  const json graph = {{"nodes",
+                       {{{"id", "one"}, {"type", "constant"}},
+                        {{"id", "at"}, {"type", "step"}, {"params", {{"at", 1.03}}}},
+                        {{"id", "int"}, {"type", "integrator"}},
+                        {{"id", "g"}, {"type", "graph"}}}},
+                      {"edges",
+                       {{{"from", {"one", "y"}}, {"to", {"int", "u"}}},
+                        {{"from", {"at", "y"}}, {"to", {"int", "reset"}}},
+                        {{"from", {"int", "y"}}, {"to", {"g", "in"}}}}}};
   const auto run = sample_run(graph, {{"solver", "rk45"}, {"solver_options", {{"rtol", 1e-9}, {"atol", 1e-12}}}}, 2);
   CHECK(std::ranges::any_of(run.by_node.at("g"), [](const auto& s) { return std::abs(s.first - 1.03) < 1e-9; }));
   CHECK_THAT(run.by_node.at("g").back().second, WithinAbs(2 - 1.03, 1e-9));
@@ -2959,23 +3210,24 @@ TEST_CASE("a story's until is an event: it leaves exactly where until turns, its
 TEST_CASE("a story's continuous states hold while no path is at it, and go on when one comes back (#126)") {
   // Start → Repeat ×2 → [Number 1 → Integrator, 0.5 s] → Wait 0.25 s → back to Repeat → Stop: y climbs 0.5 in
   // each visit, and holds through the Wait.
-  const json graph = {{"nodes",
-                       {{{"id", "start"}, {"type", "start"}},
-                        {{"id", "rep"}, {"type", "repeat"}, {"params", {{"times", 2}}}},
-                        {{"id", "one"}, {"type", "constant"}},
-                        {{"id", "int"}, {"type", "integrator"}},
-                        {{"id", "wait"}, {"type", "wait"}, {"params", {{"seconds", 0.25}}}},
-                        {{"id", "stop"}, {"type", "stop"}},
-                        {{"id", "g"}, {"type", "graph"}}}},
-                      {"edges",
-                       {{{"from", {"start", "next"}}, {"to", {"rep", "in"}}},
-                        {{"from", {"rep", "loop"}}, {"to", {"climb", "in"}}},
-                        {{"from", {"climb", "next"}}, {"to", {"wait", "in"}}},
-                        {{"from", {"wait", "next"}}, {"to", {"rep", "in"}}},
-                        {{"from", {"rep", "done"}}, {"to", {"stop", "in"}}},
-                        {{"from", {"one", "y"}}, {"to", {"int", "u"}}},
-                        {{"from", {"int", "y"}}, {"to", {"g", "in"}}}}},
-                      {"groups", {{{"id", "climb"}, {"kind", "story"}, {"nodes", {"one", "int"}}, {"params", {{"seconds", 0.5}}}}}}};
+  const json graph = {
+      {"nodes",
+       {{{"id", "start"}, {"type", "start"}},
+        {{"id", "rep"}, {"type", "repeat"}, {"params", {{"times", 2}}}},
+        {{"id", "one"}, {"type", "constant"}},
+        {{"id", "int"}, {"type", "integrator"}},
+        {{"id", "wait"}, {"type", "wait"}, {"params", {{"seconds", 0.25}}}},
+        {{"id", "stop"}, {"type", "stop"}},
+        {{"id", "g"}, {"type", "graph"}}}},
+      {"edges",
+       {{{"from", {"start", "next"}}, {"to", {"rep", "in"}}},
+        {{"from", {"rep", "loop"}}, {"to", {"climb", "in"}}},
+        {{"from", {"climb", "next"}}, {"to", {"wait", "in"}}},
+        {{"from", {"wait", "next"}}, {"to", {"rep", "in"}}},
+        {{"from", {"rep", "done"}}, {"to", {"stop", "in"}}},
+        {{"from", {"one", "y"}}, {"to", {"int", "u"}}},
+        {{"from", {"int", "y"}}, {"to", {"g", "in"}}}}},
+      {"groups", {{{"id", "climb"}, {"kind", "story"}, {"nodes", {"one", "int"}}, {"params", {{"seconds", 0.5}}}}}}};
   const auto run = sample_run(graph, {{"solver", "rk45"}}, 5);
   const auto& g = run.by_node.at("g");
   REQUIRE_FALSE(g.empty());
@@ -2992,7 +3244,9 @@ namespace {
 // `block` fed by `source`'s y, into a Graph `g`: its samples.
 Samples through(const json& source, const json& block, const std::string& port, const json& settings, double duration) {
   return sample_run({{"nodes", {source, block, {{"id", "g"}, {"type", "graph"}}}},
-                     {"edges", {{{"from", {source["id"], "y"}}, {"to", {block["id"], port}}}, {{"from", {block["id"], "y"}}, {"to", {"g", "in"}}}}}},
+                     {"edges",
+                      {{{"from", {source["id"], "y"}}, {"to", {block["id"], port}}},
+                       {{"from", {block["id"], "y"}}, {"to", {"g", "in"}}}}}},
                     settings, duration);
 }
 // the last hit of period T at or before t
@@ -3009,24 +3263,30 @@ TEST_CASE("Unit delay, Zero-order hold, Discrete integrator and Rate transition 
     return run.by_node.at("g").size();
   };
   // z⁻¹ every 0.1 s: the Ramp at the previous hit, 0 before
-  CHECK(all(through(ramp, {{"id", "d"}, {"type", "unit_delay"}, {"params", {{"sample_time", 0.1}}}}, "u", {{"solver", "rk4"}}, 1),
+  CHECK(all(through(ramp, {{"id", "d"}, {"type", "unit_delay"}, {"params", {{"sample_time", 0.1}}}}, "u",
+                    {{"solver", "rk4"}}, 1),
             [](double t) { return std::max(0.0, last_hit(t, 0.1) - 0.1); }) == 101);
   // ZOH every 0.25 s: sin(πt) at the last hit
-  CHECK(all(through(sine, {{"id", "z"}, {"type", "zoh"}, {"params", {{"sample_time", 0.25}}}}, "u", {{"solver", "rk4"}}, 2),
+  CHECK(all(through(sine, {{"id", "z"}, {"type", "zoh"}, {"params", {{"sample_time", 0.25}}}}, "u", {{"solver", "rk4"}},
+                    2),
             [](double t) { return std::sin(std::numbers::pi * last_hit(t, 0.25)); }) == 201);
   // forward Euler of 1 every 0.1 s: the sum before this hit's input, 0.1·k (a Number and it: nothing continuous or
   // on the clock, so the run steps from hit to hit)
-  CHECK(all(through(one, {{"id", "i"}, {"type", "discrete_integrator"}, {"params", {{"sample_time", 0.1}}}}, "u", {{"solver", "rk4"}}, 1),
+  CHECK(all(through(one, {{"id", "i"}, {"type", "discrete_integrator"}, {"params", {{"sample_time", 0.1}}}}, "u",
+                    {{"solver", "rk4"}}, 1),
             [](double t) { return last_hit(t, 0.1); }) == 11);
   // Rate transition every 0.2 s: hold (the Ramp at the last hit), delay (at the hit before, 0 first)
-  CHECK(all(through(ramp, {{"id", "rt"}, {"type", "rate_transition"}, {"params", {{"sample_time", 0.2}}}}, "u", {{"solver", "rk4"}}, 1),
-            [](double t) { return last_hit(t, 0.2); }) == 101);
-  CHECK(all(through(ramp, {{"id", "rt"}, {"type", "rate_transition"}, {"params", {{"sample_time", 0.2}, {"mode", "delay"}}}}, "u",
+  CHECK(all(through(ramp, {{"id", "rt"}, {"type", "rate_transition"}, {"params", {{"sample_time", 0.2}}}}, "u",
                     {{"solver", "rk4"}}, 1),
+            [](double t) { return last_hit(t, 0.2); }) == 101);
+  CHECK(all(through(ramp,
+                    {{"id", "rt"}, {"type", "rate_transition"}, {"params", {{"sample_time", 0.2}, {"mode", "delay"}}}},
+                    "u", {{"solver", "rk4"}}, 1),
             [](double t) { return std::max(0.0, last_hit(t, 0.2) - 0.2); }) == 101);
 }
 
-TEST_CASE("Relay, Pulse and Signal switch: a step ends at each switch, and what integrates them is exact, on any solver (#126)") {
+TEST_CASE(
+    "Relay, Pulse and Signal switch: a step ends at each switch, and what integrates them is exact, on any solver (#126)") {
   // Each switches only at a major step (a mode, held at the solver's minor steps, #158 review), and a crossing ends a
   // step where it switches: on rk4 and Euler (the clock's 0.01 s, edges between) as on rk45.
   for (const auto& settings : {json{{"solver", "rk4"}}, json{{"solver", "euler"}},
@@ -3036,20 +3296,27 @@ TEST_CASE("Relay, Pulse and Signal switch: a step ends at each switch, and what 
       return std::ranges::any_of(run.by_node.at("g"), [&](const auto& s) { return std::abs(s.first - t) < 1e-9; });
     };
     // sin(πt) → Relay (on at 0.5, off at −0.5, 1 or 0) → Integrator: on over [1/6, 7/6) and [13/6, 2.5]
-    const json relay = {{"nodes", {{{"id", "s"}, {"type", "sine"}, {"params", {{"frequency", 0.5}}}},
-                                   {{"id", "relay"}, {"type", "relay"}, {"params", {{"on_at", 0.5}, {"off_at", -0.5}}}},
-                                   {{"id", "int"}, {"type", "integrator"}},
-                                   {{"id", "g"}, {"type", "graph"}}}},
-                        {"edges", {{{"from", {"s", "y"}}, {"to", {"relay", "u"}}}, {{"from", {"relay", "y"}}, {"to", {"int", "u"}}},
-                                   {{"from", {"int", "y"}}, {"to", {"g", "in"}}}}}};
+    const json relay = {{"nodes",
+                         {{{"id", "s"}, {"type", "sine"}, {"params", {{"frequency", 0.5}}}},
+                          {{"id", "relay"}, {"type", "relay"}, {"params", {{"on_at", 0.5}, {"off_at", -0.5}}}},
+                          {{"id", "int"}, {"type", "integrator"}},
+                          {{"id", "g"}, {"type", "graph"}}}},
+                        {"edges",
+                         {{{"from", {"s", "y"}}, {"to", {"relay", "u"}}},
+                          {{"from", {"relay", "y"}}, {"to", {"int", "u"}}},
+                          {{"from", {"int", "y"}}, {"to", {"g", "in"}}}}}};
     const auto r = sample_run(relay, settings, 2.5);
     for (const double edge : {1.0 / 6, 7.0 / 6, 13.0 / 6}) CHECK(stepped_at(r, edge));
     CHECK_THAT(r.by_node.at("g").back().second, WithinAbs(1.0 + (2.5 - 13.0 / 6), 1e-6));
     // Pulse (2 for 30 % of each 1 s, from 0.2033 s) → Integrator: 0.6 a period; 3 s: three whole pulses
-    const json pulse = {{"nodes", {{{"id", "p"}, {"type", "pulse"}, {"params", {{"amplitude", 2}, {"period", 1}, {"width", 30}, {"delay", 0.2033}}}},
-                                   {{"id", "int"}, {"type", "integrator"}},
-                                   {{"id", "g"}, {"type", "graph"}}}},
-                        {"edges", {{{"from", {"p", "y"}}, {"to", {"int", "u"}}}, {{"from", {"int", "y"}}, {"to", {"g", "in"}}}}}};
+    const json pulse = {
+        {"nodes",
+         {{{"id", "p"},
+           {"type", "pulse"},
+           {"params", {{"amplitude", 2}, {"period", 1}, {"width", 30}, {"delay", 0.2033}}}},
+          {{"id", "int"}, {"type", "integrator"}},
+          {{"id", "g"}, {"type", "graph"}}}},
+        {"edges", {{{"from", {"p", "y"}}, {"to", {"int", "u"}}}, {{"from", {"int", "y"}}, {"to", {"g", "in"}}}}}};
     const auto p = sample_run(pulse, settings, 3);
     for (const double edge : {0.2033, 0.5033, 1.2033, 1.5033, 2.2033, 2.5033}) CHECK(stepped_at(p, edge));
     CHECK_THAT(p.by_node.at("g").back().second, WithinAbs(1.8, 1e-6));
@@ -3062,15 +3329,19 @@ TEST_CASE("Relay, Pulse and Signal switch: a step ends at each switch, and what 
     CHECK_THAT(n.by_node.at("g").back().second, WithinAbs(0.5, 1e-6));
     // Signal switch: 1 while sin(πt) ≥ 0.5, else −1, integrated: 1/3 at 1 s (1/6 to 1 on −1… 1/6 at −1, then 2/3 at
     // +1 up to 5/6, then 1/6 at −1), and 2/3 − 4/3 over 2 s
-    const json sw = {{"nodes", {{{"id", "s"}, {"type", "sine"}, {"params", {{"frequency", 0.5}}}},
-                                {{"id", "plus"}, {"type", "constant"}, {"params", {{"value", 1}}}},
-                                {{"id", "minus"}, {"type", "constant"}, {"params", {{"value", -1}}}},
-                                {{"id", "sw"}, {"type", "signal_switch"}, {"params", {{"threshold", 0.5}}}},
-                                {{"id", "int"}, {"type", "integrator"}},
-                                {{"id", "g"}, {"type", "graph"}}}},
-                     {"edges", {{{"from", {"plus", "y"}}, {"to", {"sw", "u1"}}}, {{"from", {"s", "y"}}, {"to", {"sw", "u2"}}},
-                                {{"from", {"minus", "y"}}, {"to", {"sw", "u3"}}}, {{"from", {"sw", "y"}}, {"to", {"int", "u"}}},
-                                {{"from", {"int", "y"}}, {"to", {"g", "in"}}}}}};
+    const json sw = {{"nodes",
+                      {{{"id", "s"}, {"type", "sine"}, {"params", {{"frequency", 0.5}}}},
+                       {{"id", "plus"}, {"type", "constant"}, {"params", {{"value", 1}}}},
+                       {{"id", "minus"}, {"type", "constant"}, {"params", {{"value", -1}}}},
+                       {{"id", "sw"}, {"type", "signal_switch"}, {"params", {{"threshold", 0.5}}}},
+                       {{"id", "int"}, {"type", "integrator"}},
+                       {{"id", "g"}, {"type", "graph"}}}},
+                     {"edges",
+                      {{{"from", {"plus", "y"}}, {"to", {"sw", "u1"}}},
+                       {{"from", {"s", "y"}}, {"to", {"sw", "u2"}}},
+                       {{"from", {"minus", "y"}}, {"to", {"sw", "u3"}}},
+                       {{"from", {"sw", "y"}}, {"to", {"int", "u"}}},
+                       {{"from", {"int", "y"}}, {"to", {"g", "in"}}}}}};
     const auto w = sample_run(sw, settings, 2);
     for (const double edge : {1.0 / 6, 5.0 / 6}) CHECK(stepped_at(w, edge));
     for (const auto& [t, v] : w.by_node.at("g"))
@@ -3079,11 +3350,13 @@ TEST_CASE("Relay, Pulse and Signal switch: a step ends at each switch, and what 
   }
 }
 
-TEST_CASE("Step, Ramp and Square: a step ends at each jump or corner, and what integrates them is exact, on any solver (#126)") {
+TEST_CASE(
+    "Step, Ramp and Square: a step ends at each jump or corner, and what integrates them is exact, on any solver (#126)") {
   const auto into_integrator = [](json source) {
     source["id"] = "s";
-    return json{{"nodes", {source, {{"id", "int"}, {"type", "integrator"}}, {{"id", "g"}, {"type", "graph"}}}},
-                {"edges", {{{"from", {"s", "y"}}, {"to", {"int", "u"}}}, {{"from", {"int", "y"}}, {"to", {"g", "in"}}}}}};
+    return json{
+        {"nodes", {source, {{"id", "int"}, {"type", "integrator"}}, {{"id", "g"}, {"type", "graph"}}}},
+        {"edges", {{{"from", {"s", "y"}}, {"to", {"int", "u"}}}, {{"from", {"int", "y"}}, {"to", {"g", "in"}}}}}};
   };
   const auto stepped_at = [](const Samples& run, double t) {
     return std::ranges::any_of(run.by_node.at("g"), [&](const auto& s) { return std::abs(s.first - t) < 1e-9; });
@@ -3093,7 +3366,8 @@ TEST_CASE("Step, Ramp and Square: a step ends at each jump or corner, and what i
     INFO(settings.dump());
     const bool euler = settings["solver"] == "euler";
     // Step to 2 at 0.2033 s (off the clock): 2 (3 − 0.2033)
-    const auto step = sample_run(into_integrator({{"type", "step"}, {"params", {{"at", 0.2033}, {"value", 2}}}}), settings, 3);
+    const auto step =
+        sample_run(into_integrator({{"type", "step"}, {"params", {{"at", 0.2033}, {"value", 2}}}}), settings, 3);
     CHECK(stepped_at(step, 0.2033));
     CHECK_THAT(step.by_node.at("g").back().second, WithinAbs(2 * (3 - 0.2033), 1e-6));
     // Ramp from 0.2033 s: (3 − 0.2033)² / 2 (Euler is first order on the ramp itself, so only its corner is checked)
@@ -3105,15 +3379,18 @@ TEST_CASE("Step, Ramp and Square: a step ends at each jump or corner, and what i
     // period up to 2.75 s
     for (const double frequency : {1.3, 1 / 0.74}) {
       INFO(frequency << " Hz");
-      const auto square = sample_run(into_integrator({{"type", "square"}, {"params", {{"frequency", frequency}}}}), settings, 2.75);
+      const auto square =
+          sample_run(into_integrator({{"type", "square"}, {"params", {{"frequency", frequency}}}}), settings, 2.75);
       const double half = 0.5 / frequency;
       double exact = 0;
-      for (int k = 0; k * half < 2.75; ++k) exact += (k % 2 == 0 ? 1 : -1) * (std::min(2.75, (k + 1) * half) - k * half);
+      for (int k = 0; k * half < 2.75; ++k)
+        exact += (k % 2 == 0 ? 1 : -1) * (std::min(2.75, (k + 1) * half) - k * half);
       for (int k = 1; k * half < 2.75; ++k) CHECK(stepped_at(square, k * half));
       CHECK_THAT(square.by_node.at("g").back().second, WithinAbs(exact, 1e-6));
     }
     // and a Step on the clock (at 0.5 s)
-    const auto on_clock = sample_run(into_integrator({{"type", "step"}, {"params", {{"at", 0.5}, {"value", 2}}}}), settings, 3);
+    const auto on_clock =
+        sample_run(into_integrator({{"type", "step"}, {"params", {{"at", 0.5}, {"value", 2}}}}), settings, 3);
     CHECK_THAT(on_clock.by_node.at("g").back().second, WithinAbs(2 * (3 - 0.5), 1e-6));
   }
 }

@@ -69,7 +69,8 @@ tk::PortDef port_from_json(const std::string& at, const Def& item) {
   port.id = item.value("id", "");
   port.type = item.value("type", "signal");
   port.unit = item.value("unit", "");
-  if (item.contains("dimension") && item["dimension"].is_number()) port.dimension = item["dimension"].get<std::size_t>();
+  if (item.contains("dimension") && item["dimension"].is_number())
+    port.dimension = item["dimension"].get<std::size_t>();
   if (item.contains("components"))
     for (const auto& c : item["components"])
       port.components.push_back(c.is_string() ? tk::VectorComponent{c.get<std::string>(), ""}
@@ -120,10 +121,13 @@ std::vector<tk::ParamDef> params_from_json(const std::string& at, const Def& lis
     for (const auto& [id, spec] : list.items()) out.push_back(param_from(at, id, spec));
     return out;
   }
-  if (!list.is_array()) throw std::invalid_argument(at + ": {id: default}, or a list of [id, default] or {id, default}");
+  if (!list.is_array())
+    throw std::invalid_argument(at + ": {id: default}, or a list of [id, default] or {id, default}");
   for (const auto& item : list) {
-    if (item.is_array() && item.size() == 2 && item[0].is_string()) out.push_back(param_from(at, item[0].get<std::string>(), item[1]));
-    else if (item.is_object() && item.contains("id")) out.push_back(param_from(at, item["id"].get<std::string>(), item));
+    if (item.is_array() && item.size() == 2 && item[0].is_string())
+      out.push_back(param_from(at, item[0].get<std::string>(), item[1]));
+    else if (item.is_object() && item.contains("id"))
+      out.push_back(param_from(at, item["id"].get<std::string>(), item));
     else throw std::invalid_argument(at + ": a param is [id, default] or {id, default}");
   }
   return out;
@@ -162,7 +166,8 @@ json value_json(const tk::Value& value) {
   if (const auto* vector = std::get_if<tk::Vector>(&value)) return *vector;
   if (const auto* table = std::get_if<tk::Table>(&value)) return *table;
   if (const auto* text = std::get_if<std::string>(&value)) return *text;
-  throw std::runtime_error("a handle (" + std::get<tk::Handle>(value).kind + ") cannot travel to a Julia or Python runtime");
+  throw std::runtime_error("a handle (" + std::get<tk::Handle>(value).kind +
+                           ") cannot travel to a Julia or Python runtime");
 }
 
 json values_json(const tk::Values& values) {
@@ -364,7 +369,8 @@ int open_control() {
   const fs::path sock = control_socket();
   if (const int fd = connect_unix(sock); fd >= 0) return fd;
   const std::string d = daemon_path();
-  if (d.empty()) throw std::runtime_error("paperboatd not found: install Paperboat (the paperboat-cli package) or set PAPERBOATD");
+  if (d.empty())
+    throw std::runtime_error("paperboatd not found: install Paperboat (the paperboat-cli package) or set PAPERBOATD");
   fs::create_directories(sock.parent_path());
   if (const pid_t pid = fork(); pid == 0) {
     setsid();
@@ -401,7 +407,9 @@ std::vector<std::string> used_kinds() {
 
 std::optional<json> toolkit_change(const json& event, const std::vector<std::string>& kinds) {
   if (!event.is_object() || event.value("event", "") != "packages.changed") return std::nullopt;
-  const auto ours = [&](const json& k) { return k.is_string() && std::ranges::find(kinds, k.get<std::string>()) != kinds.end(); };
+  const auto ours = [&](const json& k) {
+    return k.is_string() && std::ranges::find(kinds, k.get<std::string>()) != kinds.end();
+  };
   const auto mine = [&](const char* key) {
     json out = json::array();
     if (event.contains(key) && event[key].is_array())
@@ -410,11 +418,14 @@ std::optional<json> toolkit_change(const json& event, const std::vector<std::str
           out.push_back({{"name", a.value("name", "")}, {"version", a.value("version", "")}});
     return out;
   };
-  json change = {{"added", mine("added")}, {"removed", mine("removed")}, {"package", nullptr}, {"from", event.value("from", "")}};
+  json change = {
+      {"added", mine("added")}, {"removed", mine("removed")}, {"package", nullptr}, {"from", event.value("from", "")}};
   if (change["added"].empty() && change["removed"].empty()) return std::nullopt;
-  if (event.contains("packages") && event["packages"].is_array() && !event["packages"].empty() && event["packages"][0].is_object()) {
+  if (event.contains("packages") && event["packages"].is_array() && !event["packages"].empty() &&
+      event["packages"][0].is_object()) {
     const auto& p = event["packages"][0];
-    change["package"] = {{"name", p.value("name", "")}, {"version", p.value("version", "")}, {"was", p.value("was", "")}};
+    change["package"] = {
+        {"name", p.value("name", "")}, {"version", p.value("version", "")}, {"was", p.value("was", "")}};
   }
   return change;
 }
@@ -475,7 +486,8 @@ struct RemoteRuntime::State {
   // acquire may pull the image: 30 minutes by default
   json control_call(const std::string& op, const json& args, std::chrono::seconds wait = 30min) {
     const long long id = next_id++;
-    if (!write_all(control, json{{"id", id}, {"op", op}, {"args", args}}.dump() + "\n")) throw std::runtime_error("paperboatd went away");
+    if (!write_all(control, json{{"id", id}, {"op", op}, {"args", args}}.dump() + "\n"))
+      throw std::runtime_error("paperboatd went away");
     std::string line;
     const auto deadline = Clock::now() + wait;
     for (char c;;) {
@@ -505,14 +517,16 @@ struct RemoteRuntime::State {
     body.assign(n, '\0');
     if (!read_all(sock, body.data(), n, give_up)) return false;
     out = json::parse(body, nullptr, false);
-    if (out.is_discarded()) throw std::runtime_error(runtime + " sent a reply that isn't JSON (a NaN or Infinity in it?)");
+    if (out.is_discarded())
+      throw std::runtime_error(runtime + " sent a reply that isn't JSON (a NaN or Infinity in it?)");
     return true;
   }
 
   bool write_frame(const json& j) {
     const std::string text = j.dump();
     const auto n = static_cast<std::uint32_t>(text.size());
-    std::string frame{static_cast<char>(n), static_cast<char>(n >> 8), static_cast<char>(n >> 16), static_cast<char>(n >> 24)};
+    std::string frame{static_cast<char>(n), static_cast<char>(n >> 8), static_cast<char>(n >> 16),
+                      static_cast<char>(n >> 24)};
     return write_all(sock, frame + text);
   }
 
@@ -539,8 +553,8 @@ struct RemoteRuntime::State {
     if (!read_frame(hello, [&] { return Clock::now() > deadline; }) || hello.value("type", "") != "hello")
       throw std::runtime_error(runtime + " said no hello");
     ++generation;
-    std::cerr << runtime << " " << hello["runtime"].value("version", "") << " on " << lease.value("backend", "")
-              << " (" << lease.value("instance", "") << ")" << std::endl;
+    std::cerr << runtime << " " << hello["runtime"].value("version", "") << " on " << lease.value("backend", "") << " ("
+              << lease.value("instance", "") << ")" << std::endl;
     request("load", {{"path", file}}, nullptr);
     return Def::parse(body).value("result", Def::object());  // its definitions in the file's order
   }
@@ -563,14 +577,17 @@ struct RemoteRuntime::State {
     for (json m;;) {
       if (!read_frame(m, give_up)) {
         close_all();
-        throw std::runtime_error(cancelled ? "cancelled while " + runtime + " was still in " + op : "the " + runtime + " runtime has stopped");
+        throw std::runtime_error(cancelled ? "cancelled while " + runtime + " was still in " + op
+                                           : "the " + runtime + " runtime has stopped");
       }
       if (m.contains("type")) {  // a notification
         const std::string type = m.value("type", "");
         std::string text = m.value("text", type == "fast_error" ? m.value("message", "") : "");
         while (!text.empty() && (text.back() == '\n' || text.back() == '\r')) text.pop_back();
         if (text.empty()) continue;
-        const std::string level = type == "log" ? m.value("level", "info") : m.value("name", "") == "stderr" ? "warn" : "info";
+        const std::string level = type == "log"                     ? m.value("level", "info")
+                                  : m.value("name", "") == "stderr" ? "warn"
+                                                                    : "info";
         if (ctx) ctx->log(text, level);
         else std::cerr << "[" << runtime << "] " << text << std::endl;
         continue;
@@ -581,7 +598,8 @@ struct RemoteRuntime::State {
       if (!e.is_object()) throw RemoteError("", e.dump(), "");
       const std::string type = e.value("type", ""), message = e.value("message", "failed");
       // Python's message lacks its type (Julia's has it): "ZeroDivisionError: division by zero"
-      throw RemoteError(type, type.empty() || message.starts_with(type) ? message : type + ": " + message, e.value("traceback", ""));
+      throw RemoteError(type, type.empty() || message.starts_with(type) ? message : type + ": " + message,
+                        e.value("traceback", ""));
     }
   }
 };
@@ -643,8 +661,10 @@ RemoteRuntime::Instance RemoteRuntime::make(const std::string& type, const json&
 
 json RemoteRuntime::call(const Instance& instance, std::string_view method, json args, const tk::Context* ctx) {
   std::lock_guard lock(state_->mutex);
-  if (instance.generation != state_->generation) throw std::runtime_error("the " + state_->runtime + " runtime restarted; run again");
-  return state_->request("call", {{"instance", instance.id}, {"method", std::string(method)}, {"args", std::move(args)}}, ctx);
+  if (instance.generation != state_->generation)
+    throw std::runtime_error("the " + state_->runtime + " runtime restarted; run again");
+  return state_->request("call",
+                         {{"instance", instance.id}, {"method", std::string(method)}, {"args", std::move(args)}}, ctx);
 }
 
 void RemoteRuntime::drop(const Instance& instance) noexcept {
@@ -742,7 +762,9 @@ class RemoteStep final : public tk::Step {
  public:
   RemoteStep(RemoteRuntime& runtime, RemoteRuntime::Instance instance, std::string name)
       : remote_(runtime, instance, std::move(name)) {}
-  tk::Values outputs() const override { return values_from_json(remote_.maybe("outputs", json::array()).value_or(json())); }
+  tk::Values outputs() const override {
+    return values_from_json(remote_.maybe("outputs", json::array()).value_or(json()));
+  }
   void enter(const tk::Context& ctx, const tk::Values& in) override {
     remote_.maybe("enter", json::array({context_json(ctx), values_json(in)}), &ctx);
   }
@@ -775,7 +797,9 @@ class RemoteObject final : public tk::StationObject {
   std::vector<tk::Entity> entities(const std::string& id, double z) const override {
     return entities_from_json(remote_.maybe("entities", json::array({id, z})).value_or(json()));
   }
-  void link(std::string_view slot, tk::StationObject&) override { remote_.maybe("link", json::array({std::string(slot)})); }
+  void link(std::string_view slot, tk::StationObject&) override {
+    remote_.maybe("link", json::array({std::string(slot)}));
+  }
 
  private:
   Remote remote_;
@@ -786,7 +810,9 @@ class RemoteModel final : public tk::Model {
  public:
   RemoteModel(std::unique_ptr<Remote> remote, tk::solve::State initial, std::string_view solver)
       : tk::Model(std::move(initial), solver), remote_(std::move(remote)) {}
-  tk::Values read() const override { return values_from_json(remote_->maybe("read", json::array({x()})).value_or(json())); }
+  tk::Values read() const override {
+    return values_from_json(remote_->maybe("read", json::array({x()})).value_or(json()));
+  }
   tk::solve::State derivatives(double t, const tk::solve::State& x, const tk::Values& in) const override {
     return remote_->call("derivatives", json::array({t, x, values_json(in)})).get<tk::solve::State>();
   }
@@ -823,7 +849,8 @@ void RemoteRuntime::register_types(tk::Registry& registry, const std::string& pa
         t.make = [this, name, props, fallback](const tk::Values& values) -> std::unique_ptr<tk::StationObject> {
           auto remote = std::make_unique<Remote>(*this, make(name, instance_params(props, values, {})), name);
           const json initial = remote->call("initial", json::array());
-          return std::make_unique<RemoteModel>(std::move(remote), initial.get<tk::solve::State>(), tk::get_text(values, "solver", fallback));
+          return std::make_unique<RemoteModel>(std::move(remote), initial.get<tk::solve::State>(),
+                                               tk::get_text(values, "solver", fallback));
         };
       } else {
         t.make = [this, name, props](const tk::Values& values) -> std::unique_ptr<tk::StationObject> {
@@ -833,19 +860,23 @@ void RemoteRuntime::register_types(tk::Registry& registry, const std::string& pa
       registry.add(std::move(t));
       continue;
     }
-    if (base != "block" && base != "step") throw std::invalid_argument(name + ": base is block, step, object or model, not " + base);
+    if (base != "block" && base != "step")
+      throw std::invalid_argument(name + ": base is block, step, object or model, not " + base);
     tk::Template t;
     t.def = remote_block_def(name, definition);
     t.name = package + "/" + name;
     const auto params = t.def.params;
     if (base == "step") {
-      t.make_step = [this, name, params](const tk::Values& values, const tk::Config& config) -> std::unique_ptr<tk::Step> {
+      t.make_step = [this, name, params](const tk::Values& values,
+                                         const tk::Config& config) -> std::unique_ptr<tk::Step> {
         return std::make_unique<RemoteStep>(*this, make(name, instance_params(params, values, config)), name);
       };
     } else {
       const bool feedthrough = t.def.feedthrough;
-      t.make = [this, name, params, feedthrough](const tk::Values& values, const tk::Config& config) -> std::unique_ptr<tk::Block> {
-        return std::make_unique<RemoteBlock>(*this, make(name, instance_params(params, values, config)), name, feedthrough);
+      t.make = [this, name, params, feedthrough](const tk::Values& values,
+                                                 const tk::Config& config) -> std::unique_ptr<tk::Block> {
+        return std::make_unique<RemoteBlock>(*this, make(name, instance_params(params, values, config)), name,
+                                             feedthrough);
       };
     }
     registry.add(std::move(t));
@@ -882,14 +913,16 @@ int host_remote_station(const fs::path& dir, int argc, char** argv, std::vector<
   try {
     const fs::path descriptor = dir / manifest.descriptor;
     const std::string domain = tk::descriptor_domain(read_text(descriptor));
-    if (domain.empty()) throw std::runtime_error(descriptor.string() + ": needs a `domain`, the package its types join");
+    if (domain.empty())
+      throw std::runtime_error(descriptor.string() + ": needs a `domain`, the package its types join");
     RemoteRuntime runtime(manifest.language, dir, manifest.run);
 #ifndef _WIN32
     running = &runtime;
 #endif
     static tk::Registry registry = tk::builtins();
     // installed toolkits, as the scratchpad loads them; a WebAssembly one sees the station's folder and its output/ only
-    for (const auto& p : tk::load_plugins(registry, tk::plugin_dirs(), {.read = {fs::absolute(dir)}, .write = {fs::absolute(dir) / "output"}}))
+    for (const auto& p : tk::load_plugins(registry, tk::plugin_dirs(),
+                                          {.read = {fs::absolute(dir)}, .write = {fs::absolute(dir) / "output"}}))
       if (!p.ok) std::cerr << "toolkit " << p.name << " not loaded: " << p.message << " (" << p.path.string() << ")\n";
     runtime.register_types(registry, domain);
     static tk::Catalog catalog;

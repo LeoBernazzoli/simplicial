@@ -38,7 +38,9 @@ class NativePage final : public Page {
     if (!c.station_page.empty()) view["page"] = "/" + c.station_page;  // on this port, over HTTP
     if (!c.station_visible) view["visible"] = false;
     if (c.station_view == "scene") view["orientation"] = c.station_orientation;
-    return {.station_view = std::move(view), .flows = c.flows, .catalog = json::parse(toolkit::catalog_message(c)),
+    return {.station_view = std::move(view),
+            .flows = c.flows,
+            .catalog = json::parse(toolkit::catalog_message(c)),
             .graph = json::parse(c.graph)};
   }
 
@@ -72,12 +74,16 @@ class NativePage final : public Page {
 
   FlowStart flow_start(const json& psf) override { return core::flow_start(*spec_.catalog, psf); }
 
-  std::string run(const std::string& id, const json& graph, const json& station, const json& variables, const json& settings,
-                  const Emit& emit, const Records& records, const LiveRun& live, const std::stop_token& stop) override {
-    if (live.paced) return core::run(id, graph, station, spec_, emit, live.keys, stop, settings, variables, live.tune, live.speed, &cache_, records);
+  std::string run(const std::string& id, const json& graph, const json& station, const json& variables,
+                  const json& settings, const Emit& emit, const Records& records, const LiveRun& live,
+                  const std::stop_token& stop) override {
+    if (live.paced)
+      return core::run(id, graph, station, spec_, emit, live.keys, stop, settings, variables, live.tune, live.speed,
+                       &cache_, records);
     Station headless = spec_;
     headless.run.real_time = false;
-    return core::run(id, graph, station, headless, emit, live.keys, stop, settings, variables, live.tune, live.speed, &cache_, records);
+    return core::run(id, graph, station, headless, emit, live.keys, stop, settings, variables, live.tune, live.speed,
+                     &cache_, records);
   }
 
  private:

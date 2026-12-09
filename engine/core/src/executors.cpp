@@ -62,10 +62,12 @@ class Steps final : public Executor {
     auto& ctx = run.context();
     const auto& s = run.settings();
     if (g.hats.empty()) throw GraphError("a Step flow needs a Start or When block");
-    const bool listens = std::ranges::any_of(g.hats, [&](const std::string& h) { return g.nodes.at(h).step->may_start(); });
+    const bool listens =
+        std::ranges::any_of(g.hats, [&](const std::string& h) { return g.nodes.at(h).step->may_start(); });
     char what[96];
     if (s.duration > 0) {
-      std::snprintf(what, sizeof what, "running; hats listen until Cancel, Stop or %s s", toolkit::number_text(s.duration).c_str());
+      std::snprintf(what, sizeof what, "running; hats listen until Cancel, Stop or %s s",
+                    toolkit::number_text(s.duration).c_str());
     } else {
       std::snprintf(what, sizeof what, "running; hats listen until Cancel or Stop");
     }
@@ -167,7 +169,8 @@ class Steps final : public Executor {
           }
           path = {.at = next->second, .entered = false, .hat = path.hat};
         }
-        if (hops == kMaxHops) throw GraphError(path.at, "a path went round a loop at " + path.at + " without a block that takes time");
+        if (hops == kMaxHops)
+          throw GraphError(path.at, "a path went round a loop at " + path.at + " without a block that takes time");
         if (ended) paths.erase(paths.begin() + static_cast<std::ptrdiff_t>(i));
         else ++i;
       }
@@ -178,10 +181,10 @@ class Steps final : public Executor {
       const auto domain_ended = run.advance();
       const double taken = run.context().dt;
       fixed = fixed && taken == s.dt;
-      const bool over = stopped || domain_ended ||
-                        (paths.empty() && std::ranges::none_of(g.hats, [&](const std::string& h) {
-                           return g.nodes.at(h).step->may_start();
-                         }));
+      const bool over =
+          stopped || domain_ended || (paths.empty() && std::ranges::none_of(g.hats, [&](const std::string& h) {
+                                        return g.nodes.at(h).step->may_start();
+                                      }));
       // How far through its time limit: the run may end sooner (Stop, every path ended).
       const auto progress = s.duration > 0 ? std::optional(std::min(1.0, t / s.duration)) : std::nullopt;
       // a frame every emit_every clock steps, or that much sim time once events set the steps
@@ -222,8 +225,8 @@ ClockSteps::ClockSteps(Run& run) : run_(run) {
   const auto& s = run.settings();
   char what[96];
   if (s.duration <= 0)
-    std::snprintf(what, sizeof what, "running %zu blocks on %zu station objects indefinitely",
-                  run.graph().order.size(), run.station().size());
+    std::snprintf(what, sizeof what, "running %zu blocks on %zu station objects indefinitely", run.graph().order.size(),
+                  run.station().size());
   else
     std::snprintf(what, sizeof what, "running %zu blocks on %zu station objects for %s s", run.graph().order.size(),
                   run.station().size(), toolkit::number_text(s.duration).c_str());

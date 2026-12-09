@@ -40,7 +40,7 @@
 #endif
 
 #define PAPERBOAT_TOOLKIT_PLUGIN(register_fn)                                                        \
-  PAPERBOAT_PLUGIN_EXPORT const char* paperboat_plugin_abi() { return PAPERBOAT_PLUGIN_ABI; }       \
+  PAPERBOAT_PLUGIN_EXPORT const char* paperboat_plugin_abi() { return PAPERBOAT_PLUGIN_ABI; }        \
   PAPERBOAT_PLUGIN_EXPORT void paperboat_plugin_register(::paperboat::toolkit::Registry& registry) { \
     register_fn(registry);                                                                           \
   }

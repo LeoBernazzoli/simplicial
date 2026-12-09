@@ -12,7 +12,17 @@ function block(id: string, parentId?: string, at = { x: 900, y: 900 }, size = { 
     ...(parentId ? { parentId } : {}),
     position: at,
     measured: size,
-    data: { def: { type: "gain", label: id, kind: "function", inputs: [{ id: "in", type: "signal" }], outputs: [{ id: "out", type: "signal" }], params: [] }, params: { k: 2 } },
+    data: {
+      def: {
+        type: "gain",
+        label: id,
+        kind: "function",
+        inputs: [{ id: "in", type: "signal" }],
+        outputs: [{ id: "out", type: "signal" }],
+        params: [],
+      },
+      params: { k: 2 },
+    },
   } as FlowNode;
 }
 
@@ -22,11 +32,26 @@ function group(id: string, kind: GroupNode["data"]["kind"], parentId?: string, c
     type: "frame",
     ...(parentId ? { parentId } : {}),
     position: { x: 800, y: 700 },
-    data: { kind, label: `Label ${id}`, collapsed, seconds: kind === "story" ? 2 : 0, reset: true, size: { w: 210, h: 140 } },
+    data: {
+      kind,
+      label: `Label ${id}`,
+      collapsed,
+      seconds: kind === "story" ? 2 : 0,
+      reset: true,
+      size: { w: 210, h: 140 },
+    },
   } as GroupNode;
 }
 
-const wire = (source: string, target: string): Wire => ({ id: `${source}-${target}`, source, target, sourceHandle: "out", targetHandle: "in", type: "wire", data: { type: "signal" } });
+const wire = (source: string, target: string): Wire => ({
+  id: `${source}-${target}`,
+  source,
+  target,
+  sourceHandle: "out",
+  targetHandle: "in",
+  type: "wire",
+  data: { type: "signal" },
+});
 const byId = (nodes: FlowNode[]) => new Map(nodes.map((n) => [n.id, n]));
 
 function positions(nodes: FlowNode[]) {
@@ -42,7 +67,8 @@ test("a chain reads left to right without changing its wires or block data", () 
   assert.ok(at.get("source")!.position.x < at.get("middle")!.position.x);
   assert.ok(at.get("middle")!.position.x < at.get("sink")!.position.x);
   assert.deepEqual(edges, before.edges);
-  for (const n of next) if (n.type === "block") assert.deepEqual(n.data, before.nodes.find((old) => old.id === n.id)!.data);
+  for (const n of next)
+    if (n.type === "block") assert.deepEqual(n.data, before.nodes.find((old) => old.id === n.id)!.data);
   assert.deepEqual(nodes, before.nodes, "the input was not mutated");
 });
 
@@ -81,7 +107,8 @@ test("subsystems are arranged recursively and arranging a level leaves everythin
   const next = arrangeFlowNodes(nodes, edges, "one");
   const at = byId(next);
   const old = byId(nodes);
-  for (const id of ["before", "one", "two", "x", "y", "after"]) assert.equal(at.get(id), old.get(id), `${id} is outside the open level`);
+  for (const id of ["before", "one", "two", "x", "y", "after"])
+    assert.equal(at.get(id), old.get(id), `${id} is outside the open level`);
   assert.notEqual(at.get("a"), old.get("a"));
   assert.ok(at.get("a")!.position.x < at.get("b")!.position.x);
   assert.equal((at.get("one") as GroupNode).data.seconds, 0);
@@ -127,12 +154,28 @@ test("empty levels are no-ops", () => {
 });
 
 test("arranging drops the bends dragged for the blocks' old places", () => {
-  const bent: Wire = { ...wire("a", "b"), data: { type: "signal", points: [[10, 10], [20, 20]] } };
+  const bent: Wire = {
+    ...wire("a", "b"),
+    data: {
+      type: "signal",
+      points: [
+        [10, 10],
+        [20, 20],
+      ],
+    },
+  };
   const edges = [wire("b", "c"), bent];
   const next = clearWireBends(edges);
   assert.notEqual(next, edges, "a changed list is a new array");
   assert.deepEqual(next[1].data, { type: "signal" }, "the wire routes itself again");
-  assert.deepEqual(edges[1].data?.points, [[10, 10], [20, 20]], "the input was not mutated");
+  assert.deepEqual(
+    edges[1].data?.points,
+    [
+      [10, 10],
+      [20, 20],
+    ],
+    "the input was not mutated",
+  );
   const plain = [wire("a", "b")];
   assert.equal(clearWireBends(plain), plain, "nothing to drop returns the same list");
 });

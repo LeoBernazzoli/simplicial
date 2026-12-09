@@ -55,9 +55,16 @@ void add_text_test(Registry& registry) {
   Template tt;
   tt.name = "string/text_test";
   tt.def = magic_def("text_test", "Text Test",
-                     {{.name = "signal", .inputs = {{.id = "text", .type = "text"}, {.id = "test", .type = "text"}}, .outputs = {{"y"}}},
-                      {.name = "step", .inputs = {{"in", "step"}, {.id = "text", .type = "text"}, {.id = "test", .type = "text"}}, .outputs = {{"yes", "step"}, {"no", "step"}}}},
-                     {{.id = "mode", .type = "enum", .default_text = "contains", .options = {"contains", "starts_with", "ends_with"}}});
+                     {{.name = "signal",
+                       .inputs = {{.id = "text", .type = "text"}, {.id = "test", .type = "text"}},
+                       .outputs = {{"y"}}},
+                      {.name = "step",
+                       .inputs = {{"in", "step"}, {.id = "text", .type = "text"}, {.id = "test", .type = "text"}},
+                       .outputs = {{"yes", "step"}, {"no", "step"}}}},
+                     {{.id = "mode",
+                       .type = "enum",
+                       .default_text = "contains",
+                       .options = {"contains", "starts_with", "ends_with"}}});
   tt.def.description = "Tests if text contains, starts with, or ends with a query string.";
   tt.def.view = {.compact = true, .glyph = "T?", .value = "{mode}"};
   tt.make = [](const Values& p, const Config&) {

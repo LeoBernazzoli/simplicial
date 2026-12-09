@@ -28,7 +28,9 @@ export function wireRules(nodes: FlowNode[], connectors: Connectors, portBlocks 
   };
   const wireType = (c: Connection | Wire) => {
     const end = wireEnd(defOf(c.source), c.sourceHandle, "outputs", connectors);
-    return end && end.kind === "acausal" ? netWireType(connectors[end.cls]) : (portType(defOf(c.source), c.sourceHandle, "outputs") ?? "signal");
+    return end && end.kind === "acausal"
+      ? netWireType(connectors[end.cls])
+      : (portType(defOf(c.source), c.sourceHandle, "outputs") ?? "signal");
   };
 
   // A wire joins ports of one type (signal to signal, step to step; any to anything but a
@@ -42,12 +44,20 @@ export function wireRules(nodes: FlowNode[], connectors: Connectors, portBlocks 
     const [a, b] = [defOf(c.source), defOf(c.target)];
     // A subsystem's dashed + port takes any wire but a step: it becomes an In or Out block of that wire.
     if (c.targetHandle === GHOST_IN || c.sourceHandle === GHOST_OUT) {
-      const [other, handle, side] = c.targetHandle === GHOST_IN ? [a, c.sourceHandle, "outputs" as const] : [b, c.targetHandle, "inputs" as const];
+      const [other, handle, side] =
+        c.targetHandle === GHOST_IN ? [a, c.sourceHandle, "outputs" as const] : [b, c.targetHandle, "inputs" as const];
       const end = portDef(other, handle, side);
       if (!portBlocks) return "this station has no In and Out blocks (the engine's group package)";
-      return !end ? "that port is not there" : end.type === "step" ? "a step wire joins a story's in and next, not a new port" : null;
+      return !end
+        ? "that port is not there"
+        : end.type === "step"
+          ? "a step wire joins a story's in and next, not a new port"
+          : null;
     }
-    const [ea, eb] = [wireEnd(a, c.sourceHandle, "outputs", connectors), wireEnd(b, c.targetHandle, "inputs", connectors)];
+    const [ea, eb] = [
+      wireEnd(a, c.sourceHandle, "outputs", connectors),
+      wireEnd(b, c.targetHandle, "inputs", connectors),
+    ];
     if (!ea || !eb) return "that port is not there";
     const bad = connectError(ea, eb);
     if (bad) return bad;

@@ -6,7 +6,19 @@
 import { readStored as read, writeStored as write } from "@paperboatlab/ui";
 import { FLOW_FORMAT, parseFlow as parseFile } from "@paperboatlab/ui/flowfile";
 import type {
-  BoardLayout, Graph, ObjectDef, ObjectOverride, Overrides, RunSettings, Station, StationFlow, StationFlow0, StationObject, StationRef, Variable, Variables,
+  BoardLayout,
+  Graph,
+  ObjectDef,
+  ObjectOverride,
+  Overrides,
+  RunSettings,
+  Station,
+  StationFlow,
+  StationFlow0,
+  StationObject,
+  StationRef,
+  Variable,
+  Variables,
 } from "./protocol.ts";
 
 /** The format version this app writes and reads (and 0, read and written as 1). A newer file is refused. */
@@ -26,11 +38,12 @@ export function diff(starter: Starter, now: Now): { overrides: Overrides; own: V
   const variables: NonNullable<Overrides["variables"]> = {};
   for (const sv of starter.variables) {
     const cur = now.variables.find((v) => v.name === sv.name);
-    if (!cur || same(sv, cur)) continue;  // a station variable can't be removed: it comes back
+    if (!cur || same(sv, cur)) continue; // a station variable can't be removed: it comes back
     const changed = keysOf(sv, cur).filter((k) => !same(sv[k as keyof Variable], cur[k as keyof Variable]));
-    variables[sv.name] = changed.length === 1 && changed[0] === "value" && cur.value !== undefined
-      ? cur.value
-      : Object.fromEntries(changed.map((k) => [k, cur[k as keyof Variable] ?? null]));
+    variables[sv.name] =
+      changed.length === 1 && changed[0] === "value" && cur.value !== undefined
+        ? cur.value
+        : Object.fromEntries(changed.map((k) => [k, cur[k as keyof Variable] ?? null]));
   }
   const overrides: Overrides = {};
   if (Object.keys(variables).length) overrides.variables = variables;
@@ -42,8 +55,16 @@ export function diff(starter: Starter, now: Now): { overrides: Overrides; own: V
     for (const o of base) {
       const cur = objs.find((x) => x.id === o.id);
       if (!cur) continue;
-      const props = Object.fromEntries(keysOf(o.props, cur.props).filter((k) => cur.props?.[k] !== undefined && !same(o.props?.[k], cur.props[k])).map((k) => [k, cur.props![k]]));
-      const links = Object.fromEntries(keysOf(o.links, cur.links).filter((k) => !same(o.links?.[k], cur.links?.[k])).map((k) => [k, cur.links?.[k] ?? null]));
+      const props = Object.fromEntries(
+        keysOf(o.props, cur.props)
+          .filter((k) => cur.props?.[k] !== undefined && !same(o.props?.[k], cur.props[k]))
+          .map((k) => [k, cur.props![k]]),
+      );
+      const links = Object.fromEntries(
+        keysOf(o.links, cur.links)
+          .filter((k) => !same(o.links?.[k], cur.links?.[k]))
+          .map((k) => [k, cur.links?.[k] ?? null]),
+      );
       const one: ObjectOverride = {
         ...(Object.keys(props).length ? { props } : {}),
         ...(Object.keys(links).length ? { links } : {}),
@@ -71,8 +92,13 @@ export function mergeOverrides(a: Overrides, b: Overrides): Overrides {
   const objects: Record<string, ObjectOverride> = { ...a.objects };
   for (const [id, o] of Object.entries(b.objects ?? {})) {
     const was = objects[id] ?? {};
-    const props = { ...was.props, ...o.props }, links = { ...was.links, ...o.links };
-    objects[id] = { ...(Object.keys(props).length ? { props } : {}), ...(Object.keys(links).length ? { links } : {}), ...(o.pos ?? was.pos ? { pos: o.pos ?? was.pos } : {}) };
+    const props = { ...was.props, ...o.props },
+      links = { ...was.links, ...o.links };
+    objects[id] = {
+      ...(Object.keys(props).length ? { props } : {}),
+      ...(Object.keys(links).length ? { links } : {}),
+      ...((o.pos ?? was.pos) ? { pos: o.pos ?? was.pos } : {}),
+    };
   }
   if (Object.keys(objects).length) out.objects = objects;
   const added = [...(a.added ?? []).filter((x) => !b.added?.some((y) => y.id === x.id)), ...(b.added ?? [])];
@@ -84,43 +110,83 @@ export function mergeOverrides(a: Overrides, b: Overrides): Overrides {
 
 /** The starter with `overrides` applied, against the station's object types (`defs`; null: not known, not checked).
  *  What doesn't fit is left out and listed (E4, E9); `label` names the station in the reasons ("tank-rig 0.3.0"). */
-export function applyOverrides(starter: Starter, ov: Overrides | undefined, defs: ObjectDef[] | null, label: string): Now & { misfits: Misfit[] } {
+export function applyOverrides(
+  starter: Starter,
+  ov: Overrides | undefined,
+  defs: ObjectDef[] | null,
+  label: string,
+): Now & { misfits: Misfit[] } {
   const misfits: Misfit[] = [];
   const variables = starter.variables.map((v) => ({ ...v }));
   for (const [name, x] of Object.entries(ov?.variables ?? {})) {
     const i = variables.findIndex((v) => v.name === name);
-    if (i < 0) { misfits.push({ key: `variables.${name}`, why: `${label} has no variable ${name}`, part: { variables: { [name]: x } } }); continue; }
-    if (typeof x !== "object") { variables[i] = { ...variables[i], value: x }; continue; }
+    if (i < 0) {
+      misfits.push({
+        key: `variables.${name}`,
+        why: `${label} has no variable ${name}`,
+        part: { variables: { [name]: x } },
+      });
+      continue;
+    }
+    if (typeof x !== "object") {
+      variables[i] = { ...variables[i], value: x };
+      continue;
+    }
     const v: Record<string, unknown> = { ...variables[i] };
-    for (const [k, val] of Object.entries(x)) if (val === null) delete v[k]; else v[k] = val;
+    for (const [k, val] of Object.entries(x))
+      if (val === null) delete v[k];
+      else v[k] = val;
     variables[i] = v as Variable;
   }
   if (!starter.station) {
-    for (const [id, o] of Object.entries(ov?.objects ?? {})) misfits.push({ key: `objects.${id}`, why: `${label} has no objects`, part: { objects: { [id]: o } } });
-    for (const o of ov?.added ?? []) misfits.push({ key: `added.${o.id}`, why: `${label} has no objects`, part: { added: [o] } });
+    for (const [id, o] of Object.entries(ov?.objects ?? {}))
+      misfits.push({ key: `objects.${id}`, why: `${label} has no objects`, part: { objects: { [id]: o } } });
+    for (const o of ov?.added ?? [])
+      misfits.push({ key: `added.${o.id}`, why: `${label} has no objects`, part: { added: [o] } });
     return { station: null, variables, misfits };
   }
   const gone = new Set(ov?.removed ?? []);
   const objects: StationObject[] = starter.station.objects.filter((o) => !gone.has(o.id)).map((o) => ({ ...o }));
   for (const [id, o] of Object.entries(ov?.objects ?? {})) {
     const i = objects.findIndex((x) => x.id === id);
-    if (i < 0) { misfits.push({ key: `objects.${id}`, why: `no object ${id}`, part: { objects: { [id]: o } } }); continue; }
+    if (i < 0) {
+      misfits.push({ key: `objects.${id}`, why: `no object ${id}`, part: { objects: { [id]: o } } });
+      continue;
+    }
     const def = defs?.find((d) => d.type === objects[i].type);
-    const props = { ...objects[i].props }, links = { ...objects[i].links };
+    const props = { ...objects[i].props },
+      links = { ...objects[i].links };
     for (const [k, val] of Object.entries(o.props ?? {})) {
-      if (def && !def.props.some((p) => p.id === k)) misfits.push({ key: `objects.${id}.${k}`, why: `${id} has no property ${k}`, part: { objects: { [id]: { props: { [k]: val } } } } });
+      if (def && !def.props.some((p) => p.id === k))
+        misfits.push({
+          key: `objects.${id}.${k}`,
+          why: `${id} has no property ${k}`,
+          part: { objects: { [id]: { props: { [k]: val } } } },
+        });
       else props[k] = val;
     }
     for (const [k, to] of Object.entries(o.links ?? {})) {
-      if (def && !def.links.includes(k)) misfits.push({ key: `objects.${id}.${k}`, why: `${id} has no link ${k}`, part: { objects: { [id]: { links: { [k]: to } } } } });
+      if (def && !def.links.includes(k))
+        misfits.push({
+          key: `objects.${id}.${k}`,
+          why: `${id} has no link ${k}`,
+          part: { objects: { [id]: { links: { [k]: to } } } },
+        });
       else if (to === null) delete links[k];
       else links[k] = to;
     }
-    objects[i] = { ...objects[i], ...(Object.keys(props).length ? { props } : {}), ...(Object.keys(links).length || objects[i].links ? { links } : {}), ...(o.pos ? { pos: o.pos } : {}) };
+    objects[i] = {
+      ...objects[i],
+      ...(Object.keys(props).length ? { props } : {}),
+      ...(Object.keys(links).length || objects[i].links ? { links } : {}),
+      ...(o.pos ? { pos: o.pos } : {}),
+    };
   }
   for (const o of ov?.added ?? []) {
-    if (objects.some((x) => x.id === o.id)) misfits.push({ key: `added.${o.id}`, why: `${label} has its own ${o.id}`, part: { added: [o] } });
-    else if (defs && !defs.some((d) => d.type === o.type)) misfits.push({ key: `added.${o.id}`, why: `${o.id}: ${label} has no ${o.type}`, part: { added: [o] } });
+    if (objects.some((x) => x.id === o.id))
+      misfits.push({ key: `added.${o.id}`, why: `${label} has its own ${o.id}`, part: { added: [o] } });
+    else if (defs && !defs.some((d) => d.type === o.type))
+      misfits.push({ key: `added.${o.id}`, why: `${o.id}: ${label} has no ${o.type}`, part: { added: [o] } });
     else objects.push(o);
   }
   return { station: { ...starter.station, objects }, variables, misfits };
@@ -128,7 +194,12 @@ export function applyOverrides(starter: Starter, ov: Overrides | undefined, defs
 
 /** A flow file put on its station's starter, as File › Open and a station started on it (psf.load, #261) put it: the
  *  canvas, the station's objects and every variable (the file's own after the station's), and what doesn't fit. */
-export function opened(doc: StationFlow | StationFlow0, starter: Starter, defs: ObjectDef[] | null, label: string): Now & { flow: Graph; misfits: Misfit[] } {
+export function opened(
+  doc: StationFlow | StationFlow0,
+  starter: Starter,
+  defs: ObjectDef[] | null,
+  label: string,
+): Now & { flow: Graph; misfits: Misfit[] } {
   const f = doc.paperboat === 0 ? upgrade(doc, starter) : doc;
   const r = applyOverrides(starter, f.overrides, defs, label);
   return { flow: f.flow, station: r.station, variables: [...r.variables, ...(f.variables ?? [])], misfits: r.misfits };
@@ -136,13 +207,24 @@ export function opened(doc: StationFlow | StationFlow0, starter: Starter, defs: 
 
 /** A format 0 file (full copies) as format 1: its diff from the starter. */
 export function upgrade(f: StationFlow0, starter: Starter): StationFlow {
-  const { overrides, own } = diff(starter, { station: f.station_objects ?? starter.station, variables: f.variables ?? starter.variables });
-  return buildProject({ station: { name: f.station }, flow: f.flow, overrides, variables: own, board: f.board, run: f.run });
+  const { overrides, own } = diff(starter, {
+    station: f.station_objects ?? starter.station,
+    variables: f.variables ?? starter.variables,
+  });
+  return buildProject({
+    station: { name: f.station },
+    flow: f.flow,
+    overrides,
+    variables: own,
+    board: f.board,
+    run: f.run,
+  });
 }
 
 /** `to` as a path relative to the file `from` (both hub paths, with /): "flows/a.psf", "stations/b.pst" → "../stations/b.pst". */
 export function relPath(from: string, to: string): string {
-  const a = from.split("/").slice(0, -1), b = to.split("/");
+  const a = from.split("/").slice(0, -1),
+    b = to.split("/");
   let i = 0;
   while (i < a.length && i < b.length - 1 && a[i] === b[i]) i++;
   return [...a.slice(i).map(() => ".."), ...b.slice(i)].join("/");
@@ -154,7 +236,10 @@ export function besidePath(from: string, rel: string): string {
   if (/^([/\\]|[A-Za-z]:)/.test(rel)) return "";
   const out: string[] = from.split("/").slice(0, -1);
   for (const part of rel.split("/")) {
-    if (part === "..") { if (!out.length) return ""; out.pop(); } else if (part && part !== ".") out.push(part);
+    if (part === "..") {
+      if (!out.length) return "";
+      out.pop();
+    } else if (part && part !== ".") out.push(part);
   }
   return out.join("/");
 }
@@ -182,7 +267,8 @@ export function buildProject({ station, flow, overrides, variables, board, run }
 }
 
 /** The station a file was made on, in either format. */
-export const stationOf = (f: StationFlow | StationFlow0): StationRef => (f.paperboat === 0 ? { name: f.station } : f.station);
+export const stationOf = (f: StationFlow | StationFlow0): StationRef =>
+  f.paperboat === 0 ? { name: f.station } : f.station;
 
 /** A flow file's text as a project (format 1, or 0), or an error that says why not (for "Can't open x: …"); reading
  *  changes nothing. The check is the kit's, so Malachite says the same about a damaged file (paperboat-ui#101). */
@@ -195,11 +281,18 @@ const isNum = (v: unknown): v is number => typeof v === "number" && Number.isFin
 // ---- What the browser keeps: the autosave (Open recent is the store every app shares: hubs.ts) ----
 
 /** Unsaved work kept in this browser: its file's path (in `hub` or `folder`, if it has a place), when, and what it held. */
-export type Stored = { name: string; hub?: string; folder?: string; savedAt: number; project: StationFlow | StationFlow0 };
+export type Stored = {
+  name: string;
+  hub?: string;
+  folder?: string;
+  savedAt: number;
+  project: StationFlow | StationFlow0;
+};
 
 const autosaveKey = (engine: string) => `simplicial.autosave:${engine}`;
 
-const isStored = (v: unknown): v is Stored => isObj(v) && isText(v.name) && isNum(v.savedAt) && isObj(v.project) && "flow" in v.project;
+const isStored = (v: unknown): v is Stored =>
+  isObj(v) && isText(v.name) && isNum(v.savedAt) && isObj(v.project) && "flow" in v.project;
 
 /** The unsaved work of this station's last session, kept as it happens. */
 export const loadAutosave = (engine: string): Stored | undefined => read(autosaveKey(engine), isStored);

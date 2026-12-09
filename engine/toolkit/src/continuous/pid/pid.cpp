@@ -25,7 +25,12 @@ class Pid : public NumericBlock {  // input e, output u
     std::string anti_windup = "clamp";
   };
   Pid(double kp, double ki, double kd, Options o)
-      : kp_(kp), ki_(ki), kd_(kd), o_(std::move(o)), clamp_(o_.anti_windup == "clamp"), back_calc_(o_.anti_windup == "back_calc") {}
+      : kp_(kp),
+        ki_(ki),
+        kd_(kd),
+        o_(std::move(o)),
+        clamp_(o_.anti_windup == "clamp"),
+        back_calc_(o_.anti_windup == "back_calc") {}
 
   // Continuous form (simplicial#108): I' = ki e, the derivative's filter w' = n (e − w), d = kd n (e − w),
   // the run integrating them with the Models and evaluating e at its minor steps. A derivative
@@ -80,7 +85,9 @@ class Pid : public NumericBlock {  // input e, output u
 
   // kp + ki/s + kd n s / (s + n), unsaturated: x1 = ∫e, x2' = −n x2 + e (the derivative filter).
   std::optional<LinearModel> linearize(const Values&) const override {
-    if (kd_ != 0 && o_.n <= 0) throw std::invalid_argument("kd needs a derivative filter (n > 0) to be analysed: kd·s alone has no finite gain at high frequency");
+    if (kd_ != 0 && o_.n <= 0)
+      throw std::invalid_argument(
+          "kd needs a derivative filter (n > 0) to be analysed: kd·s alone has no finite gain at high frequency");
     LinearModel m{.inputs = {"e"}, .outputs = {"u"}};
     if (kd_ == 0) {
       m.states = 1, m.A = {0}, m.B = {1}, m.C = {ki_}, m.D = {kp_};
@@ -124,14 +131,18 @@ void add_pid(Registry& registry) {
        {.id = "anti_windup", .type = "enum", .default_text = "clamp", .options = {"none", "clamp", "back_calc"}},
        {.id = "kt", .default_value = 1.0}},
       [](const Values& p, const Config& c) {
-        Pid::Options o{.n = get_or(p, "n"), .u_min = get_or(p, "u_min"), .u_max = get_or(p, "u_max"), .kt = get_or(p, "kt", 1.0),
+        Pid::Options o{.n = get_or(p, "n"),
+                       .u_min = get_or(p, "u_min"),
+                       .u_max = get_or(p, "u_max"),
+                       .kt = get_or(p, "kt", 1.0),
                        .anti_windup = enum_text(p, c, "anti_windup", {"none", "clamp", "back_calc"}, "clamp")};
         if (o.n < 0) throw std::invalid_argument("n: expected 0 (no filter) or more");
         return std::make_unique<Pid>(get_or(p, "kp"), get_or(p, "ki"), get_or(p, "kd"), std::move(o));
       },
       "Drives an error to zero: proportional, integral and derivative terms. n filters the derivative; "
       "u_min < u_max limits the output, with anti-windup (clamp or back_calc with kt). Equal limits: none.");
-  pid.def.elementwise = true;  // a vector error: one controller per element, run as lanes: discrete (no continuous form)
+  pid.def.elementwise =
+      true;  // a vector error: one controller per element, run as lanes: discrete (no continuous form)
   apply_compact_view(pid);
   registry.add(std::move(pid));
 }

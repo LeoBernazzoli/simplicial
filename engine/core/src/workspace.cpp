@@ -83,7 +83,8 @@ json recent() {
 void remember(const std::string& kind, const fs::path& path, const std::string& hub) {
   if (examples::inside(path)) return;  // an example opened where it is isn't the user's (paperboat#75)
   // ponytail: read, change, write; two apps opening at the same instant may lose one entry
-  const auto at = std::chrono::duration_cast<std::chrono::seconds>(std::chrono::system_clock::now().time_since_epoch()).count();
+  const auto at =
+      std::chrono::duration_cast<std::chrono::seconds>(std::chrono::system_clock::now().time_since_epoch()).count();
   json entry = {{"kind", kind}, {"path", path.generic_string()}, {"app", "simplicial"}, {"at", at}};
   if (!hub.empty()) entry["hub"] = hub;
   json list = json::array({entry});
@@ -122,7 +123,10 @@ json place_of(const fs::path& dir, const json& hubs) {
     if (root.empty()) continue;
     const auto in = at.lexically_relative(root);
     if (!in.empty() && *in.begin() != "..")
-      return {{"kind", "hub"}, {"root", root.string()}, {"name", h.value("name", root.filename().string())}, {"hub", h["id"]}};
+      return {{"kind", "hub"},
+              {"root", root.string()},
+              {"name", h.value("name", root.filename().string())},
+              {"hub", h["id"]}};
   }
   json out = {{"kind", "folder"}, {"root", at.string()}, {"name", at.filename().string()}};
   // an example's folder (read-only): its id and name for the page's banner and Copy, "" when only its place says so

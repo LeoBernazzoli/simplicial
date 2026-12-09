@@ -4,12 +4,29 @@
 import { absolute, frameAround, isFrame, ordered, STORY_DEF, toGroups } from "./groups.ts";
 import type { BlockDef, FlowType, Graph } from "../protocol.ts";
 import type { LinkedGroup } from "./pssLinks.ts";
-import { freeId, inForm, isBlock, makeNode, makeWire, missingDef, portType, viewFromGraph, viewToGraph, type FlowNode, type Wire } from "./flowModel.ts";
+import {
+  freeId,
+  inForm,
+  isBlock,
+  makeNode,
+  makeWire,
+  missingDef,
+  portType,
+  viewFromGraph,
+  viewToGraph,
+  type FlowNode,
+  type Wire,
+} from "./flowModel.ts";
 
 /** Wire graph → editor state. A node whose type isn't in the catalog stays, as a missing block. */
 export function fromGraph(graph: Graph, blocks: BlockDef[]): { nodes: FlowNode[]; edges: Wire[] } {
   const defs = new Map(blocks.map((b) => [b.type, b]));
-  const wires = graph.edges.map(({ from: [s, sp], to: [t, tp] }) => ({ source: s, sourceHandle: sp, target: t, targetHandle: tp }));
+  const wires = graph.edges.map(({ from: [s, sp], to: [t, tp] }) => ({
+    source: s,
+    sourceHandle: sp,
+    target: t,
+    targetHandle: tp,
+  }));
   const nodes = graph.nodes.map((n, i) => {
     const [x, y] = n.pos ?? [0, 120 * i];
     const def = defs.get(n.type);
@@ -28,8 +45,10 @@ export function fromGraph(graph: Graph, blocks: BlockDef[]): { nodes: FlowNode[]
   };
   let all: FlowNode[] = nodes;
   for (const g of [...groups].sort((a, b) => depth(b.id) - depth(a.id))) {
-    const inside = all.filter((n) => !n.parentId && (isBlock(n) ? g.nodes.includes(n.id) : parentOf.get(n.id) === g.id));
-    if (inside.length === 0 && !g.source) continue;  // a linked group whose file is missing stays, to be found
+    const inside = all.filter(
+      (n) => !n.parentId && (isBlock(n) ? g.nodes.includes(n.id) : parentOf.get(n.id) === g.id),
+    );
+    if (inside.length === 0 && !g.source) continue; // a linked group whose file is missing stays, to be found
     const { frame, children } = frameAround(g.id, g.kind, inside, {
       label: g.label,
       collapsed: g.collapsed,
@@ -95,7 +114,12 @@ export function toFlow(nodes: FlowNode[], edges: Wire[], flow?: FlowType | null)
  * A new block at `at` (flow coordinates on the whole canvas, its top-left), selected and the
  * only one selected; inside subsystem `level` when one is open.
  */
-export function withBlock(nodes: FlowNode[], def: BlockDef, at: { x: number; y: number }, level: string | null = null): [FlowNode[], string] {
+export function withBlock(
+  nodes: FlowNode[],
+  def: BlockDef,
+  at: { x: number; y: number },
+  level: string | null = null,
+): [FlowNode[], string] {
   const id = freeId(def.type, nodes);
   const node = { ...inLevel(makeNode(def, id, Math.round(at.x), Math.round(at.y)), level, nodes), selected: true };
   return [[...nodes.map((n) => (n.selected ? { ...n, selected: false } : n)), node], id];

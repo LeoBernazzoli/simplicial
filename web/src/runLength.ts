@@ -8,4 +8,3 @@ export function parseLength(text: string): number | undefined {
   const d = Number(t);
   return t && Number.isFinite(d) && d >= 0 ? d : undefined;
 }
-

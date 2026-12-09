@@ -63,7 +63,8 @@ std::string answer_of(int port, const std::string& method, const std::string& pa
   std::string out;
   if (::connect(fd, reinterpret_cast<sockaddr*>(&addr), sizeof addr) == 0) {
     const std::string req = method + " " + path + " HTTP/1.1\r\nHost: 127.0.0.1:" + std::to_string(port) +
-                            "\r\nX-Paperboat-Page: 1\r\nContent-Length: " + std::to_string(body.size()) + "\r\nConnection: close\r\n\r\n" + body;
+                            "\r\nX-Paperboat-Page: 1\r\nContent-Length: " + std::to_string(body.size()) +
+                            "\r\nConnection: close\r\n\r\n" + body;
     (void)::send(fd, req.data(), req.size(), 0);
     char buf[4096];
     for (ssize_t n; (n = ::recv(fd, buf, sizeof buf, 0)) > 0;) out.append(buf, static_cast<std::size_t>(n));
@@ -122,13 +123,15 @@ TEST_CASE("a station's WebSocket takes a page on this computer or a program, not
   core::Server server(station, port);
   REQUIRE(server.start().empty());
   const std::string url = "ws://127.0.0.1:" + std::to_string(port);
-  for (const std::string ok : {"", "http://127.0.0.1:30471", "http://localhost:51301", "http://[::1]:8080", "http://localhost"}) {
+  for (const std::string ok :
+       {"", "http://127.0.0.1:30471", "http://localhost:51301", "http://[::1]:8080", "http://localhost"}) {
     INFO(ok);
     const auto got = open_from(url, ok);
     CHECK(got.answered);
     CHECK(got.closed == 0);
   }
-  for (const std::string refused : {"https://evil.example", "http://localhost.evil.example", "http://127.0.0.1.evil.example:80", "null", "file://"}) {
+  for (const std::string refused : {"https://evil.example", "http://localhost.evil.example",
+                                    "http://127.0.0.1.evil.example:80", "null", "file://"}) {
     INFO(refused);
     const auto got = open_from(url, refused);
     CHECK_FALSE(got.answered);  // no hello, nor the open flow
@@ -159,27 +162,44 @@ TEST_CASE("the page server answers its routes only to this computer's name, and 
   std::ofstream(root / "commands.toml") << "";
   std::ofstream(root / "web" / "dist" / "index.html") << "<!doctype html>";
   const int port = test_port();
-  const int pid = core::ProcessRunner::run_detached({PAPERBOAT_TEST_CLI, "web", "start", "--port", std::to_string(port), "--folder", root.string()},
-                                                    root, {{"PAPERBOAT_ROOT", root.string()}, {"PAPERBOAT_NO_SCRATCHPAD", "1"}, {"PAPERBOAT_BIN", "false"}},
-                                                    root / "web.log");
+  const int pid = core::ProcessRunner::run_detached(
+      {PAPERBOAT_TEST_CLI, "web", "start", "--port", std::to_string(port), "--folder", root.string()}, root,
+      {{"PAPERBOAT_ROOT", root.string()}, {"PAPERBOAT_NO_SCRATCHPAD", "1"}, {"PAPERBOAT_BIN", "false"}},
+      root / "web.log");
   REQUIRE(pid > 0);
   const std::string here = "127.0.0.1:" + std::to_string(port);
-  for (int i = 0; i < 100 && status_of(port, "/", here).empty(); ++i) std::this_thread::sleep_for(std::chrono::milliseconds(100));
+  for (int i = 0; i < 100 && status_of(port, "/", here).empty(); ++i)
+    std::this_thread::sleep_for(std::chrono::milliseconds(100));
 
   // every route: what each one answers this computer's names, and a 403 to another site's name that its DNS rebinds
   // to 127.0.0.1 (the browser takes the page server for that site's own, and lets the site read what it answers)
-  const std::vector<std::string> routes = {"/", "/index.html", "/__paperboat/variables.remote", "/__paperboat/status", "/__paperboat/stations",
-                                           "/__paperboat/toolkits", "/__paperboat/workspace", "/__paperboat/recent", "/__paperboat/settings",
-                                           "/__paperboat/hubs", "/__paperboat/examples", "/__paperboat/station/log?port=1",
-                                           "/__paperboat/station/find?name=x", "/__paperboat/hub/files?folder=" + root.string(),
-                                           "/__paperboat/hub/apps", "/__paperboat/hub/sessions", "/__paperboat/package/check",
-                                           "/__paperboat/package/install", "/__paperboat/package/make", "/__paperboat/package/pack",
+  const std::vector<std::string> routes = {"/",
+                                           "/index.html",
+                                           "/__paperboat/variables.remote",
+                                           "/__paperboat/status",
+                                           "/__paperboat/stations",
+                                           "/__paperboat/toolkits",
+                                           "/__paperboat/workspace",
+                                           "/__paperboat/recent",
+                                           "/__paperboat/settings",
+                                           "/__paperboat/hubs",
+                                           "/__paperboat/examples",
+                                           "/__paperboat/station/log?port=1",
+                                           "/__paperboat/station/find?name=x",
+                                           "/__paperboat/hub/files?folder=" + root.string(),
+                                           "/__paperboat/hub/apps",
+                                           "/__paperboat/hub/sessions",
+                                           "/__paperboat/package/check",
+                                           "/__paperboat/package/install",
+                                           "/__paperboat/package/make",
+                                           "/__paperboat/package/pack",
                                            "/__paperboat/subsystems"};
   for (const auto& route : routes) {
     INFO(route);
     for (const std::string& ok : {here, "localhost:" + std::to_string(port), "[::1]:" + std::to_string(port)})
       CHECK_FALSE(status_of(port, route, ok).starts_with("HTTP/1.1 403"));
-    for (const std::string& rebound : {"evil.example:" + std::to_string(port), std::string("localhost.evil.example"), std::string()})
+    for (const std::string& rebound :
+         {"evil.example:" + std::to_string(port), std::string("localhost.evil.example"), std::string()})
       CHECK(status_of(port, route, rebound).starts_with("HTTP/1.1 403"));
   }
 
@@ -205,28 +225,35 @@ TEST_CASE("the page server lists the CLI's apps and sessions, and opens a file o
   std::ofstream(root / "web" / "dist" / "index.html") << "<!doctype html>";
   std::ofstream(root / "ws" / "notes" / "step 1.md") << "# Step\n";
   const fs::path cli = root / "paperboat", said = root / "said";
-  std::ofstream(cli) << "#!/bin/sh\necho \"$*\" >> " << said.string() << "\ncase \"$1 $2\" in\n"
-                     << "  \"app list\") echo '[{\"name\":\"malachite\",\"label\":\"Malachite\",\"opens\":[\"md\"],\"installed\":{}}]' ;;\n"
-                     << "  \"session list\") echo '[{\"id\":\"malachite-1\",\"app\":\"malachite\",\"url\":\"http://127.0.0.1:30474/\",\"project\":\"/w\"}]' ;;\n"
-                     << "  \"app open\") echo '{\"url\":\"http://127.0.0.1:30474\"}' ;;\n  *) exit 1 ;;\nesac\n";
+  std::ofstream(cli)
+      << "#!/bin/sh\necho \"$*\" >> " << said.string() << "\ncase \"$1 $2\" in\n"
+      << "  \"app list\") echo '[{\"name\":\"malachite\",\"label\":\"Malachite\",\"opens\":[\"md\"],\"installed\":{}}]' ;;\n"
+      << "  \"session list\") echo '[{\"id\":\"malachite-1\",\"app\":\"malachite\",\"url\":\"http://127.0.0.1:30474/\",\"project\":\"/w\"}]' ;;\n"
+      << "  \"app open\") echo '{\"url\":\"http://127.0.0.1:30474\"}' ;;\n  *) exit 1 ;;\nesac\n";
   fs::permissions(cli, fs::perms::owner_all);
   const int port = test_port();
-  const int pid = core::ProcessRunner::run_detached({PAPERBOAT_TEST_CLI, "web", "start", "--port", std::to_string(port), "--folder", root.string()},
-                                                    root, {{"PAPERBOAT_ROOT", root.string()}, {"PAPERBOAT_NO_SCRATCHPAD", "1"}, {"PAPERBOAT_BIN", cli.string()}},
-                                                    root / "web.log");
+  const int pid = core::ProcessRunner::run_detached(
+      {PAPERBOAT_TEST_CLI, "web", "start", "--port", std::to_string(port), "--folder", root.string()}, root,
+      {{"PAPERBOAT_ROOT", root.string()}, {"PAPERBOAT_NO_SCRATCHPAD", "1"}, {"PAPERBOAT_BIN", cli.string()}},
+      root / "web.log");
   REQUIRE(pid > 0);
-  for (int i = 0; i < 100 && status_of(port, "/", "127.0.0.1:" + std::to_string(port)).empty(); ++i) std::this_thread::sleep_for(std::chrono::milliseconds(100));
+  for (int i = 0; i < 100 && status_of(port, "/", "127.0.0.1:" + std::to_string(port)).empty(); ++i)
+    std::this_thread::sleep_for(std::chrono::milliseconds(100));
 
   CHECK(answer_of(port, "GET", "/__paperboat/hub/apps").find(R"("name":"malachite")") != std::string::npos);
   CHECK(answer_of(port, "GET", "/__paperboat/hub/sessions").find(R"("project":"/w")") != std::string::npos);
   const std::string folder = "folder=" + (root / "ws").string();
-  const std::string opened = answer_of(port, "POST", "/__paperboat/hub/open?" + folder + "&path=notes%2Fstep%201.md&app=malachite");
+  const std::string opened =
+      answer_of(port, "POST", "/__paperboat/hub/open?" + folder + "&path=notes%2Fstep%201.md&app=malachite");
   CHECK(opened.starts_with("HTTP/1.1 200"));
   CHECK(opened.find(R"({"url":"http://127.0.0.1:30474/?open=notes/step%201.md"})") != std::string::npos);
   // a GET, a name that isn't an app's, a file outside the folder or not there: refused, and the CLI never asked
-  CHECK(answer_of(port, "GET", "/__paperboat/hub/open?" + folder + "&path=notes%2Fstep%201.md&app=malachite").starts_with("HTTP/1.1 405"));
-  CHECK(answer_of(port, "POST", "/__paperboat/hub/open?" + folder + "&path=notes%2Fstep%201.md&app=..%2Fx").starts_with("HTTP/1.1 400"));
-  CHECK(answer_of(port, "POST", "/__paperboat/hub/open?" + folder + "&path=..%2Fcommands.toml&app=malachite").starts_with("HTTP/1.1 400"));
+  CHECK(answer_of(port, "GET", "/__paperboat/hub/open?" + folder + "&path=notes%2Fstep%201.md&app=malachite")
+            .starts_with("HTTP/1.1 405"));
+  CHECK(answer_of(port, "POST", "/__paperboat/hub/open?" + folder + "&path=notes%2Fstep%201.md&app=..%2Fx")
+            .starts_with("HTTP/1.1 400"));
+  CHECK(answer_of(port, "POST", "/__paperboat/hub/open?" + folder + "&path=..%2Fcommands.toml&app=malachite")
+            .starts_with("HTTP/1.1 400"));
   const std::string gone = answer_of(port, "POST", "/__paperboat/hub/open?" + folder + "&path=gone.md&app=malachite");
   CHECK(gone.starts_with("HTTP/1.1 400"));
   // the refusal's id in the catalogue (web/src/messages.ts) beside its words: the page's toast links its docs
@@ -265,19 +292,22 @@ TEST_CASE("the page server checks a file's needs with the CLI and installs what 
   std::ofstream(root / "commands.toml") << "";
   std::ofstream(root / "web" / "dist" / "index.html") << "<!doctype html>";
   const fs::path cli = root / "paperboat", said = root / "said";
-  std::ofstream(cli) << "#!/bin/sh\nprintf '%s\\n' \"$*\" >> " << said.string() << "\ncase \"$1 $2 $3\" in\n"
-                     << "  \"package check --needs\") echo '[{\"kind\":\"toolkit\",\"name\":\"control\",\"range\":\"^0.3.1\",\"state\":\"missing\",\"have\":null,"
-                     << "\"from\":null,\"install\":{\"package\":\"control\",\"version\":\"0.3.1\",\"update\":false}}]' ;;\n"
-                     << "  \"package install control@0.3.1\") echo 'building control 0.3.1'; sleep 1; exit 0 ;;\n"
-                     << "  \"package install mpc@0.2.0\") echo 'mpc can'\"'\"'t be installed: ControlSystems 1.10 needs Polynomials 4' >&2; exit 1 ;;\n"
-                     << "  *) exit 1 ;;\nesac\n";
+  std::ofstream(cli)
+      << "#!/bin/sh\nprintf '%s\\n' \"$*\" >> " << said.string() << "\ncase \"$1 $2 $3\" in\n"
+      << "  \"package check --needs\") echo '[{\"kind\":\"toolkit\",\"name\":\"control\",\"range\":\"^0.3.1\",\"state\":\"missing\",\"have\":null,"
+      << "\"from\":null,\"install\":{\"package\":\"control\",\"version\":\"0.3.1\",\"update\":false}}]' ;;\n"
+      << "  \"package install control@0.3.1\") echo 'building control 0.3.1'; sleep 1; exit 0 ;;\n"
+      << "  \"package install mpc@0.2.0\") echo 'mpc can'\"'\"'t be installed: ControlSystems 1.10 needs Polynomials 4' >&2; exit 1 ;;\n"
+      << "  *) exit 1 ;;\nesac\n";
   fs::permissions(cli, fs::perms::owner_all);
   const int port = test_port();
-  const int pid = core::ProcessRunner::run_detached({PAPERBOAT_TEST_CLI, "web", "start", "--port", std::to_string(port), "--folder", root.string()},
-                                                    root, {{"PAPERBOAT_ROOT", root.string()}, {"PAPERBOAT_NO_SCRATCHPAD", "1"}, {"PAPERBOAT_BIN", cli.string()}},
-                                                    root / "web.log");
+  const int pid = core::ProcessRunner::run_detached(
+      {PAPERBOAT_TEST_CLI, "web", "start", "--port", std::to_string(port), "--folder", root.string()}, root,
+      {{"PAPERBOAT_ROOT", root.string()}, {"PAPERBOAT_NO_SCRATCHPAD", "1"}, {"PAPERBOAT_BIN", cli.string()}},
+      root / "web.log");
   REQUIRE(pid > 0);
-  for (int i = 0; i < 100 && status_of(port, "/", "127.0.0.1:" + std::to_string(port)).empty(); ++i) std::this_thread::sleep_for(std::chrono::milliseconds(100));
+  for (int i = 0; i < 100 && status_of(port, "/", "127.0.0.1:" + std::to_string(port)).empty(); ++i)
+    std::this_thread::sleep_for(std::chrono::milliseconds(100));
 
   const std::string needs = R"([{"kind":"toolkit","name":"control","range":"^0.3.1"}])";
   const std::string checked = answer_of(port, "POST", "/__paperboat/package/check", needs);
@@ -319,14 +349,18 @@ TEST_CASE("the page server checks a file's needs with the CLI and installs what 
   CHECK(answer_of(port, "GET", "/__paperboat/package/install?id=99999").starts_with("HTTP/1.1 404"));
   CHECK(answer_of(port, "GET", "/__paperboat/package/install?id=x").starts_with("HTTP/1.1 400"));
   // a GET that would install, or words that would be an option or a path: refused, and the CLI never asked
-  CHECK(answer_of(port, "GET", "/__paperboat/package/install?package=control&version=0.3.1").starts_with("HTTP/1.1 400"));
-  CHECK(answer_of(port, "POST", "/__paperboat/package/install?package=--from&version=0.3.1").starts_with("HTTP/1.1 400"));
-  CHECK(answer_of(port, "POST", "/__paperboat/package/install?package=control&version=..%2Fx").starts_with("HTTP/1.1 400"));
+  CHECK(
+      answer_of(port, "GET", "/__paperboat/package/install?package=control&version=0.3.1").starts_with("HTTP/1.1 400"));
+  CHECK(
+      answer_of(port, "POST", "/__paperboat/package/install?package=--from&version=0.3.1").starts_with("HTTP/1.1 400"));
+  CHECK(answer_of(port, "POST", "/__paperboat/package/install?package=control&version=..%2Fx")
+            .starts_with("HTTP/1.1 400"));
   std::ifstream in(said);
   std::vector<std::string> lines;
   for (std::string line; std::getline(in, line);)
     if (line.starts_with("package ")) lines.push_back(line);  // the server asks other things as it starts (hub list, …)
-  CHECK(lines == std::vector<std::string>{"package check --needs " + needs + " --json", "package install control@0.3.1", "package install mpc@0.2.0"});
+  CHECK(lines == std::vector<std::string>{"package check --needs " + needs + " --json", "package install control@0.3.1",
+                                          "package install mpc@0.2.0"});
 
   core::ProcessRunner::kill_pid(pid);
   fs::remove_all(root);
@@ -345,18 +379,23 @@ TEST_CASE("the page server stopped during an install stops the install and goes"
   std::ofstream(root / "web" / "dist" / "index.html") << "<!doctype html>";
   const fs::path cli = root / "paperboat", child = root / "child";
   // its install says its pid and holds (a build), until it is stopped or a minute goes by
-  std::ofstream(cli) << "#!/bin/sh\ncase \"$1 $2\" in\n"
-                     << "  \"package install\") echo $$ > " << child.string() << "; echo 'building control 0.3.1'; i=0; while [ $i -lt 600 ]; do sleep 0.1; i=$((i+1)); done; exit 0 ;;\n"
-                     << "  *) exit 1 ;;\nesac\n";
+  std::ofstream(cli)
+      << "#!/bin/sh\ncase \"$1 $2\" in\n"
+      << "  \"package install\") echo $$ > " << child.string()
+      << "; echo 'building control 0.3.1'; i=0; while [ $i -lt 600 ]; do sleep 0.1; i=$((i+1)); done; exit 0 ;;\n"
+      << "  *) exit 1 ;;\nesac\n";
   fs::permissions(cli, fs::perms::owner_all);
   const int port = test_port();
-  const int pid = core::ProcessRunner::run_detached({PAPERBOAT_TEST_CLI, "web", "start", "--port", std::to_string(port), "--folder", root.string()},
-                                                    root, {{"PAPERBOAT_ROOT", root.string()}, {"PAPERBOAT_NO_SCRATCHPAD", "1"}, {"PAPERBOAT_BIN", cli.string()}},
-                                                    root / "web.log");
+  const int pid = core::ProcessRunner::run_detached(
+      {PAPERBOAT_TEST_CLI, "web", "start", "--port", std::to_string(port), "--folder", root.string()}, root,
+      {{"PAPERBOAT_ROOT", root.string()}, {"PAPERBOAT_NO_SCRATCHPAD", "1"}, {"PAPERBOAT_BIN", cli.string()}},
+      root / "web.log");
   REQUIRE(pid > 0);
-  for (int i = 0; i < 100 && status_of(port, "/", "127.0.0.1:" + std::to_string(port)).empty(); ++i) std::this_thread::sleep_for(std::chrono::milliseconds(100));
+  for (int i = 0; i < 100 && status_of(port, "/", "127.0.0.1:" + std::to_string(port)).empty(); ++i)
+    std::this_thread::sleep_for(std::chrono::milliseconds(100));
 
-  CHECK(answer_of(port, "POST", "/__paperboat/package/install?package=control&version=0.3.1").starts_with("HTTP/1.1 202"));
+  CHECK(answer_of(port, "POST", "/__paperboat/package/install?package=control&version=0.3.1")
+            .starts_with("HTTP/1.1 202"));
   int install = 0;
   for (int i = 0; i < 100 && install <= 0; ++i, std::this_thread::sleep_for(std::chrono::milliseconds(100)))
     if (std::ifstream in(child); in) in >> install;
@@ -373,7 +412,8 @@ TEST_CASE("the page server stopped during an install stops the install and goes"
     return !core::ProcessRunner::is_alive(p);
   };
   bool server_gone = false, install_gone = false;
-  for (int i = 0; i < 50 && !(server_gone && install_gone); ++i, std::this_thread::sleep_for(std::chrono::milliseconds(100))) {
+  for (int i = 0; i < 50 && !(server_gone && install_gone);
+       ++i, std::this_thread::sleep_for(std::chrono::milliseconds(100))) {
     server_gone = server_gone || gone(pid);
     install_gone = install_gone || gone(install);
   }
@@ -407,57 +447,85 @@ TEST_CASE("the page server makes a package from the folder's files, installs it 
   std::ofstream(root / "elsewhere" / "paperboat-package.toml") << "paperboat-package = 1\n";
   fs::create_directory_symlink(root / "out" / "mytools", root / "linked");  // the made folder by another path
   const fs::path cli = root / "paperboat", said = root / "said";
-  std::ofstream(cli) << "#!/bin/sh\nprintf '%s\\n' \"$*\" >> " << said.string() << "\ncase \"$1 $2 $3\" in\n"
-                     << "  \"package make taken\") echo 'a package folder taken is already there' >&2; exit 2 ;;\n"
-                     << "  \"package list --json\") echo '[{\"name\":\"control\",\"version\":\"1.2.0\",\"source\":\"index:paperboat-index\",\"hub\":null}]' ;;\n"
-                     << "  \"package make given\") echo '{\"name\":\"given\",\"folder\":\"/x/given\",\"files\":[],\"addons\":[],\"installed\":{\"name\":\"given\",\"version\":\"2.0.0\",\"source\":\"index:paperboat-index\",\"hub\":null}}' ;;\n"
-                     << "  \"package make control\") echo '{\"name\":\"control\",\"folder\":\"/x/control\",\"files\":[],\"addons\":[]}' ;;\n"
-                     << "  \"package make mytools\") case \"$*\" in *--dry-run*) echo '{\"name\":\"mytools\",\"folder\":\"/x/mytools\",\"files\":[],\"addons\":[]}' ;;\n"
-                     << "    *) echo '{\"name\":\"mytools\",\"folder\":\"" << (root / "out" / "mytools").string() << "\",\"files\":2,\"hub\":null}' ;; esac ;;\n"
-                     << "  \"package install --from\") echo 'installing mytools 0.1.0' >&2; echo '{'; echo '  \"installed\": [{\"kind\":\"subsystem-library\",\"name\":\"mytools\"}],'; echo '  \"pending\": [],'; echo '  \"skipped\": []'; echo '}' ;;\n"
-                     << "  \"package pack " << (root / "out" / "mytools").string() << "\") echo 'packed " << (root / "mytools-0.1.0.pbpkg").string() << "' ;;\n"
-                     << "  *) exit 1 ;;\nesac\n";
+  std::ofstream(cli)
+      << "#!/bin/sh\nprintf '%s\\n' \"$*\" >> " << said.string() << "\ncase \"$1 $2 $3\" in\n"
+      << "  \"package make taken\") echo 'a package folder taken is already there' >&2; exit 2 ;;\n"
+      << "  \"package list --json\") echo '[{\"name\":\"control\",\"version\":\"1.2.0\",\"source\":\"index:paperboat-index\",\"hub\":null}]' ;;\n"
+      << "  \"package make given\") echo '{\"name\":\"given\",\"folder\":\"/x/given\",\"files\":[],\"addons\":[],\"installed\":{\"name\":\"given\",\"version\":\"2.0.0\",\"source\":\"index:paperboat-index\",\"hub\":null}}' ;;\n"
+      << "  \"package make control\") echo '{\"name\":\"control\",\"folder\":\"/x/control\",\"files\":[],\"addons\":[]}' ;;\n"
+      << "  \"package make mytools\") case \"$*\" in *--dry-run*) echo '{\"name\":\"mytools\",\"folder\":\"/x/mytools\",\"files\":[],\"addons\":[]}' ;;\n"
+      << "    *) echo '{\"name\":\"mytools\",\"folder\":\"" << (root / "out" / "mytools").string()
+      << "\",\"files\":2,\"hub\":null}' ;; esac ;;\n"
+      << "  \"package install --from\") echo 'installing mytools 0.1.0' >&2; echo '{'; echo '  \"installed\": [{\"kind\":\"subsystem-library\",\"name\":\"mytools\"}],'; echo '  \"pending\": [],'; echo '  \"skipped\": []'; echo '}' ;;\n"
+      << "  \"package pack " << (root / "out" / "mytools").string() << "\") echo 'packed "
+      << (root / "mytools-0.1.0.pbpkg").string() << "' ;;\n"
+      << "  *) exit 1 ;;\nesac\n";
   fs::permissions(cli, fs::perms::owner_all);
   const int port = test_port();
-  const int pid = core::ProcessRunner::run_detached({PAPERBOAT_TEST_CLI, "web", "start", "--port", std::to_string(port), "--folder", root.string()},
-                                                    root, {{"PAPERBOAT_ROOT", root.string()}, {"PAPERBOAT_NO_SCRATCHPAD", "1"}, {"PAPERBOAT_BIN", cli.string()}},
-                                                    root / "web.log");
+  const int pid = core::ProcessRunner::run_detached(
+      {PAPERBOAT_TEST_CLI, "web", "start", "--port", std::to_string(port), "--folder", root.string()}, root,
+      {{"PAPERBOAT_ROOT", root.string()}, {"PAPERBOAT_NO_SCRATCHPAD", "1"}, {"PAPERBOAT_BIN", cli.string()}},
+      root / "web.log");
   REQUIRE(pid > 0);
-  for (int i = 0; i < 100 && status_of(port, "/", "127.0.0.1:" + std::to_string(port)).empty(); ++i) std::this_thread::sleep_for(std::chrono::milliseconds(100));
+  for (int i = 0; i < 100 && status_of(port, "/", "127.0.0.1:" + std::to_string(port)).empty(); ++i)
+    std::this_thread::sleep_for(std::chrono::milliseconds(100));
   const auto body_of = [](const std::string& answer) { return answer.substr(answer.find("\r\n\r\n") + 4); };
   const std::string out = (root / "out").string(), made = (root / "out" / "mytools").string();
 
   // the dry run: what the dialog shows, the CLI's JSON as it is
-  const std::string dry = answer_of(port, "POST", "/__paperboat/package/make", R"({"name":"mytools","files":["lib/tank.pss","lib/level controller.pss"],"dry":true})");
+  const std::string dry =
+      answer_of(port, "POST", "/__paperboat/package/make",
+                R"({"name":"mytools","files":["lib/tank.pss","lib/level controller.pss"],"dry":true})");
   CHECK(dry.starts_with("HTTP/1.1 200"));
   CHECK(body_of(dry).find(R"("folder":"/x/mytools")") != std::string::npos);
   // the name taken: the package of that name you have (package list's row), for the dialog's warning; none, null
   CHECK(json::parse(body_of(dry), nullptr, false).value("installed", json(0)).is_null());
-  const json control = json::parse(body_of(answer_of(port, "POST", "/__paperboat/package/make", R"({"name":"control","files":["lib/tank.pss"],"dry":true})")), nullptr, false);
+  const json control = json::parse(body_of(answer_of(port, "POST", "/__paperboat/package/make",
+                                                     R"({"name":"control","files":["lib/tank.pss"],"dry":true})")),
+                                   nullptr, false);
   CHECK(control.value("name", "") == "control");
   REQUIRE(control.is_object());
-  CHECK((control.contains("installed") && control["installed"].is_object() && control["installed"].value("source", "") == "index:paperboat-index"));
+  CHECK((control.contains("installed") && control["installed"].is_object() &&
+         control["installed"].value("source", "") == "index:paperboat-index"));
   // a CLI whose dry run says it itself (paperboat#375): as it is, package list never asked
-  const json given = json::parse(body_of(answer_of(port, "POST", "/__paperboat/package/make", R"({"name":"given","files":["lib/tank.pss"],"dry":true})")), nullptr, false);
-  CHECK(given.value("installed", json()) == json{{"name", "given"}, {"version", "2.0.0"}, {"source", "index:paperboat-index"}, {"hub", nullptr}});
+  const json given = json::parse(body_of(answer_of(port, "POST", "/__paperboat/package/make",
+                                                   R"({"name":"given","files":["lib/tank.pss"],"dry":true})")),
+                                 nullptr, false);
+  CHECK(given.value("installed", json()) ==
+        json{{"name", "given"}, {"version", "2.0.0"}, {"source", "index:paperboat-index"}, {"hub", nullptr}});
   // the make: into the folder typed, with the licence
   const std::string make = answer_of(port, "POST", "/__paperboat/package/make",
-                                     json{{"name", "mytools"}, {"files", {"lib/tank.pss", "lib/level controller.pss"}}, {"to", out}, {"license", "CC-BY-4.0"}}.dump());
+                                     json{{"name", "mytools"},
+                                          {"files", {"lib/tank.pss", "lib/level controller.pss"}},
+                                          {"to", out},
+                                          {"license", "CC-BY-4.0"}}
+                                         .dump());
   CHECK(make.starts_with("HTTP/1.1 200"));
   CHECK(body_of(make).find(made) != std::string::npos);
   // refused by the CLI: its words
-  const std::string taken = answer_of(port, "POST", "/__paperboat/package/make", json{{"name", "taken"}, {"files", {"lib/tank.pss"}}, {"to", out}}.dump());
+  const std::string taken = answer_of(port, "POST", "/__paperboat/package/make",
+                                      json{{"name", "taken"}, {"files", {"lib/tank.pss"}}, {"to", out}}.dump());
   CHECK(taken.starts_with("HTTP/1.1 502"));
   CHECK(body_of(taken).find("a package folder taken is already there") != std::string::npos);
   // refused here, the CLI never asked: a file outside the folder or not there, a name that isn't a package's (or would
   // be an option), no files, no folder to make it in (the page isn't in a hub), a licence that would be an option, a GET
-  CHECK(answer_of(port, "POST", "/__paperboat/package/make", R"({"name":"mytools","files":["../commands.toml"],"dry":true})").starts_with("HTTP/1.1 400"));
-  CHECK(answer_of(port, "POST", "/__paperboat/package/make", R"({"name":"mytools","files":["lib/gone.pss"],"dry":true})").starts_with("HTTP/1.1 400"));
-  CHECK(answer_of(port, "POST", "/__paperboat/package/make", R"({"name":"--hub","files":["lib/tank.pss"],"dry":true})").starts_with("HTTP/1.1 400"));
-  CHECK(answer_of(port, "POST", "/__paperboat/package/make", R"({"name":"My Tools","files":["lib/tank.pss"],"dry":true})").starts_with("HTTP/1.1 400"));
-  CHECK(answer_of(port, "POST", "/__paperboat/package/make", R"({"name":"mytools","files":[],"dry":true})").starts_with("HTTP/1.1 400"));
-  CHECK(answer_of(port, "POST", "/__paperboat/package/make", R"({"name":"mytools","files":["lib/tank.pss"]})").starts_with("HTTP/1.1 400"));
-  CHECK(answer_of(port, "POST", "/__paperboat/package/make", json{{"name", "mytools"}, {"files", {"lib/tank.pss"}}, {"to", out}, {"license", "--hub"}}.dump())
+  CHECK(answer_of(port, "POST", "/__paperboat/package/make",
+                  R"({"name":"mytools","files":["../commands.toml"],"dry":true})")
+            .starts_with("HTTP/1.1 400"));
+  CHECK(
+      answer_of(port, "POST", "/__paperboat/package/make", R"({"name":"mytools","files":["lib/gone.pss"],"dry":true})")
+          .starts_with("HTTP/1.1 400"));
+  CHECK(answer_of(port, "POST", "/__paperboat/package/make", R"({"name":"--hub","files":["lib/tank.pss"],"dry":true})")
+            .starts_with("HTTP/1.1 400"));
+  CHECK(
+      answer_of(port, "POST", "/__paperboat/package/make", R"({"name":"My Tools","files":["lib/tank.pss"],"dry":true})")
+          .starts_with("HTTP/1.1 400"));
+  CHECK(answer_of(port, "POST", "/__paperboat/package/make", R"({"name":"mytools","files":[],"dry":true})")
+            .starts_with("HTTP/1.1 400"));
+  CHECK(answer_of(port, "POST", "/__paperboat/package/make", R"({"name":"mytools","files":["lib/tank.pss"]})")
+            .starts_with("HTTP/1.1 400"));
+  CHECK(answer_of(port, "POST", "/__paperboat/package/make",
+                  json{{"name", "mytools"}, {"files", {"lib/tank.pss"}}, {"to", out}, {"license", "--hub"}}.dump())
             .starts_with("HTTP/1.1 400"));
   CHECK(answer_of(port, "GET", "/__paperboat/package/make").starts_with("HTTP/1.1 405"));
 
@@ -468,31 +536,43 @@ TEST_CASE("the page server makes a package from the folder's files, installs it 
   REQUIRE(id.contains("id"));
   json state;
   for (int i = 0; i < 100; ++i, std::this_thread::sleep_for(std::chrono::milliseconds(100)))
-    if (state = json::parse(body_of(answer_of(port, "GET", "/__paperboat/package/install?id=" + std::to_string(id["id"].get<int>()))), nullptr, false);
+    if (state = json::parse(
+            body_of(answer_of(port, "GET", "/__paperboat/package/install?id=" + std::to_string(id["id"].get<int>()))),
+            nullptr, false);
         state.value("state", "") != "working")
       break;
   CHECK(state.value("state", "") == "done");
   // what it put in, from its --json answer read whole, for the made toast (QA on 0.3.1); its line is what it said
   CHECK(state.value("installed", -1) == 1);
   CHECK(state.value("line", "") == "installing mytools 0.1.0");
-  CHECK(answer_of(port, "POST", "/__paperboat/package/install?from=" + out).starts_with("HTTP/1.1 400"));  // not a package's folder
+  CHECK(answer_of(port, "POST", "/__paperboat/package/install?from=" + out)
+            .starts_with("HTTP/1.1 400"));  // not a package's folder
   // only a folder this server's make wrote (simplicial#341): another package's folder is refused, never installed
-  CHECK(answer_of(port, "POST", "/__paperboat/package/install?from=" + (root / "elsewhere").string()).starts_with("HTTP/1.1 400"));
+  CHECK(answer_of(port, "POST", "/__paperboat/package/install?from=" + (root / "elsewhere").string())
+            .starts_with("HTTP/1.1 400"));
 
   // Save as .pbpkg…
-  const std::string packed = answer_of(port, "POST", "/__paperboat/package/pack", json{{"folder", made}, {"to", root.string()}}.dump());
+  const std::string packed =
+      answer_of(port, "POST", "/__paperboat/package/pack", json{{"folder", made}, {"to", root.string()}}.dump());
   CHECK(packed.starts_with("HTTP/1.1 200"));
   CHECK(body_of(packed).find("mytools-0.1.0.pbpkg") != std::string::npos);
-  CHECK(answer_of(port, "POST", "/__paperboat/package/pack", json{{"folder", out}, {"to", root.string()}}.dump()).starts_with("HTTP/1.1 400"));
-  CHECK(answer_of(port, "POST", "/__paperboat/package/pack", json{{"folder", made}, {"to", "relative"}}.dump()).starts_with("HTTP/1.1 400"));
-  CHECK(answer_of(port, "POST", "/__paperboat/package/pack", json{{"folder", (root / "elsewhere").string()}, {"to", root.string()}}.dump()).starts_with("HTTP/1.1 400"));
-  CHECK(answer_of(port, "POST", "/__paperboat/package/pack", json{{"folder", (root / "linked").string()}, {"to", root.string()}}.dump()).starts_with("HTTP/1.1 200"));
+  CHECK(answer_of(port, "POST", "/__paperboat/package/pack", json{{"folder", out}, {"to", root.string()}}.dump())
+            .starts_with("HTTP/1.1 400"));
+  CHECK(answer_of(port, "POST", "/__paperboat/package/pack", json{{"folder", made}, {"to", "relative"}}.dump())
+            .starts_with("HTTP/1.1 400"));
+  CHECK(answer_of(port, "POST", "/__paperboat/package/pack",
+                  json{{"folder", (root / "elsewhere").string()}, {"to", root.string()}}.dump())
+            .starts_with("HTTP/1.1 400"));
+  CHECK(answer_of(port, "POST", "/__paperboat/package/pack",
+                  json{{"folder", (root / "linked").string()}, {"to", root.string()}}.dump())
+            .starts_with("HTTP/1.1 200"));
 
   std::ifstream in(said);
   std::vector<std::string> lines;
   for (std::string line; std::getline(in, line);)
     if (line.starts_with("package ")) lines.push_back(line);
-  const std::string tank = (root / "lib" / "tank.pss").string(), level = (root / "lib" / "level controller.pss").string();
+  const std::string tank = (root / "lib" / "tank.pss").string(),
+                    level = (root / "lib" / "level controller.pss").string();
   CHECK(lines == std::vector<std::string>{
                      "package make mytools " + tank + " " + level + " --dry-run --json",
                      "package list --json",
@@ -519,17 +599,24 @@ TEST_CASE("the page server gives the library shelf the subsystems packages insta
   fs::create_directories(root / "home" / "subsystems" / "mytools");
   std::ofstream(root / "commands.toml") << "";
   std::ofstream(root / "web" / "dist" / "index.html") << "<!doctype html>";
-  std::ofstream(root / "home" / "subsystems" / "mytools" / "tank.pss") << R"({"paperboat": 1, "kind": "subsystem", "name": "tank"})";
+  std::ofstream(root / "home" / "subsystems" / "mytools" / "tank.pss")
+      << R"({"paperboat": 1, "kind": "subsystem", "name": "tank"})";
   const int port = test_port();
-  const int pid = core::ProcessRunner::run_detached({PAPERBOAT_TEST_CLI, "web", "start", "--port", std::to_string(port), "--folder", root.string()}, root,
-                                                    {{"PAPERBOAT_ROOT", root.string()}, {"PAPERBOAT_NO_SCRATCHPAD", "1"}, {"PAPERBOAT_HOME", (root / "home").string()},
-                                                     {"PAPERBOAT_BIN", "/nonexistent/paperboat"}},
-                                                    root / "web.log");
+  const int pid = core::ProcessRunner::run_detached(
+      {PAPERBOAT_TEST_CLI, "web", "start", "--port", std::to_string(port), "--folder", root.string()}, root,
+      {{"PAPERBOAT_ROOT", root.string()},
+       {"PAPERBOAT_NO_SCRATCHPAD", "1"},
+       {"PAPERBOAT_HOME", (root / "home").string()},
+       {"PAPERBOAT_BIN", "/nonexistent/paperboat"}},
+      root / "web.log");
   REQUIRE(pid > 0);
-  for (int i = 0; i < 100 && status_of(port, "/", "127.0.0.1:" + std::to_string(port)).empty(); ++i) std::this_thread::sleep_for(std::chrono::milliseconds(100));
+  for (int i = 0; i < 100 && status_of(port, "/", "127.0.0.1:" + std::to_string(port)).empty(); ++i)
+    std::this_thread::sleep_for(std::chrono::milliseconds(100));
   const std::string shelf = answer_of(port, "GET", "/__paperboat/subsystems");
   CHECK(shelf.starts_with("HTTP/1.1 200"));
-  CHECK(shelf.find(R"([{"file":"tank.pss","package":"mytools","pss":{"kind":"subsystem","name":"tank","paperboat":1}}])") != std::string::npos);
+  CHECK(shelf.find(
+            R"([{"file":"tank.pss","package":"mytools","pss":{"kind":"subsystem","name":"tank","paperboat":1}}])") !=
+        std::string::npos);
   core::ProcessRunner::kill_pid(pid);
   fs::remove_all(root);
 }

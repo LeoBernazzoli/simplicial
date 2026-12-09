@@ -86,7 +86,11 @@ const byIdOf = (nodes: AnyNode[]): ById => new Map(nodes.map((n) => [n.id, n]));
 export function absolute(n: Node, nodes: Node[] | ById): { x: number; y: number } {
   const byId = nodes instanceof Map ? nodes : byIdOf(nodes as AnyNode[]);
   let { x, y } = n.position;
-  for (let p = n.parentId ? byId.get(n.parentId) : undefined, guard = 0; p && guard < 64; p = p.parentId ? byId.get(p.parentId) : undefined, guard++) {
+  for (
+    let p = n.parentId ? byId.get(n.parentId) : undefined, guard = 0;
+    p && guard < 64;
+    p = p.parentId ? byId.get(p.parentId) : undefined, guard++
+  ) {
     x += p.position.x;
     y += p.position.y;
   }
@@ -96,7 +100,8 @@ export function absolute(n: Node, nodes: Node[] | ById): { x: number; y: number 
 /** The subsystem or story a node is directly in (frames don't count), or null: the top level. */
 export function levelOf(id: string, nodes: AnyNode[] | ById): string | null {
   const byId = nodes instanceof Map ? nodes : byIdOf(nodes);
-  for (let p = byId.get(id)?.parentId, guard = 0; p && guard < 64; p = byId.get(p)?.parentId, guard++) if (isLevel(byId.get(p))) return p;
+  for (let p = byId.get(id)?.parentId, guard = 0; p && guard < 64; p = byId.get(p)?.parentId, guard++)
+    if (isLevel(byId.get(p))) return p;
   return null;
 }
 
@@ -149,10 +154,11 @@ export function display<N extends AnyNode, E extends Edge>(
   // the user exposed, in their order.
   const names = new Map<string, Record<string, string>>();
   const portBlocks = new Map<string, AnyNode[]>();
-  for (const n of nodes) if (isPortBlock(n as Node)) {
-    const g = levelOf(n.id, byId);
-    if (g) portBlocks.set(g, [...(portBlocks.get(g) ?? []), n]);
-  }
+  for (const n of nodes)
+    if (isPortBlock(n as Node)) {
+      const g = levelOf(n.id, byId);
+      if (g) portBlocks.set(g, [...(portBlocks.get(g) ?? []), n]);
+    }
   for (const g of nodes) {
     if (!isFrame(g) || !closed(g) || at(g.id) !== "here") continue;
     for (const p of portBlocksOf(portBlocks.get(g.id) ?? [])) {
@@ -175,11 +181,20 @@ export function display<N extends AnyNode, E extends Edge>(
     const sh = e.sourceHandle ?? "";
     const th = e.targetHandle ?? "";
     // Inside, a wire from outside to an In (or from an Out) is the port itself: no In/Out pill.
-    if ((sp === "out" && th === OUTER && isPortBlock(byId.get(e.target))) || (tp === "out" && sh === OUTER && isPortBlock(byId.get(e.source)))) return [];
+    if (
+      (sp === "out" && th === OUTER && isPortBlock(byId.get(e.target))) ||
+      (tp === "out" && sh === OUTER && isPortBlock(byId.get(e.source)))
+    )
+      return [];
     let shown = e;
     if (sp === "out") {
       const handle = portHandle(e.source, sh);
-      bounds.set(`in:${handle}`, { dir: "in", label: `${e.source}.${sh}`, type: portType(e.source, sh, "outputs"), handle });
+      bounds.set(`in:${handle}`, {
+        dir: "in",
+        label: `${e.source}.${sh}`,
+        type: portType(e.source, sh, "outputs"),
+        handle,
+      });
       shown = { ...shown, source: `in:${handle}`, sourceHandle: handle };
     } else if (sp !== "here") {
       const id = portHandle(e.source, sh);
@@ -188,7 +203,12 @@ export function display<N extends AnyNode, E extends Edge>(
     }
     if (tp === "out") {
       const handle = portHandle(e.target, th);
-      bounds.set(`out:${handle}`, { dir: "out", label: `${e.target}.${th}`, type: portType(e.target, th, "inputs"), handle });
+      bounds.set(`out:${handle}`, {
+        dir: "out",
+        label: `${e.target}.${th}`,
+        type: portType(e.target, th, "inputs"),
+        handle,
+      });
       shown = { ...shown, target: `out:${handle}`, targetHandle: handle };
     } else if (tp !== "here") {
       const id = portHandle(e.target, th);
@@ -210,7 +230,14 @@ export function display<N extends AnyNode, E extends Edge>(
       width: undefined,
       height: undefined,
       zIndex: d.kind === "visual" ? -1 : 0,
-      data: { ...d, ports: { inputs: [...(p?.inputs.values() ?? [])], outputs: [...(p?.outputs.values() ?? [])], names: names.get(n.id) } },
+      data: {
+        ...d,
+        ports: {
+          inputs: [...(p?.inputs.values() ?? [])],
+          outputs: [...(p?.outputs.values() ?? [])],
+          names: names.get(n.id),
+        },
+      },
     };
   });
 
@@ -268,10 +295,7 @@ let textMeasure: CanvasRenderingContext2D | null | undefined;
 const boundaryWidth = (d: BoundaryData) => {
   const tag = d.dir === "in" ? "In" : "Out";
   if (textMeasure === undefined) {
-    textMeasure =
-      typeof document === "undefined"
-        ? null
-        : document.createElement("canvas").getContext("2d");
+    textMeasure = typeof document === "undefined" ? null : document.createElement("canvas").getContext("2d");
   }
   if (!textMeasure) return Math.round((d.dir === "in" ? 34 : 42) + 7.5 * d.label.length);
   const tokens = getComputedStyle(document.documentElement);
@@ -291,7 +315,21 @@ export function frameAround<N extends AnyNode>(
   id: string,
   kind: GroupData["kind"],
   children: N[],
-  options: { label?: string; collapsed?: boolean; seconds?: number; reset?: boolean; release?: [string, string][]; pos?: [number, number]; sides?: PortSides; expose?: Expose[]; inFrame?: boolean; mask?: Variables; values?: Record<string, ParamValue>; source?: SubsystemSource; lost?: string } = {},
+  options: {
+    label?: string;
+    collapsed?: boolean;
+    seconds?: number;
+    reset?: boolean;
+    release?: [string, string][];
+    pos?: [number, number];
+    sides?: PortSides;
+    expose?: Expose[];
+    inFrame?: boolean;
+    mask?: Variables;
+    values?: Record<string, ParamValue>;
+    source?: SubsystemSource;
+    lost?: string;
+  } = {},
 ): { frame: GroupNode; children: N[] } {
   const xs = children.map((n) => n.position.x);
   const ys = children.map((n) => n.position.y);
@@ -366,7 +404,10 @@ export function ordered<N extends AnyNode>(nodes: N[]): N[] {
     for (let p = n.parentId, guard = 0; p && guard < 64; p = byId.get(p)?.parentId, guard++) d++;
     return d;
   };
-  return nodes.map((n, i) => ({ n, i, d: depth(n) })).sort((a, b) => a.d - b.d || a.i - b.i).map((e) => e.n);
+  return nodes
+    .map((n, i) => ({ n, i, d: depth(n) }))
+    .sort((a, b) => a.d - b.d || a.i - b.i)
+    .map((e) => e.n);
 }
 
 /** The protocol's groups for these nodes. `pos` is where the group is on the whole canvas. */
@@ -387,7 +428,9 @@ export function toGroups(nodes: AnyNode[]): GraphGroup[] {
       ...(g.data.sides ? { ports: g.data.sides } : {}),
       ...(g.data.kind !== "visual" && g.data.expose?.length ? { expose: g.data.expose } : {}),
       ...(g.data.kind !== "visual" && g.data.mask?.length ? { mask: g.data.mask } : {}),
-      ...(g.data.kind !== "visual" && g.data.values && Object.keys(g.data.values).length ? { values: g.data.values } : {}),
+      ...(g.data.kind !== "visual" && g.data.values && Object.keys(g.data.values).length
+        ? { values: g.data.values }
+        : {}),
       ...(g.data.source ? { source: g.data.source } : {}),
     };
   });

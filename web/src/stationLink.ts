@@ -16,35 +16,82 @@ export type Note = Said & { state?: "done" | "warning"; act?: "save" | "review" 
 
 /** Where E1 looked, as its list: [where, what that is]. */
 export function lookedList(f: Extract<Finding, { missing: unknown }>, hub?: string): [string, string][] {
-  return f.looked.map((l): [string, string] => l.where === "path" ? [l.at ?? "", "the flow's path"]
-    : l.where === "workspace" ? [hub ?? "the hub", "the hub"]
-    : l.where === "installed" ? ["installed stations", "yours and the examples"] : ["running stations", "on this computer"]);
+  return f.looked.map((l): [string, string] =>
+    l.where === "path"
+      ? [l.at ?? "", "the flow's path"]
+      : l.where === "workspace"
+        ? [hub ?? "the hub", "the hub"]
+        : l.where === "installed"
+          ? ["installed stations", "yours and the examples"]
+          : ["running stations", "on this computer"],
+  );
 }
 
 /** Where a found station is, in words: its hub path, or the kind of place. */
-const whereText = (p: Place) => (p.where === "path" || p.where === "workspace" ? p.path : p.where === "installed" ? "the installed stations" : "a running station");
+const whereText = (p: Place) =>
+  p.where === "path" || p.where === "workspace"
+    ? p.path
+    : p.where === "installed"
+      ? "the installed stations"
+      : "a running station";
 
 /** E2: the flow opened on its station found elsewhere than its path (null when it was at its path, or it had none). */
 export function movedNote(file: string, made: StationRef, at: Place): Note | null {
   if (at.where === "path" || !made.path) return null;
-  return { ...say("simplicial.msg.flow-station-moved", { file, station: at.name, where: whereText(at), was: made.path }), state: "done", act: "save" };
+  return {
+    ...say("simplicial.msg.flow-station-moved", { file, station: at.name, where: whereText(at), was: made.path }),
+    state: "done",
+    act: "save",
+  };
 }
 
 /** E3 and E4: another version, or the same one changed (its sha256), and the changes that don't fit; null when all is well. */
-export function versionNote(file: string, made: StationRef, at: { name: string; version?: string; sha256?: string }, misfits: readonly Misfit[]): Note | null {
+export function versionNote(
+  file: string,
+  made: StationRef,
+  at: { name: string; version?: string; sha256?: string },
+  misfits: readonly Misfit[],
+): Note | null {
   const n = misfits.length;
   const fit = n ? `${n === 1 ? "1 of its changes doesn't" : `${n} of its changes don't`} fit.` : null;
   const act: Partial<Note> = n ? { act: "review" } : {};
   if (made.version && at.version && made.version !== at.version)
-    return { ...say("simplicial.msg.flow-other-version", { station: at.name, version: at.version, file, made: made.version, fit }), state: "warning", ...act };
+    return {
+      ...say("simplicial.msg.flow-other-version", {
+        station: at.name,
+        version: at.version,
+        file,
+        made: made.version,
+        fit,
+      }),
+      state: "warning",
+      ...act,
+    };
   if (made.sha256 && at.sha256 && made.sha256 !== at.sha256)
-    return { ...say("simplicial.msg.flow-station-changed", { station: named(at), file, fit }), state: "warning", ...act };
-  return n ? { ...say("simplicial.msg.flow-misfits", { changes: many(n, "change"), file, verb: n === 1 ? "doesn't" : "don't", station: named(at) }), state: "warning", act: "review" } : null;
+    return {
+      ...say("simplicial.msg.flow-station-changed", { station: named(at), file, fit }),
+      state: "warning",
+      ...act,
+    };
+  return n
+    ? {
+        ...say("simplicial.msg.flow-misfits", {
+          changes: many(n, "change"),
+          file,
+          verb: n === 1 ? "doesn't" : "don't",
+          station: named(at),
+        }),
+        state: "warning",
+        act: "review",
+      }
+    : null;
 }
 
 /** E8: saved in another hub than its station's. */
-export const apartNote = (file: string, station: string, from: string, to: string): Note =>
-  ({ ...say("simplicial.msg.saved-apart", { file, to, station, from }), state: "warning" });
+export const apartNote = (file: string, station: string, from: string, to: string): Note => ({
+  ...say("simplicial.msg.saved-apart", { file, to, station, from }),
+  state: "warning",
+});
 
 /**
  * What opening a flow does when its station isn't this window's (#263). The window that opened on the file (`auto`,
@@ -59,17 +106,29 @@ export const otherWay = (o: { auto: boolean; started: boolean }): "switch" | "as
 /** The word for a started station that calls itself another name than the flow's (`otherWay`'s "started"). */
 export const startedNote = (file: string, flow: string, engine: string) => ({
   title: `Open ${file} on ${engine}?`,
-  text: [`Simplicial started ${flow} for ${file}, but it calls itself ${engine}, not ${flow}. Open ${file} on this station, or cancel; ` +
-    "starting it again would start another copy under the same name."],
+  text: [
+    `Simplicial started ${flow} for ${file}, but it calls itself ${engine}, not ${flow}. Open ${file} on this station, or cancel; ` +
+      "starting it again would start another copy under the same name.",
+  ],
 });
 
 /** What starts a found station: its .pst or folder in the hub or folder, or an installed one by name; nothing when it runs. */
 export const startOf = (p: Place, root?: Root): Which | null =>
-  p.port ? null : (p.where === "path" || p.where === "workspace") && root ? { ...root, path: p.path } : { name: p.name, version: p.version };
+  p.port
+    ? null
+    : (p.where === "path" || p.where === "workspace") && root
+      ? { ...root, path: p.path }
+      : { name: p.name, version: p.version };
 
 /** The page's address after a station switch: the station, the file to open on it (`<hub>:<path>`; no hub: in the
  *  folder the page's server works in), whether to take it on this station whatever it names (`use`), what started the station. */
-export type Opening = { station?: string; open?: { hub?: string; path: string }; use?: boolean; start?: Which; nostation?: boolean };
+export type Opening = {
+  station?: string;
+  open?: { hub?: string; path: string };
+  use?: boolean;
+  start?: Which;
+  nostation?: boolean;
+};
 
 export function toSearch(o: Opening, now = ""): string {
   const q = new URLSearchParams(now);
@@ -84,14 +143,21 @@ export function toSearch(o: Opening, now = ""): string {
 
 export function fromSearch(search: string): Opening {
   const q = new URLSearchParams(search);
-  const open = q.get("open"), start = q.get("start");
+  const open = q.get("open"),
+    start = q.get("start");
   const i = open?.indexOf(":") ?? -1;
   let which: Which | undefined;
-  try { which = start ? (JSON.parse(start) as Which) : undefined; } catch { which = undefined; }
+  try {
+    which = start ? (JSON.parse(start) as Which) : undefined;
+  } catch {
+    which = undefined;
+  }
   return {
     ...(q.get("station") ? { station: q.get("station")! } : {}),
     // `<hub>:<path>`; a bare path (another app's `?open=`, Malachite's Open in Simplicial) is in the server's folder
-    ...(open ? { open: i >= 0 ? { ...(i > 0 ? { hub: open.slice(0, i) } : {}), path: open.slice(i + 1) } : { path: open } } : {}),
+    ...(open
+      ? { open: i >= 0 ? { ...(i > 0 ? { hub: open.slice(0, i) } : {}), path: open.slice(i + 1) } : { path: open } }
+      : {}),
     ...(q.get("use") ? { use: true } : {}),
     ...(which ? { start: which } : {}),
     ...(q.get("nostation") ? { nostation: true } : {}),

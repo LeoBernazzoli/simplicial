@@ -13,8 +13,7 @@ namespace paperboat::toolkit::base {
 
 void add_or(Registry& registry) {
   add_test(
-      registry, "or", "Or", {"a", "b"},
-      {{.id = "inputs", .default_value = 2.0, .type = "number"}},
+      registry, "or", "Or", {"a", "b"}, {{.id = "inputs", .default_value = 2.0, .type = "number"}},
       [](const Values& in, const Values& p) {
         int n = std::clamp(static_cast<int>(get_or(p, "inputs", 2.0)), 1, 26);
         for (int i = 0; i < n; ++i) {

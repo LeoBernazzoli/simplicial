@@ -143,8 +143,8 @@ inline Matrix parse_nested_rows(std::string_view text, std::string_view param) {
     if (out.rows == 0) {
       out.cols = row.size();
     } else if (row.size() != out.cols) {
-      matrix_error(param, "row " + integer_text(out.rows) + " has " + integer_text(row.size()) +
-                              " values, expected " + integer_text(out.cols));
+      matrix_error(param, "row " + integer_text(out.rows) + " has " + integer_text(row.size()) + " values, expected " +
+                              integer_text(out.cols));
     }
     out.values.insert(out.values.end(), row.begin(), row.end());
     ++out.rows;
@@ -165,8 +165,8 @@ inline Matrix parse_flat_rows(std::string_view text, std::string_view param) {
     if (out.rows == 0) {
       out.cols = row.size();
     } else if (row.size() != out.cols) {
-      matrix_error(param, "row " + integer_text(out.rows) + " has " + integer_text(row.size()) +
-                              " values, expected " + integer_text(out.cols));
+      matrix_error(param, "row " + integer_text(out.rows) + " has " + integer_text(row.size()) + " values, expected " +
+                              integer_text(out.cols));
     }
     out.values.insert(out.values.end(), row.begin(), row.end());
     ++out.rows;
@@ -223,8 +223,7 @@ inline Matrix require_square(Matrix matrix, std::string_view param) {
 }
 
 inline Matrix multiply(const Matrix& a, const Matrix& b) {
-  if (a.cols != b.rows)
-    matrix_error("matrix", "can't multiply a " + shape_text(a) + " by a " + shape_text(b));
+  if (a.cols != b.rows) matrix_error("matrix", "can't multiply a " + shape_text(a) + " by a " + shape_text(b));
   Matrix out = Matrix::zeros(a.rows, b.cols);
   for (std::size_t r = 0; r < a.rows; ++r)
     for (std::size_t k = 0; k < a.cols; ++k)
@@ -375,8 +374,8 @@ inline StateSpace parse_state_space(const Values& params, const Config& config) 
       matrix_error("D", "expected a " + integer_text(out.p) + "x" + integer_text(out.m) +
                             " matrix, got 1x1; give the full matrix, or [] for zeros");
   } else if (out.D.rows != out.p || out.D.cols != out.m) {
-    matrix_error("D", "expected a " + integer_text(out.p) + "x" + integer_text(out.m) + " matrix, got " +
-                          shape_text(out.D));
+    matrix_error("D",
+                 "expected a " + integer_text(out.p) + "x" + integer_text(out.m) + " matrix, got " + shape_text(out.D));
   }
   return out;
 }
@@ -390,8 +389,7 @@ inline Vector parse_initial_state(const Values& params, const Config& config, st
   if (m.rows != 1 && m.cols != 1)
     matrix_error("x0", "expected a vector of " + integer_text(n) + " values, got " + shape_text(m));
   if (m.values.size() != n)
-    matrix_error("x0", "expected " + integer_text(n) + " values (one per state), got " +
-                           integer_text(m.values.size()));
+    matrix_error("x0", "expected " + integer_text(n) + " values (one per state), got " + integer_text(m.values.size()));
   return m.values;
 }
 

@@ -70,7 +70,8 @@ struct Client {
     return wait([&] {
       if (!remote.is_object()) return false;
       json got = nullptr;
-      for (const auto& v : remote["variables"]) if (v.value("name", "") == name) got = v["value"];
+      for (const auto& v : remote["variables"])
+        if (v.value("name", "") == name) got = v["value"];
       return got == want;
     });
   }
@@ -99,7 +100,8 @@ TEST_CASE("live variables from several clients are merged; an empty list or a cl
 
     // another with its own: both are shared, and a name in the later list wins
     Client other(port);
-    other.set(json::array({{{"name", "server_test_m"}, {"type", "number"}, {"value", 1}}, {{"name", "server_test_k"}, {"type", "number"}, {"value", 9}}}));
+    other.set(json::array({{{"name", "server_test_m"}, {"type", "number"}, {"value", 1}},
+                           {{"name", "server_test_k"}, {"type", "number"}, {"value", 9}}}));
     CHECK(page.sees("server_test_m", 1));
     CHECK(page.sees("server_test_k", 9));
     other.set(json::array());
@@ -126,7 +128,8 @@ std::string raw_get(int port, const std::string& path) {
   addr.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
   std::string out;
   if (::connect(fd, reinterpret_cast<sockaddr*>(&addr), sizeof addr) == 0) {
-    const std::string req = "GET " + path + " HTTP/1.1\r\nHost: 127.0.0.1:" + std::to_string(port) + "\r\nConnection: close\r\n\r\n";
+    const std::string req =
+        "GET " + path + " HTTP/1.1\r\nHost: 127.0.0.1:" + std::to_string(port) + "\r\nConnection: close\r\n\r\n";
     (void)::send(fd, req.data(), req.size(), 0);
     char buf[512];
     for (ssize_t n; (n = ::recv(fd, buf, sizeof buf, 0)) > 0;) out.append(buf, static_cast<std::size_t>(n));
@@ -149,7 +152,8 @@ TEST_CASE("a request or message the station can't take is refused, and the stati
     // its session is there before anything is sent: a message before it would go nowhere and prove nothing
     REQUIRE(client.wait([&] { return client.hello; }));
     // fields of the wrong type
-    for (const char* bad : {R"({"type": 1})", R"({"type": "input", "key": 2, "down": true})", R"({"type": "toolkit.install", "name": ["x"]})"}) {
+    for (const char* bad : {R"({"type": 1})", R"({"type": "input", "key": 2, "down": true})",
+                            R"({"type": "toolkit.install", "name": ["x"]})"}) {
       client.ws.sendText(bad);
       // each is taken in turn (without the guard, the first ends the station, and this test binary with it)
       std::this_thread::sleep_for(std::chrono::milliseconds(300));

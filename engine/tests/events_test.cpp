@@ -69,16 +69,21 @@ class Picture final : public tk::Block {
 const tk::Catalog& catalog() {
   static const tk::Registry registry = [] {
     tk::Registry r = rig::registry();
-    r.add(tk::define_block<Solver>("rig", {.type = "solver", .label = "Solver", .inputs = {{"u"}}, .outputs = {{"y"}}}));
+    r.add(
+        tk::define_block<Solver>("rig", {.type = "solver", .label = "Solver", .inputs = {{"u"}}, .outputs = {{"y"}}}));
     r.add(tk::define_block<Alarm>(
         "rig", {.type = "alarm", .label = "Alarm", .kind = tk::Kind::Monitor, .inputs = {{"in"}}, .outputs = {{"y"}}}));
-    r.add(tk::define_block<Picture>(
-        "rig", {.type = "picture", .label = "Picture", .inputs = {{"u"}}, .outputs = {{"y"}}, .params = {{.id = "bad", .default_value = 0}}}));
+    r.add(tk::define_block<Picture>("rig", {.type = "picture",
+                                            .label = "Picture",
+                                            .inputs = {{"u"}},
+                                            .outputs = {{"y"}},
+                                            .params = {{.id = "bad", .default_value = 0}}}));
     return r;
   }();
   static const tk::Catalog c = tk::load_descriptor(R"(domain = "rig"
 import = ["base", "math", "signal", "board"]
-)", registry);
+)",
+                                                   registry);
   return c;
 }
 
@@ -93,8 +98,9 @@ std::vector<json> run(const json& graph, core::RunSettings settings, core::RunCa
   settings.real_time = false;
   const core::Station station{.engine = "test", .catalog = &catalog(), .run = settings};
   std::vector<json> out;
-  const auto status = core::run("r", graph, nullptr, station, [&](const json& m) { out.push_back(m); }, nullptr, {}, nullptr,
-                                nullptr, nullptr, nullptr, cache);
+  const auto status = core::run(
+      "r", graph, nullptr, station, [&](const json& m) { out.push_back(m); }, nullptr, {}, nullptr, nullptr, nullptr,
+      nullptr, cache);
   REQUIRE(status == "done");
   return out;
 }
@@ -116,17 +122,25 @@ const core::RunSettings once{.mode = core::RunSettings::Mode::Once};
 }  // namespace
 
 TEST_CASE("metric: a series against its own x, sent while the block runs, and again when it is reused") {
-  const json graph = {{"nodes", {node("a", "constant", {{"value", 4}}), node("s", "solver")}}, {"edges", {wire("a", "y", "s", "u")}}};
+  const json graph = {{"nodes", {node("a", "constant", {{"value", 4}}), node("s", "solver")}},
+                      {"edges", {wire("a", "y", "s", "u")}}};
   core::RunCache cache;
   const auto first = run(graph, once, &cache);
   const auto metrics = of_type(first, "metric");
   REQUIRE(metrics.size() == 4);  // three residuals (the NaN dropped) and a cost
   for (std::size_t i = 0; i < 3; ++i)
-    CHECK(metrics[i] == json{{"type", "metric"}, {"node", "s"}, {"series", "residual"}, {"x", i}, {"y", std::pow(0.5, static_cast<double>(i))}});
-  CHECK(metrics[3] == json{{"type", "metric"}, {"node", "s"}, {"series", "cost"}, {"x", 10.0}, {"y", 4.0}, {"unit", "J"}});
+    CHECK(metrics[i] == json{{"type", "metric"},
+                             {"node", "s"},
+                             {"series", "residual"},
+                             {"x", i},
+                             {"y", std::pow(0.5, static_cast<double>(i))}});
+  CHECK(metrics[3] ==
+        json{{"type", "metric"}, {"node", "s"}, {"series", "cost"}, {"x", 10.0}, {"y", 4.0}, {"unit", "J"}});
   // Between the block's running and its done.
-  const auto running = index_of(first, [](const json& m) { return m["type"] == "node.state" && m["node"] == "s" && m["state"] == "running"; });
-  const auto done = index_of(first, [](const json& m) { return m["type"] == "node.state" && m["node"] == "s" && m["state"] == "done"; });
+  const auto running = index_of(
+      first, [](const json& m) { return m["type"] == "node.state" && m["node"] == "s" && m["state"] == "running"; });
+  const auto done = index_of(
+      first, [](const json& m) { return m["type"] == "node.state" && m["node"] == "s" && m["state"] == "done"; });
   const auto metric = index_of(first, [](const json& m) { return m["type"] == "metric"; });
   CHECK(running < metric);
   CHECK(metric < done);
@@ -142,7 +156,8 @@ TEST_CASE("metric: a series against its own x, sent while the block runs, and ag
 
 TEST_CASE("monitor.state: sent when it changes, with the run time and the value that changed it") {
   // clock → alarm, 0 to 1.5 s: warn past 0.5, trip past 1.
-  const json graph = {{"nodes", {node("c", "clock"), node("lamp", "alarm")}}, {"edges", {wire("c", "t", "lamp", "in")}}};
+  const json graph = {{"nodes", {node("c", "clock"), node("lamp", "alarm")}},
+                      {"edges", {wire("c", "t", "lamp", "in")}}};
   const auto out = run(graph, {.dt = 0.1, .duration = 1.5});
   const auto states = of_type(out, "monitor.state");
   REQUIRE(states.size() == 2);  // never ok first: every monitor starts there
@@ -173,23 +188,27 @@ TEST_CASE("frame: a live picture, at most ~20 a second per block, and always the
   CHECK(last["shapes"][0]["t"] == "line");
   CHECK(last["shapes"][0]["p"].size() == 2);
   CHECK(!last["shapes"][0].contains("stroke"));
-  CHECK(last["shapes"][1] == json{{"t", "circle"}, {"p", {{std::sin(1.0), -std::cos(1.0)}}}, {"r", 0.1}, {"fill", "signal"}});
+  CHECK(last["shapes"][1] ==
+        json{{"t", "circle"}, {"p", {{std::sin(1.0), -std::cos(1.0)}}}, {"r", 0.1}, {"fill", "signal"}});
   CHECK(last["field"] == json{{"w", 2}, {"h", 2}, {"v", {0.0, 1.0, nullptr, 3.0}}});  // NaN: no value
   CHECK(index_of(out, [](const json& m) { return m["type"] == "frame" && m["t"] == 1.0; }) <
         index_of(out, [](const json& m) { return m["type"] == "run.finished"; }));
 
   SECTION("a run-once sends a block's last picture before its done, and again when it is reused") {
-    const json once_graph = {{"nodes", {node("a", "constant", {{"value", 0.5}}), node("p", "picture")}}, {"edges", {wire("a", "y", "p", "u")}}};
+    const json once_graph = {{"nodes", {node("a", "constant", {{"value", 0.5}}), node("p", "picture")}},
+                             {"edges", {wire("a", "y", "p", "u")}}};
     core::RunCache cache;
     const auto first = run(once_graph, once, &cache);
     REQUIRE(of_type(first, "frame").size() == 1);
-    CHECK(index_of(first, [](const json& m) { return m["type"] == "frame"; }) <
-          index_of(first, [](const json& m) { return m["type"] == "node.state" && m["node"] == "p" && m["state"] == "done"; }));
+    CHECK(index_of(first, [](const json& m) { return m["type"] == "frame"; }) < index_of(first, [](const json& m) {
+            return m["type"] == "node.state" && m["node"] == "p" && m["state"] == "done";
+          }));
     const auto second = run(once_graph, once, &cache);
     CHECK(of_type(second, "frame") == of_type(first, "frame"));
   }
   SECTION("a frame it can't send warns once and is dropped") {
-    const json bad = {{"nodes", {node("c", "clock"), node("p", "picture", {{"bad", 1}})}}, {"edges", {wire("c", "t", "p", "u")}}};
+    const json bad = {{"nodes", {node("c", "clock"), node("p", "picture", {{"bad", 1}})}},
+                      {"edges", {wire("c", "t", "p", "u")}}};
     const auto sent = run(bad, {.dt = 0.1, .duration = 1});
     CHECK(of_type(sent, "frame").empty());
     std::vector<json> warned;
@@ -205,8 +224,9 @@ TEST_CASE("node.state: a run-once queues every block before the first runs; a cl
   const json graph = {{"nodes", {node("a", "constant", {{"value", 1}}), node("s", "solver"), node("show", "display")}},
                       {"edges", {wire("a", "y", "s", "u"), wire("s", "y", "show", "in")}}};
   std::vector<std::string> states;
-  for (const auto& m : of_type(run(graph, once), "node.state")) states.push_back(m["node"].get<std::string>() + ":" + m["state"].get<std::string>());
-  CHECK(states == std::vector<std::string>{"a:queued", "s:queued", "show:queued", "a:running", "a:done", "s:running", "s:done",
-                                           "show:running", "show:done"});
+  for (const auto& m : of_type(run(graph, once), "node.state"))
+    states.push_back(m["node"].get<std::string>() + ":" + m["state"].get<std::string>());
+  CHECK(states == std::vector<std::string>{"a:queued", "s:queued", "show:queued", "a:running", "a:done", "s:running",
+                                           "s:done", "show:running", "show:done"});
   CHECK(of_type(run(graph, {.dt = 0.1, .duration = 0.2}), "node.state").empty());
 }

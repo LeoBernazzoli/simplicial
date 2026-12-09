@@ -11,5 +11,6 @@ int main(int argc, char** argv) {
     return r;
   }();
   static const paperboat::Catalog catalog = paperboat::load_descriptor_file(PAPERBOAT_DESCRIPTOR, registry);
-  return paperboat::main({.engine = "module-station", .catalog = &catalog, .run = {.dt = 0.01, .duration = 1.0}}, argc, argv, 8791);
+  return paperboat::main({.engine = "module-station", .catalog = &catalog, .run = {.dt = 0.01, .duration = 1.0}}, argc,
+                         argv, 8791);
 }

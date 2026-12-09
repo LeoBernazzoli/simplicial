@@ -2,9 +2,13 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { countCrossings, layoutGraph, type LayoutEdge, type LayoutNode } from "@paperboatlab/ui/canvas";
 
-const entries = (nodes: readonly LayoutNode[], edges: readonly LayoutEdge[], options?: Parameters<typeof layoutGraph>[2]) =>
-  [...layoutGraph(nodes, edges, options).entries()];
-const point = (nodes: readonly LayoutNode[], edges: readonly LayoutEdge[], id: string) => layoutGraph(nodes, edges).get(id)!;
+const entries = (
+  nodes: readonly LayoutNode[],
+  edges: readonly LayoutEdge[],
+  options?: Parameters<typeof layoutGraph>[2],
+) => [...layoutGraph(nodes, edges, options).entries()];
+const point = (nodes: readonly LayoutNode[], edges: readonly LayoutEdge[], id: string) =>
+  layoutGraph(nodes, edges).get(id)!;
 
 test("an empty graph has an empty layout", () => {
   assert.deepEqual(entries([], []), []);
@@ -181,12 +185,21 @@ test("fractional dimensions and zero gaps still produce non-overlapping rectangl
     { source: "e", target: "f" },
   ];
   const laidOut = layoutGraph(nodes, edges, { columnGap: 0, rowGap: 0 });
-  const rectangles = nodes.map((node) => ({ id: node.id, ...laidOut.get(node.id)!, width: node.width, height: node.height }));
+  const rectangles = nodes.map((node) => ({
+    id: node.id,
+    ...laidOut.get(node.id)!,
+    width: node.width,
+    height: node.height,
+  }));
   for (let a = 0; a < rectangles.length; a++) {
     for (let b = a + 1; b < rectangles.length; b++) {
       const one = rectangles[a];
       const two = rectangles[b];
-      const overlaps = one.x < two.x + two.width && two.x < one.x + one.width && one.y < two.y + two.height && two.y < one.y + one.height;
+      const overlaps =
+        one.x < two.x + two.width &&
+        two.x < one.x + one.width &&
+        one.y < two.y + two.height &&
+        two.y < one.y + one.height;
       assert.equal(overlaps, false, `${one.id} overlaps ${two.id}`);
     }
   }
@@ -269,7 +282,10 @@ test("a 4-block chain aligns horizontally without unnecessary bends", () => {
 });
 
 test("countCrossings accurately detects inverted edge pairs across layers", () => {
-  const columns = [["a", "b"], ["c", "d"]];
+  const columns = [
+    ["a", "b"],
+    ["c", "d"],
+  ];
   const uncrossed: LayoutEdge[] = [
     { source: "a", target: "c" },
     { source: "b", target: "d" },
@@ -278,7 +294,12 @@ test("countCrossings accurately detects inverted edge pairs across layers", () =
     { source: "a", target: "d" },
     { source: "b", target: "c" },
   ];
-  const yMap = new Map([["a", 0], ["b", 100], ["c", 0], ["d", 100]]);
+  const yMap = new Map([
+    ["a", 0],
+    ["b", 100],
+    ["c", 0],
+    ["d", 100],
+  ]);
   const sizes = new Map([
     ["a", { width: 100, height: 50 }],
     ["b", { width: 100, height: 50 }],
@@ -288,4 +309,3 @@ test("countCrossings accurately detects inverted edge pairs across layers", () =
   assert.equal(countCrossings(columns, uncrossed, yMap, sizes), 0);
   assert.equal(countCrossings(columns, crossed, yMap, sizes), 1);
 });
-

@@ -23,9 +23,9 @@ struct Stop final : Step {
 }  // namespace
 
 void add_stop(Registry& registry) {
-  registry.add(make_step_template("stop", "Stop", {step_port("in")}, {}, {},
-                                  [](const Values&, const Config&) { return std::make_unique<Stop>(); },
-                                  "Ends the whole run."));
+  registry.add(make_step_template(
+      "stop", "Stop", {step_port("in")}, {}, {}, [](const Values&, const Config&) { return std::make_unique<Stop>(); },
+      "Ends the whole run."));
 }
 
 }  // namespace paperboat::toolkit::step

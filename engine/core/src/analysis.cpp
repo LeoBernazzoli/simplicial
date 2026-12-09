@@ -34,7 +34,8 @@ json analyse(const json& msg, const Station& cfg, const json& station, const jso
   json out = {{"type", "analysis.result"}, {"id", id}, {"analysis", name}};
   try {
     const auto& catalog = *cfg.catalog;
-    const auto it = std::ranges::find_if(catalog.analyses, [&](const toolkit::AnalysisTemplate* a) { return a->name == name; });
+    const auto it =
+        std::ranges::find_if(catalog.analyses, [&](const toolkit::AnalysisTemplate* a) { return a->name == name; });
     if (it == catalog.analyses.end()) throw std::invalid_argument("this station has no analysis \"" + name + "\"");
 
     const toolkit::Variables vars(msg.contains("variables") ? msg.at("variables") : variables);
@@ -48,7 +49,8 @@ json analyse(const json& msg, const Station& cfg, const json& station, const jso
     for (const auto& node_id : g.order) {
       Node& node = g.nodes.at(node_id);
       if (!node.block || node.commented) continue;  // monitors, commented-out blocks
-      request.blocks.push_back({.id = node.id, .def = node.def, .block = std::move(node.block), .params = node.params, .text = node.text});
+      request.blocks.push_back(
+          {.id = node.id, .def = node.def, .block = std::move(node.block), .params = node.params, .text = node.text});
     }
     for (const auto& [to, from] : g.wires)
       if (request.find(to.first) && request.find(from.first)) request.wires.emplace(to, from);

@@ -18,9 +18,7 @@ std::unique_ptr<Block> make(const std::string& name, const Values& params) {
   return t->make(params, t->config);
 }
 
-double y(Block& b, double u) {
-  return get_or(b.step(Context{}, {{"u", u}}), "y");
-}
+double y(Block& b, double u) { return get_or(b.step(Context{}, {{"u", u}}), "y"); }
 
 }  // namespace
 

@@ -27,8 +27,8 @@
 
 static_assert(sizeof(pb_record) == 32, "pb_record is 32 bytes on every target");
 static_assert(offsetof(pb_record, node) == 0 && offsetof(pb_record, port) == 4 && offsetof(pb_record, kind) == 8 &&
-                  offsetof(pb_record, components) == 12 && offsetof(pb_record, t) == 16 && offsetof(pb_record, first) == 24 &&
-                  offsetof(pb_record, count) == 28 && alignof(pb_record) == 8,
+                  offsetof(pb_record, components) == 12 && offsetof(pb_record, t) == 16 &&
+                  offsetof(pb_record, first) == 24 && offsetof(pb_record, count) == 28 && alignof(pb_record) == 8,
               "pb_record's layout is the one system.h gives hosts");
 
 namespace paperboat::core {
@@ -146,7 +146,8 @@ const std::vector<Port>& ports(const System& s, int32_t what) {
     case PB_OUTPUTS: return s.outputs;
     case PB_PARAMETERS: return s.parameters;
     case PB_DISCRETE: return s.discrete;
-    case PB_EVENTS: throw Refused{PB_E_ARGUMENT, "event functions have no names: PB_EVENTS is for pb_system_count only"};
+    case PB_EVENTS:
+      throw Refused{PB_E_ARGUMENT, "event functions have no names: PB_EVENTS is for pb_system_count only"};
     default:
       throw Refused{PB_E_ARGUMENT, "no such list " + tk::integer_text(what) +
                                        ": PB_STATES, PB_INPUTS, PB_OUTPUTS, PB_PARAMETERS, PB_DISCRETE or PB_EVENTS"};
@@ -156,7 +157,8 @@ const std::vector<Port>& ports(const System& s, int32_t what) {
 const Port& port_at(const System& s, int32_t what, int32_t index) {
   const auto& list = ports(s, what);
   if (index < 0 || static_cast<std::size_t>(index) >= list.size())
-    throw Refused{PB_E_ARGUMENT, "index " + tk::integer_text(index) + " out of range: there are " + tk::integer_text(list.size())};
+    throw Refused{PB_E_ARGUMENT,
+                  "index " + tk::integer_text(index) + " out of range: there are " + tk::integer_text(list.size())};
   return list[static_cast<std::size_t>(index)];
 }
 
@@ -289,7 +291,12 @@ struct RunState {
       if (s.series >= series_names.size()) series_names.resize(s.series + 1, {PB_NONE, PB_NONE});
       auto& known = series_names[s.series];
       if (known.first == PB_NONE) known = {name(s.node), name(s.port)};
-      pb_record r{.node = known.first, .port = known.second, .kind = PB_RECORD_NUMBER, .components = PB_NONE, .t = s.t, .first = 0,
+      pb_record r{.node = known.first,
+                  .port = known.second,
+                  .kind = PB_RECORD_NUMBER,
+                  .components = PB_NONE,
+                  .t = s.t,
+                  .first = 0,
                   .count = 1};
       const uint32_t index = s.index ? PB_RECORD_INDEX : 0u;
       if (const double* v = std::get_if<double>(&s.v)) {
@@ -336,8 +343,8 @@ struct RunState {
 
   void start() {
     run = std::make_unique<SteppedRun>(
-        "run-" + tk::integer_text(handle), graph, station, spec, [this](const json& m) { emit(m); }, settings, variables,
-        [this](std::span<const Sample> samples) { take(samples); });
+        "run-" + tk::integer_text(handle), graph, station, spec, [this](const json& m) { emit(m); }, settings,
+        variables, [this](std::span<const Sample> samples) { take(samples); });
   }
 };
 
@@ -357,7 +364,8 @@ Input& input_to_give(int32_t run, int32_t input) {
   if (r.system == 0) throw Refused{PB_E_ARGUMENT, "a flow's inputs are its blocks: only a system run takes inputs"};
   if (r.run) throw Refused{PB_E_STATE, "the run has started: give its inputs before its first step"};
   if (input < 0 || static_cast<std::size_t>(input) >= r.inputs.size())
-    throw Refused{PB_E_ARGUMENT, "input " + tk::integer_text(input) + " out of range: there are " + tk::integer_text(r.inputs.size())};
+    throw Refused{PB_E_ARGUMENT,
+                  "input " + tk::integer_text(input) + " out of range: there are " + tk::integer_text(r.inputs.size())};
   return r.inputs[static_cast<std::size_t>(input)];
 }
 
@@ -378,9 +386,8 @@ void build_system_run(RunState& r) {
     t->def.kind = tk::Kind::Source;
     t->def.outputs = {{"y"}};
     t->def.sample_time = "continuous";
-    t->make = [&input = r.inputs[i], run = r.handle, index = static_cast<int32_t>(i)](const tk::Values&, const tk::Config&) {
-      return std::make_unique<InputBlock>(input, run, index);
-    };
+    t->make = [&input = r.inputs[i], run = r.handle, index = static_cast<int32_t>(i)](
+                  const tk::Values&, const tk::Config&) { return std::make_unique<InputBlock>(input, run, index); };
     r.catalog->entries.push_back({.def = t->def, .from = t.get(), .config = {}, .group = "pb", .linked = false});
     r.sources.push_back(std::move(t));
     nodes.push_back({{"id", id}, {"type", id}});
@@ -423,7 +430,8 @@ const char* answer(PageState& p, const json& out) {
   return p.out.c_str();
 }
 json page_error(const PageError& e) {
-  return {{"error", e.what()}, {"kind", e.kind == PageError::Kind::variables ? "variables" : "station"}, {"at", e.where}};
+  return {
+      {"error", e.what()}, {"kind", e.kind == PageError::Kind::variables ? "variables" : "station"}, {"at", e.where}};
 }
 
 void forget_all() {
@@ -478,7 +486,8 @@ int32_t pb_system_new(const char* type, size_t type_size, const char* props, siz
     if (s->props.is_null()) s->props = json::object();
     if (!s->props.is_object()) throw Refused{PB_E_ARGUMENT, "props: a JSON object"};
     try {
-      s->objects = make_station({{"objects", {{{"id", kSystemNode}, {"type", s->type}, {"props", s->props}}}}}, *st.catalog);
+      s->objects =
+          make_station({{"objects", {{{"id", kSystemNode}, {"type", s->type}, {"props", s->props}}}}}, *st.catalog);
     } catch (const GraphError& e) {
       throw Refused{PB_E_ARGUMENT, e.what()};
     }
@@ -579,10 +588,12 @@ int32_t pb_system_matrices(int32_t system, double* A, double* B, double* C, doub
     const auto lin = s.model->linear();
     if (!lin) throw Refused{PB_E_ARGUMENT, s.type + " isn't linear"};
     const std::size_t n = s.states.size(), m = s.inputs.size(), p = s.outputs.size();
-    if (lin->states != n || lin->A.size() != n * n || lin->B.size() != n * m || lin->C.size() != p * n || lin->D.size() != p * m)
-      throw Refused{PB_E_FAILED, s.type + "'s matrices don't fit its " + tk::integer_text(n) + " states, " + tk::integer_text(m) +
-                                     " inputs and " + tk::integer_text(p) + " outputs"};
-    for (const auto& [from, to, what] : {std::tuple{&lin->A, A, "A"}, {&lin->B, B, "B"}, {&lin->C, C, "C"}, {&lin->D, D, "D"}}) {
+    if (lin->states != n || lin->A.size() != n * n || lin->B.size() != n * m || lin->C.size() != p * n ||
+        lin->D.size() != p * m)
+      throw Refused{PB_E_FAILED, s.type + "'s matrices don't fit its " + tk::integer_text(n) + " states, " +
+                                     tk::integer_text(m) + " inputs and " + tk::integer_text(p) + " outputs"};
+    for (const auto& [from, to, what] :
+         {std::tuple{&lin->A, A, "A"}, {&lin->B, B, "B"}, {&lin->C, C, "C"}, {&lin->D, D, "D"}}) {
       if (!from->empty()) require(to, what);
       std::ranges::copy(*from, to);
     }
@@ -602,8 +613,8 @@ int32_t pb_system_f(int32_t system, double t, const double* x, const double* u, 
     }
     const auto d = s.model->derivatives(t, state_of(s, x), inputs_of(s, u));
     if (d.size() != s.states.size())
-      throw Refused{PB_E_FAILED, s.type + " gave " + tk::integer_text(d.size()) + " derivatives for " + tk::integer_text(s.states.size()) +
-                                     " states"};
+      throw Refused{PB_E_FAILED, s.type + " gave " + tk::integer_text(d.size()) + " derivatives for " +
+                                     tk::integer_text(s.states.size()) + " states"};
     if (!d.empty()) require(dx, "dx");
     std::ranges::copy(d, dx);
     return PB_OK;
@@ -682,7 +693,8 @@ int32_t pb_system_event(int32_t system, int32_t which, double t, double* x, cons
   return guarded([&] {
     System& s = system_of(system);
     if (which < 0 || static_cast<std::size_t>(which) >= s.events)
-      throw Refused{PB_E_ARGUMENT, "event " + tk::integer_text(which) + " out of range: there are " + tk::integer_text(s.events)};
+      throw Refused{PB_E_ARGUMENT,
+                    "event " + tk::integer_text(which) + " out of range: there are " + tk::integer_text(s.events)};
     auto state = state_of(s, x);
     const auto in = s.numeric ? tk::Values{} : inputs_of(s, u);
     const auto us = s.numeric ? numbers_in(s, u) : std::span<const double>{};
@@ -697,7 +709,8 @@ int32_t pb_system_event(int32_t system, int32_t which, double t, double* x, cons
       if (s.numeric) s.numeric->take_event(static_cast<std::size_t>(which), t, state, us);
       else s.model->on_event(static_cast<std::size_t>(which), t, state, in);
       if (state.size() != s.states.size())
-        throw std::runtime_error("its event left " + tk::integer_text(state.size()) + " states for " + tk::integer_text(s.states.size()));
+        throw std::runtime_error("its event left " + tk::integer_text(state.size()) + " states for " +
+                                 tk::integer_text(s.states.size()));
       if (s.model->d().size() != s.discrete.size())
         throw std::runtime_error("its event left " + tk::integer_text(s.model->d().size()) + " discrete states for " +
                                  tk::integer_text(s.discrete.size()));
@@ -711,8 +724,8 @@ int32_t pb_system_event(int32_t system, int32_t which, double t, double* x, cons
   });
 }
 
-int32_t pb_run_flow(const char* graph, size_t graph_size, const char* station_json, size_t station_size, const char* variables,
-                    size_t variables_size, const char* settings, size_t settings_size) {
+int32_t pb_run_flow(const char* graph, size_t graph_size, const char* station_json, size_t station_size,
+                    const char* variables, size_t variables_size, const char* settings, size_t settings_size) {
   return guarded([&] {
     auto r = std::make_unique<RunState>();
     r->spec = opened();
@@ -743,8 +756,8 @@ int32_t pb_run_system(int32_t system, const char* settings, size_t settings_size
   });
 }
 
-
-int32_t pb_run_table(int32_t run, int32_t input, const double* times, const double* values, uint32_t rows, int32_t interpolation) {
+int32_t pb_run_table(int32_t run, int32_t input, const double* times, const double* values, uint32_t rows,
+                     int32_t interpolation) {
   return guarded([&] {
     Input& in = input_to_give(run, input);
     if (interpolation != PB_TABLE_LINEAR && interpolation != PB_TABLE_HOLD)
@@ -755,14 +768,18 @@ int32_t pb_run_table(int32_t run, int32_t input, const double* times, const doub
     for (uint32_t i = 1; i < rows; ++i)
       if (!(times[i] > times[i - 1]))  // nan-ok: a NaN time is refused as not increasing
         throw Refused{PB_E_ARGUMENT, "a table's times increase: row " + tk::integer_text(i) + " doesn't"};
-    in = {.kind = Input::Kind::Table, .times = {times, times + rows}, .values = {values, values + rows}, .interpolation = interpolation};
+    in = {.kind = Input::Kind::Table,
+          .times = {times, times + rows},
+          .values = {values, values + rows},
+          .interpolation = interpolation};
     return PB_OK;
   });
 }
 
 int32_t pb_run_callback(int32_t run, int32_t input) {
   return guarded([&] {
-    input_to_give(run, input) = {.kind = Input::Kind::Callback, .times = {}, .values = {}, .interpolation = PB_TABLE_LINEAR};
+    input_to_give(run, input) = {
+        .kind = Input::Kind::Callback, .times = {}, .values = {}, .interpolation = PB_TABLE_LINEAR};
     return PB_OK;
   });
 }
@@ -778,9 +795,11 @@ int32_t pb_run_step(int32_t run, double* y, double* t) {
       r.outputs = system_of(r.system).outputs;
       r.y.assign(r.outputs.size(), 0.0);
       if (!r.outputs.empty())
-        r.run->on_pass([&r](Run& stepped) { write_outputs(r.outputs, *stepped.graph().nodes.at(kSystemNode).out, r.y.data()); });
+        r.run->on_pass(
+            [&r](Run& stepped) { write_outputs(r.outputs, *stepped.graph().nodes.at(kSystemNode).out, r.y.data()); });
     }
-    if (r.stepped && !r.run->status().empty()) throw Refused{PB_E_STATE, "the run has finished (" + r.run->status() + ")"};
+    if (r.stepped && !r.run->status().empty())
+      throw Refused{PB_E_STATE, "the run has finished (" + r.run->status() + ")"};
     if (!r.run->status().empty()) {  // failed as it started: a bad graph, station or settings
       r.stepped = true;
       throw Refused{PB_E_FAILED, r.error};
@@ -892,8 +911,13 @@ const char* pb_page_info(int32_t page) {
     const PageInfo& i = p.page->info();
     json run = settings_json(i.run);
     run["mode"] = i.run.mode == RunSettings::Mode::Once ? "once" : "clock";
-    return answer(p, {{"engine", i.engine}, {"domain", i.domain}, {"station_page", i.station_page}, {"run", std::move(run)},
-                      {"missing_imports", i.missing_imports}, {"station", i.station}, {"variables", i.variables}});
+    return answer(p, {{"engine", i.engine},
+                      {"domain", i.domain},
+                      {"station_page", i.station_page},
+                      {"run", std::move(run)},
+                      {"missing_imports", i.missing_imports},
+                      {"station", i.station},
+                      {"variables", i.variables}});
   });
 }
 
@@ -901,12 +925,13 @@ const char* pb_page_hello(int32_t page) {
   return guarded_text([&] {
     PageState& p = page_of(page);
     const PageHello h = p.page->hello();
-    return answer(p, {{"station_view", h.station_view}, {"flows", h.flows}, {"catalog", h.catalog}, {"graph", h.graph}});
+    return answer(p,
+                  {{"station_view", h.station_view}, {"flows", h.flows}, {"catalog", h.catalog}, {"graph", h.graph}});
   });
 }
 
-const char* pb_page_show(int32_t page, const char* station, size_t station_size, const char* variables, size_t variables_size,
-                         int32_t report) {
+const char* pb_page_show(int32_t page, const char* station, size_t station_size, const char* variables,
+                         size_t variables_size, int32_t report) {
   return guarded_text([&] {
     PageState& p = page_of(page);
     const json st = parsed(station, station_size, "station"), vars = parsed(variables, variables_size, "variables");
@@ -930,8 +955,8 @@ const char* pb_page_values(int32_t page, const char* variables, size_t variables
   });
 }
 
-const char* pb_page_analyse(int32_t page, const char* request, size_t request_size, const char* station, size_t station_size,
-                            const char* variables, size_t variables_size) {
+const char* pb_page_analyse(int32_t page, const char* request, size_t request_size, const char* station,
+                            size_t station_size, const char* variables, size_t variables_size) {
   return guarded_text([&] {
     PageState& p = page_of(page);
     return answer(p, p.page->analyse(parsed(request, request_size, "request"), parsed(station, station_size, "station"),
@@ -944,17 +969,20 @@ const char* pb_page_flow_start(int32_t page, const char* psf, size_t psf_size) {
     PageState& p = page_of(page);
     try {
       FlowStart f = p.page->flow_start(parsed(psf, psf_size, "psf"));
-      return answer(p, {{"graph", std::move(f.graph)}, {"station", std::move(f.station)}, {"variables", std::move(f.variables)},
-                        {"run", std::move(f.run)}, {"misfits", std::move(f.misfits)}});
+      return answer(p, {{"graph", std::move(f.graph)},
+                        {"station", std::move(f.station)},
+                        {"variables", std::move(f.variables)},
+                        {"run", std::move(f.run)},
+                        {"misfits", std::move(f.misfits)}});
     } catch (const std::invalid_argument& e) {
       return answer(p, {{"error", e.what()}});
     }
   });
 }
 
-int32_t pb_page_run(int32_t page, const char* id, size_t id_size, const char* graph, size_t graph_size, const char* station,
-                    size_t station_size, const char* variables, size_t variables_size, const char* settings, size_t settings_size,
-                    int32_t paced) {
+int32_t pb_page_run(int32_t page, const char* id, size_t id_size, const char* graph, size_t graph_size,
+                    const char* station, size_t station_size, const char* variables, size_t variables_size,
+                    const char* settings, size_t settings_size, int32_t paced) {
   return guarded([&] {
     PageState& p = page_of(page);
     if (id_size > 0) require(id, "id");

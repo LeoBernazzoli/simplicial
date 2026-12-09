@@ -88,9 +88,10 @@ int main(int argc, char** argv) {
   try {
     const auto catalog = tk::load_descriptor_file(arg, registry());
     if (starters) {
-      nlohmann::json out = {{"catalog", nlohmann::json::parse(tk::catalog_message(catalog))},
-                            {"graph", nlohmann::json::parse(catalog.graph)},
-                            {"station", catalog.station.empty() ? nlohmann::json() : nlohmann::json::parse(catalog.station)}};
+      nlohmann::json out = {
+          {"catalog", nlohmann::json::parse(tk::catalog_message(catalog))},
+          {"graph", nlohmann::json::parse(catalog.graph)},
+          {"station", catalog.station.empty() ? nlohmann::json() : nlohmann::json::parse(catalog.station)}};
       std::cout << out.dump(2) << '\n';
       return 0;
     }

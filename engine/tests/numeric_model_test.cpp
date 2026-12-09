@@ -19,7 +19,9 @@ namespace {
 // h'' = u − 9.81 until `stop` bounces, then u. Its outputs: h, v, bounces and h + u (feedthrough).
 struct PushedValues final : tk::Model {
   explicit PushedValues(const tk::Values& p)
-      : Model({tk::get_or(p, "h0", 1), 0.0}, tk::get_text(p, "solver", "auto")), e(tk::get_or(p, "e", 0.8)), stop(tk::get_or(p, "stop", 1e9)) {
+      : Model({tk::get_or(p, "h0", 1), 0.0}, tk::get_text(p, "solver", "auto")),
+        e(tk::get_or(p, "e", 0.8)),
+        stop(tk::get_or(p, "stop", 1e9)) {
     discrete() = {0.0};
   }
   tk::solve::State derivatives(double, const tk::solve::State& s, const tk::Values& in) const override {
@@ -29,7 +31,9 @@ struct PushedValues final : tk::Model {
     return {{"h", s[0]}, {"v", s[1]}, {"bounces", d()[0]}, {"hu", s[0] + tk::get_or(in, "u")}};
   }
   bool feedthrough() const override { return true; }
-  tk::solve::State events(double, const tk::solve::State& s, const tk::Values& in) const override { return {s[0], tk::get_or(in, "u") - 5}; }
+  tk::solve::State events(double, const tk::solve::State& s, const tk::Values& in) const override {
+    return {s[0], tk::get_or(in, "u") - 5};
+  }
   void on_event(std::size_t which, double, tk::solve::State& s, const tk::Values& in) override {
     if (which == 1) {
       s[1] += tk::get_or(in, "u");
@@ -39,7 +43,9 @@ struct PushedValues final : tk::Model {
     s = {0.0, -e * s[1]};
     discrete()[0] += 1;
   }
-  tk::Values read() const override { return {{"h", x()[0]}, {"v", x()[1]}, {"bounces", d()[0]}, {"hu", x()[0] + held}}; }
+  tk::Values read() const override {
+    return {{"h", x()[0]}, {"v", x()[1]}, {"bounces", d()[0]}, {"hu", x()[0] + held}};
+  }
   void step(const tk::Context& ctx, const tk::Values& in) override {
     held = tk::get_or(in, "u");
     Model::step(ctx, in);
@@ -51,11 +57,13 @@ struct PushedValues final : tk::Model {
 // The same ball on numbers: u[0] is its input u; y is h, v, bounces, hu in its outputs' order.
 struct PushedNumbers final : tk::NumericModel {
   explicit PushedNumbers(const tk::Values& p)
-      : NumericModel({tk::get_or(p, "h0", 1), 0.0}, tk::get_text(p, "solver", "auto")), e(tk::get_or(p, "e", 0.8)),
+      : NumericModel({tk::get_or(p, "h0", 1), 0.0}, tk::get_text(p, "solver", "auto")),
+        e(tk::get_or(p, "e", 0.8)),
         stop(tk::get_or(p, "stop", 1e9)) {
     discrete() = {0.0};
   }
-  void derivatives_into(double, std::span<const double> s, std::span<const double> u, std::span<double> dx) const override {
+  void derivatives_into(double, std::span<const double> s, std::span<const double> u,
+                        std::span<double> dx) const override {
     dx[0] = s[1];
     dx[1] = u[0] + (d()[0] >= stop ? 0.0 : -9.81);
   }
@@ -95,9 +103,14 @@ std::map<std::string, double> as_map(const tk::Values& values) {
 tk::ObjectDef pushed(const std::string& type) {
   return {.type = type,
           .label = "Pushed ball",
-          .props = {{.id = "h0", .default_value = 1}, {.id = "e", .default_value = 0.8}, {.id = "stop", .default_value = 1e9},
+          .props = {{.id = "h0", .default_value = 1},
+                    {.id = "e", .default_value = 0.8},
+                    {.id = "stop", .default_value = 1e9},
                     {.id = "solver", .type = "text", .default_text = "auto"}},
-          .block = tk::BlockDef{.type = type, .label = "Pushed ball", .kind = tk::Kind::Source, .inputs = {{"u"}},
+          .block = tk::BlockDef{.type = type,
+                                .label = "Pushed ball",
+                                .kind = tk::Kind::Source,
+                                .inputs = {{"u"}},
                                 .outputs = {{"h"}, {"v"}, {"bounces"}, {"hu"}}}};
 }
 
@@ -108,7 +121,8 @@ const tk::Catalog& catalog() {
     r.add(tk::define_object<PushedNumbers>("rig", pushed("pushed-numbers")));
     return r;
   }();
-  static const tk::Catalog c = tk::load_descriptor("domain = \"rig\"\nimport = [\"base\", \"math\", \"signal\", \"board\"]\n", registry);
+  static const tk::Catalog c =
+      tk::load_descriptor("domain = \"rig\"\nimport = [\"base\", \"math\", \"signal\", \"board\"]\n", registry);
   return c;
 }
 
@@ -129,9 +143,12 @@ std::vector<json> signals(const std::string& type, const json& props, const json
                         {{"from", {"ball", "h"}}, {"to", {"gh", "in"}}},
                         {{"from", {"ball", "bounces"}}, {"to", {"gn", "in"}}},
                         {{"from", {"ball", "hu"}}, {"to", {"gu", "in"}}}}}};
-  REQUIRE(core::run("r", graph, station, spec, [&](const json& m) {
-            if (m["type"] == "signal") out.push_back(m);
-          }, nullptr, {}, settings) == "done");
+  REQUIRE(core::run(
+              "r", graph, station, spec,
+              [&](const json& m) {
+                if (m["type"] == "signal") out.push_back(m);
+              },
+              nullptr, {}, settings) == "done");
   return out;
 }
 
@@ -139,8 +156,9 @@ std::vector<json> signals(const std::string& type, const json& props, const json
 
 TEST_CASE("a NumericModel runs as the same Model on Values, bit for bit (#258)") {
   const json props = {{"h0", 1}, {"e", 0.8}, {"stop", 4}};
-  for (const json& settings : {json{{"solver", "rk4"}},
-                               json{{"solver", "rk45"}, {"solver_options", {{"rtol", 1e-9}, {"atol", 1e-12}, {"max_step", 0.02}}}}}) {
+  for (const json& settings :
+       {json{{"solver", "rk4"}},
+        json{{"solver", "rk45"}, {"solver_options", {{"rtol", 1e-9}, {"atol", 1e-12}, {"max_step", 0.02}}}}}) {
     const auto values = signals("pushed-values", props, settings);
     const auto numbers = signals("pushed-numbers", props, settings);
     REQUIRE(values.size() > 100);

@@ -79,8 +79,8 @@ using ToolkitLog = std::function<void(std::string_view level, std::string_view t
 
 // Run a command (argv, no shell) in `cwd`, passing each output line to `log`. Returns the exit status;
 // `last_line` gets the last non-empty line, `all_output` everything.
-int run_command(const std::vector<std::string>& args, const std::filesystem::path& cwd = {},
-                const ToolkitLog& log = {}, std::string* last_line = nullptr, std::string* all_output = nullptr);
+int run_command(const std::vector<std::string>& args, const std::filesystem::path& cwd = {}, const ToolkitLog& log = {},
+                std::string* last_line = nullptr, std::string* all_output = nullptr);
 
 // A release version: MAJOR.MINOR.PATCH with an optional -prerelease ("0.1.0-alpha.2"), ordered by
 // SemVer precedence: 0.1.0-alpha.2 < 0.1.0-alpha.10 < 0.1.0-beta < 0.1.0 < 0.1.1.
@@ -160,7 +160,8 @@ std::string plugin_build_tools_missing(const std::string& cmake);
 // The command that installs what is missing (`cmake`, `compiler`) on `system` ("linux", "macos", "windows"; this
 // computer's when empty), a Linux distribution told by `os_release` (/etc/os-release's text; read when empty): "sudo
 // dnf install cmake gcc-c++". Empty when nothing is missing (QA of P8, B1).
-std::string plugin_build_tools_command(bool cmake, bool compiler, std::string_view system = {}, std::string_view os_release = {});
+std::string plugin_build_tools_command(bool cmake, bool compiler, std::string_view system = {},
+                                       std::string_view os_release = {});
 
 // The installed SDK next to this binary: <prefix>/lib*/cmake/Paperboat, or empty in a build tree (pb#177).
 std::filesystem::path sdk_dir();
@@ -179,8 +180,7 @@ std::vector<std::string> load_toolkit_requirements(const std::filesystem::path& 
 // All toolkits, paperboat's list or toolkits.toml (registry_entries), with `installed` and `required` populated;
 // the built-in one alone, said once on stderr, when there is no registry.
 std::vector<ToolkitEntry> list_toolkits(const std::filesystem::path& repo_root = {},
-                                        const std::filesystem::path& station_dir = {},
-                                        bool fetch_versions = false);
+                                        const std::filesystem::path& station_dir = {}, bool fetch_versions = false);
 
 // For a long-lived server (the station's, the page server): paperboat's toolkit list is asked for on a thread and the
 // last answer (or toolkits.toml) used meanwhile, so a slow paperboat never holds a page or a start. Without it (a
@@ -190,33 +190,25 @@ void paperboat_in_background(bool on = true);
 // installer's own a while (ProcessRunner::run_stream's). Async-signal-safe; does nothing on Windows (a job ends it).
 void end_paperboat_ask();
 // Protocol JSON array for hello.toolkits / toolkits.status.
-std::string toolkits_json(const std::vector<ToolkitEntry>& list,
-                          std::string_view busy_name = {},
+std::string toolkits_json(const std::vector<ToolkitEntry>& list, std::string_view busy_name = {},
                           std::string_view busy_state = {});
 
 // Install or switch version of an optional toolkit in engine/toolkit/<name>.
 // `source` is a git URL or a local folder; when empty, PAPERBOAT_TOOLKIT_REPO_<NAME> /
 // PAPERBOAT_TOOLKIT_REPO, then the manifest's suggested `repo`, are tried. A local folder is
 // copied; a URL is cloned. The manifest is never used at launch.
-ToolkitResult install_toolkit(std::string_view name,
-                              std::string_view version = {},
-                              const std::filesystem::path& repo_root = {},
-                              const HostBuild& host = {},
-                              const ToolkitLog& log = {},
-                              std::string_view source = {});
+ToolkitResult install_toolkit(std::string_view name, std::string_view version = {},
+                              const std::filesystem::path& repo_root = {}, const HostBuild& host = {},
+                              const ToolkitLog& log = {}, std::string_view source = {});
 
-ToolkitResult uninstall_toolkit(std::string_view name,
-                                const std::filesystem::path& repo_root = {},
-                                const HostBuild& host = {},
-                                const ToolkitLog& log = {});
+ToolkitResult uninstall_toolkit(std::string_view name, const std::filesystem::path& repo_root = {},
+                                const HostBuild& host = {}, const ToolkitLog& log = {});
 
 // Remote release versions/tags for an optional toolkit.
-std::vector<std::string> list_toolkit_versions(std::string_view name,
-                                               const std::filesystem::path& repo_root = {});
+std::vector<std::string> list_toolkit_versions(std::string_view name, const std::filesystem::path& repo_root = {});
 
 // Inspect blocks, station objects, and board instruments of a toolkit or package.
-ToolkitInspectResult inspect_toolkit(std::string_view name,
-                                     const Registry& registry = builtins(),
+ToolkitInspectResult inspect_toolkit(std::string_view name, const Registry& registry = builtins(),
                                      const std::filesystem::path& repo_root = {});
 std::string toolkit_inspect_json(const ToolkitInspectResult& res);
 std::string toolkit_inspect_text(const ToolkitInspectResult& res);

@@ -22,14 +22,14 @@ using Catch::Matchers::ContainsSubstring;
 namespace {
 
 // Puts [[blocks]] entries under a minimal descriptor header.
-std::string descriptor(const std::string& blocks) {
-  return "domain = \"test\"\n" + blocks;
-}
+std::string descriptor(const std::string& blocks) { return "domain = \"test\"\n" + blocks; }
 
 // The "test" domain's own blocks, defined in code as a domain does (GUIDELINES §6).
 struct Motor final : tk::Block {
   explicit Motor(const tk::Values& params) : max(tk::get_or(params, "max_force")) {}
-  tk::Values step(const tk::Context&, const tk::Values& in) override { return {{"x", std::min(tk::get_or(in, "force"), max)}}; }
+  tk::Values step(const tk::Context&, const tk::Values& in) override {
+    return {{"x", std::min(tk::get_or(in, "force"), max)}};
+  }
   double max;
 };
 struct Bird final : tk::Block {
@@ -39,10 +39,14 @@ struct Bird final : tk::Block {
 const tk::Registry& test_registry() {
   static const tk::Registry registry = [] {
     tk::Registry r = tk::builtins();
-    r.add(tk::define_block<Motor>("test", {.type = "motor", .label = "Motor", .kind = tk::Kind::Source,
-                                           .inputs = {{"force"}}, .outputs = {{"x"}},
+    r.add(tk::define_block<Motor>("test", {.type = "motor",
+                                           .label = "Motor",
+                                           .kind = tk::Kind::Source,
+                                           .inputs = {{"force"}},
+                                           .outputs = {{"x"}},
                                            .params = {{.id = "max_force", .default_value = 50}}}));
-    r.add(tk::define_block<Bird>("test", {.type = "bird", .label = "Bird", .kind = tk::Kind::Probe, .outputs = {{"y"}}}));
+    r.add(
+        tk::define_block<Bird>("test", {.type = "bird", .label = "Bird", .kind = tk::Kind::Probe, .outputs = {{"y"}}}));
     return r;
   }();
   return registry;
@@ -71,7 +75,8 @@ TEST_CASE("the fixture descriptors load, and their toolkit blocks can be made") 
 
 TEST_CASE("starters: optional, in protocol shape, checked against the catalog") {
   const auto none = tk::load_descriptor(descriptor("import = [\"base\"]\n"));
-  CHECK(nlohmann::json::parse(none.graph) == nlohmann::json{{"nodes", nlohmann::json::array()}, {"edges", nlohmann::json::array()}});
+  CHECK(nlohmann::json::parse(none.graph) ==
+        nlohmann::json{{"nodes", nlohmann::json::array()}, {"edges", nlohmann::json::array()}});
   CHECK(none.station.empty());
 
   const auto some = tk::load_descriptor(descriptor(R"(
@@ -81,19 +86,24 @@ nodes = [{ id = "g", type = "gain", params = { k = 2 }, pos = [0, 0], ports = { 
 edges = [{ from = ["s", "y"], to = ["g", "u"] }]
 [station]
 objects = [{ id = "cp", type = "slider", props = { x0 = 0.1 } }]
-)"), rig::registry());
+)"),
+                                        rig::registry());
   const auto graph = nlohmann::json::parse(some.graph);
   CHECK(graph["nodes"][1]["params"] == nlohmann::json::object());  // filled in
   CHECK(graph["edges"][0]["to"] == nlohmann::json{"g", "u"});
   CHECK(graph["nodes"][0]["ports"]["top"] == nlohmann::json{"u"});  // the UI's, kept as given
   CHECK(nlohmann::json::parse(some.station)["objects"][0]["id"] == "cp");
 
-  CHECK_THROWS_WITH(tk::load_descriptor(descriptor("import = [\"base\"]\n[graph]\nnodes = [{ id = \"x\", type = \"gian\" }]\n")),
-                    ContainsSubstring("graph.nodes[0]: no block type \"gian\""));
-  CHECK_THROWS_WITH(tk::load_descriptor(descriptor("import = [\"base\"]\n[graph]\nedges = [{ from = [\"a\", \"y\"], to = [\"b\", \"u\"] }]\n")),
+  CHECK_THROWS_WITH(
+      tk::load_descriptor(descriptor("import = [\"base\"]\n[graph]\nnodes = [{ id = \"x\", type = \"gian\" }]\n")),
+      ContainsSubstring("graph.nodes[0]: no block type \"gian\""));
+  CHECK_THROWS_WITH(tk::load_descriptor(descriptor(
+                        "import = [\"base\"]\n[graph]\nedges = [{ from = [\"a\", \"y\"], to = [\"b\", \"u\"] }]\n")),
                     ContainsSubstring("no node \"a\""));
-  CHECK_THROWS_WITH(tk::load_descriptor(descriptor("import = [\"base\"]\n[graph]\nnodes = [{ id = \"x\", type = \"clock\", ports = { up = [\"t\"] } }]\n")),
-                    ContainsSubstring("graph.nodes[0].ports: unknown field \"up\""));
+  CHECK_THROWS_WITH(
+      tk::load_descriptor(descriptor(
+          "import = [\"base\"]\n[graph]\nnodes = [{ id = \"x\", type = \"clock\", ports = { up = [\"t\"] } }]\n")),
+      ContainsSubstring("graph.nodes[0].ports: unknown field \"up\""));
 }
 
 TEST_CASE("starter groups: subsystems nest, their parents checked") {
@@ -110,30 +120,41 @@ groups = [{ id = "outer", kind = "subsystem", nodes = ["s"], ports = { left = ["
   CHECK(graph["groups"][0]["ports"]["left"][0] == "g::y");
 
   const auto bad = [](const std::string& groups) {
-    return descriptor("import = [\"signal\"]\n[graph]\nnodes = [{ id = \"s\", type = \"sine\" }]\ngroups = " + groups + "\n");
+    return descriptor("import = [\"signal\"]\n[graph]\nnodes = [{ id = \"s\", type = \"sine\" }]\ngroups = " + groups +
+                      "\n");
   };
   CHECK_THROWS_WITH(tk::load_descriptor(bad(R"([{ id = "a", kind = "subsystem", nodes = ["s"], parent = "nope" }])")),
                     ContainsSubstring("no group \"nope\" for its parent"));
-  CHECK_THROWS_WITH(tk::load_descriptor(bad(R"([{ id = "a", kind = "subsystem", nodes = ["s"], parent = "b" }, { id = "b", kind = "subsystem", nodes = [], parent = "a" }])")),
-                    ContainsSubstring("is inside itself"));
+  CHECK_THROWS_WITH(
+      tk::load_descriptor(bad(
+          R"([{ id = "a", kind = "subsystem", nodes = ["s"], parent = "b" }, { id = "b", kind = "subsystem", nodes = [], parent = "a" }])")),
+      ContainsSubstring("is inside itself"));
   CHECK_THROWS_WITH(tk::load_descriptor(bad(R"([{ id = "a", kind = "box", nodes = ["s"] }])")),
                     ContainsSubstring("kind must be subsystem, story or visual"));
   // A story's released outputs: [node, port] of a block in the story; only stories release.
   CHECK_NOTHROW(tk::load_descriptor(bad(R"([{ id = "a", kind = "story", nodes = ["s"], release = [["s", "y"]] }])")));
-  CHECK_THROWS_WITH(tk::load_descriptor(bad(R"([{ id = "a", kind = "subsystem", nodes = ["s"], release = [["s", "y"]] }])")),
-                    ContainsSubstring("only a story releases outputs"));
+  CHECK_THROWS_WITH(
+      tk::load_descriptor(bad(R"([{ id = "a", kind = "subsystem", nodes = ["s"], release = [["s", "y"]] }])")),
+      ContainsSubstring("only a story releases outputs"));
   CHECK_THROWS_WITH(tk::load_descriptor(bad(R"([{ id = "a", kind = "story", nodes = [], release = [["s", "y"]] }])")),
                     ContainsSubstring("which isn't in the story"));
   CHECK_THROWS_WITH(tk::load_descriptor(bad(R"([{ id = "a", kind = "story", nodes = ["s"], release = ["s.y"] }])")),
                     ContainsSubstring("release lists outputs as [node, port]"));
   // Exposed ports: { side, to = [node, port] } on a subsystem or story, wired or not.
-  CHECK_NOTHROW(tk::load_descriptor(bad(R"([{ id = "a", kind = "subsystem", nodes = ["s"], expose = [{ side = "out", to = ["s", "y"] }] }])")));
-  CHECK_THROWS_WITH(tk::load_descriptor(bad(R"([{ id = "a", kind = "visual", nodes = ["s"], expose = [{ side = "out", to = ["s", "y"] }] }])")),
-                    ContainsSubstring("only a subsystem or story exposes ports"));
-  CHECK_THROWS_WITH(tk::load_descriptor(bad(R"([{ id = "a", kind = "subsystem", nodes = ["s"], expose = [{ side = "up", to = ["s", "y"] }] }])")),
-                    ContainsSubstring("side must be in or out"));
-  CHECK_THROWS_WITH(tk::load_descriptor(bad(R"([{ id = "a", kind = "subsystem", nodes = ["s"], expose = [{ side = "in", to = ["nope", "u"] }] }])")),
-                    ContainsSubstring("no node \"nope\""));
+  CHECK_NOTHROW(tk::load_descriptor(
+      bad(R"([{ id = "a", kind = "subsystem", nodes = ["s"], expose = [{ side = "out", to = ["s", "y"] }] }])")));
+  CHECK_THROWS_WITH(
+      tk::load_descriptor(
+          bad(R"([{ id = "a", kind = "visual", nodes = ["s"], expose = [{ side = "out", to = ["s", "y"] }] }])")),
+      ContainsSubstring("only a subsystem or story exposes ports"));
+  CHECK_THROWS_WITH(
+      tk::load_descriptor(
+          bad(R"([{ id = "a", kind = "subsystem", nodes = ["s"], expose = [{ side = "up", to = ["s", "y"] }] }])")),
+      ContainsSubstring("side must be in or out"));
+  CHECK_THROWS_WITH(
+      tk::load_descriptor(
+          bad(R"([{ id = "a", kind = "subsystem", nodes = ["s"], expose = [{ side = "in", to = ["nope", "u"] }] }])")),
+      ContainsSubstring("no node \"nope\""));
 }
 
 TEST_CASE("import adds every template of a package; a customised entry wins") {
@@ -143,12 +164,14 @@ import = ["math", "signal", "step"]
 [[blocks]]
 use = "math/gain"
 defaults = { k = -1 }
-)"), test_registry());
+)"),
+                                           test_registry());
   // The domain's own package ("test": motor, bird) comes without being imported.
   // (signal's abstract parent, generator, isn't imported: it is only a parent)
-  CHECK(catalog.entries.size() == 2 + tk::builtins().package("math").size() + tk::builtins().package("signal").size() - 1 +
-                                     tk::builtins().package("step").size() + tk::builtins().package("group").size() +
-                                     tk::builtins().package("continuous").size() + tk::builtins().package("discrete").size());
+  CHECK(catalog.entries.size() ==
+        2 + tk::builtins().package("math").size() + tk::builtins().package("signal").size() - 1 +
+            tk::builtins().package("step").size() + tk::builtins().package("group").size() +
+            tk::builtins().package("continuous").size() + tk::builtins().package("discrete").size());
   CHECK(catalog.find("generator") == nullptr);
   CHECK(catalog.find("gain")->def.params.at(0).default_value == -1.0);  // not replaced by the import
   CHECK(catalog.find("sine") != nullptr);
@@ -250,7 +273,8 @@ TEST_CASE("a domain defines its blocks in code; its descriptor gets them without
 use = "test/motor"
 type = "winch"
 defaults = { max_force = 10 }
-)"), test_registry());
+)"),
+                                          test_registry());
   CHECK(tk::get_or(custom.find("winch")->make()->step({}, {{"force", 80}}), "x") == 10);
   CHECK(custom.find("motor") != nullptr);  // renamed, so the default type stays too (as with imports)
   CHECK(custom.find("bird") != nullptr);
@@ -286,9 +310,9 @@ TEST_CASE("[station] says how the Station page shows the station") {
   CHECK(web.station_page == "station/index.html");
   CHECK_THROWS_WITH(tk::load_descriptor("domain = \"test\"\n[station]\nview = \"web\"\n", test_registry()),
                     ContainsSubstring("needs a page"));
-  CHECK_THROWS_WITH(tk::load_descriptor("domain = \"test\"\n[station]\nview = \"web\"\npage = \"../x.html\"\n",
-                                        test_registry()),
-                    ContainsSubstring("inside the station's folder"));
+  CHECK_THROWS_WITH(
+      tk::load_descriptor("domain = \"test\"\n[station]\nview = \"web\"\npage = \"../x.html\"\n", test_registry()),
+      ContainsSubstring("inside the station's folder"));
   CHECK_THROWS_WITH(tk::load_descriptor("domain = \"test\"\n[station]\nview = \"vr\"\n", test_registry()),
                     ContainsSubstring("scene, graph or web"));
 }
@@ -304,7 +328,8 @@ instruments = [
   { block = "camera", size = "xlarge" },
   { block = "scope", span = [5, 4] },
 ]
-)", test_registry());
+)",
+                                           test_registry());
   const auto msg = nlohmann::json::parse(tk::catalog_message(catalog));
   CHECK(msg["board"]["columns"] == 6);
   CHECK(msg["board"]["instruments"][0] == nlohmann::json{{"block", "graph-theta"}, {"size", "large"}, {"at", {0, 0}}});
@@ -345,27 +370,33 @@ decorations = [
   { kind = "console", at = [0, 5], span = [6, 3] },
   { kind = "controls", at = [0, 8], span = [4, 3] },
 ]
-)", test_registry());
+)",
+                                           test_registry());
   const auto d = nlohmann::json::parse(tk::catalog_message(catalog))["board"];
   CHECK(d["tabs"] == nlohmann::json::array({"Run", "Tuning"}));
   CHECK(d["instruments"][0]["tab"] == "Run");
   CHECK(d["decorations"].size() == 7);
   CHECK(d["decorations"][6] == nlohmann::json{{"kind", "controls"}, {"at", {0, 8}}, {"span", {4, 3}}});
   CHECK(d["decorations"][5] == nlohmann::json{{"kind", "console"}, {"at", {0, 5}}, {"span", {6, 3}}});
-  CHECK(d["decorations"][0] == nlohmann::json{{"kind", "label"}, {"at", {0, 0}}, {"span", {3, 1}}, {"text", "Pendulum"}, {"style", "heading"}});
+  CHECK(
+      d["decorations"][0] ==
+      nlohmann::json{{"kind", "label"}, {"at", {0, 0}}, {"span", {3, 1}}, {"text", "Pendulum"}, {"style", "heading"}});
   CHECK(d["decorations"][2] == nlohmann::json{{"kind", "hline"}, {"at", {0, 3}}, {"span", 6}});
   CHECK(d["decorations"][3]["tab"] == "Tuning");
   // A layout without them is as before: no tabs, no decorations.
-  const auto plain = nlohmann::json::parse(tk::catalog_message(tk::load_descriptor("domain = \"test\"\n[board]\ncolumns = 4\n", test_registry())))["board"];
+  const auto plain = nlohmann::json::parse(
+      tk::catalog_message(tk::load_descriptor("domain = \"test\"\n[board]\ncolumns = 4\n", test_registry())))["board"];
   CHECK_FALSE(plain.contains("tabs"));
   CHECK_FALSE(plain.contains("decorations"));
 
   auto fails_with = [](const std::string& board, const std::string& text) {
     INFO(board);
-    CHECK_THROWS_WITH(tk::load_descriptor("domain = \"test\"\n[board]\ncolumns = 6\ntabs = [\"Run\"]\n" + board, test_registry()),
-                      ContainsSubstring(text));
+    CHECK_THROWS_WITH(
+        tk::load_descriptor("domain = \"test\"\n[board]\ncolumns = 6\ntabs = [\"Run\"]\n" + board, test_registry()),
+        ContainsSubstring(text));
   };
-  fails_with("decorations = [{ kind = \"frame\", at = [0, 0] }]", "kind must be section, hline, vline, label, console, station or controls");
+  fails_with("decorations = [{ kind = \"frame\", at = [0, 0] }]",
+             "kind must be section, hline, vline, label, console, station or controls");
   fails_with("decorations = [{ kind = \"label\", text = \"x\" }]", "needs \"at\"");
   fails_with("decorations = [{ kind = \"label\", at = [0, 0] }]", "a label needs its text");
   fails_with("decorations = [{ kind = \"label\", text = \"x\", at = [6, 0] }]", "past the last of 6");
@@ -375,18 +406,23 @@ decorations = [
   fails_with("decorations = [{ kind = \"hline\", at = [0, 0], span = [2, 1] }]", "whole number of cells");
   fails_with("decorations = [{ kind = \"section\", at = [0, 0], span = 3 }]", "[columns, rows]");
   fails_with("decorations = [{ kind = \"hline\", at = [0, 0], span = 2, text = \"x\" }]", "has no text");
-  fails_with("decorations = [{ kind = \"section\", at = [0, 0], span = [2, 2], style = \"note\" }]", "only a label has a style");
+  fails_with("decorations = [{ kind = \"section\", at = [0, 0], span = [2, 2], style = \"note\" }]",
+             "only a label has a style");
   fails_with("decorations = [{ kind = \"console\", at = [0, 0], text = \"x\" }]", "the console has no text");
   fails_with("decorations = [{ kind = \"controls\", at = [0, 0], text = \"x\" }]", "the controls tile has no text");
   fails_with("decorations = [{ kind = \"console\", at = [0, 0], span = 3 }]", "[columns, rows]");
   fails_with("decorations = [{ kind = \"station\", at = [0, 0], text = \"x\" }]", "the station has no text");
   fails_with("decorations = [{ kind = \"station\", at = [0, 0], span = 3 }]", "[columns, rows]");
   fails_with("decorations = [{ kind = \"label\", text = \"x\", at = [0, 0], style = \"big\" }]", "heading or note");
-  fails_with("decorations = [{ kind = \"label\", text = \"x\", at = [0, 0], tab = \"Other\" }]", "tab must be one of board.tabs");
+  fails_with("decorations = [{ kind = \"label\", text = \"x\", at = [0, 0], tab = \"Other\" }]",
+             "tab must be one of board.tabs");
   fails_with("instruments = [{ block = \"a\", tab = \"Other\" }]", "tab must be one of board.tabs");
-  fails_with("decorations = [{ kind = \"label\", text = \"x\", at = [0, 0], colour = \"red\" }]", "unknown field \"colour\"");
-  CHECK_THROWS_WITH(tk::load_descriptor("domain = \"test\"\n[board]\ntabs = [\"a\", \"a\"]\n", test_registry()), ContainsSubstring("is twice"));
-  CHECK_THROWS_WITH(tk::load_descriptor("domain = \"test\"\n[board]\ninstruments = [{ block = \"a\", tab = \"x\" }]\n", test_registry()),
+  fails_with("decorations = [{ kind = \"label\", text = \"x\", at = [0, 0], colour = \"red\" }]",
+             "unknown field \"colour\"");
+  CHECK_THROWS_WITH(tk::load_descriptor("domain = \"test\"\n[board]\ntabs = [\"a\", \"a\"]\n", test_registry()),
+                    ContainsSubstring("is twice"));
+  CHECK_THROWS_WITH(tk::load_descriptor("domain = \"test\"\n[board]\ninstruments = [{ block = \"a\", tab = \"x\" }]\n",
+                                        test_registry()),
                     ContainsSubstring("(there are none)"));
 }
 
@@ -395,12 +431,14 @@ TEST_CASE("a block's view: built-in for simple maths, inherited, overridden one 
     return nlohmann::json::parse(tk::catalog_message(tk::load_descriptor(descriptor(blocks), test_registry())));
   };
   auto block = [](const nlohmann::json& m, const std::string& type) {
-    for (const auto& b : m["blocks"]) if (b["type"] == type) return b;
+    for (const auto& b : m["blocks"])
+      if (b["type"] == type) return b;
     FAIL("no block " << type);
     return nlohmann::json{};
   };
   // Simple maths blocks are compact plates by default…
-  const auto base = msg("[[blocks]]\nuse = \"math/gain\"\n[[blocks]]\nuse = \"math/sum\"\n[[blocks]]\nuse = \"base/comment\"\n");
+  const auto base =
+      msg("[[blocks]]\nuse = \"math/gain\"\n[[blocks]]\nuse = \"math/sum\"\n[[blocks]]\nuse = \"base/comment\"\n");
   CHECK(block(base, "gain")["view"]["compact"] == true);
   CHECK(block(base, "gain")["view"]["glyph"] == "gain");
   CHECK(block(base, "gain")["view"]["value"] == "{k}");
@@ -412,7 +450,8 @@ TEST_CASE("a block's view: built-in for simple maths, inherited, overridden one 
   CHECK_FALSE(block(base, "comment").contains("view"));
 
   // A definition inherits its parent's view and overrides single keys of it.
-  const auto child = msg("[[blocks]]\nuse = \"math/gain\"\ntype = \"half\"\ndefaults = { k = 0.5 }\nview = { glyph = \"plus\" }\n");
+  const auto child =
+      msg("[[blocks]]\nuse = \"math/gain\"\ntype = \"half\"\ndefaults = { k = 0.5 }\nview = { glyph = \"plus\" }\n");
   CHECK(block(child, "half")["view"]["compact"] == true);
   CHECK(block(child, "half")["view"]["glyph"] == "plus");
   CHECK(block(child, "half")["view"]["value"] == "{k}");
@@ -426,8 +465,9 @@ TEST_CASE("a block's view: built-in for simple maths, inherited, overridden one 
 
   auto fails_with = [](const std::string& view, const std::string& text) {
     INFO(view);
-    CHECK_THROWS_WITH(tk::load_descriptor(descriptor("[[blocks]]\nuse = \"math/gain\"\nview = " + view + "\n"), test_registry()),
-                      ContainsSubstring(text));
+    CHECK_THROWS_WITH(
+        tk::load_descriptor(descriptor("[[blocks]]\nuse = \"math/gain\"\nview = " + view + "\n"), test_registry()),
+        ContainsSubstring(text));
   };
   fails_with("{ symbol = \"x\" }", "unknown field \"symbol\"");
   fails_with("{ compact = \"yes\" }", "compact must be true or false");
@@ -439,7 +479,8 @@ TEST_CASE("catalog_message matches the protocol's catalog shape") {
 [[blocks]]
 use = "math/threshold"
 defaults = { level = 0.3 }
-)"), test_registry());
+)"),
+                                           test_registry());
   const auto msg = nlohmann::json::parse(tk::catalog_message(catalog));
   CHECK(msg["type"] == "catalog");
   // The domain's own blocks come first, then each toolkit package.
@@ -448,7 +489,8 @@ defaults = { level = 0.3 }
   CHECK(msg["blocks"][1]["group"] == "test");
   CHECK(msg["blocks"][1]["params"] == nlohmann::json::array());
   // (the built-in continuous blocks come with every catalog: find it by its type)
-  const auto& threshold = *std::ranges::find_if(msg["blocks"], [](const nlohmann::json& b) { return b["type"] == "threshold"; });
+  const auto& threshold =
+      *std::ranges::find_if(msg["blocks"], [](const nlohmann::json& b) { return b["type"] == "threshold"; });
   CHECK(threshold["type"] == "threshold");
   CHECK(threshold["group"] == "math");
   CHECK(threshold["kind"] == "function");
@@ -487,22 +529,26 @@ config = { f = "which * 10" }
         nlohmann::json{{"id", "which"}, {"type", "enum"}, {"default", "b"}, {"options", {"a", "b", "c"}}});
   CHECK(tk::get_or(catalog.find("pick")->make()->step({}, {{"t", 0.0}}), "y") == 10.0);  // b is index 1
   CHECK(tk::get_or(catalog.find("pick")->make({}, {{"which", "c"}})->step({}, {{"t", 0.0}}), "y") == 20.0);
-  CHECK_THROWS_WITH(tk::load_descriptor(descriptor("[[blocks]]\nuse = \"signal/ease\"\ndefaults = { shape = \"wobbly\" }\n")),
-                    ContainsSubstring("must be one of its options"));
+  CHECK_THROWS_WITH(
+      tk::load_descriptor(descriptor("[[blocks]]\nuse = \"signal/ease\"\ndefaults = { shape = \"wobbly\" }\n")),
+      ContainsSubstring("must be one of its options"));
 }
 
 TEST_CASE("a boolean param is a number to the block and true or false in the catalog") {
-  const auto catalog = tk::load_descriptor(descriptor("[[blocks]]\nuse = \"base/boolean\"\ndefaults = { value = false }\n"));
+  const auto catalog =
+      tk::load_descriptor(descriptor("[[blocks]]\nuse = \"base/boolean\"\ndefaults = { value = false }\n"));
   const auto msg = nlohmann::json::parse(tk::catalog_message(catalog));
   CHECK(msg["blocks"][0]["params"][0] == nlohmann::json{{"id", "value"}, {"type", "boolean"}, {"default", false}});
   CHECK(tk::get_or(catalog.find("boolean")->make()->step({}, {}), "y") == 0.0);
 }
 
 TEST_CASE("a matrix param is typed matrix and validates default syntax") {
-  const auto catalog = tk::load_descriptor(descriptor("[[blocks]]\nuse = \"math/matrix_constant\"\ndefaults = { values = \"1 2; 3 4\" }\n"));
+  const auto catalog = tk::load_descriptor(
+      descriptor("[[blocks]]\nuse = \"math/matrix_constant\"\ndefaults = { values = \"1 2; 3 4\" }\n"));
   const auto msg = nlohmann::json::parse(tk::catalog_message(catalog));
   CHECK(msg["blocks"][0]["params"][0] == nlohmann::json{{"id", "values"}, {"type", "matrix"}, {"default", "1 2; 3 4"}});
-  CHECK_THROWS_WITH(tk::load_descriptor(descriptor("[[blocks]]\nuse = \"math/matrix_constant\"\ndefaults = { values = \"1 2; 3\" }\n")),
+  CHECK_THROWS_WITH(tk::load_descriptor(
+                        descriptor("[[blocks]]\nuse = \"math/matrix_constant\"\ndefaults = { values = \"1 2; 3\" }\n")),
                     ContainsSubstring("row 1 has 1 columns, expected 2"));
 }
 
@@ -520,7 +566,8 @@ config = { f = "size * sin((fast ? 4 : 1) * t)" }
   CHECK(wobble->group == "test");  // a definition of the domain's own
   CHECK(wobble->def.params.at(1).type == "boolean");
   CHECK(tk::get_or(wobble->make()->step({.t = 0}, {{"t", 0.0}}), "y") == 0.0);
-  CHECK_THROWS_WITH(tk::load_descriptor(descriptor("[[blocks]]\nuse = \"signal/generator\"\ntype = \"bad\"\nconfig = { f = \"sin(q)\" }\n")),
+  CHECK_THROWS_WITH(tk::load_descriptor(descriptor(
+                        "[[blocks]]\nuse = \"signal/generator\"\ntype = \"bad\"\nconfig = { f = \"sin(q)\" }\n")),
                     ContainsSubstring("f: at 5: unknown name \"q\""));
   CHECK_THROWS_WITH(tk::load_descriptor(descriptor("[[blocks]]\nuse = \"math/gain\"\nparams = { j = 1 }\n")),
                     ContainsSubstring("takes no new params"));
@@ -541,8 +588,8 @@ defaults = { k = 2 }
       if (b["type"] == type) return b;
     return nlohmann::json();
   };
-  CHECK(find("sine")["description"] == "A smooth wave: amplitude, frequency, phase.");       // from TOML
-  CHECK(find("double")["description"] == "Twice its input.");                              // the descriptor's own
+  CHECK(find("sine")["description"] == "A smooth wave: amplitude, frequency, phase.");  // from TOML
+  CHECK(find("double")["description"] == "Twice its input.");  // the descriptor's own
 }
 
 TEST_CASE("built-in templates carry their own descriptions") {
@@ -613,11 +660,10 @@ description = "Quadratic and linear programs."
     std::ofstream out(remote / "toolkit.toml");
     out << "name = \"opencv\"\nregister = [\"register_opencv\"]\n";
   }
-  REQUIRE(std::system(("git -C '" + remote.string() +
-                       "' init -q && git -C '" + remote.string() +
+  REQUIRE(std::system(("git -C '" + remote.string() + "' init -q && git -C '" + remote.string() +
                        "' config user.email test@example.com && git -C '" + remote.string() +
-                       "' config user.name test && git -C '" + remote.string() +
-                       "' add toolkit.toml && git -C '" + remote.string() + "' commit -qm init")
+                       "' config user.name test && git -C '" + remote.string() + "' add toolkit.toml && git -C '" +
+                       remote.string() + "' commit -qm init")
                           .c_str()) == 0);
 
   auto list = tk::list_toolkits(root, station_dir);
@@ -632,7 +678,8 @@ description = "Quadratic and linear programs."
   std::vector<std::string> logs;
   auto logger = [&](std::string_view, std::string_view text) { logs.emplace_back(text); };
 
-  const auto installed = tk::install_toolkit("opencv", "dev", root, {.source_dir = {}, .build_dir = {}, .skip_rebuild = true}, logger);
+  const auto installed =
+      tk::install_toolkit("opencv", "dev", root, {.source_dir = {}, .build_dir = {}, .skip_rebuild = true}, logger);
   // On failure, say why: the installer's message and what it logged.
   std::string logged;
   for (const auto& line : logs) logged += line + "\n";
@@ -641,7 +688,8 @@ description = "Quadratic and linear programs."
   CHECK(fs::is_regular_file(root / "engine" / "toolkit" / "opencv" / "toolkit.toml"));
   CHECK(tk::list_toolkits(root, station_dir)[1].installed);
 
-  const auto removed = tk::uninstall_toolkit("opencv", root, {.source_dir = {}, .build_dir = {}, .skip_rebuild = true}, logger);
+  const auto removed =
+      tk::uninstall_toolkit("opencv", root, {.source_dir = {}, .build_dir = {}, .skip_rebuild = true}, logger);
   CHECK(removed.ok);
   CHECK_FALSE(fs::exists(root / "engine" / "toolkit" / "opencv"));
   CHECK_FALSE(tk::list_toolkits(root, station_dir)[1].installed);
@@ -649,14 +697,15 @@ description = "Quadratic and linear programs."
 
   // A release from the registry's repo installs only at the commit toolkits.toml pins for its tag (#170)
   {
-    REQUIRE(std::system(("git -C '" + remote.string() + "' tag v0.1.0 && git -C '" + remote.string() + "' tag v0.2.0").c_str()) == 0);
+    REQUIRE(std::system(("git -C '" + remote.string() + "' tag v0.1.0 && git -C '" + remote.string() + "' tag v0.2.0")
+                            .c_str()) == 0);
     const std::string url = "file://" + remote.string();
     std::string head;
     REQUIRE(tk::run_command({"git", "-C", remote.string(), "rev-parse", "HEAD"}, {}, {}, nullptr, &head) == 0);
     head = head.substr(0, 40);
     const auto registry_pinning = [&](const std::string& pin) {
-      std::ofstream(registry / "toolkits.toml") << "[[toolkits]]\nname = \"opencv\"\nkind = \"optional\"\nrepo = \"" << url
-                                                << "\"\n[toolkits.commits]\n\"v0.1.0\" = \"" << pin << "\"\n";
+      std::ofstream(registry / "toolkits.toml") << "[[toolkits]]\nname = \"opencv\"\nkind = \"optional\"\nrepo = \""
+                                                << url << "\"\n[toolkits.commits]\n\"v0.1.0\" = \"" << pin << "\"\n";
     };
     const tk::HostBuild host{.source_dir = {}, .build_dir = {}, .skip_rebuild = true};
     registry_pinning(std::string(40, '0'));
@@ -683,8 +732,8 @@ description = "Quadratic and linear programs."
     CHECK_FALSE(fs::exists(root / "engine" / "toolkit" / "opencv"));
     CHECK(tk::install_toolkit("opencv", "dev", root, host, logger).ok);
     CHECK(tk::uninstall_toolkit("opencv", root, host, logger).ok);
-    std::ofstream(registry / "toolkits.toml") << "[[toolkits]]\nname = \"opencv\"\nkind = \"optional\"\nrepo = \"" << remote.string()
-                                              << "\"\ndescription = \"OpenCV toolkit\"\n";
+    std::ofstream(registry / "toolkits.toml") << "[[toolkits]]\nname = \"opencv\"\nkind = \"optional\"\nrepo = \""
+                                              << remote.string() << "\"\ndescription = \"OpenCV toolkit\"\n";
   }
 
   // An explicit local folder installs without git or the manifest's suggested repo.
@@ -701,7 +750,9 @@ description = "Quadratic and linear programs."
   // From a package (paperboat#362, QA's N2): `paperboat package install` gives the version the toolkit has there in
   // PAPERBOAT_ADDON_VERSION, and a folder install with none asked keeps it, not "local" (the Toolkits dialog said
   // "local → 0.3.0"); its ref is still the folder's. Without it, or with something that isn't a version, "local".
-  const auto marker = [&] { return nlohmann::json::parse(std::ifstream(root / "engine" / "toolkit" / "opencv" / ".paperboat-toolkit.json")); };
+  const auto marker = [&] {
+    return nlohmann::json::parse(std::ifstream(root / "engine" / "toolkit" / "opencv" / ".paperboat-toolkit.json"));
+  };
   const tk::HostBuild no_build{.source_dir = {}, .build_dir = {}, .skip_rebuild = true};
   CHECK(marker()["version"] == "local");
   setenv("PAPERBOAT_ADDON_VERSION", "0.3.0", 1);
@@ -731,8 +782,8 @@ description = "Quadratic and linear programs."
     std::ofstream out(registry / "toolkits.toml");
     out << "[[toolkits]]\nname = \"optimization\"\n";
   }
-  const auto no_source = tk::install_toolkit(
-      "optimization", "dev", no_repo_root, {.source_dir = {}, .build_dir = {}, .skip_rebuild = true}, logger);
+  const auto no_source = tk::install_toolkit("optimization", "dev", no_repo_root,
+                                             {.source_dir = {}, .build_dir = {}, .skip_rebuild = true}, logger);
   CHECK_FALSE(no_source.ok);
   CHECK(no_source.message.find("no source") != std::string::npos);
 
@@ -742,9 +793,10 @@ description = "Quadratic and linear programs."
   CHECK(tk::list_toolkits(root, station_dir).size() == 1);
   // ...and the built-in packages a station imports are never toolkits to install
   std::ofstream(station_dir / "descriptor.toml") << "import = [\"base\", \"signal\"]\n";
-  CHECK(tk::load_toolkit_requirements(station_dir, tk::list_toolkits(root, station_dir)) == std::vector<std::string>{"opencv"});
-  CHECK(tk::install_toolkit("opencv", "dev", root, {.source_dir = {}, .build_dir = {}, .skip_rebuild = true}, logger).message ==
-        tk::kNoToolkitRegistry);
+  CHECK(tk::load_toolkit_requirements(station_dir, tk::list_toolkits(root, station_dir)) ==
+        std::vector<std::string>{"opencv"});
+  CHECK(tk::install_toolkit("opencv", "dev", root, {.source_dir = {}, .build_dir = {}, .skip_rebuild = true}, logger)
+            .message == tk::kNoToolkitRegistry);
 
   unsetenv("PAPERBOAT_DATA_DIR");
   fs::remove_all(tmp, ec);
@@ -780,9 +832,9 @@ h	refs/tags/v0.0.9
 i	refs/tags/v0.1.0+build.5
 )";
   CHECK(tk::parse_release_tags(mock_tags) == std::vector<std::string>{"0.1.0", "0.0.9"});
-  CHECK(tk::parse_release_tags(mock_tags, true) ==
-        std::vector<std::string>{"0.1.1-alpha.1", "0.1.0", "0.1.0-rc.1", "0.1.0-beta.1", "0.1.0-alpha.10",
-                                 "0.1.0-alpha.2", "0.1.0-alpha", "0.0.9"});
+  CHECK(tk::parse_release_tags(mock_tags, true) == std::vector<std::string>{"0.1.1-alpha.1", "0.1.0", "0.1.0-rc.1",
+                                                                            "0.1.0-beta.1", "0.1.0-alpha.10",
+                                                                            "0.1.0-alpha.2", "0.1.0-alpha", "0.0.9"});
   CHECK(*tk::parse_version("0.1.0-alpha.2") < *tk::parse_version("0.1.0"));
   CHECK(*tk::parse_version("v0.1.0-1") < *tk::parse_version("0.1.0-alpha"));  // numeric before alphanumeric
   CHECK_FALSE(tk::parse_version("0.1"));
@@ -844,8 +896,8 @@ objects = [
 
 TEST_CASE("view.icon and top-level connectors pass through C++ registry and TOML to catalog") {
   tk::Registry reg = test_registry();
-  reg.add_connector("test", "RealInput", nlohmann::json{
-      {"kind", "input"}, {"handle", "triangle"}, {"size", 8}, {"weight", 1.2}});
+  reg.add_connector("test", "RealInput",
+                    nlohmann::json{{"kind", "input"}, {"handle", "triangle"}, {"size", 8}, {"weight", 1.2}});
 
   const std::string toml = R"toml(
 domain = "test"
@@ -888,7 +940,8 @@ view = { compact = true, icon = { g = [{ t = "rect", x = 15, y = 35, w = 70, h =
       ContainsSubstring("icon must be a table"));
 }
 
-TEST_CASE("the built-in continuous blocks win over a toolkit's of the same type, whatever the import order, and say so (#126)") {
+TEST_CASE(
+    "the built-in continuous blocks win over a toolkit's of the same type, whatever the import order, and say so (#126)") {
   // A toolkit as the control toolkit was: its own integrator.
   tk::Registry registry = tk::builtins();
   tk::Template theirs;

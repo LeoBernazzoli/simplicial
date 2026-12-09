@@ -66,13 +66,14 @@ Template lamp_template() {
       .kind = Kind::Monitor,
       .inputs = {{"in", "signal"}},
       .outputs = {{"y", "signal"}},
-      .params = {
-          {.id = "threshold", .default_value = 0.5},
-          op_param(),
-          {.id = "latch", .default_value = 0.0, .type = "boolean"},
-          ParamDef{.id = "label", .type = "text", .default_text = ""},
-          {.id = "color", .type = "enum", .default_text = "signal", .options = {"signal", "danger"}},
-      },
+      .params =
+          {
+              {.id = "threshold", .default_value = 0.5},
+              op_param(),
+              {.id = "latch", .default_value = 0.0, .type = "boolean"},
+              ParamDef{.id = "label", .type = "text", .default_text = ""},
+              {.id = "color", .type = "enum", .default_text = "signal", .options = {"signal", "danger"}},
+          },
       .instrument = "lamp",
       .description = "Lights on the Board while its input passes a threshold; can latch until the run ends.",
       .view = {.compact = true, .glyph = "lamp", .value = "{op} {threshold}", .icon = lamp_icon()},  // lights while on
@@ -89,8 +90,6 @@ Template lamp_template() {
 
 }  // namespace
 
-void add_lamp(Registry& registry) {
-  registry.add(lamp_template());
-}
+void add_lamp(Registry& registry) { registry.add(lamp_template()); }
 
 }  // namespace paperboat::toolkit::board

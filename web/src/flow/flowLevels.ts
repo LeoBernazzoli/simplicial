@@ -40,7 +40,10 @@ export function useFlowLevels(
       return;
     }
     const saved = views.current.get(level);
-    const t = window.setTimeout(() => (saved ? setViewport(saved) : fitView({ padding: 0.25, duration: 200, maxZoom: 1.2 })), 30);
+    const t = window.setTimeout(
+      () => (saved ? setViewport(saved) : fitView({ padding: 0.25, duration: 200, maxZoom: 1.2 })),
+      30,
+    );
     return () => window.clearTimeout(t);
   }, [level]); // eslint-disable-line react-hooks/exhaustive-deps -- on entering or leaving only
   const path = levelPath(level, nodes);
@@ -50,7 +53,11 @@ export function useFlowLevels(
     if (!level) return;
     const onKey = (e: KeyboardEvent) => {
       const t = e.target as HTMLElement | null;
-      if (ownKeys(t) || (t && (t.tagName === "INPUT" || t.tagName === "TEXTAREA" || t.tagName === "SELECT" || t.isContentEditable))) return;
+      if (
+        ownKeys(t) ||
+        (t && (t.tagName === "INPUT" || t.tagName === "TEXTAREA" || t.tagName === "SELECT" || t.isContentEditable))
+      )
+        return;
       const escape = e.key === "Escape" && !nodes.some((n) => n.selected) && !edges.some((w) => w.selected);
       if (!escape && !(e.altKey && e.key === "ArrowUp")) return;
       e.preventDefault();

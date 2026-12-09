@@ -13,11 +13,19 @@ export const pssNeeds = (f: Pick<SubsystemFile, "toolkits">): Need[] =>
 
 /** The check's rows, each with what it is under its name: "toolkit · its blocks lqr, kalman" (the file's blocks this
  *  station hasn't that the toolkit's registry entry lists), else just its kind. */
-export function needRows(checks: NeedCheck[], f: SubsystemFile, toolkits: ToolkitStatus[], blocks: BlockDef[]): NeedRow[] {
+export function needRows(
+  checks: NeedCheck[],
+  f: SubsystemFile,
+  toolkits: ToolkitStatus[],
+  blocks: BlockDef[],
+): NeedRow[] {
   const lost = [...new Set(f.flow.nodes.map((n) => n.type))].filter((t) => !blocks.some((b) => b.type === t));
   return checks.map((c) => {
     const brings = lost.filter((t) => toolkits.find((x) => x.name === c.name)?.blocks?.includes(t));
-    return { ...c, sub: brings.length ? `${c.kind} · its block${brings.length > 1 ? "s" : ""} ${brings.join(", ")}` : c.kind };
+    return {
+      ...c,
+      sub: brings.length ? `${c.kind} · its block${brings.length > 1 ? "s" : ""} ${brings.join(", ")}` : c.kind,
+    };
   });
 }
 
@@ -30,17 +38,28 @@ export function needsTitle(file: string, rows: NeedCheck[]): string {
 }
 
 /** What happens meanwhile: the blocks stay lost, and an install restarts the station. */
-export const needsText = (rows: NeedCheck[]) => (unmet(rows).length === 1
-  ? "Its blocks stay as lost blocks until it is installed; installing restarts the station to load them."
-  : "Their blocks stay as lost blocks until they are installed; installing restarts the station to load them.");
+export const needsText = (rows: NeedCheck[]) =>
+  unmet(rows).length === 1
+    ? "Its blocks stay as lost blocks until it is installed; installing restarts the station to load them."
+    : "Their blocks stay as lost blocks until they are installed; installing restarts the station to load them.";
 
 /** The check refused the whole list (simplicial#330: one range it can't read, `^0.1`, refuses them all): a row per need,
  *  each failed with the CLI's words ("couldn't be checked · meshop: '^0.1' isn't a range Paperboat reads"), nothing
  *  offered, and all it said under Details. Never no notice at all. */
 export function refusedRows(needs: Need[], why: string): NeedRow[] {
-  const said = why.split("\n").map((l) => l.trim().replace(/^paperboat:\s*/, "")).filter(Boolean)[0] ?? "paperboat package check failed";
+  const said =
+    why
+      .split("\n")
+      .map((l) => l.trim().replace(/^paperboat:\s*/, ""))
+      .filter(Boolean)[0] ?? "paperboat package check failed";
   return needs.map((n) => ({
-    kind: n.kind, name: n.name, range: n.range, state: "unknown", have: null, from: null, install: null,
+    kind: n.kind,
+    name: n.name,
+    range: n.range,
+    state: "unknown",
+    have: null,
+    from: null,
+    install: null,
     work: { state: "failed", text: `couldn't be checked · ${said}`, why },
   }));
 }

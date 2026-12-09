@@ -39,16 +39,16 @@ class Concat final : public Block {
 
 void add_concat(Registry& registry) {
   // string/concat
-  auto concat = make_template(
-      "string", "concat", "Concat", {"a", "b"}, {"y"},
-      {{.id = "separator", .type = "text", .default_text = ""},
-       {.id = "inputs", .default_value = 2.0, .type = "number"}},
-      [](const Values& p, const Config& c) {
-        std::string sep = c.contains("separator") ? c.at("separator") : "";
-        int n = std::clamp(static_cast<int>(get_or(p, "inputs", 2.0)), 1, 26);
-        return std::make_unique<Concat>(std::move(sep), n);
-      },
-      "Concatenates its inputs formatted as text.", {.compact = true, .glyph = "++", .value = "{separator}"});
+  auto concat = make_template("string", "concat", "Concat", {"a", "b"}, {"y"},
+                              {{.id = "separator", .type = "text", .default_text = ""},
+                               {.id = "inputs", .default_value = 2.0, .type = "number"}},
+                              [](const Values& p, const Config& c) {
+                                std::string sep = c.contains("separator") ? c.at("separator") : "";
+                                int n = std::clamp(static_cast<int>(get_or(p, "inputs", 2.0)), 1, 26);
+                                return std::make_unique<Concat>(std::move(sep), n);
+                              },
+                              "Concatenates its inputs formatted as text.",
+                              {.compact = true, .glyph = "++", .value = "{separator}"});
   for (auto& inp : concat.def.inputs) inp.type = "any";
   concat.def.outputs[0].type = "text";
   concat.def.ports_from = "inputs";

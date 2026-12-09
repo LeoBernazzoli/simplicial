@@ -20,13 +20,15 @@ using paperboat::core::Sample;
 using paperboat::core::signal_message;
 
 TEST_CASE("a sample is the signal message the protocol has: a number, a vector, text, an index") {
-  CHECK(signal_message({.node = "scope", .port = "", .t = 0.25, .v = 1.5}).dump() == R"({"node":"scope","t":0.25,"type":"signal","v":1.5})");
+  CHECK(signal_message({.node = "scope", .port = "", .t = 0.25, .v = 1.5}).dump() ==
+        R"({"node":"scope","t":0.25,"type":"signal","v":1.5})");
   CHECK(signal_message({.node = "d", .port = "", .t = 1.0, .v = std::vector<double>{1, 2}}).dump() ==
         R"({"node":"d","t":1.0,"type":"signal","v":[1.0,2.0]})");
   CHECK(signal_message({.node = "d", .port = "", .t = 0, .v = std::string("2 × 2 matrix: 1, 0; 0, 1")}).dump() ==
         R"({"node":"d","t":0.0,"type":"signal","v":"2 × 2 matrix: 1, 0; 0, 1"})");
   // a run-once Graph plotting a vector by index: t is the index, a whole number
-  CHECK(signal_message({.node = "g", .port = "", .t = 3, .index = true, .v = 0.5}).dump() == R"({"node":"g","t":3,"type":"signal","v":0.5})");
+  CHECK(signal_message({.node = "g", .port = "", .t = 3, .index = true, .v = 0.5}).dump() ==
+        R"({"node":"g","t":3,"type":"signal","v":0.5})");
   CHECK(signal_message({.node = "m", .port = "b", .t = 0.5, .v = 2.0}).dump() ==
         R"({"node":"m","port":"b","t":0.5,"type":"signal","v":2.0})");
 }
@@ -37,13 +39,16 @@ TEST_CASE("a vector's components come from its port: ids, and units where it has
   CHECK(signal_message({.node = "s", .port = "", .t = 0, .v = std::vector<double>{1, 2}, .components = &port}).dump() ==
         R"({"components":[{"id":"x","unit":"m"},{"id":"v"}],"node":"s","t":0.0,"type":"signal","v":[1.0,2.0]})");
   paperboat::toolkit::PortDef plain;
-  CHECK_FALSE(signal_message({.node = "s", .port = "", .v = std::vector<double>{1}, .components = &plain}).contains("components"));
+  CHECK_FALSE(signal_message({.node = "s", .port = "", .v = std::vector<double>{1}, .components = &plain})
+                  .contains("components"));
 }
 
 TEST_CASE("a NaN in a sample is null, whatever its sign") {
   const double nan = std::numeric_limits<double>::quiet_NaN();
-  CHECK(signal_message({.node = "s", .port = "", .v = -nan}).dump() == R"({"node":"s","t":0.0,"type":"signal","v":null})");
-  CHECK(signal_message({.node = "s", .port = "", .v = std::vector<double>{nan, 1}}).dump() == R"({"node":"s","t":0.0,"type":"signal","v":[null,1.0]})");
+  CHECK(signal_message({.node = "s", .port = "", .v = -nan}).dump() ==
+        R"({"node":"s","t":0.0,"type":"signal","v":null})");
+  CHECK(signal_message({.node = "s", .port = "", .v = std::vector<double>{nan, 1}}).dump() ==
+        R"({"node":"s","t":0.0,"type":"signal","v":[null,1.0]})");
 }
 
 TEST_CASE("as_signal_messages sends each record, in order, as its message") {
@@ -58,8 +63,8 @@ TEST_CASE("as_signal_messages sends each record, in order, as its message") {
 
 TEST_CASE("a run's own Records sink gets every sample, in order with its messages, and emit gets no signal") {
   namespace tk = paperboat::toolkit;
-  static const tk::Catalog catalog =
-      tk::load_descriptor("domain = \"samples\"\nimport = [\"base\", \"math\", \"signal\", \"board\"]\n", rig::registry());
+  static const tk::Catalog catalog = tk::load_descriptor(
+      "domain = \"samples\"\nimport = [\"base\", \"math\", \"signal\", \"board\"]\n", rig::registry());
   const auto node = [](const std::string& id, const std::string& type, json params = json::object()) {
     return json{{"id", id}, {"type", type}, {"params", std::move(params)}};
   };
@@ -68,19 +73,20 @@ TEST_CASE("a run's own Records sink gets every sample, in order with its message
   };
   // a Scope sampling every pass (a vector with component units on one input, a number on the other), and a
   // Display of a vector and of a matrix, sampled once per frame
-  const json graph = {
-      {"nodes",
-       {node("sine", "sine", {{"amplitude", 2}, {"frequency", 0.5}}), node("int", "integrator"),
-        node("mux", "mux", {{"names", "x v"}, {"units", "m m/s"}}), node("scope", "scope"), node("disp", "display"),
-        node("eye", "identity", {{"n", 2}}), node("mdisp", "display")}},
-      {"edges",
-       {wire("sine", "y", "int", "u"), wire("int", "y", "mux", "x"), wire("sine", "y", "mux", "v"), wire("mux", "y", "scope", "a"),
-        wire("sine", "y", "scope", "b"), wire("mux", "y", "disp", "in"), wire("eye", "y", "mdisp", "in")}}};
+  const json graph = {{"nodes",
+                       {node("sine", "sine", {{"amplitude", 2}, {"frequency", 0.5}}), node("int", "integrator"),
+                        node("mux", "mux", {{"names", "x v"}, {"units", "m m/s"}}), node("scope", "scope"),
+                        node("disp", "display"), node("eye", "identity", {{"n", 2}}), node("mdisp", "display")}},
+                      {"edges",
+                       {wire("sine", "y", "int", "u"), wire("int", "y", "mux", "x"), wire("sine", "y", "mux", "v"),
+                        wire("mux", "y", "scope", "a"), wire("sine", "y", "scope", "b"), wire("mux", "y", "disp", "in"),
+                        wire("eye", "y", "mdisp", "in")}}};
   const paperboat::core::Station station{
       .engine = "test", .catalog = &catalog, .run = {.dt = 0.01, .duration = 0.2, .emit_every = 3, .real_time = false}};
 
   std::vector<json> by_default;
-  REQUIRE(paperboat::core::run("r", graph, nullptr, station, [&](const json& m) { by_default.push_back(m); }, nullptr, {}) == "done");
+  REQUIRE(paperboat::core::run("r", graph, nullptr, station, [&](const json& m) { by_default.push_back(m); }, nullptr,
+                               {}) == "done");
 
   // the same run with a sink: each batch is written into the log where it arrives, so the log is what a host
   // reading records and messages in turn would have
@@ -135,22 +141,24 @@ TEST_CASE("a run's own Records sink gets every sample, in order with its message
 
 TEST_CASE("a run as fast as it can sends its progress when it moves visibly, not every frame") {
   namespace tk = paperboat::toolkit;
-  static const tk::Catalog catalog =
-      tk::load_descriptor("domain = \"progress\"\nimport = [\"base\", \"math\", \"signal\", \"board\"]\n", rig::registry());
-  const json graph = {{"nodes", {{{"id", "sine"}, {"type", "sine"}, {"params", json::object()}},
-                                 {{"id", "disp"}, {"type", "display"}, {"params", json::object()}}}},
+  static const tk::Catalog catalog = tk::load_descriptor(
+      "domain = \"progress\"\nimport = [\"base\", \"math\", \"signal\", \"board\"]\n", rig::registry());
+  const json graph = {{"nodes",
+                       {{{"id", "sine"}, {"type", "sine"}, {"params", json::object()}},
+                        {{"id", "disp"}, {"type", "display"}, {"params", json::object()}}}},
                       {"edges", {{{"from", {"sine", "y"}}, {"to", {"disp", "in"}}}}}};
   // 10,000 frames: a frame every step
   const paperboat::core::Station station{
       .engine = "test", .catalog = &catalog, .run = {.dt = 0.001, .duration = 10, .emit_every = 1, .real_time = false}};
   std::vector<double> fractions;
   std::size_t frames = 0;
-  REQUIRE(paperboat::core::run("r", graph, nullptr, station,
-                               [&](const json& m) {
-                                 if (m["type"] == "run.progress") fractions.push_back(m["fraction"]);
-                               },
-                               nullptr, {}, nullptr, nullptr, nullptr, nullptr, nullptr,
-                               [&](std::span<const Sample> samples) { frames += samples.size(); }) == "done");
+  REQUIRE(paperboat::core::run(
+              "r", graph, nullptr, station,
+              [&](const json& m) {
+                if (m["type"] == "run.progress") fractions.push_back(m["fraction"]);
+              },
+              nullptr, {}, nullptr, nullptr, nullptr, nullptr, nullptr,
+              [&](std::span<const Sample> samples) { frames += samples.size(); }) == "done");
   CHECK(frames > 9000);
   // a thousandth of the run apart at least, so about a thousand, and the end
   CHECK(fractions.size() > 900);

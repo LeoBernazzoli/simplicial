@@ -41,10 +41,10 @@ class Join final : public Step {
 }  // namespace
 
 void add_join(Registry& registry) {
-  registry.add(make_step_template("join", "Join", {step_port("in")}, {step_port("next")}, {{"paths", 2.0}},
-                                   [](const Values& p, const Config&) {
-                                     return std::make_unique<Join>(get_or(p, "paths"));
-                                   }, "Waits for paths to arrive, then goes on as one."));
+  registry.add(make_step_template(
+      "join", "Join", {step_port("in")}, {step_port("next")}, {{"paths", 2.0}},
+      [](const Values& p, const Config&) { return std::make_unique<Join>(get_or(p, "paths")); },
+      "Waits for paths to arrive, then goes on as one."));
 }
 
 }  // namespace paperboat::toolkit::step

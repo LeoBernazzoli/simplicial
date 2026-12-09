@@ -8,7 +8,11 @@ import { transformSync } from "esbuild";
 registerHooks({
   load(url, context, next) {
     if (!/\/node_modules\/@paperboatlab\/ui\/.*\.tsx?$/.test(url)) return next(url, context);
-    const { code } = transformSync(readFileSync(fileURLToPath(url), "utf8"), { loader: url.endsWith("x") ? "tsx" : "ts", jsx: "automatic", format: "esm" });
+    const { code } = transformSync(readFileSync(fileURLToPath(url), "utf8"), {
+      loader: url.endsWith("x") ? "tsx" : "ts",
+      jsx: "automatic",
+      format: "esm",
+    });
     return { format: "module", source: code, shortCircuit: true };
   },
 });

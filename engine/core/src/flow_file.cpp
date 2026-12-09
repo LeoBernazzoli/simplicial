@@ -19,7 +19,8 @@ json set_variables(json list, const std::vector<std::pair<std::string, std::stri
     if (it == list.end()) {
       std::string known;
       for (const auto& v : list) known += (known.empty() ? "" : ", ") + v.at("name").get<std::string>();
-      throw std::invalid_argument("--var " + name + ": no such variable" + (known.empty() ? "" : " (this station has " + known + ")"));
+      throw std::invalid_argument("--var " + name + ": no such variable" +
+                                  (known.empty() ? "" : " (this station has " + known + ")"));
     }
     const auto type = it->at("type").get<std::string>();
     json value = text;
@@ -31,10 +32,12 @@ json set_variables(json list, const std::vector<std::pair<std::string, std::stri
       } catch (const std::exception&) {
         used = 0;
       }
-      if (used == 0 || used != text.size()) throw std::invalid_argument("--var " + name + ": a number, not \"" + text + "\"");
+      if (used == 0 || used != text.size())
+        throw std::invalid_argument("--var " + name + ": a number, not \"" + text + "\"");
       value = x;
     } else if (type == "boolean") {
-      if (text != "true" && text != "false") throw std::invalid_argument("--var " + name + ": true or false, not \"" + text + "\"");
+      if (text != "true" && text != "false")
+        throw std::invalid_argument("--var " + name + ": true or false, not \"" + text + "\"");
       value = text == "true";
     }
     it->erase("expr");  // a formula's value set by hand
@@ -57,10 +60,14 @@ void expect(bool ok, const std::string& what) {
 // A variable list: objects with a name.
 void expect_variables(const json& list, const std::string& where) {
   expect(list.is_array(), where + " is not a list");
-  for (const auto& v : list) expect(v.is_object() && v.contains("name") && v["name"].is_string(), where + " has an entry that is not a variable");
+  for (const auto& v : list)
+    expect(v.is_object() && v.contains("name") && v["name"].is_string(),
+           where + " has an entry that is not a variable");
 }
 
-json part(const json& in, const char* key, json fallback) { return in.contains(key) && !in[key].is_null() ? in[key] : std::move(fallback); }
+json part(const json& in, const char* key, json fallback) {
+  return in.contains(key) && !in[key].is_null() ? in[key] : std::move(fallback);
+}
 
 FlowStart read_flow(const toolkit::Catalog& catalog, const json& psf) {
   FlowStart start{.graph = json::parse(catalog.graph),
@@ -71,7 +78,8 @@ FlowStart read_flow(const toolkit::Catalog& catalog, const json& psf) {
   const json version = part(psf, "paperboat", 0);
   expect(version.is_number_integer() && version.get<long long>() >= 0, "\"paperboat\" is not a format number");
   const auto format = version.get<long long>();
-  if (format > 1) throw std::invalid_argument("flow file format " + std::to_string(format) + " is newer than this station reads (1)");
+  if (format > 1)
+    throw std::invalid_argument("flow file format " + std::to_string(format) + " is newer than this station reads (1)");
   if (psf.contains("flow") && psf["flow"].is_object()) {
     // the graph's shape too (#297): a node's id and type are text, read as such on the way to the run
     const json& flow = psf["flow"];
@@ -89,7 +97,8 @@ FlowStart read_flow(const toolkit::Catalog& catalog, const json& psf) {
   const auto find_var = [](json& list, const std::string& name) {
     return std::ranges::find_if(list, [&](const json& v) { return v["name"] == name; });
   };
-  if (format == 0) {  // full copies, read as upgrade() in web/src/project.ts: the station's variables the file leaves out are kept
+  if (format ==
+      0) {  // full copies, read as upgrade() in web/src/project.ts: the station's variables the file leaves out are kept
     if (psf.contains("station_objects")) start.station = psf["station_objects"];
     for (const auto& v : own) {
       auto it = find_var(start.variables, v["name"].get<std::string>());
@@ -101,7 +110,8 @@ FlowStart read_flow(const toolkit::Catalog& catalog, const json& psf) {
   // Format 1: the overrides over the station's starter, as the page applies them (web/src/project.ts applyOverrides).
   // Format 0's full copies in a file that says 1 (a hand-written one): left out, with a word (#304).
   if (psf.contains("station_objects"))
-    start.misfits.push_back("station_objects: format 1 reads the Station's changes from \"overrides\", not \"station_objects\" (format 0's)");
+    start.misfits.push_back(
+        "station_objects: format 1 reads the Station's changes from \"overrides\", not \"station_objects\" (format 0's)");
   const json overrides = part(psf, "overrides", json::object());
   expect(overrides.is_object(), "\"overrides\" is not an object");
   const json variable_changes = part(overrides, "variables", json::object());
@@ -119,7 +129,8 @@ FlowStart read_flow(const toolkit::Catalog& catalog, const json& psf) {
   for (const auto& o : added)
     expect(o.is_object() && o.contains("id") && o["id"].is_string() && o.contains("type") && o["type"].is_string(),
            "\"overrides.added\" has an entry that is not an object with an id and a type");
-  expect(removed.is_array() && std::ranges::all_of(removed, [](const json& r) { return r.is_string(); }), "\"overrides.removed\" is not a list of ids");
+  expect(removed.is_array() && std::ranges::all_of(removed, [](const json& r) { return r.is_string(); }),
+         "\"overrides.removed\" is not a list of ids");
 
   for (const auto& [name, change] : variable_changes.items()) {
     auto it = find_var(start.variables, name);
@@ -135,8 +146,10 @@ FlowStart read_flow(const toolkit::Catalog& catalog, const json& psf) {
     }
   }
   if (!start.station.is_object() || !start.station.contains("objects") || !start.station["objects"].is_array()) {
-    for (const auto& [id, o] : changed.items()) start.misfits.push_back("objects." + id + ": the station has no objects");
-    for (const auto& o : added) start.misfits.push_back("added." + o["id"].get<std::string>() + ": the station has no objects");
+    for (const auto& [id, o] : changed.items())
+      start.misfits.push_back("objects." + id + ": the station has no objects");
+    for (const auto& o : added)
+      start.misfits.push_back("added." + o["id"].get<std::string>() + ": the station has no objects");
   } else {
     const auto id_of = [](const json& o) { return o.is_object() ? o.value("id", "") : std::string(); };
     json objects = json::array();

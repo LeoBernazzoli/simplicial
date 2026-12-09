@@ -2,7 +2,17 @@
 // catalog, wires between their ports, and keeping both in step with the station and the catalog.
 
 import { addEdge, type Connection, type Edge, type Node } from "@xyflow/react";
-import { iconValid, refersTo, type RotationDeg, iconEnd, inForm, signalEnd, type PortSides, type WireEnd, type Point as WirePoint } from "@paperboatlab/ui/canvas";
+import {
+  iconValid,
+  refersTo,
+  type RotationDeg,
+  iconEnd,
+  inForm,
+  signalEnd,
+  type PortSides,
+  type WireEnd,
+  type Point as WirePoint,
+} from "@paperboatlab/ui/canvas";
 import type { GroupNode } from "./groups.ts";
 import type { BlockDef, Connectors, GraphNode, ObjectDef, ParamValue, Station } from "../protocol.ts";
 
@@ -27,16 +37,36 @@ export type BlockData = {
 };
 
 /** How a block looks and what was noted on it, beside its def and params: each field as the graph names it. */
-const VIEW = { ports: "ports", rotation: "rotation", mirror: "mirror", commented: "commented", commentMode: "comment_mode", comment: "comment", unfolded: "unfolded" } as const;
+const VIEW = {
+  ports: "ports",
+  rotation: "rotation",
+  mirror: "mirror",
+  commented: "commented",
+  commentMode: "comment_mode",
+  comment: "comment",
+  unfolded: "unfolded",
+} as const;
 type ViewData = Pick<BlockData, keyof typeof VIEW>;
 const pick = (from: object, keys: [string, string][]) =>
-  Object.fromEntries(keys.flatMap(([to, key]) => ((from as Record<string, unknown>)[key] !== undefined ? [[to, (from as Record<string, unknown>)[key]]] : [])));
+  Object.fromEntries(
+    keys.flatMap(([to, key]) =>
+      (from as Record<string, unknown>)[key] !== undefined ? [[to, (from as Record<string, unknown>)[key]]] : [],
+    ),
+  );
 /** A block's view fields as the graph keeps them (only those set). */
-export const viewToGraph = (d: BlockData): Partial<GraphNode> => pick(d, Object.entries(VIEW).map(([k, g]) => [g, k]));
+export const viewToGraph = (d: BlockData): Partial<GraphNode> =>
+  pick(
+    d,
+    Object.entries(VIEW).map(([k, g]) => [g, k]),
+  );
 /** A graph node's view fields as a block keeps them (only those set). */
 export const viewFromGraph = (n: GraphNode): ViewData => pick(n, Object.entries(VIEW)) as ViewData;
 /** A block's own view fields, to carry over when its def changes. */
-export const viewOf = (d: BlockData): ViewData => pick(d, Object.keys(VIEW).map((k) => [k, k])) as ViewData;
+export const viewOf = (d: BlockData): ViewData =>
+  pick(
+    d,
+    Object.keys(VIEW).map((k) => [k, k]),
+  ) as ViewData;
 export type BlockNode = Node<BlockData, "block">;
 /** What the Flow canvas holds: blocks, and the groups (frames) around some of them. */
 export type FlowNode = BlockNode | GroupNode;
@@ -58,7 +88,12 @@ export const portDef = (def: BlockDef | undefined, port: string | null | undefin
  * The end of a wire at port `port` of `def`: an icon connector (its class from the catalog, either
  * direction for an acausal one), else a legacy signal port on the `side` the wire runs from.
  */
-export const wireEnd = (def: BlockDef | undefined, port: string | null | undefined, side: "inputs" | "outputs", connectors: Connectors): WireEnd | null => {
+export const wireEnd = (
+  def: BlockDef | undefined,
+  port: string | null | undefined,
+  side: "inputs" | "outputs",
+  connectors: Connectors,
+): WireEnd | null => {
   const ip = iconValid(def?.view?.icon) ? def?.view?.icon?.ports?.find((p) => p.id === port) : undefined;
   if (ip) return iconEnd(ip, connectors);
   return portDef(def, port, side) ? signalEnd(side === "inputs" ? "in" : "out") : null;
@@ -69,17 +104,34 @@ export const portType = (def: BlockDef | undefined, port: string | null | undefi
 
 export const hasStepPorts = (def: BlockDef) => [...def.inputs, ...def.outputs].some((p) => p.type === "step");
 
-export function makeNode(def: BlockDef, id: string, x: number, y: number, params: Record<string, ParamValue> = {}): BlockNode {
+export function makeNode(
+  def: BlockDef,
+  id: string,
+  x: number,
+  y: number,
+  params: Record<string, ParamValue> = {},
+): BlockNode {
   const defaults = Object.fromEntries(def.params.map((p) => [p.id, p.default]));
   // A linked block goes when its station object goes, not from the Flow page.
-  return { id, type: "block", position: { x, y }, deletable: !def.linked, data: { def, params: { ...defaults, ...params } } };
+  return {
+    id,
+    type: "block",
+    position: { x, y },
+    deletable: !def.linked,
+    data: { def, params: { ...defaults, ...params } },
+  };
 }
 
 /**
  * Keep the linked blocks in step with the station: one per station object that spawns
  * one (same id), none for objects that are gone. Returns `nodes` itself when nothing changes.
  */
-export function syncLinked(nodes: FlowNode[], station: Station | null, objects: ObjectDef[], blocks: BlockDef[]): FlowNode[] {
+export function syncLinked(
+  nodes: FlowNode[],
+  station: Station | null,
+  objects: ObjectDef[],
+  blocks: BlockDef[],
+): FlowNode[] {
   const spawns = new Map(objects.flatMap((o) => (o.block ? [[o.type, o.block] as const] : [])));
   const defs = new Map(blocks.map((b) => [b.type, b]));
   const wanted = new Map(
@@ -119,7 +171,10 @@ export function connect(wires: Wire[], c: Connection, type: string): Wire[] {
     step
       ? w.source === c.source && w.sourceHandle === c.sourceHandle
       : w.target === c.target && w.targetHandle === c.targetHandle;
-  return addEdge(makeWire(c, type), wires.filter((w) => !clash(w)));
+  return addEdge(
+    makeWire(c, type),
+    wires.filter((w) => !clash(w)),
+  );
 }
 
 export function freeId(type: string, nodes: FlowNode[]): string {
@@ -136,14 +191,21 @@ export function freeId(type: string, nodes: FlowNode[]): string {
 export function missingDef(
   type: string,
   params: Record<string, ParamValue>,
-  wires: { source: string; sourceHandle?: string | null; target: string; targetHandle?: string | null; type?: string }[],
+  wires: {
+    source: string;
+    sourceHandle?: string | null;
+    target: string;
+    targetHandle?: string | null;
+    type?: string;
+  }[],
   id: string,
   had?: BlockDef,
 ): BlockDef {
   const ports = (side: "inputs" | "outputs") => {
     const known = new Map((had?.[side] ?? []).map((p) => [p.id, p.type]));
     for (const w of wires) {
-      const port = side === "inputs" ? (w.target === id ? w.targetHandle : null) : w.source === id ? w.sourceHandle : null;
+      const port =
+        side === "inputs" ? (w.target === id ? w.targetHandle : null) : w.source === id ? w.sourceHandle : null;
       if (port && !known.has(port)) known.set(port, w.type ?? "signal");
     }
     return [...known].map(([pid, ptype]) => ({ id: pid, type: ptype }));
@@ -159,7 +221,11 @@ export function missingDef(
         ? { id: pid, type: "number" as const, default: v }
         : typeof v === "boolean"
           ? { id: pid, type: "boolean" as const, default: v }
-          : { id: pid, type: "text" as const, default: typeof v === "string" ? v : "var" in v ? `=${v.var}` : `=${v.expr}` },
+          : {
+              id: pid,
+              type: "text" as const,
+              default: typeof v === "string" ? v : "var" in v ? `=${v.var}` : `=${v.expr}`,
+            },
     ),
   };
 }
@@ -184,7 +250,11 @@ export function resolveBlocks(nodes: FlowNode[], edges: Wire[], blocks: BlockDef
       return { ...n, deletable: !def.linked, data: { def, params: { ...defaults, ...kept }, ...viewOf(n.data) } };
     }
     const wires = edges.map((e) => ({ ...e, type: e.data?.type }));
-    return { ...n, deletable: true, data: { ...n.data, def: missingDef(n.data.def.type, n.data.params, wires, n.id, n.data.def), missing: true } };
+    return {
+      ...n,
+      deletable: true,
+      data: { ...n.data, def: missingDef(n.data.def.type, n.data.params, wires, n.id, n.data.def), missing: true },
+    };
   });
   return changed ? out : nodes;
 }
@@ -195,7 +265,10 @@ export function resolveBlocks(nodes: FlowNode[], edges: Wire[], blocks: BlockDef
  */
 export function withoutLooseWires(nodes: FlowNode[], edges: Wire[]): Wire[] {
   const ports = new Map<string, Set<string> | null>(
-    nodes.map((n) => [n.id, isBlock(n) && !n.data.missing ? new Set([...portsOf(n).inputs, ...portsOf(n).outputs].map((p) => p.id)) : null]),
+    nodes.map((n) => [
+      n.id,
+      isBlock(n) && !n.data.missing ? new Set([...portsOf(n).inputs, ...portsOf(n).outputs].map((p) => p.id)) : null,
+    ]),
   );
   const has = (id: string, port: string | null | undefined) => {
     if (!ports.has(id)) return false;
@@ -213,6 +286,9 @@ export function markUses<N extends FlowNode>(shown: N[], all: readonly FlowNode[
   const marked = new Set<string>();
   for (const n of all)
     if (isBlock(n) && Object.values(n.data.params).some((p) => refersTo(p, name)))
-      for (let id: string | undefined = n.id, guard = 0; id && guard < 64; id = byId.get(id)?.parentId, guard++) marked.add(id);
-  return marked.size ? shown.map((n) => (marked.has(n.id) ? { ...n, className: `${n.className ?? ""} var-use`.trim() } : n)) : shown;
+      for (let id: string | undefined = n.id, guard = 0; id && guard < 64; id = byId.get(id)?.parentId, guard++)
+        marked.add(id);
+  return marked.size
+    ? shown.map((n) => (marked.has(n.id) ? { ...n, className: `${n.className ?? ""} var-use`.trim() } : n))
+    : shown;
 }

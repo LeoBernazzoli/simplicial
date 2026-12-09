@@ -5,7 +5,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { test } from "node:test";
 
-const ROOT = process.cwd();  // npm test runs here
+const ROOT = process.cwd(); // npm test runs here
 const app = () => fs.readFileSync(path.join(ROOT, "web/src/App.tsx"), "utf8");
 const hubs = () => fs.readFileSync(path.join(ROOT, "web/src/hubs.ts"), "utf8");
 

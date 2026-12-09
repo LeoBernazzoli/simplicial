@@ -41,7 +41,8 @@ struct StartingStation {
   int64_t started_at_ms = 0;
   int64_t updated_at_ms = 0;
   std::string error;  // when failed
-  std::vector<std::string> missing = {};  // failed: the optional toolkits it needs that aren't installed (the page offers them)
+  std::vector<std::string> missing =
+      {};  // failed: the optional toolkits it needs that aren't installed (the page offers them)
 };
 
 struct StationRunOptions {
@@ -57,12 +58,7 @@ struct StationRunOptions {
   std::string command = "";  // the command line, as the record names it
 };
 
-enum class StationKind {
-  Cpp,
-  Python,
-  Julia,
-  Unknown
-};
+enum class StationKind { Cpp, Python, Julia, Unknown };
 
 struct StationManifest {
   int format = 0;
@@ -70,12 +66,12 @@ struct StationManifest {
   std::string version = "0.1.0";
   std::string engine = ">=0.1";
   std::string language;  // "cpp" or "python"
-  std::string run;       // path to binary or script relative to station root
+  std::string run;  // path to binary or script relative to station root
   int port = 51301;
   std::string descriptor = "descriptor.toml";
   std::vector<std::string> toolkits;
-  std::string golden;    // from [test].golden
-  std::string solver;    // default solver: "rk4", "rk45", "rk2", "euler", "discrete", "cvode", "ida"
+  std::string golden;  // from [test].golden
+  std::string solver;  // default solver: "rk4", "rk45", "rk2", "euler", "discrete", "cvode", "ida"
   // [run] solver and [run.solver_options] as graph.run settings JSON ("" if neither); the
   // station gets it as PAPERBOAT_RUN and announces it in hello.run.
   std::string run_settings;
@@ -83,7 +79,7 @@ struct StationManifest {
 };
 
 struct CheckStep {
-  std::string name;       // "manifest", "catalog", "smoke", "golden"
+  std::string name;  // "manifest", "catalog", "smoke", "golden"
   bool ok = false;
   bool skipped = false;
   std::string message;
@@ -179,13 +175,9 @@ class StationManager {
   static std::string status_json(std::string_view filter = {});
 
   // Incremental build for C++ stations
-  static bool needs_rebuild(const std::filesystem::path& station_dir,
-                            const std::filesystem::path& build_dir = {});
-  static bool ensure_built(const std::filesystem::path& station_dir,
-                           bool clean = false,
-                           bool verbose = false,
-                           std::string* error_msg = nullptr,
-                           double* elapsed_seconds = nullptr,
+  static bool needs_rebuild(const std::filesystem::path& station_dir, const std::filesystem::path& build_dir = {});
+  static bool ensure_built(const std::filesystem::path& station_dir, bool clean = false, bool verbose = false,
+                           std::string* error_msg = nullptr, double* elapsed_seconds = nullptr,
                            const std::function<void(std::string_view stage)>& on_stage = {});
   // A checkout's built scratchpad (engine/build/scratchpad/paperboat-scratchpad, or under Release/ etc.
   // with a multi-config generator, .exe on Windows), or the sibling prebuilt binary next to the
@@ -237,7 +229,7 @@ class StationManager {
   };
   // The interpreter is the station's .venv, $PAPERBOAT_PYTHON, the checkout's .venv, else python3.
   static PythonEnv prepare_python_env(const std::filesystem::path& repo_root = {},
-                                     const std::filesystem::path& station_dir = {});
+                                      const std::filesystem::path& station_dir = {});
   // A Julia station's environment: its own project, depot and load path, whatever the host sets (#322).
   static std::vector<std::pair<std::string, std::string>> julia_env(const std::filesystem::path& dir);
   // The folder that holds the `paperboat` Python package, put on PYTHONPATH (pb#223): a checkout's
@@ -250,8 +242,7 @@ class StationManager {
   static std::filesystem::path resolve_station_dir(const std::filesystem::path& path_or_domain = {});
 
   // Lifecycle execution
-  static int run_station(const std::filesystem::path& path_or_domain = {},
-                         const StationRunOptions& opts = {});
+  static int run_station(const std::filesystem::path& path_or_domain = {}, const StationRunOptions& opts = {});
   static bool stop_station(const std::string& target, bool all = false);
   static bool restart_station(const std::string& target, const StationRunOptions& opts = {});
 
@@ -276,15 +267,11 @@ class StationManager {
                                    const CheckProgress& progress = {});
 
   // Packaging & unpack
-  static PackResult pack_station(const std::filesystem::path& path = {},
-                                 const std::filesystem::path& out_path = {},
-                                 bool fast = true,
-                                 const PackProgress& progress = {},
-                                 bool bundle_deps = false,
+  static PackResult pack_station(const std::filesystem::path& path = {}, const std::filesystem::path& out_path = {},
+                                 bool fast = true, const PackProgress& progress = {}, bool bundle_deps = false,
                                  const PackMessage& message = {});
   static UnpackResult unpack_station(const std::filesystem::path& archive_path,
-                                     const std::filesystem::path& dest_dir = {},
-                                     bool verify = true,
+                                     const std::filesystem::path& dest_dir = {}, bool verify = true,
                                      const PackProgress& progress = {});
 };
 

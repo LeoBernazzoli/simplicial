@@ -20,7 +20,10 @@ async function pickerPorts() {
   for (let p = 51312; p > 51301; p--) {
     if (had.has(p)) continue;
     const free = await new Promise<boolean>((ok) => {
-      const s = net.createServer().once("error", () => ok(false)).listen(p, "127.0.0.1", () => s.close(() => ok(true)));
+      const s = net
+        .createServer()
+        .once("error", () => ok(false))
+        .listen(p, "127.0.0.1", () => s.close(() => ok(true)));
     });
     if (free) out.push(p);
   }
@@ -29,21 +32,46 @@ async function pickerPorts() {
 
 /** A port nothing listens on, as the system hands one out: harness.ts's `port()` is a random guess, which another test
  *  running alongside can take too. */
-const freePort = () => new Promise<number>((ok, no) => {
-  const s = net.createServer().once("error", no).listen(0, "127.0.0.1", () => { const p = (s.address() as net.AddressInfo).port; s.close(() => ok(p)); });
-});
+const freePort = () =>
+  new Promise<number>((ok, no) => {
+    const s = net
+      .createServer()
+      .once("error", no)
+      .listen(0, "127.0.0.1", () => {
+        const p = (s.address() as net.AddressInfo).port;
+        s.close(() => ok(p));
+      });
+  });
 
 /** paperboatd: $PAPERBOATD, else on PATH; "" when it isn't installed. */
-const PAPERBOATD = process.env.PAPERBOATD || ((process.env.PATH ?? "").split(path.delimiter).map((d) => path.join(d, "paperboatd")).find((f) => fs.existsSync(f)) ?? "");
+const PAPERBOATD =
+  process.env.PAPERBOATD ||
+  ((process.env.PATH ?? "")
+    .split(path.delimiter)
+    .map((d) => path.join(d, "paperboatd"))
+    .find((f) => fs.existsSync(f)) ??
+    "");
 
 /** Whether `url` says hello (a station listening). */
-const hello = (url: string) => new Promise<boolean>((done) => {
-  const ws = new WebSocket(url);
-  const end = (ok: boolean) => { clearTimeout(t); ws.onmessage = ws.onerror = ws.onclose = null; ws.close(); done(ok); };
-  const t = setTimeout(() => end(false), 2000);
-  ws.onerror = ws.onclose = () => end(false);
-  ws.onmessage = (e) => { try { if (JSON.parse(String(e.data)).type === "hello") end(true); } catch { /* not ours: wait for the hello */ } };
-});
+const hello = (url: string) =>
+  new Promise<boolean>((done) => {
+    const ws = new WebSocket(url);
+    const end = (ok: boolean) => {
+      clearTimeout(t);
+      ws.onmessage = ws.onerror = ws.onclose = null;
+      ws.close();
+      done(ok);
+    };
+    const t = setTimeout(() => end(false), 2000);
+    ws.onerror = ws.onclose = () => end(false);
+    ws.onmessage = (e) => {
+      try {
+        if (JSON.parse(String(e.data)).type === "hello") end(true);
+      } catch {
+        /* not ours: wait for the hello */
+      }
+    };
+  });
 
 /** A page server, a scratchpad on a port the picker looks on and a browser, all the test's own; `daemon`: a paperboatd
  *  too (its socket, PAPERBOAT_RUNTIME_DIR, and its state), so a python station's runtime never comes from the developer's;
@@ -51,14 +79,29 @@ const hello = (url: string) => new Promise<boolean>((done) => {
  *  (a station folder: C++, or the remote test station in python), as `paperboat example open` starts it. */
 async function start(t: string, o: { daemon?: boolean | "broken"; example?: "cpp" | "python" } = {}) {
   const tmp = fs.mkdtempSync(path.join(process.env.SIMPLICIAL_E2E_TMP ?? os.tmpdir(), `simplicial-e2e-${t}-`));
-  const folder = path.join(tmp, "flows"), profile = path.join(tmp, "profile");
+  const folder = path.join(tmp, "flows"),
+    profile = path.join(tmp, "profile");
   fs.mkdirSync(folder);
-  fs.writeFileSync(path.join(folder, "one.psf"), `${JSON.stringify({
-    paperboat: 1, station: { name: "scratchpad" },
-    flow: { nodes: [{ id: "c1", type: "constant", params: {}, pos: [0, 0] }], edges: [] },
-  }, null, 2)}\n`);
+  fs.writeFileSync(
+    path.join(folder, "one.psf"),
+    `${JSON.stringify(
+      {
+        paperboat: 1,
+        station: { name: "scratchpad" },
+        flow: { nodes: [{ id: "c1", type: "constant", params: {}, pos: [0, 0] }], edges: [] },
+      },
+      null,
+      2,
+    )}\n`,
+  );
   // HOME too: a .pst the page starts unpacks into ~/.paperboat/stations
-  const env = { ...process.env, HOME: path.join(tmp, "home"), PAPERBOAT_HOME: path.join(tmp, "home"), PAPERBOAT_ROOT: ROOT, PAPERBOAT_BIN: "/bin/false" };
+  const env = {
+    ...process.env,
+    HOME: path.join(tmp, "home"),
+    PAPERBOAT_HOME: path.join(tmp, "home"),
+    PAPERBOAT_ROOT: ROOT,
+    PAPERBOAT_BIN: "/bin/false",
+  };
   const kids: ChildProcess[] = [];
   // a runtime dir of its own: its stations' records (#97), and a paperboatd's socket, whose path has a length limit
   // (remote_test.cpp's): a short folder
@@ -72,13 +115,26 @@ async function start(t: string, o: { daemon?: boolean | "broken"; example?: "cpp
     const stub = path.join(tmp, "stub");
     if (o.daemon === "broken") {
       fs.mkdirSync(stub);
-      fs.writeFileSync(path.join(stub, "podman"), "#!/bin/sh\necho 'Error: unable to create a new pause process' >&2\nexit 125\n", { mode: 0o755 });
+      fs.writeFileSync(
+        path.join(stub, "podman"),
+        "#!/bin/sh\necho 'Error: unable to create a new pause process' >&2\nexit 125\n",
+        { mode: 0o755 },
+      );
     }
-    const broken = o.daemon === "broken" ? { PAPERBOAT_BACKENDS: "podman", PATH: `${stub}${path.delimiter}${process.env.PATH}` } : {};
-    daemon = spawn(PAPERBOATD, ["--socket", path.join(run, "control.sock"), "--state", path.join(run, "state")],
-      { env: { ...process.env, ...broken, PAPERBOAT_RUNTIME_DIR: run }, stdio: "ignore" });
+    const broken =
+      o.daemon === "broken"
+        ? { PAPERBOAT_BACKENDS: "podman", PATH: `${stub}${path.delimiter}${process.env.PATH}` }
+        : {};
+    daemon = spawn(PAPERBOATD, ["--socket", path.join(run, "control.sock"), "--state", path.join(run, "state")], {
+      env: { ...process.env, ...broken, PAPERBOAT_RUNTIME_DIR: run },
+      stdio: "ignore",
+    });
     for (let i = 0; i < 200 && !fs.existsSync(path.join(run, "control.sock")); i++) await sleep(100);
-    if (!fs.existsSync(path.join(run, "control.sock"))) { daemon.kill("SIGKILL"); fs.rmSync(run, { recursive: true, force: true }); assert.fail("our paperboatd didn't start"); }
+    if (!fs.existsSync(path.join(run, "control.sock"))) {
+      daemon.kill("SIGKILL");
+      fs.rmSync(run, { recursive: true, force: true });
+      assert.fail("our paperboatd didn't start");
+    }
   }
   // our station: on the first of those ports it binds (another test's may have taken one since), saying hello
   let station = 0;
@@ -87,37 +143,72 @@ async function start(t: string, o: { daemon?: boolean | "broken"; example?: "cpp
     const kid = spawn(STATION, ["--port", String(p)], { cwd: folder, env, stdio: "ignore" });
     kids.push(kid);
     for (let i = 0; i < 120 && kid.exitCode === null && !(await hello(`ws://127.0.0.1:${p}`)); i++) await sleep(250);
-    if (kid.exitCode === null && await hello(`ws://127.0.0.1:${p}`)) { station = p; break; }
+    if (kid.exitCode === null && (await hello(`ws://127.0.0.1:${p}`))) {
+      station = p;
+      break;
+    }
     kid.kill();
   }
   // an example: a C++ station folder, its program the built scratchpad (named so, the engine builds no other), or a
   // python one (the remote test station's, its runtime from our paperboatd)
   const example = path.join(tmp, "examples", o.example === "python" ? "remote-python" : "scratchpad");
-  if (o.example === "python") fs.cpSync(path.join(ROOT, "engine/tests/remote-stations/python"), example, { recursive: true });
+  if (o.example === "python")
+    fs.cpSync(path.join(ROOT, "engine/tests/remote-stations/python"), example, { recursive: true });
   else if (o.example) {
     fs.mkdirSync(example, { recursive: true });
     fs.writeFileSync(path.join(example, "CMakeLists.txt"), "");
-    fs.writeFileSync(path.join(example, "station.toml"), `[station]\nformat = 0\nname = "scratchpad"\nversion = "0.0.1-e2e"\nlanguage = "cpp"\nrun = ${JSON.stringify(STATION)}\n`);
+    fs.writeFileSync(
+      path.join(example, "station.toml"),
+      `[station]\nformat = 0\nname = "scratchpad"\nversion = "0.0.1-e2e"\nlanguage = "cpp"\nrun = ${JSON.stringify(STATION)}\n`,
+    );
   }
   const [web, debug] = [await freePort(), await freePort()];
-  kids.push(o.example
-    ? spawn(ENGINE, ["web", "start", "--port", String(web), "--host", "127.0.0.1", "--folder", example], { cwd: example, env: { ...env, PAPERBOAT_EXAMPLE: `simplicial/${path.basename(example)}` }, stdio: "ignore" })
-    : spawn(ENGINE, ["web", "start", "--port", String(web), "--host", "127.0.0.1", "--folder", folder], { cwd: folder, env, stdio: "ignore" }));
+  kids.push(
+    o.example
+      ? spawn(ENGINE, ["web", "start", "--port", String(web), "--host", "127.0.0.1", "--folder", example], {
+          cwd: example,
+          env: { ...env, PAPERBOAT_EXAMPLE: `simplicial/${path.basename(example)}` },
+          stdio: "ignore",
+        })
+      : spawn(ENGINE, ["web", "start", "--port", String(web), "--host", "127.0.0.1", "--folder", folder], {
+          cwd: folder,
+          env,
+          stdio: "ignore",
+        }),
+  );
   const [bin, pre] = browser()!;
   const flatpak = bin === "flatpak" ? [`--filesystem=${tmp}`] : [];
-  kids.push(spawn(bin, [...pre.slice(0, 1), ...flatpak, ...pre.slice(1), "--headless=new", "--disable-gpu", ...(process.env.CI ? ["--no-sandbox"] : []), `--remote-debugging-port=${debug}`,
-    `--user-data-dir=${profile}`, "--no-first-run", "about:blank"], { stdio: "ignore" }));
+  kids.push(
+    spawn(
+      bin,
+      [
+        ...pre.slice(0, 1),
+        ...flatpak,
+        ...pre.slice(1),
+        "--headless=new",
+        "--disable-gpu",
+        ...(process.env.CI ? ["--no-sandbox"] : []),
+        `--remote-debugging-port=${debug}`,
+        `--user-data-dir=${profile}`,
+        "--no-first-run",
+        "about:blank",
+      ],
+      { stdio: "ignore" },
+    ),
+  );
   const stop = async (page?: Awaited<ReturnType<typeof connect>>) => {
     await Promise.race([page?.cmd("Browser.close"), sleep(2000)]);
     page?.close();
     for (const k of kids) k.kill();
     spawnSync("pkill", ["-f", "--", `--user-data-dir=${profile}`]);
-    spawnSync("pkill", ["-f", "--", `start ${folder}/`]);  // a station the page started (Open .pst…), and its host
-    spawnSync("pkill", ["-f", "--", `start ${example} `]);  // the example's
-    for (let i = 0; i < 40 && spawnSync("pgrep", ["-f", "--", `${tmp}/home/.paperboat/stations/`]).status === 0; i++) await sleep(250);
+    spawnSync("pkill", ["-f", "--", `start ${folder}/`]); // a station the page started (Open .pst…), and its host
+    spawnSync("pkill", ["-f", "--", `start ${example} `]); // the example's
+    for (let i = 0; i < 40 && spawnSync("pgrep", ["-f", "--", `${tmp}/home/.paperboat/stations/`]).status === 0; i++)
+      await sleep(250);
     spawnSync("pkill", ["-9", "-f", "--", `${tmp}/home/.paperboat/stations/`]);
     await sleep(500);
-    if (daemon) {  // it stops the runtimes it started
+    if (daemon) {
+      // it stops the runtimes it started
       const gone = new Promise((r) => daemon!.once("exit", r));
       daemon.kill("SIGTERM");
       if (daemon.exitCode === null && daemon.signalCode === null) await Promise.race([gone, sleep(10000)]);
@@ -127,25 +218,52 @@ async function start(t: string, o: { daemon?: boolean | "broken"; example?: "cpp
     for (const f of fs.readdirSync(run)) {
       try {
         const r = JSON.parse(fs.readFileSync(path.join(run, f), "utf8")) as { pid?: number; cwd?: string };
-        if (r.cwd?.startsWith(tmp) && r.pid) try { process.kill(r.pid); } catch { /* gone */ }
-      } catch { /* not a record */ }
+        if (r.cwd?.startsWith(tmp) && r.pid)
+          try {
+            process.kill(r.pid);
+          } catch {
+            /* gone */
+          }
+      } catch {
+        /* not a record */
+      }
     }
     fs.rmSync(run, { recursive: true, force: true });
     fs.rmSync(tmp, { recursive: true, force: true });
   };
   let page;
-  if (!station) { await stop(); assert.fail("no station of ours on 51302–51312"); }
-  try { page = await connect(debug); } catch (e) { await stop(); throw e; }
+  if (!station) {
+    await stop();
+    assert.fail("no station of ours on 51302–51312");
+  }
+  try {
+    page = await connect(debug);
+  } catch (e) {
+    await stop();
+    throw e;
+  }
   const base = `http://127.0.0.1:${web}`;
   let up = false;
-  for (let i = 0; i < 240 && !up; i++) { try { up = (await fetch(`${base}/`)).ok; } catch { await sleep(250); } }
-  if (!up) { await stop(page); assert.fail(`the page's server on ${web} didn't start`); }
+  for (let i = 0; i < 240 && !up; i++) {
+    try {
+      up = (await fetch(`${base}/`)).ok;
+    } catch {
+      await sleep(250);
+    }
+  }
+  if (!up) {
+    await stop(page);
+    assert.fail(`the page's server on ${web} didn't start`);
+  }
   return { page, base, station, folder, example, env, run, stop: () => stop(page) };
 }
 
 const picker = `[...document.querySelectorAll("[role=dialog], dialog")].find((d) => d.textContent.includes("Choose a station"))`;
 
-test("with no file, Choose a station shows, and picking one opens it", { skip: missing, timeout: 120_000 }, async () => {
+test("with no file, Choose a station shows, and picking one opens it", {
+  skip: missing,
+  timeout: 120_000,
+}, async () => {
   const { page, base, station, stop } = await start("picker");
   try {
     const { cmd, run, until } = page;
@@ -153,11 +271,23 @@ test("with no file, Choose a station shows, and picking one opens it", { skip: m
     await cmd("Page.navigate", { url: `${base}/` });
     await until("Choose a station", picker, 20000);
     const row = `.stations-row .stations-url`;
-    await until("our station in the list", `[...document.querySelectorAll("${row}")].some((e) => e.textContent === "localhost:${station}")`, 20000);
-    await run(`[...document.querySelectorAll(".stations-row")].find((b) => b.textContent.includes("localhost:${station}")).click()`);
-    await until("the station to open", `location.search.includes("station=ws") && !document.querySelector(".splash") && !(${picker})`, 30000);
+    await until(
+      "our station in the list",
+      `[...document.querySelectorAll("${row}")].some((e) => e.textContent === "localhost:${station}")`,
+      20000,
+    );
+    await run(
+      `[...document.querySelectorAll(".stations-row")].find((b) => b.textContent.includes("localhost:${station}")).click()`,
+    );
+    await until(
+      "the station to open",
+      `location.search.includes("station=ws") && !document.querySelector(".splash") && !(${picker})`,
+      30000,
+    );
     assert.equal(new URLSearchParams(await run<string>("location.search")).get("station"), `ws://localhost:${station}`);
-  } finally { await stop(); }
+  } finally {
+    await stop();
+  }
 });
 
 test("opening a .psf goes to its flow and never asks for a station", { skip: missing, timeout: 120_000 }, async () => {
@@ -166,84 +296,167 @@ test("opening a .psf goes to its flow and never asks for a station", { skip: mis
     const { cmd, run, until } = page;
     const flowHead = `document.querySelector(".pg-flow .sum")?.textContent ?? ""`;
     // watch the whole way in: the picker never shows, not even for a frame
-    await cmd("Page.addScriptToEvaluateOnNewDocument", { source: `addEventListener("DOMContentLoaded", () => new MutationObserver(() => {
-      if (${picker}) sessionStorage.setItem("asked", "1"); }).observe(document.body, { childList: true, subtree: true }))` });
+    await cmd("Page.addScriptToEvaluateOnNewDocument", {
+      source: `addEventListener("DOMContentLoaded", () => new MutationObserver(() => {
+      if (${picker}) sessionStorage.setItem("asked", "1"); }).observe(document.body, { childList: true, subtree: true }))`,
+    });
     // where opening a .psf lands (switchTo, after the flow's station is found): its station and the file. Not ?open= alone:
     // the find by name would take whatever scratchpad runs on this machine first, the owner's too
     await cmd("Page.navigate", { url: `${base}/?station=ws://localhost:${station}&open=:one.psf` });
     await until("the flow to open", `(${flowHead}).startsWith("one.psf")`, 40000);
     await sleep(1500);
-    assert.equal(await run<boolean>(`!!sessionStorage.getItem("asked") || !!(${picker})`), false, "no Choose a station");
-    assert.equal(new URLSearchParams(await run<string>("location.search")).get("station"), `ws://localhost:${station}`, "on the flow's station");
-  } finally { await stop(); }
+    assert.equal(
+      await run<boolean>(`!!sessionStorage.getItem("asked") || !!(${picker})`),
+      false,
+      "no Choose a station",
+    );
+    assert.equal(
+      new URLSearchParams(await run<string>("location.search")).get("station"),
+      `ws://localhost:${station}`,
+      "on the flow's station",
+    );
+  } finally {
+    await stop();
+  }
 });
 
-test("an example's window opens on its own station, never the picker, and a reload finds it again", { skip: missing, timeout: 240_000 }, async () => {
+test("an example's window opens on its own station, never the picker, and a reload finds it again", {
+  skip: missing,
+  timeout: 240_000,
+}, async () => {
   const { page, base, station, example, run: records, stop } = await start("example", { example: "cpp" });
   try {
     const { cmd, run, until } = page;
-    await cmd("Page.addScriptToEvaluateOnNewDocument", { source: `addEventListener("DOMContentLoaded", () => new MutationObserver(() => {
-      if (${picker}) sessionStorage.setItem("asked", "1"); }).observe(document.body, { childList: true, subtree: true }))` });
+    await cmd("Page.addScriptToEvaluateOnNewDocument", {
+      source: `addEventListener("DOMContentLoaded", () => new MutationObserver(() => {
+      if (${picker}) sessionStorage.setItem("asked", "1"); }).observe(document.body, { childList: true, subtree: true }))`,
+    });
     // as `paperboat example open` opens its window: the page's server on the example's folder, ?example= and nothing more
     await cmd("Page.navigate", { url: `${base}/?example=simplicial/scratchpad&name=Scratchpad` });
-    await until("the example on a station", `location.search.includes("station=ws") && !document.querySelector(".splash")`, 90000);
-    await until("its banner", `[...document.querySelectorAll("[role=note]")].some((n) => n.textContent.includes("read-only"))`, 20000);
+    await until(
+      "the example on a station",
+      `location.search.includes("station=ws") && !document.querySelector(".splash")`,
+      90000,
+    );
+    await until(
+      "its banner",
+      `[...document.querySelectorAll("[role=note]")].some((n) => n.textContent.includes("read-only"))`,
+      20000,
+    );
     const q = new URLSearchParams(await run<string>("location.search"));
     assert.notEqual(q.get("station"), `ws://localhost:${station}`, "its own station, not the one running");
     assert.match(q.get("start") ?? "", /"path":"scratchpad"/, `started from the example's folder: ${q}`);
     assert.equal(q.get("example"), "simplicial/scratchpad", "still the example");
-    assert.equal(await run<boolean>(`!!sessionStorage.getItem("asked") || !!(${picker})`), false, "no Choose a station");
+    assert.equal(
+      await run<boolean>(`!!sessionStorage.getItem("asked") || !!(${picker})`),
+      false,
+      "no Choose a station",
+    );
 
     // loaded again, three times: the station running for the example, never one more (the review of #100)
     const url = `${base}/?example=simplicial/scratchpad&name=Scratchpad`;
     for (let i = 0; i < 3; i++) {
       await cmd("Page.navigate", { url });
-      await until(`load ${i + 2} on a station`, `location.search.includes("station=ws") && !document.querySelector(".splash")`, 60000);
-      assert.equal(new URLSearchParams(await run<string>("location.search")).get("station"), q.get("station"), `load ${i + 2}: the same station`);
+      await until(
+        `load ${i + 2} on a station`,
+        `location.search.includes("station=ws") && !document.querySelector(".splash")`,
+        60000,
+      );
+      assert.equal(
+        new URLSearchParams(await run<string>("location.search")).get("station"),
+        q.get("station"),
+        `load ${i + 2}: the same station`,
+      );
     }
-    const ours = fs.readdirSync(records).filter((f) => f.startsWith("station-")).filter((f) => {
-      try { const r = JSON.parse(fs.readFileSync(path.join(records, f), "utf8")); return r.cwd === example && !r.page; } catch { return false; }  // not the page's server's
-    });
+    const ours = fs
+      .readdirSync(records)
+      .filter((f) => f.startsWith("station-"))
+      .filter((f) => {
+        try {
+          const r = JSON.parse(fs.readFileSync(path.join(records, f), "utf8"));
+          return r.cwd === example && !r.page;
+        } catch {
+          return false;
+        } // not the page's server's
+      });
     assert.equal(ours.length, 1, `one station for the example: ${ours.join(", ")}`);
-  } finally { await stop(); }
+  } finally {
+    await stop();
+  }
 });
 
 // A python example (#100's smoke run): its runtime from our paperboatd, the station says hello and runs; and when paperboatd
 // can't give one, the window says why instead of waiting on the station for ever.
 const needsDaemon = missing || (!PAPERBOATD && "no paperboatd: install Paperboat or set PAPERBOATD");
-test("a python example's window opens on its own station, and it runs", { skip: needsDaemon, timeout: 240_000 }, async () => {
+test("a python example's window opens on its own station, and it runs", {
+  skip: needsDaemon,
+  timeout: 240_000,
+}, async () => {
   const { page, base, run: daemonDir, stop } = await start("example-py", { daemon: true, example: "python" });
   try {
     const { cmd, run, until, key } = page;
     await cmd("Page.navigate", { url: `${base}/?example=simplicial/remote-python&name=Remote` });
-    await until("the example on its station", `location.search.includes("station=ws") && !document.querySelector(".splash")`, 180000);
+    await until(
+      "the example on its station",
+      `location.search.includes("station=ws") && !document.querySelector(".splash")`,
+      180000,
+    );
     await until("remote-python's hello", `document.body.innerText.includes("remote-python")`, 20000);
-    assert.match(new URLSearchParams(await run<string>("location.search")).get("start") ?? "", /"path":"remote-python"/);
+    assert.match(
+      new URLSearchParams(await run<string>("location.search")).get("start") ?? "",
+      /"path":"remote-python"/,
+    );
     assert.ok(fs.readdirSync(path.join(daemonDir, "state", "leases")).length > 0, "a lease from our paperboatd");
-    await sleep(1500);  // the starter settles
+    await sleep(1500); // the starter settles
     await key("r", "KeyR", 82, 2);
-    await until("the run to end", `document.querySelector(".run-status.status-done, .run-status.status-failed")`, 60000);
-    assert.equal(await run<boolean>(`!!document.querySelector(".run-status.status-done")`), true, "the run is done, not failed");
-  } finally { await stop(); }
+    await until(
+      "the run to end",
+      `document.querySelector(".run-status.status-done, .run-status.status-failed")`,
+      60000,
+    );
+    assert.equal(
+      await run<boolean>(`!!document.querySelector(".run-status.status-done")`),
+      true,
+      "the run is done, not failed",
+    );
+  } finally {
+    await stop();
+  }
 });
 
-test("a python example whose runtime paperboatd can't start says so", { skip: needsDaemon, timeout: 120_000 }, async () => {
+test("a python example whose runtime paperboatd can't start says so", {
+  skip: needsDaemon,
+  timeout: 120_000,
+}, async () => {
   const { page, base, stop } = await start("example-nort", { daemon: "broken", example: "python" });
   try {
     const { cmd, until } = page;
     await cmd("Page.navigate", { url: `${base}/?example=simplicial/remote-python&name=Remote` });
-    await until("it says it didn't start, and why", `document.body.innerText.includes("didn't start") && document.body.innerText.includes("no backend can run python")`, 60000);
-  } finally { await stop(); }
+    await until(
+      "it says it didn't start, and why",
+      `document.body.innerText.includes("didn't start") && document.body.innerText.includes("no backend can run python")`,
+      60000,
+    );
+  } finally {
+    await stop();
+  }
 });
 
 // A python station's runtime comes from paperboatd (as remote_test.cpp's), our own: skipped where it isn't installed (CI).
-test("with no file, Open .pst… on a station package opens its station", { skip: missing || (!PAPERBOATD && "no paperboatd: install Paperboat or set PAPERBOATD"), timeout: 240_000 }, async () => {
+test("with no file, Open .pst… on a station package opens its station", {
+  skip: missing || (!PAPERBOATD && "no paperboatd: install Paperboat or set PAPERBOATD"),
+  timeout: 240_000,
+}, async () => {
   const { page, base, folder, env, run: daemonDir, stop } = await start("pst", { daemon: true });
   try {
     const { cmd, run, until, click, key } = page;
     // a .pst as Articula's Export station… makes one: the remote test station (python), packed
     const pst = path.join(folder, "remote-python-0.1.0.pst");
-    const packed = spawnSync(ENGINE, ["pack", path.join(ROOT, "engine/tests/remote-stations/python")], { cwd: folder, env, encoding: "utf8" });
+    const packed = spawnSync(ENGINE, ["pack", path.join(ROOT, "engine/tests/remote-stations/python")], {
+      cwd: folder,
+      env,
+      encoding: "utf8",
+    });
     assert.ok(fs.existsSync(pst), `pack: ${packed.stdout}${packed.stderr}`);
     await cmd("Page.navigate", { url: `${base}/` });
     await until("Choose a station", picker, 20000);
@@ -253,13 +466,23 @@ test("with no file, Open .pst… on a station package opens its station", { skip
     await run(`document.querySelector('input[aria-label$="path"]').select()`);
     await cmd("Input.insertText", { text: pst });
     await key("Enter", "Enter", 13);
-    await until("the station to open", `location.search.includes("station=ws") && !document.querySelector(".splash") && !(${picker})`, 180000);
+    await until(
+      "the station to open",
+      `location.search.includes("station=ws") && !document.querySelector(".splash") && !(${picker})`,
+      180000,
+    );
     await until("remote-python's hello", `document.body.innerText.includes("remote-python")`, 20000);
     // its runtime is a lease of our paperboatd's, not of one the developer runs
     assert.ok(fs.readdirSync(path.join(daemonDir, "state", "leases")).length > 0, "a lease from our paperboatd");
     // and the picker lists it next time, as a .pst opened lately
     await cmd("Page.navigate", { url: `${base}/` });
     await until("Choose a station again", picker, 20000);
-    await until("the recent .pst", `[...document.querySelectorAll(".stations-row")].some((b) => b.title === ${JSON.stringify(pst)})`, 10000);
-  } finally { await stop(); }
+    await until(
+      "the recent .pst",
+      `[...document.querySelectorAll(".stations-row")].some((b) => b.title === ${JSON.stringify(pst)})`,
+      10000,
+    );
+  } finally {
+    await stop();
+  }
 });

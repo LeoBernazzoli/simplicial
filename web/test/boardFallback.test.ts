@@ -5,11 +5,14 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { fallbackView, missingPart } from "../src/board/fallback.ts";
 
-const JPEG = "data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAUDBAQEAwUEBAQFBQUGBwwIBwcHBw8LCwkMEQ8SEhEPERETFhwXExQaFRERGCEYGh0dHx8fExciJCIeJBweHx7";
+const JPEG =
+  "data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAUDBAQEAwUEBAQFBQUGBwwIBwcHBw8LCwkMEQ8SEhEPERETFhwXExQaFRERGCEYGh0dHx8fExciJCIeJBweHx7";
 
 test("a picture a monitor received shows as a picture, whatever its kind", () => {
   assert.deepEqual(fallbackView(JPEG), { picture: JPEG });
-  assert.deepEqual(fallbackView("data:image/png;base64,iVBORw0KGgo="), { picture: "data:image/png;base64,iVBORw0KGgo=" });
+  assert.deepEqual(fallbackView("data:image/png;base64,iVBORw0KGgo="), {
+    picture: "data:image/png;base64,iVBORw0KGgo=",
+  });
 });
 
 test("any other value shows as text, as before: a number, a word, a list, nothing yet", () => {

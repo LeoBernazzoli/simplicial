@@ -69,7 +69,8 @@ json list() {
   std::vector<fs::path> packages;
   std::error_code ec;
   for (const auto& e : fs::directory_iterator(dir(), ec))
-    if (e.is_directory(ec) && valid(e.path().filename().string()) && !e.path().filename().string().starts_with(".")) packages.push_back(e.path());
+    if (e.is_directory(ec) && valid(e.path().filename().string()) && !e.path().filename().string().starts_with("."))
+      packages.push_back(e.path());
   std::ranges::sort(packages);
   json out = json::array();
   for (const auto& p : packages) {

@@ -16,9 +16,7 @@
           "description": "The component's unit (m, rad\u2026)."
         }
       },
-      "required": [
-        "id"
-      ],
+      "required": ["id"],
       "additionalProperties": false
     },
     "PortDef": {
@@ -53,10 +51,7 @@
           "description": "A signal port of an elementwise block: it also joins a vector port (the block runs element by element). Absent: false."
         }
       },
-      "required": [
-        "id",
-        "type"
-      ],
+      "required": ["id", "type"],
       "additionalProperties": false
     },
     "ParamDef": {
@@ -64,11 +59,7 @@
         {
           "type": "object",
           "additionalProperties": false,
-          "required": [
-            "id",
-            "type",
-            "default"
-          ],
+          "required": ["id", "type", "default"],
           "properties": {
             "id": {
               "type": "string"
@@ -88,11 +79,7 @@
         {
           "type": "object",
           "additionalProperties": false,
-          "required": [
-            "id",
-            "type",
-            "default"
-          ],
+          "required": ["id", "type", "default"],
           "properties": {
             "id": {
               "type": "string"
@@ -108,23 +95,13 @@
         {
           "type": "object",
           "additionalProperties": false,
-          "required": [
-            "id",
-            "type",
-            "default"
-          ],
+          "required": ["id", "type", "default"],
           "properties": {
             "id": {
               "type": "string"
             },
             "type": {
-              "enum": [
-                "text",
-                "key",
-                "file",
-                "variable",
-                "matrix"
-              ]
+              "enum": ["text", "key", "file", "variable", "matrix"]
             },
             "default": {
               "type": "string"
@@ -134,12 +111,7 @@
         {
           "type": "object",
           "additionalProperties": false,
-          "required": [
-            "id",
-            "type",
-            "default",
-            "options"
-          ],
+          "required": ["id", "type", "default", "options"],
           "properties": {
             "id": {
               "type": "string"
@@ -162,35 +134,15 @@
       "description": "A setting on a block, or a property of a station object. number and boolean reach the block as numbers (boolean: a checkbox, 1 or 0); text, key (a KeyboardEvent.code, picked by pressing it) and file (a path, relative to the descriptor) as text; enum (one of options, a dropdown) as its name (and to an expression, its index)."
     },
     "Stroke": {
-      "enum": [
-        "ink",
-        "muted",
-        "signal",
-        "electrical",
-        "translational",
-        "thermal",
-        "fluid",
-        "magnetic",
-        "rotational"
-      ],
+      "enum": ["ink", "muted", "signal", "electrical", "translational", "thermal", "fluid", "magnetic", "rotational"],
       "description": "ink = --text, muted = --line-strong, signal = --signal (live state only)."
     },
     "Weight": {
-      "enum": [
-        "thin",
-        "normal",
-        "wire"
-      ],
+      "enum": ["thin", "normal", "wire"],
       "description": "1, 1.5 or 2 px."
     },
     "Dash": {
-      "enum": [
-        "solid",
-        "axis",
-        "dash",
-        "dot",
-        "dashdot"
-      ],
+      "enum": ["solid", "axis", "dash", "dot", "dashdot"],
       "description": "Never red: dashed red means missing only."
     },
     "Fill": {
@@ -211,11 +163,7 @@
       "description": "none, --text, --surface-raised, --surface-sunken, --signal, or --surface-screen (the black of a display, the same in light and dark)."
     },
     "Corner": {
-      "enum": [
-        "0",
-        "sm",
-        "md"
-      ],
+      "enum": ["0", "sm", "md"],
       "description": "md = 5px."
     },
     "Pt": {
@@ -258,10 +206,7 @@
               "$ref": "#/$defs/When"
             }
           },
-          "required": [
-            "t",
-            "p"
-          ],
+          "required": ["t", "p"],
           "additionalProperties": false
         },
         {
@@ -292,10 +237,7 @@
               "$ref": "#/$defs/When"
             }
           },
-          "required": [
-            "t",
-            "p"
-          ],
+          "required": ["t", "p"],
           "additionalProperties": false
         },
         {
@@ -335,13 +277,7 @@
               "$ref": "#/$defs/When"
             }
           },
-          "required": [
-            "t",
-            "x",
-            "y",
-            "w",
-            "h"
-          ],
+          "required": ["t", "x", "y", "w", "h"],
           "additionalProperties": false
         },
         {
@@ -378,13 +314,7 @@
               "$ref": "#/$defs/When"
             }
           },
-          "required": [
-            "t",
-            "x",
-            "y",
-            "w",
-            "h"
-          ],
+          "required": ["t", "x", "y", "w", "h"],
           "additionalProperties": false
         },
         {
@@ -427,15 +357,7 @@
               "$ref": "#/$defs/When"
             }
           },
-          "required": [
-            "t",
-            "x",
-            "y",
-            "w",
-            "h",
-            "a0",
-            "a1"
-          ],
+          "required": ["t", "x", "y", "w", "h", "a0", "a1"],
           "additionalProperties": false
         },
         {
@@ -455,19 +377,10 @@
               "description": "May hold {param}, filled like the caption value."
             },
             "font": {
-              "enum": [
-                "sans",
-                "mono"
-              ]
+              "enum": ["sans", "mono"]
             },
             "size": {
-              "enum": [
-                12,
-                12.5,
-                13,
-                15,
-                30
-              ]
+              "enum": [12, 12.5, 13, 15, 30]
             },
             "stroke": {
               "$ref": "#/$defs/Stroke"
@@ -485,24 +398,14 @@
               "$ref": "#/$defs/When"
             }
           },
-          "required": [
-            "t",
-            "x",
-            "y",
-            "s"
-          ],
+          "required": ["t", "x", "y", "s"],
           "additionalProperties": false
         }
       ]
     },
     "IconPort": {
       "type": "object",
-      "required": [
-        "id",
-        "class",
-        "side",
-        "at"
-      ],
+      "required": ["id", "class", "side", "at"],
       "additionalProperties": false,
       "properties": {
         "id": {
@@ -513,22 +416,14 @@
           "description": "Key into the catalog's connectors."
         },
         "side": {
-          "enum": [
-            "left",
-            "right",
-            "top",
-            "bottom"
-          ]
+          "enum": ["left", "right", "top", "bottom"]
         },
         "at": {
           "type": "number",
           "description": "0..100 along the edge, a multiple of 5."
         },
         "variant": {
-          "enum": [
-            "hollow",
-            "filled"
-          ],
+          "enum": ["hollow", "filled"],
           "description": "a/b or p/n side, never state."
         },
         "array": {
@@ -543,23 +438,15 @@
     },
     "IconDef": {
       "type": "object",
-      "required": [
-        "g"
-      ],
+      "required": ["g"],
       "additionalProperties": false,
       "description": "A block's custom look: 1x1 (64x56), 2x1 or 1x2 plates only.",
       "properties": {
         "w": {
-          "enum": [
-            1,
-            2
-          ]
+          "enum": [1, 2]
         },
         "h": {
-          "enum": [
-            1,
-            2
-          ]
+          "enum": [1, 2]
         },
         "g": {
           "type": "array",
@@ -577,58 +464,28 @@
     },
     "ConnectorDef": {
       "type": "object",
-      "required": [
-        "kind",
-        "handle",
-        "size",
-        "weight"
-      ],
+      "required": ["kind", "handle", "size", "weight"],
       "additionalProperties": false,
       "properties": {
         "kind": {
-          "enum": [
-            "acausal",
-            "input",
-            "output",
-            "expandable"
-          ],
+          "enum": ["acausal", "input", "output", "expandable"],
           "description": "expandable is reserved, not drawn yet."
         },
         "handle": {
-          "enum": [
-            "square",
-            "diamond",
-            "ring2",
-            "triangle",
-            "circle"
-          ]
+          "enum": ["square", "diamond", "ring2", "triangle", "circle"]
         },
         "alt": {
-          "enum": [
-            "hollow",
-            "filled"
-          ],
+          "enum": ["hollow", "filled"],
           "description": "The look the variant swaps to."
         },
         "size": {
-          "enum": [
-            8,
-            10,
-            12
-          ]
+          "enum": [8, 10, 12]
         },
         "weight": {
-          "enum": [
-            1.2,
-            1.8,
-            2
-          ]
+          "enum": [1.2, 1.8, 2]
         },
         "dash": {
-          "enum": [
-            "solid",
-            "dashed"
-          ],
+          "enum": ["solid", "dashed"],
           "description": "Thermal wires are dashed grey, not red."
         },
         "color": {
@@ -647,10 +504,7 @@
                 "type": "string"
               }
             },
-            "required": [
-              "id",
-              "unit"
-            ],
+            "required": ["id", "unit"],
             "additionalProperties": false
           }
         },
@@ -666,10 +520,7 @@
                 "type": "string"
               }
             },
-            "required": [
-              "id",
-              "unit"
-            ],
+            "required": ["id", "unit"],
             "additionalProperties": false
           }
         },
@@ -685,10 +536,7 @@
                 "type": "string"
               }
             },
-            "required": [
-              "id",
-              "unit"
-            ],
+            "required": ["id", "unit"],
             "additionalProperties": false
           }
         }
@@ -702,12 +550,7 @@
       "description": "Connector classes the blocks' icon ports refer to (\u00a74), by Modelica class short name."
     },
     "FlowType": {
-      "enum": [
-        "signal",
-        "step",
-        "state",
-        "model"
-      ],
+      "enum": ["signal", "step", "state", "model"],
       "description": "What a sheet is (#9): a Signal flow (values flow one way), a Step flow (control passes along step wires), a State flow (transitions between states) or a Model flow (acausal physical connections)."
     },
     "BlockDef": {
@@ -720,12 +563,7 @@
           "type": "string"
         },
         "kind": {
-          "enum": [
-            "source",
-            "probe",
-            "function",
-            "monitor"
-          ],
+          "enum": ["source", "probe", "function", "monitor"],
           "description": "source pushes into the domain, probe reads it, function computes, monitor shows a value on the Board."
         },
         "inputs": {
@@ -822,14 +660,7 @@
           "description": "The flow types it works in (#9): the palette offers it only on a sheet of one of these, and the engine refuses it on another. Absent: every flow type."
         }
       },
-      "required": [
-        "type",
-        "label",
-        "kind",
-        "inputs",
-        "outputs",
-        "params"
-      ],
+      "required": ["type", "label", "kind", "inputs", "outputs", "params"],
       "additionalProperties": false
     },
     "ObjectDef": {
@@ -842,10 +673,7 @@
           "type": "string"
         },
         "role": {
-          "enum": [
-            "body",
-            "joint"
-          ]
+          "enum": ["body", "joint"]
         },
         "group": {
           "type": "string"
@@ -872,13 +700,7 @@
           "description": "One line in plain words: what it does. Shown on its card in the block browser. Optional."
         }
       },
-      "required": [
-        "type",
-        "label",
-        "role",
-        "props",
-        "links"
-      ],
+      "required": ["type", "label", "role", "props", "links"],
       "additionalProperties": false,
       "description": "A station object type: a thing on the Station page whose props are edited only there."
     },
@@ -889,14 +711,7 @@
           "type": "string"
         },
         "shape": {
-          "enum": [
-            "box",
-            "sphere",
-            "cylinder",
-            "line",
-            "image",
-            "mesh"
-          ]
+          "enum": ["box", "sphere", "cylinder", "line", "image", "mesh"]
         },
         "pos": {
           "$ref": "#/$defs/Vec3"
@@ -960,11 +775,7 @@
           "description": "The field's colour map: parula, viridis, jet, hot, gray, cool, spring, summer, autumn, winter, bone, copper, pink (absent: viridis)."
         }
       },
-      "required": [
-        "id",
-        "shape",
-        "pos"
-      ],
+      "required": ["id", "shape", "pos"],
       "additionalProperties": false,
       "description": "One shape on the Station's scene. shape: box, sphere (size[0] = radius), cylinder (size[0] = radius, size[1] = length along y), line (pos to `to`), image (a size[0] x size[1] picture facing +z, from src) or mesh (triangles from vertices and indices, coloured by an optional field: values)."
     },
@@ -974,9 +785,7 @@
         {
           "type": "object",
           "additionalProperties": false,
-          "required": [
-            "mode"
-          ],
+          "required": ["mode"],
           "properties": {
             "mode": {
               "const": "3d"
@@ -992,9 +801,7 @@
             "camera": {
               "type": "object",
               "additionalProperties": false,
-              "required": [
-                "eye"
-              ],
+              "required": ["eye"],
               "description": "Where the camera opens, and where Home on the view cube returns it. Default: eye [2, 4, 8], looking at [0, 0, 0].",
               "properties": {
                 "eye": {
@@ -1028,11 +835,7 @@
         {
           "type": "object",
           "additionalProperties": false,
-          "required": [
-            "mode",
-            "center",
-            "height"
-          ],
+          "required": ["mode", "center", "height"],
           "properties": {
             "mode": {
               "const": "2d"
@@ -1078,10 +881,7 @@
           }
         }
       },
-      "required": [
-        "nodes",
-        "edges"
-      ],
+      "required": ["nodes", "edges"],
       "additionalProperties": false
     },
     "StationObject": {
@@ -1116,10 +916,7 @@
           "description": "Where it sits in the Station's graph view."
         }
       },
-      "required": [
-        "id",
-        "type"
-      ],
+      "required": ["id", "type"],
       "additionalProperties": false
     },
     "Station": {
@@ -1132,9 +929,7 @@
           }
         }
       },
-      "required": [
-        "objects"
-      ],
+      "required": ["objects"],
       "additionalProperties": false
     },
     "ToolkitChange": {
@@ -1150,11 +945,7 @@
     "ToolkitStatus": {
       "type": "object",
       "description": "One optional external toolkit from toolkits.toml and its status on this machine.",
-      "required": [
-        "name",
-        "repo",
-        "installed"
-      ],
+      "required": ["name", "repo", "installed"],
       "additionalProperties": false,
       "properties": {
         "name": {
@@ -1208,11 +999,7 @@
           "description": "Block types this toolkit provides (from toolkits.toml), so a flow with missing blocks can name the toolkit to install."
         },
         "busy": {
-          "enum": [
-            "installing",
-            "updating",
-            "uninstalling"
-          ],
+          "enum": ["installing", "updating", "uninstalling"],
           "description": "Set while an operation is running for this toolkit."
         }
       }
@@ -1266,11 +1053,7 @@
           "description": "The flow types this station offers (#9): what a sheet may be. Absent (an older station): a Signal flow, and a Step flow if a block has step ports."
         }
       },
-      "required": [
-        "type",
-        "protocol",
-        "engine"
-      ],
+      "required": ["type", "protocol", "engine"],
       "additionalProperties": false
     },
     "catalog": {
@@ -1305,10 +1088,7 @@
           }
         }
       },
-      "required": [
-        "type",
-        "blocks"
-      ],
+      "required": ["type", "blocks"],
       "additionalProperties": false
     },
     "scene": {
@@ -1327,10 +1107,7 @@
           "$ref": "#/$defs/View"
         }
       },
-      "required": [
-        "type",
-        "entities"
-      ],
+      "required": ["type", "entities"],
       "additionalProperties": false
     },
     "scene.patch": {
@@ -1350,10 +1127,7 @@
           }
         }
       },
-      "required": [
-        "type",
-        "entities"
-      ],
+      "required": ["type", "entities"],
       "additionalProperties": false
     },
     "graph.load": {
@@ -1366,10 +1140,7 @@
           "$ref": "#/$defs/Graph"
         }
       },
-      "required": [
-        "type",
-        "graph"
-      ],
+      "required": ["type", "graph"],
       "additionalProperties": false
     },
     "station.load": {
@@ -1382,10 +1153,7 @@
           "$ref": "#/$defs/Station"
         }
       },
-      "required": [
-        "type",
-        "station"
-      ],
+      "required": ["type", "station"],
       "additionalProperties": false
     },
     "variables.load": {
@@ -1399,10 +1167,7 @@
           "$ref": "#/$defs/Variables"
         }
       },
-      "required": [
-        "type",
-        "variables"
-      ],
+      "required": ["type", "variables"],
       "additionalProperties": false
     },
     "psf.load": {
@@ -1426,10 +1191,7 @@
           ]
         }
       },
-      "required": [
-        "type",
-        "psf"
-      ],
+      "required": ["type", "psf"],
       "additionalProperties": false
     },
     "variables.patch": {
@@ -1442,19 +1204,12 @@
         "values": {
           "type": "object",
           "additionalProperties": {
-            "type": [
-              "number",
-              "boolean",
-              "string"
-            ]
+            "type": ["number", "boolean", "string"]
           },
           "description": "The variables that changed, by name, with their new values."
         }
       },
-      "required": [
-        "type",
-        "values"
-      ],
+      "required": ["type", "values"],
       "additionalProperties": false
     },
     "variables.values": {
@@ -1467,11 +1222,7 @@
         "values": {
           "type": "object",
           "additionalProperties": {
-            "type": [
-              "number",
-              "boolean",
-              "string"
-            ]
+            "type": ["number", "boolean", "string"]
           },
           "description": "Each variable's resolved value, by name."
         },
@@ -1482,10 +1233,7 @@
           "type": "string"
         }
       },
-      "required": [
-        "type",
-        "values"
-      ],
+      "required": ["type", "values"],
       "additionalProperties": false
     },
     "run.started": {
@@ -1498,10 +1246,7 @@
           "type": "string"
         }
       },
-      "required": [
-        "type",
-        "run"
-      ],
+      "required": ["type", "run"],
       "additionalProperties": false
     },
     "run.progress": {
@@ -1519,11 +1264,7 @@
           "maximum": 1
         }
       },
-      "required": [
-        "type",
-        "run",
-        "fraction"
-      ],
+      "required": ["type", "run", "fraction"],
       "additionalProperties": false
     },
     "run.finished": {
@@ -1539,11 +1280,7 @@
           "$ref": "#/$defs/RunStatus"
         },
         "integrated": {
-          "enum": [
-            "none",
-            "clock",
-            "solver"
-          ],
+          "enum": ["none", "clock", "solver"],
           "description": "How the run's solver took part. none: nothing followed it (no station object is a Model, no block's solver is auto, nothing in the flow is continuous: a Sine, an Integrator), so the solver settings changed nothing; only the clock step did. clock: it integrated, but its steps stopped at every clock step (a fixed-step solver, or discrete blocks), so a max step above the clock step changed nothing. solver: the run's steps were the adaptive solver's own. Absent: a run that failed before it started."
         },
         "error": {
@@ -1551,11 +1288,7 @@
           "description": "Why a failed run failed, when its host knows better than any block (paperboat#301): Paperboat's station host says so when a station's module ran out of its memory or stopped. The run notch shows it. Absent: the run's logs say why."
         }
       },
-      "required": [
-        "type",
-        "run",
-        "status"
-      ],
+      "required": ["type", "run", "status"],
       "additionalProperties": false
     },
     "run.sample_times": {
@@ -1575,11 +1308,7 @@
             "type": "object",
             "properties": {
               "kind": {
-                "enum": [
-                  "continuous",
-                  "discrete",
-                  "constant"
-                ]
+                "enum": ["continuous", "discrete", "constant"]
               },
               "period": {
                 "type": "number",
@@ -1592,18 +1321,12 @@
                 "description": "discrete: its hits' offset within the period, s (a block's own sample_offset; absent: 0)"
               }
             },
-            "required": [
-              "kind"
-            ],
+            "required": ["kind"],
             "additionalProperties": false
           }
         }
       },
-      "required": [
-        "type",
-        "run",
-        "nodes"
-      ],
+      "required": ["type", "run", "nodes"],
       "additionalProperties": false
     },
     "signal": {
@@ -1619,11 +1342,7 @@
           "type": "number"
         },
         "v": {
-          "type": [
-            "number",
-            "string",
-            "array"
-          ],
+          "type": ["number", "string", "array"],
           "items": {
             "type": "number"
           },
@@ -1641,12 +1360,7 @@
           "description": "The monitor's input this sample came in by, for one with several (a scope's a, b\u2026). Absent: in."
         }
       },
-      "required": [
-        "type",
-        "node",
-        "t",
-        "v"
-      ],
+      "required": ["type", "node", "t", "v"],
       "additionalProperties": false
     },
     "signals": {
@@ -1663,10 +1377,7 @@
           }
         }
       },
-      "required": [
-        "type",
-        "list"
-      ],
+      "required": ["type", "list"],
       "additionalProperties": false
     },
     "node.state": {
@@ -1682,11 +1393,7 @@
           "$ref": "#/$defs/NodeState"
         }
       },
-      "required": [
-        "type",
-        "node",
-        "state"
-      ],
+      "required": ["type", "node", "state"],
       "additionalProperties": false
     },
     "log": {
@@ -1696,11 +1403,7 @@
           "const": "log"
         },
         "level": {
-          "enum": [
-            "info",
-            "warn",
-            "error"
-          ]
+          "enum": ["info", "warn", "error"]
         },
         "text": {
           "type": "string"
@@ -1713,11 +1416,7 @@
           "description": "The message's id in Simplicial's catalogue (web/src/messages.ts), when the engine said one of its own: the page's toast of it links its page in the docs."
         }
       },
-      "required": [
-        "type",
-        "level",
-        "text"
-      ],
+      "required": ["type", "level", "text"],
       "additionalProperties": false
     },
     "toolkits.status": {
@@ -1767,10 +1466,7 @@
           "additionalProperties": false
         }
       },
-      "required": [
-        "type",
-        "toolkits"
-      ],
+      "required": ["type", "toolkits"],
       "additionalProperties": false
     },
     "graph.run": {
@@ -1793,10 +1489,7 @@
           "description": "The variables the graph's and station's references use; absent: the last ones set."
         }
       },
-      "required": [
-        "type",
-        "graph"
-      ],
+      "required": ["type", "graph"],
       "additionalProperties": false
     },
     "station.set": {
@@ -1809,10 +1502,7 @@
           "$ref": "#/$defs/Station"
         }
       },
-      "required": [
-        "type",
-        "station"
-      ],
+      "required": ["type", "station"],
       "additionalProperties": false
     },
     "variables.set": {
@@ -1830,10 +1520,7 @@
           "description": "A live client's variables (\"julix\"; \"mx\" before it): the server shares them with every session (variables.remote) and they never become this session's flow file. A run and the station's show take them under the names the flow's own don't use."
         }
       },
-      "required": [
-        "type",
-        "variables"
-      ],
+      "required": ["type", "variables"],
       "additionalProperties": false
     },
     "run.cancel": {
@@ -1843,9 +1530,7 @@
           "const": "run.cancel"
         }
       },
-      "required": [
-        "type"
-      ],
+      "required": ["type"],
       "additionalProperties": false
     },
     "run.speed": {
@@ -1865,10 +1550,7 @@
           "description": "The run that took it (station \u2192 UI only)."
         }
       },
-      "required": [
-        "type",
-        "speed"
-      ],
+      "required": ["type", "speed"],
       "additionalProperties": false
     },
     "input": {
@@ -1884,11 +1566,7 @@
           "type": "boolean"
         }
       },
-      "required": [
-        "type",
-        "key",
-        "down"
-      ],
+      "required": ["type", "key", "down"],
       "additionalProperties": false
     },
     "station.restart": {
@@ -1899,9 +1577,7 @@
           "const": "station.restart"
         }
       },
-      "required": [
-        "type"
-      ],
+      "required": ["type"],
       "additionalProperties": false
     },
     "toolkit.install": {
@@ -1919,10 +1595,7 @@
           "description": "Release tag (e.g. 0.1.0) or 'dev' for main branch. Absent: latest release or dev."
         }
       },
-      "required": [
-        "type",
-        "name"
-      ],
+      "required": ["type", "name"],
       "additionalProperties": false
     },
     "toolkit.versions": {
@@ -1936,10 +1609,7 @@
           "type": "string"
         }
       },
-      "required": [
-        "type",
-        "name"
-      ],
+      "required": ["type", "name"],
       "additionalProperties": false
     },
     "toolkit.update": {
@@ -1953,10 +1623,7 @@
           "type": "string"
         }
       },
-      "required": [
-        "type",
-        "name"
-      ],
+      "required": ["type", "name"],
       "additionalProperties": false
     },
     "toolkit.uninstall": {
@@ -1970,18 +1637,13 @@
           "type": "string"
         }
       },
-      "required": [
-        "type",
-        "name"
-      ],
+      "required": ["type", "name"],
       "additionalProperties": false
     },
     "toUI": {
       "title": "Station \u2192 UI",
       "type": "object",
-      "required": [
-        "type"
-      ],
+      "required": ["type"],
       "properties": {
         "type": {
           "enum": [
@@ -2333,9 +1995,7 @@
     "toStation": {
       "title": "UI \u2192 Station",
       "type": "object",
-      "required": [
-        "type"
-      ],
+      "required": ["type"],
       "properties": {
         "type": {
           "enum": [
@@ -2530,12 +2190,7 @@
           "$ref": "#/$defs/PortSides"
         },
         "rotation": {
-          "enum": [
-            0,
-            90,
-            180,
-            270
-          ]
+          "enum": [0, 90, 180, 270]
         },
         "mirror": {
           "type": "boolean"
@@ -2546,10 +2201,7 @@
         },
         "comment_mode": {
           "type": "string",
-          "enum": [
-            "out",
-            "through"
-          ],
+          "enum": ["out", "through"],
           "description": "Comment mode: out (omitted from execution) or through (bypassed)."
         },
         "comment": {
@@ -2561,10 +2213,7 @@
           "description": "Shown unfolded on the canvas, as its card, instead of as a plate. Stations ignore it."
         }
       },
-      "required": [
-        "id",
-        "type"
-      ],
+      "required": ["id", "type"],
       "additionalProperties": false
     },
     "GraphEdge": {
@@ -2601,10 +2250,7 @@
           "description": "The wire's bends on the canvas, [x, y] each, from the source end to the target end; a wire without them is routed automatically. Saved in a flow file; stations ignore it."
         }
       },
-      "required": [
-        "from",
-        "to"
-      ],
+      "required": ["from", "to"],
       "additionalProperties": false
     },
     "InstrumentSettings": {
@@ -2628,21 +2274,14 @@
           "items": {
             "type": "object",
             "additionalProperties": false,
-            "required": [
-              "block"
-            ],
+            "required": ["block"],
             "properties": {
               "block": {
                 "type": "string",
                 "description": "The monitor block's id."
               },
               "size": {
-                "enum": [
-                  "compact",
-                  "normal",
-                  "large",
-                  "xlarge"
-                ],
+                "enum": ["compact", "normal", "large", "xlarge"],
                 "description": "compact: a readout card (1x1 cells); normal: a plot or picture to read at a glance (2x1); large: one to study (2x2); xlarge: one to fill the page with (3x3). Absent: the kind's default (display compact, graph normal, image large)."
               },
               "at": {
@@ -2689,21 +2328,10 @@
           "items": {
             "type": "object",
             "additionalProperties": false,
-            "required": [
-              "kind",
-              "at"
-            ],
+            "required": ["kind", "at"],
             "properties": {
               "kind": {
-                "enum": [
-                  "section",
-                  "hline",
-                  "vline",
-                  "label",
-                  "console",
-                  "station",
-                  "controls"
-                ]
+                "enum": ["section", "hline", "vline", "label", "console", "station", "controls"]
               },
               "text": {
                 "type": "string",
@@ -2738,10 +2366,7 @@
                 "description": "A separator's length in cells (a whole number); a section's, label's or console's size [columns, rows]."
               },
               "style": {
-                "enum": [
-                  "heading",
-                  "note"
-                ],
+                "enum": ["heading", "note"],
                 "description": "A label's look: heading (default) or note."
               },
               "tab": {
@@ -2756,22 +2381,14 @@
     "GraphGroup": {
       "type": "object",
       "additionalProperties": false,
-      "required": [
-        "id",
-        "kind",
-        "nodes"
-      ],
+      "required": ["id", "kind", "nodes"],
       "description": "A group of blocks. subsystem: a block you open to see its insides, like a Simulink subsystem; its ports are its inport and outport blocks (In, Out) and the wires crossing its edge. story: a subsystem that runs as one step of a Step flow (ports in -> next): its blocks once per clock step for params.seconds (0: once), fresh each time if params.reset. visual: a frame that tidies the canvas only. Groups nest (parent); the graph's wires stay flat, block to block, so stations treat a subsystem or a frame as if it weren't there.",
       "properties": {
         "id": {
           "type": "string"
         },
         "kind": {
-          "enum": [
-            "visual",
-            "subsystem",
-            "story"
-          ]
+          "enum": ["visual", "subsystem", "story"]
         },
         "label": {
           "type": "string"
@@ -2824,16 +2441,10 @@
           "items": {
             "type": "object",
             "additionalProperties": false,
-            "required": [
-              "side",
-              "to"
-            ],
+            "required": ["side", "to"],
             "properties": {
               "side": {
-                "enum": [
-                  "in",
-                  "out"
-                ]
+                "enum": ["in", "out"]
               },
               "to": {
                 "type": "array",
@@ -2888,18 +2499,12 @@
       "description": "A param's value: a number, true / false (a boolean param), or text (text, key and file params). Or a reference (#36): {\"var\": name} takes a variable's value; {\"expr\": formula} (number and boolean params) a formula over variables. The station resolves references before it makes blocks and objects.",
       "oneOf": [
         {
-          "type": [
-            "number",
-            "boolean",
-            "string"
-          ]
+          "type": ["number", "boolean", "string"]
         },
         {
           "type": "object",
           "additionalProperties": false,
-          "required": [
-            "var"
-          ],
+          "required": ["var"],
           "properties": {
             "var": {
               "type": "string",
@@ -2910,9 +2515,7 @@
         {
           "type": "object",
           "additionalProperties": false,
-          "required": [
-            "expr"
-          ],
+          "required": ["expr"],
           "properties": {
             "expr": {
               "type": "string",
@@ -2923,46 +2526,24 @@
       ]
     },
     "RunStatus": {
-      "enum": [
-        "done",
-        "failed",
-        "cancelled"
-      ]
+      "enum": ["done", "failed", "cancelled"]
     },
     "NodeState": {
       "description": "What a run says about a block. A Step flow sends running (a path arrived) and done (it left); a run-once sends every block queued (waiting its turn in this run) before the first runs, then running and done, or cached for a block whose outputs it reused from an earlier run (never running); any run sends failed for the block at fault.",
-      "enum": [
-        "queued",
-        "running",
-        "done",
-        "cached",
-        "failed"
-      ]
+      "enum": ["queued", "running", "done", "cached", "failed"]
     },
     "MonitorState": {
       "description": "What a monitor says about what it watches (a Lamp): ok, warn (near its limit) or trip (past it).",
-      "enum": [
-        "ok",
-        "warn",
-        "trip"
-      ]
+      "enum": ["ok", "warn", "trip"]
     },
     "FrameShape": {
       "description": "One shape of a frame, in the frame's coordinates (y up). line: open, through p; poly: closed, through p; circle: at p[0], radius r; text: s at p[0]. Styles are view.icon tokens (stroke ink by default, fill none), never colours.",
       "type": "object",
       "additionalProperties": false,
-      "required": [
-        "t",
-        "p"
-      ],
+      "required": ["t", "p"],
       "properties": {
         "t": {
-          "enum": [
-            "line",
-            "poly",
-            "circle",
-            "text"
-          ]
+          "enum": ["line", "poly", "circle", "text"]
         },
         "p": {
           "type": "array",
@@ -2986,21 +2567,10 @@
           "description": "A text's text."
         },
         "stroke": {
-          "enum": [
-            "ink",
-            "muted",
-            "signal",
-            "danger"
-          ]
+          "enum": ["ink", "muted", "signal", "danger"]
         },
         "fill": {
-          "enum": [
-            "none",
-            "ink",
-            "raised",
-            "sunken",
-            "signal"
-          ]
+          "enum": ["none", "ink", "raised", "sunken", "signal"]
         }
       }
     },
@@ -3008,11 +2578,7 @@
       "description": "A small field image: w \u00d7 h values row by row from the top (null: no value, such as a wall), drawn over the frame's view on a sequential scale from min to max (absent: the values' own range). At most 65536 cells.",
       "type": "object",
       "additionalProperties": false,
-      "required": [
-        "w",
-        "h",
-        "v"
-      ],
+      "required": ["w", "h", "v"],
       "properties": {
         "w": {
           "type": "integer",
@@ -3026,10 +2592,7 @@
           "type": "array",
           "maxItems": 65536,
           "items": {
-            "type": [
-              "number",
-              "null"
-            ]
+            "type": ["number", "null"]
           }
         },
         "min": {
@@ -3044,16 +2607,10 @@
       "description": "How the Station page shows the station: the built-in scene, a graph of station objects, or the station's own page (web; page is its path on the station's port).",
       "type": "object",
       "additionalProperties": false,
-      "required": [
-        "view"
-      ],
+      "required": ["view"],
       "properties": {
         "view": {
-          "enum": [
-            "scene",
-            "graph",
-            "web"
-          ]
+          "enum": ["scene", "graph", "web"]
         },
         "page": {
           "type": "string"
@@ -3063,10 +2620,7 @@
           "description": "Whether the Station page is offered (default true). False hides it in every view mode; the user can still show it from View."
         },
         "orientation": {
-          "enum": [
-            "cube",
-            "axes"
-          ],
+          "enum": ["cube", "axes"],
           "description": "Which 3D corner orientation widget to show on a scene station (default \"cube\")."
         }
       }
@@ -3075,22 +2629,13 @@
       "description": "A changed entity in scene.patch: its id and what changed.",
       "type": "object",
       "additionalProperties": false,
-      "required": [
-        "id"
-      ],
+      "required": ["id"],
       "properties": {
         "id": {
           "type": "string"
         },
         "shape": {
-          "enum": [
-            "box",
-            "sphere",
-            "cylinder",
-            "line",
-            "image",
-            "mesh"
-          ]
+          "enum": ["box", "sphere", "cylinder", "line", "image", "mesh"]
         },
         "pos": {
           "$ref": "#/$defs/Vec3"
@@ -3159,11 +2704,7 @@
       "description": "One form of a magic block: the ports it has in that form (signal: computes; step: branches on a Step flow's path). The block's form param picks one.",
       "type": "object",
       "additionalProperties": false,
-      "required": [
-        "name",
-        "inputs",
-        "outputs"
-      ],
+      "required": ["name", "inputs", "outputs"],
       "properties": {
         "name": {
           "type": "string"
@@ -3187,10 +2728,7 @@
       "type": "object",
       "properties": {
         "mode": {
-          "enum": [
-            "clock",
-            "once"
-          ],
+          "enum": ["clock", "once"],
           "description": "clock: every step for duration (and every Step flow); once: a Signal flow evaluated a single time."
         },
         "duration": {
@@ -3221,15 +2759,7 @@
         },
         "solver": {
           "type": "string",
-          "enum": [
-            "rk4",
-            "rk45",
-            "rk2",
-            "euler",
-            "discrete",
-            "cvode",
-            "ida"
-          ],
+          "enum": ["rk4", "rk45", "rk2", "euler", "discrete", "cvode", "ida"],
           "description": "The run's solver: what a block or station object whose own solver is auto integrates with. cvode and ida (implicit, for stiff systems) need an engine built with SUNDIALS."
         },
         "solvers": {
@@ -3296,11 +2826,7 @@
           "maximum": 1
         }
       },
-      "required": [
-        "type",
-        "node",
-        "fraction"
-      ],
+      "required": ["type", "node", "fraction"],
       "additionalProperties": false
     },
     "metric": {
@@ -3329,13 +2855,7 @@
           "description": "y's unit."
         }
       },
-      "required": [
-        "type",
-        "node",
-        "series",
-        "x",
-        "y"
-      ],
+      "required": ["type", "node", "series", "x", "y"],
       "additionalProperties": false
     },
     "monitor.state": {
@@ -3364,12 +2884,7 @@
           "description": "The input it is about, for a monitor of several. Absent: in."
         }
       },
-      "required": [
-        "type",
-        "node",
-        "state",
-        "t"
-      ],
+      "required": ["type", "node", "state", "t"],
       "additionalProperties": false
     },
     "frame": {
@@ -3406,20 +2921,13 @@
           "$ref": "#/$defs/FrameField"
         }
       },
-      "required": [
-        "type",
-        "node",
-        "t"
-      ],
+      "required": ["type", "node", "t"],
       "additionalProperties": false
     },
     "Variable": {
       "type": "object",
       "additionalProperties": false,
-      "required": [
-        "name",
-        "type"
-      ],
+      "required": ["name", "type"],
       "description": "A named, typed value (#36), used by reference in block params and station props. Exactly one of value and expr.",
       "properties": {
         "name": {
@@ -3428,22 +2936,11 @@
           "description": "Letters, digits and _; not t, pi, e or a function's name."
         },
         "type": {
-          "enum": [
-            "number",
-            "boolean",
-            "enum",
-            "text",
-            "file",
-            "matrix"
-          ],
+          "enum": ["number", "boolean", "enum", "text", "file", "matrix"],
           "description": "matrix: a matrix by its rows (\"1 2; 3 4\"), either a flow file variable or a live variable from Julix."
         },
         "value": {
-          "type": [
-            "number",
-            "boolean",
-            "string"
-          ],
+          "type": ["number", "boolean", "string"],
           "description": "Of its type: a number, true / false, text (enum: one of options), or matrix rows (\"1 2; 3 4\"). A live matrix too large to share has none and says why in note."
         },
         "expr": {
@@ -3544,11 +3041,7 @@
     "StationFlow": {
       "type": "object",
       "description": "A station flow file (#82), format 1 (plans/2026-11-26_12-55_psf_pst_rework.md): a child of one station (.pst), holding only what differs from it, as one JSON file (name.psf). It is not a protocol message; the UI writes and reads it. A block whose type the opening station lacks stays as a lost block, params and wires kept.",
-      "required": [
-        "paperboat",
-        "station",
-        "flow"
-      ],
+      "required": ["paperboat", "station", "flow"],
       "additionalProperties": false,
       "properties": {
         "paperboat": {
@@ -3619,11 +3112,7 @@
                       "type": "string"
                     }
                   },
-                  "required": [
-                    "algo",
-                    "salt",
-                    "hash"
-                  ],
+                  "required": ["algo", "salt", "hash"],
                   "additionalProperties": false
                 }
               }
@@ -3635,9 +3124,7 @@
     "StationRef": {
       "type": "object",
       "description": "The station a flow file is a child of: its station.toml's name and version, the .pst's sha256 (none for a station folder), and its path relative to the flow file (none for an installed station). Opening finds it by path, then by name in the workspace, installed, running.",
-      "required": [
-        "name"
-      ],
+      "required": ["name"],
       "additionalProperties": false,
       "properties": {
         "name": {
@@ -3666,11 +3153,7 @@
           "additionalProperties": {
             "anyOf": [
               {
-                "type": [
-                  "number",
-                  "boolean",
-                  "string"
-                ]
+                "type": ["number", "boolean", "string"]
               },
               {
                 "type": "object"
@@ -3715,10 +3198,7 @@
           "type": "object",
           "description": "A slot to the object filling it; null: emptied.",
           "additionalProperties": {
-            "type": [
-              "string",
-              "null"
-            ]
+            "type": ["string", "null"]
           }
         },
         "pos": {
@@ -3734,11 +3214,7 @@
     "StationFlow0": {
       "type": "object",
       "description": "A station flow file in format 0 (#82), read and written as format 1 on the next Save: everything a user made, as one JSON file (name.psf). It is not a protocol message; the UI writes and reads it. flow, station, variables and board are the shapes the protocol already uses. A block whose type the opening station lacks stays as a lost block, params and wires kept.",
-      "required": [
-        "paperboat",
-        "station",
-        "flow"
-      ],
+      "required": ["paperboat", "station", "flow"],
       "additionalProperties": false,
       "properties": {
         "paperboat": {
@@ -3810,11 +3286,7 @@
                       "type": "string"
                     }
                   },
-                  "required": [
-                    "algo",
-                    "salt",
-                    "hash"
-                  ],
+                  "required": ["algo", "salt", "hash"],
                   "additionalProperties": false
                 }
               }
@@ -3824,13 +3296,7 @@
       }
     },
     "DType": {
-      "enum": [
-        "f32",
-        "f64",
-        "i32",
-        "u32",
-        "u8"
-      ],
+      "enum": ["f32", "f64", "i32", "u32", "u8"],
       "description": "Binary frames (#18): an array's element type, little-endian. f32, f64: IEEE floats; i32, u32: 32-bit integers; u8: bytes."
     },
     "BinaryRef": {
@@ -3842,9 +3308,7 @@
           "description": "The binary frame's id (its descriptor's id), unique on this connection."
         }
       },
-      "required": [
-        "binary"
-      ],
+      "required": ["binary"],
       "additionalProperties": false
     },
     "NumberArray": {
@@ -3884,17 +3348,11 @@
           "description": "Where the reference sits in that message, as a JSON pointer (/entities/0/vertices); for logs and tools."
         },
         "compression": {
-          "enum": [
-            "none"
-          ],
+          "enum": ["none"],
           "description": "How the payload is packed; absent means none, the only one in layout 1. A decoder refuses one it doesn't know."
         }
       },
-      "required": [
-        "id",
-        "dtype",
-        "shape"
-      ],
+      "required": ["id", "dtype", "shape"],
       "additionalProperties": false
     },
     "variables.remote": {
@@ -3913,11 +3371,7 @@
           "$ref": "#/$defs/Variables"
         }
       },
-      "required": [
-        "type",
-        "source",
-        "variables"
-      ],
+      "required": ["type", "source", "variables"],
       "additionalProperties": false
     },
     "AnalysisDef": {
@@ -3939,10 +3393,7 @@
           "description": "The package (toolkit) that provides it."
         }
       },
-      "required": [
-        "name",
-        "label"
-      ],
+      "required": ["name", "label"],
       "additionalProperties": false
     },
     "analysis.request": {
@@ -3996,14 +3447,7 @@
           "description": "The variables its params use; absent: the last ones set."
         }
       },
-      "required": [
-        "type",
-        "id",
-        "analysis",
-        "graph",
-        "inputs",
-        "outputs"
-      ],
+      "required": ["type", "id", "analysis", "graph", "inputs", "outputs"],
       "additionalProperties": false
     },
     "analysis.result": {
@@ -4026,26 +3470,17 @@
           "type": "string"
         }
       },
-      "required": [
-        "type",
-        "id",
-        "analysis"
-      ],
+      "required": ["type", "id", "analysis"],
       "additionalProperties": false
     },
     "When": {
-      "enum": [
-        "on",
-        "off"
-      ],
+      "enum": ["on", "off"],
       "description": "Draw this primitive only while the block's latest value is on (a number above 0.5, or true), or only while it is not (off, and before any value). Absent: always."
     },
     "SubsystemSource": {
       "type": "object",
       "description": "The subsystem file (.pss) a group is linked to: its path relative to the file that refers to it (with /, inside the same hub or folder), its name to find it by when moved, its version, and its sha256 when last linked or saved (a different one: the file changed).",
-      "required": [
-        "path"
-      ],
+      "required": ["path"],
       "additionalProperties": false,
       "properties": {
         "path": {
@@ -4065,9 +3500,7 @@
     "ToolkitNeed": {
       "type": "object",
       "description": "A toolkit a subsystem file's blocks come from, with the versions it works with (^0.3.1: 0.3.1 or newer, below 1.0.0).",
-      "required": [
-        "name"
-      ],
+      "required": ["name"],
       "additionalProperties": false,
       "properties": {
         "name": {
@@ -4081,12 +3514,7 @@
     "SubsystemFile": {
       "type": "object",
       "description": "A subsystem or story file (name.pss, #235): one group's inside, its exposed parameters and the toolkits its blocks need, as one JSON file. It is self-contained: a param inside refers only to the file's own params, or is a value. Not a protocol message; the UI writes and reads it.",
-      "required": [
-        "paperboat",
-        "kind",
-        "name",
-        "flow"
-      ],
+      "required": ["paperboat", "kind", "name", "flow"],
       "additionalProperties": false,
       "properties": {
         "paperboat": {
@@ -4094,10 +3522,7 @@
           "description": "The file format version. Opening refuses a newer one."
         },
         "kind": {
-          "enum": [
-            "subsystem",
-            "story"
-          ],
+          "enum": ["subsystem", "story"],
           "description": "A subsystem, or a story: one step of a Step flow (ports in -> next)."
         },
         "name": {
@@ -4138,16 +3563,10 @@
           "items": {
             "type": "object",
             "additionalProperties": false,
-            "required": [
-              "side",
-              "to"
-            ],
+            "required": ["side", "to"],
             "properties": {
               "side": {
-                "enum": [
-                  "in",
-                  "out"
-                ]
+                "enum": ["in", "out"]
               },
               "to": {
                 "type": "array",

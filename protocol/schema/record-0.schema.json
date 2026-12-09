@@ -4,23 +4,14 @@
   "title": "Paperboat run record v0",
   "description": "One run of a station, as `paperboat run --record <dir>` (and `paperboat open --record <dir>`) writes it: record.json next to the flow file. Plain JSON, diffable, no database (#277). It is not a protocol message; it carries the messages the run sent.",
   "type": "object",
-  "required": [
-    "paperboat",
-    "run",
-    "station",
-    "flow",
-    "signals"
-  ],
+  "required": ["paperboat", "run", "station", "flow", "signals"],
   "properties": {
     "paperboat": {
       "const": 0
     },
     "run": {
       "type": "object",
-      "required": [
-        "id",
-        "status"
-      ],
+      "required": ["id", "status"],
       "properties": {
         "id": {
           "type": "string"
@@ -41,9 +32,7 @@
     },
     "station": {
       "type": "object",
-      "required": [
-        "name"
-      ],
+      "required": ["name"],
       "properties": {
         "name": {
           "type": "string",
@@ -108,10 +97,7 @@
           "type": "array",
           "items": {
             "type": "object",
-            "required": [
-              "t",
-              "entities"
-            ],
+            "required": ["t", "entities"],
             "properties": {
               "t": {
                 "type": "number",

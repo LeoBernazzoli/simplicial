@@ -12,12 +12,15 @@ struct Integrator final : tk::Block {
   std::size_t states() const override { return 1; }
   std::vector<double> state() const override { return {y}; }
   void set_state(const std::vector<double>& x) override { y = x.at(0); }
-  std::vector<double> derivatives(const tk::Context&, const tk::Values& in) const override { return {tk::get_or(in, "u")}; }
+  std::vector<double> derivatives(const tk::Context&, const tk::Values& in) const override {
+    return {tk::get_or(in, "u")};
+  }
   double y = 0;
 };
 
 void add(tk::Registry& r) {
-  auto t = tk::define_block<Integrator>("continuoustest", {.type = "integrator", .label = "Integrator", .inputs = {{"u"}}, .outputs = {{"y"}}});
+  auto t = tk::define_block<Integrator>(
+      "continuoustest", {.type = "integrator", .label = "Integrator", .inputs = {{"u"}}, .outputs = {{"y"}}});
   t.def.feedthrough = false;
   r.add(std::move(t));
 }

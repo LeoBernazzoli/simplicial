@@ -103,8 +103,8 @@ Fixture make_fixture(const fs::path& tmp, const ToolkitEntry& entry) {
   f.target = f.root / "engine" / "toolkit" / entry.name;
 
   std::ostringstream manifest;
-  manifest << "[[toolkits]]\nname = \"" << entry.name << "\"\nkind = \"optional\"\nrepo = \"" << f.source.generic_string()
-           << "\"\ndescription = \"" << entry.description << "\"\n";
+  manifest << "[[toolkits]]\nname = \"" << entry.name << "\"\nkind = \"optional\"\nrepo = \""
+           << f.source.generic_string() << "\"\ndescription = \"" << entry.description << "\"\n";
   manifest << "blocks = [";
   for (std::size_t i = 0; i < entry.blocks.size(); ++i) {
     manifest << (i ? ", " : "") << "\"" << entry.blocks[i] << "\"";
@@ -118,13 +118,11 @@ Fixture make_fixture(const fs::path& tmp, const ToolkitEntry& entry) {
   write_file(f.source / "toolkit.toml",
              "name = \"" + entry.name + "\"\noptional = true\nregister = [\"register_" + entry.name + "\"]\n");
   // A real package is a CMake project the host adds as a subdirectory after install.
-  write_file(f.source / "CMakeLists.txt",
-             "add_library(paperboat_fixture_" + entry.name + " INTERFACE)\n");
+  write_file(f.source / "CMakeLists.txt", "add_library(paperboat_fixture_" + entry.name + " INTERFACE)\n");
   for (const auto& block : entry.blocks) {
     write_file(f.source / "src" / entry.name / block / (block + ".cpp"), "// fixture block\n");
   }
-  write_file(f.source / "examples" / "demo" / "descriptor.toml",
-             "domain = \"" + entry.name + "\"\n");
+  write_file(f.source / "examples" / "demo" / "descriptor.toml", "domain = \"" + entry.name + "\"\n");
   return f;
 }
 
@@ -235,14 +233,16 @@ TEST_CASE("a toolkit installs what it requires first, and cannot be uninstalled 
 
   for (const std::string name : {"lib", "app"}) {
     const fs::path source = tmp / ("source-" + name);
-    write_file(source / "toolkit.toml", "name = \"" + name + "\"\noptional = true\nregister = [\"register_" + name + "\"]\n");
+    write_file(source / "toolkit.toml",
+               "name = \"" + name + "\"\noptional = true\nregister = [\"register_" + name + "\"]\n");
     write_file(source / "CMakeLists.txt", "add_library(paperboat_fixture_" + name + " INTERFACE)\n");
   }
   // `app` links `lib`, as the control toolkit links the optimization one: one press installs both.
-  write_file(root / "toolkits.toml",
-             "[[toolkits]]\nname = \"lib\"\nkind = \"optional\"\nrepo = \"" + (tmp / "source-lib").generic_string() + "\"\n"
-             "[[toolkits]]\nname = \"app\"\nkind = \"optional\"\nrepo = \"" + (tmp / "source-app").generic_string() +
-                 "\"\nneeds = [\"lib\"]\n");
+  write_file(root / "toolkits.toml", "[[toolkits]]\nname = \"lib\"\nkind = \"optional\"\nrepo = \"" +
+                                         (tmp / "source-lib").generic_string() +
+                                         "\"\n"
+                                         "[[toolkits]]\nname = \"app\"\nkind = \"optional\"\nrepo = \"" +
+                                         (tmp / "source-app").generic_string() + "\"\nneeds = [\"lib\"]\n");
   const DataDir data(root);
 
   std::vector<std::string> log;
@@ -255,8 +255,10 @@ TEST_CASE("a toolkit installs what it requires first, and cannot be uninstalled 
   CHECK(installed.ok);
   CHECK(fs::is_regular_file(root / "engine" / "toolkit" / "lib" / "toolkit.toml"));
   CHECK(fs::is_regular_file(root / "engine" / "toolkit" / "app" / "toolkit.toml"));
-  const auto lib_at = std::ranges::find_if(log, [](const std::string& line) { return line.find("\"lib\"") != std::string::npos; });
-  const auto app_at = std::ranges::find_if(log, [](const std::string& line) { return line.find("\"app\"") != std::string::npos; });
+  const auto lib_at =
+      std::ranges::find_if(log, [](const std::string& line) { return line.find("\"lib\"") != std::string::npos; });
+  const auto app_at =
+      std::ranges::find_if(log, [](const std::string& line) { return line.find("\"app\"") != std::string::npos; });
   CHECK(lib_at < app_at);  // the requirement is on disk before the toolkit that links it
   CHECK(installed.message.find("lib, app") != std::string::npos);
 
@@ -281,17 +283,23 @@ TEST_CASE("a toolkit's links never carry what they point at outside it (paperboa
   const fs::path root = tmp / "repo", secret = tmp / "home" / ".ssh" / "id_ed25519";
   write_file(secret, "not a real key\n");
   std::vector<std::string> log;
-  const auto logger = [&](std::string_view level, std::string_view text) { log.emplace_back(std::string(level) + ": " + std::string(text)); };
+  const auto logger = [&](std::string_view level, std::string_view text) {
+    log.emplace_back(std::string(level) + ": " + std::string(text));
+  };
   // one toolkit per way out: an absolute link, a relative one, a linked folder; and one whose link stays inside
   const std::vector<std::pair<std::string, fs::path>> cases = {
-      {"absolute", secret}, {"relative", fs::path("..") / "home" / ".ssh" / "id_ed25519"}, {"folder", secret.parent_path()}, {"inner", "toolkit.toml"}};
+      {"absolute", secret},
+      {"relative", fs::path("..") / "home" / ".ssh" / "id_ed25519"},
+      {"folder", secret.parent_path()},
+      {"inner", "toolkit.toml"}};
   std::string registry;
   for (const auto& [name, target] : cases) {
     const fs::path source = tmp / ("source-" + name);
     write_file(source / "toolkit.toml", "name = \"" + name + "\"\noptional = true\n");
     write_file(source / "CMakeLists.txt", "add_library(paperboat_fixture_" + name + " INTERFACE)\n");
     fs::create_symlink(target, source / "key");
-    registry += "[[toolkits]]\nname = \"" + name + "\"\nkind = \"optional\"\nrepo = \"" + source.generic_string() + "\"\n";
+    registry +=
+        "[[toolkits]]\nname = \"" + name + "\"\nkind = \"optional\"\nrepo = \"" + source.generic_string() + "\"\n";
   }
   write_file(root / "toolkits.toml", registry);
   const DataDir data(root);
@@ -328,7 +336,8 @@ TEST_CASE("an update refused for a link out leaves the installed toolkit as it w
   write_file(source / "toolkit.toml", "name = \"upd\"\noptional = true\n");
   write_file(source / "CMakeLists.txt", "add_library(paperboat_fixture_upd INTERFACE)\n");
   write_file(source / "first.txt", "the installed version\n");
-  write_file(root / "toolkits.toml", "[[toolkits]]\nname = \"upd\"\nkind = \"optional\"\nrepo = \"" + source.generic_string() + "\"\n");
+  write_file(root / "toolkits.toml",
+             "[[toolkits]]\nname = \"upd\"\nkind = \"optional\"\nrepo = \"" + source.generic_string() + "\"\n");
   const DataDir data(root);
   const auto logger = [](std::string_view, std::string_view) {};
   const fs::path installed = root / "engine" / "toolkit" / "upd";
@@ -356,8 +365,8 @@ TEST_CASE("the cmake a build was made with is taken from its cache, not from PAT
   fs::remove_all(tmp, ec);
   const fs::path fake_cmake = tmp / "bin" / "cmake.exe";
   write_file(fake_cmake, "// a cmake stand-in\n");
-  write_file(tmp / "build" / "CMakeCache.txt", "# This is the CMakeCache file.\nCMAKE_COMMAND:INTERNAL=" + fake_cmake.generic_string() +
-                                                   "\nCMAKE_GENERATOR:INTERNAL=Ninja\n");
+  write_file(tmp / "build" / "CMakeCache.txt", "# This is the CMakeCache file.\nCMAKE_COMMAND:INTERNAL=" +
+                                                   fake_cmake.generic_string() + "\nCMAKE_GENERATOR:INTERNAL=Ninja\n");
   CHECK(paperboat::platform::cmake_command(tmp / "build") == fake_cmake.generic_string());
   // The cache above it is found too: a station's own build folder often has none of its own.
   CHECK(paperboat::platform::cmake_command(tmp / "build" / "Release") == fake_cmake.generic_string());
@@ -418,7 +427,8 @@ TEST_CASE("installing a toolkit rebuilds the host, and a broken host build fails
   fs::remove_all(tmp, ec);
 }
 
-TEST_CASE("the registry beside the paperboat on PATH: an absolute entry's executable, never `.` or a plain file (#132)") {
+TEST_CASE(
+    "the registry beside the paperboat on PATH: an absolute entry's executable, never `.` or a plain file (#132)") {
   const fs::path tmp = fs::temp_directory_path() / "paperboat_registry_on_path";
   std::error_code ec;
   fs::remove_all(tmp, ec);
@@ -458,7 +468,10 @@ TEST_CASE("the toolkits paperboat lists from its index, else toolkits.toml for a
   // folder's layout with a toolkits.toml beside it
   const auto stand_in = [&](const std::string& name, const std::string& body) {
     const fs::path dir = tmp / name;
-    write_file(dir / "paperboat", "#!/bin/sh\n[ \"$1 $2 $3\" = \"toolkit list --json\" ] || exit 2\necho 'paperboat: index x: a warning' >&2\n" + body + "\n");
+    write_file(
+        dir / "paperboat",
+        "#!/bin/sh\n[ \"$1 $2 $3\" = \"toolkit list --json\" ] || exit 2\necho 'paperboat: index x: a warning' >&2\n" +
+            body + "\n");
     fs::permissions(dir / "paperboat", fs::perms::owner_all, fs::perm_options::replace);
     write_file(dir / "toolkits.toml", "[[toolkits]]\nname = \"fromfile\"\nkind = \"optional\"\nrepo = \"r\"\n");
     setenv("PAPERBOAT_BIN", (dir / "paperboat").c_str(), 1);
@@ -479,7 +492,8 @@ TEST_CASE("the toolkits paperboat lists from its index, else toolkits.toml for a
     return out;
   };
 
-  stand_in("new", prints(R"([{"name":"base","kind":"base","repo":"b","description":"","needs":[],"blocks":[],"commits":{}},
+  stand_in("new",
+           prints(R"([{"name":"base","kind":"base","repo":"b","description":"","needs":[],"blocks":[],"commits":{}},
     {"name":"control","kind":"optional","repo":"https://example.org/control.git","description":"Control","needs":["optimization"],
      "blocks":["pid","lqr"],"commits":{"v1.0.0":"1111111111111111111111111111111111111111"},"installed":false,"extra":{"a":[1,2,3]}},
     {"name":"../../evil","kind":"optional","repo":"r","commits":{}}])"));
@@ -497,7 +511,9 @@ TEST_CASE("the toolkits paperboat lists from its index, else toolkits.toml for a
   CHECK(names() == std::vector<std::string>{"fromfile"});
   stand_in("broken", prints("not json"));
   CHECK(names() == std::vector<std::string>{"fromfile"});
-  stand_in("huge", "printf '[{\"name\":\"control\",\"commits\":{},\"description\":\"'; head -c 9000000 /dev/zero | tr '\\0' x; printf '\"}]'");
+  stand_in(
+      "huge",
+      "printf '[{\"name\":\"control\",\"commits\":{},\"description\":\"'; head -c 9000000 /dev/zero | tr '\\0' x; printf '\"}]'");
   CHECK(names() == std::vector<std::string>{"fromfile"});
 
   // a command (this process, not a server) waits for paperboat: a working one's answer is used at once, a hung one's
@@ -507,7 +523,8 @@ TEST_CASE("the toolkits paperboat lists from its index, else toolkits.toml for a
   CHECK(names() == std::vector<std::string>{"fromfile"});
   CHECK(std::chrono::steady_clock::now() - t0 < std::chrono::seconds(12));
   CHECK(std::chrono::steady_clock::now() - t0 >= std::chrono::seconds(9));
-  CHECK(std::system("for i in $(seq 20); do pgrep -f '[s]leep 61' > /dev/null || exit 0; sleep 0.1; done; exit 1") == 0);  // killed, its process group with it
+  CHECK(std::system("for i in $(seq 20); do pgrep -f '[s]leep 61' > /dev/null || exit 0; sleep 0.1; done; exit 1") ==
+        0);  // killed, its process group with it
 
   // a long-lived server never waits: the last answer (or toolkits.toml) meanwhile, the new one on a thread; an install
   // still waits, 10 s at most
@@ -520,7 +537,8 @@ TEST_CASE("the toolkits paperboat lists from its index, else toolkits.toml for a
   CHECK(std::chrono::steady_clock::now() - t0 < std::chrono::seconds(12));
   stand_in("new3", prints(R"([{"name":"control","kind":"optional","repo":"r","commits":{}}])"));
   CHECK(names() == std::vector<std::string>{"fromfile"});  // asked now, on its thread
-  for (int i = 0; i < 100 && names() != std::vector<std::string>{"control"}; ++i) std::this_thread::sleep_for(std::chrono::milliseconds(50));
+  for (int i = 0; i < 100 && names() != std::vector<std::string>{"control"}; ++i)
+    std::this_thread::sleep_for(std::chrono::milliseconds(50));
   CHECK(names() == std::vector<std::string>{"control"});
   paperboat::toolkit::paperboat_in_background(false);
 
@@ -530,24 +548,28 @@ TEST_CASE("the toolkits paperboat lists from its index, else toolkits.toml for a
   setenv("PAPERBOAT_DATA_DIR", (tmp / "data").c_str(), 1);
   CHECK(names() == std::vector<std::string>{"fromdata"});
   // nor a toolkits.toml name that isn't one
-  write_file(tmp / "data" / "toolkits.toml", "[[toolkits]]\nname = \"../../evil\"\nkind = \"optional\"\nrepo = \"r\"\n");
+  write_file(tmp / "data" / "toolkits.toml",
+             "[[toolkits]]\nname = \"../../evil\"\nkind = \"optional\"\nrepo = \"r\"\n");
   CHECK_THROWS(load_toolkits_manifest(tmp / "data" / "toolkits.toml"));
 
   for (const auto& [v, old] : saved) old ? setenv(v.c_str(), old->c_str(), 1) : unsetenv(v.c_str());
   fs::remove_all(tmp, ec);
 }
 
-TEST_CASE("SIGTERM sent across paperboat's start, over and over: each one reaches the process's own handler, none left running (pb#256)") {
+TEST_CASE(
+    "SIGTERM sent across paperboat's start, over and over: each one reaches the process's own handler, none left running (pb#256)") {
   const fs::path tmp = fs::temp_directory_path() / "paperboat_signal_probe";
   std::error_code ec;
   fs::remove_all(tmp, ec);
   fs::create_directories(tmp / "pids");
   // a paperboat that answers at once, and says it ran
-  write_file(tmp / "paperboat", "#!/bin/sh\necho $$ > " + (tmp / "pids").string() + "/$$\n"
-                                "echo '[{\"name\":\"k\",\"kind\":\"optional\",\"repo\":\"r\",\"commits\":{}}]'\n");
+  write_file(tmp / "paperboat", "#!/bin/sh\necho $$ > " + (tmp / "pids").string() +
+                                    "/$$\n"
+                                    "echo '[{\"name\":\"k\",\"kind\":\"optional\",\"repo\":\"r\",\"commits\":{}}]'\n");
   fs::permissions(tmp / "paperboat", fs::perms::owner_all, fs::perm_options::replace);
-  const auto r = paperboat::core::ProcessRunner::run_sync({PAPERBOAT_TEST_SIGNAL_PROBE, (tmp / "paperboat").string(), tmp.string(), "300"},
-                                                          {}, {}, std::chrono::seconds(120));
+  const auto r = paperboat::core::ProcessRunner::run_sync(
+      {PAPERBOAT_TEST_SIGNAL_PROBE, (tmp / "paperboat").string(), tmp.string(), "300"}, {}, {},
+      std::chrono::seconds(120));
   INFO("sent, lost: " << r.stdout_text << r.stderr_text);
   CHECK(r.exit_code == 0);
   int sent = 0;
@@ -557,7 +579,8 @@ TEST_CASE("SIGTERM sent across paperboat's start, over and over: each one reache
   for (const auto& f : fs::directory_iterator(tmp / "pids")) {
     const int pid = std::stoi(f.path().filename().string());
     bool gone = false;
-    for (int i = 0; i < 20 && !gone; ++i, std::this_thread::sleep_for(std::chrono::milliseconds(50))) gone = ::kill(pid, 0) != 0;
+    for (int i = 0; i < 20 && !gone; ++i, std::this_thread::sleep_for(std::chrono::milliseconds(50)))
+      gone = ::kill(pid, 0) != 0;
     left += gone ? 0 : 1;
   }
   CHECK(left == 0);
@@ -573,11 +596,13 @@ struct Env {
     value ? setenv(name, value->c_str(), 1) : unsetenv(name);
   }
   ~Env() {
-    for (auto it = saved.rbegin(); it != saved.rend(); ++it) it->second ? setenv(it->first.c_str(), it->second->c_str(), 1) : unsetenv(it->first.c_str());
+    for (auto it = saved.rbegin(); it != saved.rend(); ++it)
+      it->second ? setenv(it->first.c_str(), it->second->c_str(), 1) : unsetenv(it->first.c_str());
   }
 };
 
-TEST_CASE("an installed Simplicial without CMake or a C++ compiler says so before it installs anything (paperboat#444)") {
+TEST_CASE(
+    "an installed Simplicial without CMake or a C++ compiler says so before it installs anything (paperboat#444)") {
   // An app's release folder (an SDK, no engine sources) builds an optional toolkit as a native plugin with the host's
   // CMake: the scratchpad and Python and Julia stations load it. A C++ station gets the toolkit from Paperboat's build
   // image instead (paperboat#392). Missing tools are named up front, not "sh: cmake: command not found" from a
@@ -590,7 +615,8 @@ TEST_CASE("an installed Simplicial without CMake or a C++ compiler says so befor
   const fs::path source = tmp / "source-solo";
   write_file(source / "toolkit.toml", "name = \"solo\"\noptional = true\nregister = [\"register_solo\"]\n");
   write_file(source / "CMakeLists.txt", "add_library(paperboat_fixture_solo INTERFACE)\n");
-  write_file(release / "toolkits.toml", "[[toolkits]]\nname = \"solo\"\nkind = \"optional\"\nrepo = \"" + source.generic_string() + "\"\n");
+  write_file(release / "toolkits.toml",
+             "[[toolkits]]\nname = \"solo\"\nkind = \"optional\"\nrepo = \"" + source.generic_string() + "\"\n");
   const DataDir data(release);
   const fs::path bin = tmp / "bin";
   fs::create_directories(bin);
@@ -607,18 +633,22 @@ TEST_CASE("an installed Simplicial without CMake or a C++ compiler says so befor
   // The tools, asked as the install asks: CMake by the command a plugin build would run, a compiler on PATH or $CXX.
   // (The install itself finds this test's own build's cmake through its CMakeCache, beside the test binary, so a
   // missing CMake is checked here, and the install with a missing compiler below.)
-  CHECK(paperboat::toolkit::plugin_build_tools_missing("cmake") == "CMake (cmake) and a C++ compiler (c++, g++ or clang++)");
-  CHECK(paperboat::toolkit::plugin_build_tools_missing((tmp / "gone" / "cmake").string()).starts_with("CMake (cmake) and"));
+  CHECK(paperboat::toolkit::plugin_build_tools_missing("cmake") ==
+        "CMake (cmake) and a C++ compiler (c++, g++ or clang++)");
+  CHECK(paperboat::toolkit::plugin_build_tools_missing((tmp / "gone" / "cmake").string())
+            .starts_with("CMake (cmake) and"));
   tool("cmake");
   CHECK(paperboat::toolkit::plugin_build_tools_missing("cmake") == "a C++ compiler (c++, g++ or clang++)");
-  CHECK(paperboat::toolkit::plugin_build_tools_missing((bin / "cmake").string()) == "a C++ compiler (c++, g++ or clang++)");
+  CHECK(paperboat::toolkit::plugin_build_tools_missing((bin / "cmake").string()) ==
+        "a C++ compiler (c++, g++ or clang++)");
   tool("my-cxx");
   env.set("CXX", "my-cxx -std=c++20");
   CHECK(paperboat::toolkit::plugin_build_tools_missing("cmake").empty());
   fs::remove(bin / "cmake");
   CHECK(paperboat::toolkit::plugin_build_tools_missing("cmake") == "CMake (cmake)");
   env.set("CXX", "no-such-cxx");
-  CHECK(paperboat::toolkit::plugin_build_tools_missing((bin / "my-cxx").string()) == "a C++ compiler (CXX is no-such-cxx)");
+  CHECK(paperboat::toolkit::plugin_build_tools_missing((bin / "my-cxx").string()) ==
+        "a C++ compiler (CXX is no-such-cxx)");
 
   // The install with no compiler: it stops before writing anything, naming it and who doesn't need it
   env.set("CXX", std::nullopt);
@@ -630,7 +660,8 @@ TEST_CASE("an installed Simplicial without CMake or a C++ compiler says so befor
   CHECK(r.message.find("install the toolkit again") != std::string::npos);
   CHECK(r.message.find("C++ station") != std::string::npos);
   CHECK(r.message.find("command not found") == std::string::npos);
-  CHECK(r.message.find("Install it: " + paperboat::toolkit::plugin_build_tools_command(false, true)) != std::string::npos);
+  CHECK(r.message.find("Install it: " + paperboat::toolkit::plugin_build_tools_command(false, true)) !=
+        std::string::npos);
   // nothing was written: the toolkit is not listed as installed
   CHECK_FALSE(fs::exists(tmp / "home" / "toolkits" / "solo"));
   const auto list = list_toolkits(release, {});
@@ -648,7 +679,8 @@ TEST_CASE("installs run one at a time: a second waits for the first (#178)") {
   const fs::path source = tmp / "source-solo";
   write_file(source / "toolkit.toml", "name = \"solo\"\noptional = true\nregister = [\"register_solo\"]\n");
   write_file(source / "CMakeLists.txt", "add_library(paperboat_fixture_solo INTERFACE)\n");
-  write_file(root / "toolkits.toml", "[[toolkits]]\nname = \"solo\"\nkind = \"optional\"\nrepo = \"" + source.generic_string() + "\"\n");
+  write_file(root / "toolkits.toml",
+             "[[toolkits]]\nname = \"solo\"\nkind = \"optional\"\nrepo = \"" + source.generic_string() + "\"\n");
   const DataDir data(root);
 
   // the first install holds in its log until it is let go; the second, in another thread meanwhile, must not start
@@ -699,7 +731,8 @@ TEST_CASE("an install waits for one in another process: the toolkits folder's lo
   const fs::path source = tmp / "source-solo";
   write_file(source / "toolkit.toml", "name = \"solo\"\noptional = true\nregister = [\"register_solo\"]\n");
   write_file(source / "CMakeLists.txt", "add_library(paperboat_fixture_solo INTERFACE)\n");
-  write_file(root / "toolkits.toml", "[[toolkits]]\nname = \"solo\"\nkind = \"optional\"\nrepo = \"" + source.generic_string() + "\"\n");
+  write_file(root / "toolkits.toml",
+             "[[toolkits]]\nname = \"solo\"\nkind = \"optional\"\nrepo = \"" + source.generic_string() + "\"\n");
   const DataDir data(root);
 
   // another process's install, as the lock file sees it: an flock on its own open of the file
@@ -717,8 +750,8 @@ TEST_CASE("an install waits for one in another process: the toolkits folder's lo
   });
   std::this_thread::sleep_for(std::chrono::milliseconds(300));
   CHECK_FALSE(started);  // it waits for the other
-  CHECK(waiting);        // and says so
-  ::close(other);        // the other is done
+  CHECK(waiting);  // and says so
+  ::close(other);  // the other is done
   ours.join();
   CHECK(started);
   CHECK(fs::is_regular_file(root / "engine" / "toolkit" / "solo" / "toolkit.toml"));
@@ -766,8 +799,10 @@ TEST_CASE("web parts: an installed toolkit's, else the newest a module build put
 
   // what the page server serves of them: index.js and index.css only, and never through a link out of their folders
   using paperboat::toolkit::web_part_file;
-  CHECK(web_part_file(release, "opencv", "index.js") == fs::canonical(home / "toolkits" / "opencv" / "web-dist" / "index.js"));
-  CHECK(web_part_file(release, "control", "index.css") == fs::canonical(home / "web-parts" / "control@0.10.0" / "index.css"));
+  CHECK(web_part_file(release, "opencv", "index.js") ==
+        fs::canonical(home / "toolkits" / "opencv" / "web-dist" / "index.js"));
+  CHECK(web_part_file(release, "control", "index.css") ==
+        fs::canonical(home / "web-parts" / "control@0.10.0" / "index.css"));
   CHECK(web_part_file(release, "opencv", "index.css").empty());  // it has none
   for (const char* other : {"toolkit.toml", "../toolkit.toml", "../../toolkits/meshop/toolkit.toml", "", "index.js/"})
     CHECK(web_part_file(release, "opencv", other).empty());
@@ -792,17 +827,20 @@ TEST_CASE("a missing CMake or compiler comes with the command that installs it o
   CHECK(plugin_build_tools_command(false, true, "linux", rocky) == "sudo dnf install gcc-c++");
   CHECK(plugin_build_tools_command(true, true, "linux", ubuntu) == "sudo apt install cmake g++");
   CHECK(plugin_build_tools_command(true, true, "linux", "ID=debian\n") == "sudo apt install cmake g++");
-  CHECK(plugin_build_tools_command(true, true, "linux", "ID=opensuse-tumbleweed\nID_LIKE=\"opensuse suse\"\n") == "sudo zypper install cmake gcc-c++");
+  CHECK(plugin_build_tools_command(true, true, "linux", "ID=opensuse-tumbleweed\nID_LIKE=\"opensuse suse\"\n") ==
+        "sudo zypper install cmake gcc-c++");
   CHECK(plugin_build_tools_command(true, true, "linux", "ID=arch\n") == "sudo pacman -S cmake gcc");
   CHECK(plugin_build_tools_command(true, true, "linux", "ID=alpine\n") == "sudo apk add cmake g++");
   // a system it doesn't know: the common ones, each named
-  CHECK(plugin_build_tools_command(true, true, "linux", "ID=nixos\n") ==
-        "sudo dnf install cmake gcc-c++ (Fedora), sudo apt install cmake g++ (Debian, Ubuntu), or your system's packages for CMake and a C++ compiler");
+  CHECK(
+      plugin_build_tools_command(true, true, "linux", "ID=nixos\n") ==
+      "sudo dnf install cmake gcc-c++ (Fedora), sudo apt install cmake g++ (Debian, Ubuntu), or your system's packages for CMake and a C++ compiler");
   CHECK(plugin_build_tools_command(true, true, "macos", "") == "xcode-select --install, then brew install cmake");
   CHECK(plugin_build_tools_command(false, true, "macos", "") == "xcode-select --install");
   CHECK(plugin_build_tools_command(true, false, "macos", "") == "brew install cmake");
-  CHECK(plugin_build_tools_command(true, true, "windows", "") ==
-        "winget install Kitware.CMake, then Visual Studio Build Tools with \"Desktop development with C++\" (winget install Microsoft.VisualStudio.2022.BuildTools)");
+  CHECK(
+      plugin_build_tools_command(true, true, "windows", "") ==
+      "winget install Kitware.CMake, then Visual Studio Build Tools with \"Desktop development with C++\" (winget install Microsoft.VisualStudio.2022.BuildTools)");
   CHECK(plugin_build_tools_command(true, false, "windows", "") == "winget install Kitware.CMake");
   CHECK(plugin_build_tools_command(false, false, "linux", fedora).empty());
 }

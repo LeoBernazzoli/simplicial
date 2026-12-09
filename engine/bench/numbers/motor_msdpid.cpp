@@ -199,13 +199,16 @@ struct Vars {
   return p_;
 }
 
-State start([[maybe_unused]] const Values& in, [[maybe_unused]] const Params& p_) { return {p_.pid_D_x_start, 0.0, 0.0, 0.0, get_or(in, "L1_i_start")}; }
+State start([[maybe_unused]] const Values& in, [[maybe_unused]] const Params& p_) {
+  return {p_.pid_D_x_start, 0.0, 0.0, 0.0, get_or(in, "L1_i_start")};
+}
 
 class MotorMSDPID final : public paperboat::NumericModel {
  public:
   explicit MotorMSDPID(const Values& props) : MotorMSDPID(props, params_of(props)) {}
 
-  void derivatives_into(double t, std::span<const double> x, std::span<const double> u, std::span<double> dx) const override {
+  void derivatives_into(double t, std::span<const double> x, std::span<const double> u,
+                        std::span<double> dx) const override {
     const Vars v = eval(t, x, u);
     dx[0] = v.der_pid_D_x;
     dx[1] = v.der_pid_I_y;
@@ -214,7 +217,8 @@ class MotorMSDPID final : public paperboat::NumericModel {
     dx[4] = v.der_L1_i;
   }
 
-  void outputs_into(double t, std::span<const double> x, std::span<const double> u, std::span<double> y) const override {
+  void outputs_into(double t, std::span<const double> x, std::span<const double> u,
+                    std::span<double> y) const override {
     const Vars v = eval(t, x, u);
     y[0] = v.x;
     y[1] = v.v;
@@ -226,7 +230,8 @@ class MotorMSDPID final : public paperboat::NumericModel {
  private:
   MotorMSDPID(const Values& props, Params p) : NumericModel(start(props, p)), p_(p) {}  // the run's solver (Run menu)
 
-  Vars eval([[maybe_unused]] double t, [[maybe_unused]] std::span<const double> x, [[maybe_unused]] std::span<const double> u) const {
+  Vars eval([[maybe_unused]] double t, [[maybe_unused]] std::span<const double> x,
+            [[maybe_unused]] std::span<const double> u) const {
     Vars v;
     v.xref = u[0];
     v.R1_v = (p_.R1_R_actual * x[4]);
@@ -265,7 +270,9 @@ class MotorMSDPID final : public paperboat::NumericModel {
     v.pid_addPID_y = (((p_.pid_addPID_k1 * v.pid_P_y) + (p_.pid_addPID_k2 * v.pid_D_y)) + (p_.pid_addPID_k3 * x[1]));
     v.pid_gainPID_y = (p_.pid_gainPID_k * v.pid_addPID_y);
     v.pid_limiter_u = ((p_.pid_addFF_k1 * v.pid_gainPID_y) + (p_.pid_addFF_k2 * p_.pid_FFzero_k));
-    v.u = ((v.pid_limiter_u > p_.pid_limiter_uMax) ? p_.pid_limiter_uMax : ((v.pid_limiter_u < p_.pid_limiter_uMin) ? p_.pid_limiter_uMin : v.pid_limiter_u));
+    v.u = ((v.pid_limiter_u > p_.pid_limiter_uMax)
+               ? p_.pid_limiter_uMax
+               : ((v.pid_limiter_u < p_.pid_limiter_uMin) ? p_.pid_limiter_uMin : v.pid_limiter_u));
     v.R1_n_v = (v.u - v.R1_v);
     v.L1_v = (v.R1_n_v - v.emf_v);
     v.der_L1_i = (v.L1_v / p_.L1_L);
@@ -283,15 +290,19 @@ class MotorMSDPID final : public paperboat::NumericModel {
 }  // namespace
 
 void register_motor_msdpid(paperboat::Registry& registry) {
-  registry.add_connector("motor-msdpid", "RealInput", nlohmann::json::parse("{\"handle\":\"triangle\",\"kind\":\"input\",\"size\":8,\"weight\":1.2}"));
-  registry.add_connector("motor-msdpid", "RealOutput", nlohmann::json::parse("{\"alt\":\"filled\",\"handle\":\"circle\",\"kind\":\"output\",\"size\":8,\"weight\":1.2}"));
+  registry.add_connector(
+      "motor-msdpid", "RealInput",
+      nlohmann::json::parse("{\"handle\":\"triangle\",\"kind\":\"input\",\"size\":8,\"weight\":1.2}"));
+  registry.add_connector(
+      "motor-msdpid", "RealOutput",
+      nlohmann::json::parse(
+          "{\"alt\":\"filled\",\"handle\":\"circle\",\"kind\":\"output\",\"size\":8,\"weight\":1.2}"));
   registry.add(paperboat::define_object<MotorMSDPID>(
       "motor-msdpid",
       {.type = "motor-msdpid",
        .label = "MotorMSDPID",
        .role = "body",
-       .props = {
-                 {.id = "R", .default_value = 1.0, .unit = "Ohm"},
+       .props = {{.id = "R", .default_value = 1.0, .unit = "Ohm"},
                  {.id = "L", .default_value = 0.01, .unit = "H"},
                  {.id = "kt", .default_value = 0.05, .unit = "N.m/A"},
                  {.id = "J", .default_value = 1e-04, .unit = "kg.m2"},
@@ -306,14 +317,19 @@ void register_motor_msdpid(paperboat::Registry& registry) {
                  {.id = "umax", .default_value = 24.0, .unit = "V"},
                  {.id = "L1_i_start", .default_value = 0.0, .unit = "A"}},
        .links = {},
-       .block = paperboat::BlockDef{.type = "motor-msdpid",
-                                    .label = "MotorMSDPID",
-                                    .kind = paperboat::Kind::Source,
-                                    .inputs = {{"xref", "signal", "m"}},
-                                    .outputs = {{"x", "signal", "m"}, {"v", "signal", "m/s"}, {"u", "signal", "V"}},
-                                    .params = {},
-                                    .feedthrough = false,
-                                    .view = {.icon = nlohmann::json::parse("{\"g\":[],\"ports\":[{\"at\":50,\"class\":\"RealInput\",\"id\":\"xref\",\"side\":\"left\"},{\"at\":35,\"class\":\"RealOutput\",\"id\":\"x\",\"side\":\"right\"},{\"at\":65,\"class\":\"RealOutput\",\"id\":\"v\",\"side\":\"right\"},{\"at\":85,\"class\":\"RealOutput\",\"id\":\"u\",\"side\":\"right\"}]}")}},
+       .block = paperboat::
+           BlockDef{.type = "motor-msdpid",
+                    .label = "MotorMSDPID",
+                    .kind = paperboat::Kind::Source,
+                    .inputs = {{"xref", "signal", "m"}},
+                    .outputs =
+                        {{"x", "signal", "m"}, {"v", "signal", "m/s"}, {"u", "signal", "V"}},
+                    .params = {},
+                    .feedthrough =
+                        false,
+                    .view =
+                        {.icon = nlohmann::json::parse(
+                             "{\"g\":[],\"ports\":[{\"at\":50,\"class\":\"RealInput\",\"id\":\"xref\",\"side\":\"left\"},{\"at\":35,\"class\":\"RealOutput\",\"id\":\"x\",\"side\":\"right\"},{\"at\":65,\"class\":\"RealOutput\",\"id\":\"v\",\"side\":\"right\"},{\"at\":85,\"class\":\"RealOutput\",\"id\":\"u\",\"side\":\"right\"}]}")}},
        .description = "MotorMSDLumped under PID position control (Modelica LimPID)"}));
 }
 

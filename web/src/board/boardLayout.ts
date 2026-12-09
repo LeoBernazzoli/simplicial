@@ -44,7 +44,17 @@ type Deco = NonNullable<BoardLayout["decorations"]>[number];
 export type DecoKind = Deco["kind"];
 
 /** An instrument on the grid. `tab` is its tab's name, "" when the layout has no tabs. */
-export type Placed = { block: string; size: Size; col: number; row: number; w: number; h: number; tab: string; span?: [number, number]; settings?: InstrumentSettings };
+export type Placed = {
+  block: string;
+  size: Size;
+  col: number;
+  row: number;
+  w: number;
+  h: number;
+  tab: string;
+  span?: [number, number];
+  settings?: InstrumentSettings;
+};
 
 /**
  * A decoration on the grid (a section, a separator, a label), by its place in the layout's
@@ -52,10 +62,27 @@ export type Placed = { block: string; size: Size; col: number; row: number; w: n
  * like an instrument. `hidden`: not drawn on a screen narrower than the layout, where cells
  * mean little (labels flow in reading order instead).
  */
-export type PlacedDeco = { index: number; kind: DecoKind; text: string; style: "heading" | "note"; col: number; row: number; w: number; h: number; tab: string; hidden: boolean };
+export type PlacedDeco = {
+  index: number;
+  kind: DecoKind;
+  text: string;
+  style: "heading" | "note";
+  col: number;
+  row: number;
+  w: number;
+  h: number;
+  tab: string;
+  hidden: boolean;
+};
 
 /** A layout laid out on a grid of `columns`: what is drawn, and what an edit starts from. */
-export type Arranged = { columns: number; narrowed: boolean; tabs: string[]; instruments: Placed[]; decorations: PlacedDeco[] };
+export type Arranged = {
+  columns: number;
+  narrowed: boolean;
+  tabs: string[];
+  instruments: Placed[];
+  decorations: PlacedDeco[];
+};
 
 /**
  * The automatic order, which is where an instrument with no saved place goes: by the `order`
@@ -64,16 +91,25 @@ export type Arranged = { columns: number; narrowed: boolean; tabs: string[]; ins
  */
 export function autoOrder(monitors: Record<string, Monitor>): string[] {
   const rank = (n: string) => monitors[n].order ?? 2;
-  return Object.keys(monitors).sort((a, b) => rank(a) - rank(b) || monitors[a].x - monitors[b].x || monitors[a].y - monitors[b].y);
+  return Object.keys(monitors).sort(
+    (a, b) => rank(a) - rank(b) || monitors[a].x - monitors[b].x || monitors[a].y - monitors[b].y,
+  );
 }
 
 /** A label and the console take cells like an instrument; a section and a separator are drawn in the gaps. */
-const takesCells = (kind: DecoKind) => kind === "label" || kind === "console" || kind === "station" || kind === "controls";
+const takesCells = (kind: DecoKind) =>
+  kind === "label" || kind === "console" || kind === "station" || kind === "controls";
 
 /** A decoration's size in cells: a separator is one cell wide or tall and runs `span` cells. */
 function decoCells(d: Deco, columns: number): [number, number] {
   const n = typeof d.span === "number" ? d.span : 1;
-  const [w, h] = Array.isArray(d.span) ? d.span : d.kind === "section" ? [2, 2] : d.kind === "console" || d.kind === "station" || d.kind === "controls" ? [4, 3] : [2, 1];
+  const [w, h] = Array.isArray(d.span)
+    ? d.span
+    : d.kind === "section"
+      ? [2, 2]
+      : d.kind === "console" || d.kind === "station" || d.kind === "controls"
+        ? [4, 3]
+        : [2, 1];
   const cells: [number, number] = d.kind === "hline" ? [n, 1] : d.kind === "vline" ? [1, n] : [w, h];
   return [Math.min(Math.max(1, cells[0]), columns), Math.max(1, cells[1])];
 }
@@ -124,7 +160,8 @@ export function arrange(monitors: Record<string, Monitor>, layout: BoardLayout |
     // The first free spot for w x h from (c, r): wanted cell first, then the rest of the row, then the rows below.
     const spot = (c: number, r: number, w: number, h: number): [number, number] => {
       for (let row = r; ; row++) {
-        for (let col = row === r ? Math.min(c, columns - w) : 0; col + w <= columns; col++) if (free(col, row, w, h)) return [col, row];
+        for (let col = row === r ? Math.min(c, columns - w) : 0; col + w <= columns; col++)
+          if (free(col, row, w, h)) return [col, row];
       }
     };
     const labels = decorations.filter((d) => d.tab === tab && takesCells(d.kind));
@@ -133,7 +170,8 @@ export function arrange(monitors: Record<string, Monitor>, layout: BoardLayout |
       const span = monitors[block].resizable ? saved.get(block)?.span : undefined;
       if (span) {
         // A custom span: at most the grid's columns each way.
-        const w = Math.min(Math.max(1, span[0]), columns), h = Math.min(Math.max(1, span[1]), columns);
+        const w = Math.min(Math.max(1, span[0]), columns),
+          h = Math.min(Math.max(1, span[1]), columns);
         return { size: sizeOfSpan(w, h), w, h, span };
       }
       const size = saved.get(block)?.size ?? defaultSize(monitors[block]);
@@ -145,7 +183,17 @@ export function arrange(monitors: Record<string, Monitor>, layout: BoardLayout |
       claim(col, row, w, h);
       const entry = saved.get(block);
       const settings = entry?.settings ?? (entry as { scope?: InstrumentSettings } | undefined)?.scope; // `scope` is what layouts saved before settings were generic called it
-      instruments.push({ block, size, col, row, w, h, tab, ...(span ? { span } : {}), ...(settings ? { settings } : {}) });
+      instruments.push({
+        block,
+        size,
+        col,
+        row,
+        w,
+        h,
+        tab,
+        ...(span ? { span } : {}),
+        ...(settings ? { settings } : {}),
+      });
     };
     if (!narrowed) {
       for (const l of labels) claim(l.col, l.row, l.w, l.h); // a label is where it says, and takes its cells
@@ -154,16 +202,20 @@ export function arrange(monitors: Record<string, Monitor>, layout: BoardLayout |
       // Reading order: saved row, then column, labels and instruments together.
       type Item = { key: [number, number]; run: () => void };
       const items: Item[] = [
-        ...labels.map((l): Item => ({
-          key: [l.row, l.col],
-          run: () => {
-            const [col, row] = spot(0, 0, l.w, l.h);
-            claim(col, row, l.w, l.h);
-            l.col = col;
-            l.row = row;
-          },
-        })),
-        ...mine.filter((i) => i.at).map((i): Item => ({ key: [i.at![1], i.at![0]], run: () => putInstrument(i.block, 0, 0) })),
+        ...labels.map(
+          (l): Item => ({
+            key: [l.row, l.col],
+            run: () => {
+              const [col, row] = spot(0, 0, l.w, l.h);
+              claim(col, row, l.w, l.h);
+              l.col = col;
+              l.row = row;
+            },
+          }),
+        ),
+        ...mine
+          .filter((i) => i.at)
+          .map((i): Item => ({ key: [i.at![1], i.at![0]], run: () => putInstrument(i.block, 0, 0) })),
       ].sort((a, b) => a.key[0] - b.key[0] || a.key[1] - b.key[1]);
       for (const item of items) item.run();
     }
@@ -274,7 +326,16 @@ export const moveToTab = (a: Arranged, block: string, tab: string) =>
 export const addDecoration = (a: Arranged, kind: DecoKind, tab: string) =>
   edit(a, (m) => {
     const bottom = rowsOf(m, tab);
-    const [w, h] = kind === "section" ? [3, 2] : kind === "console" || kind === "station" || kind === "controls" ? [4, 3] : kind === "label" ? [2, 1] : kind === "hline" ? [m.columns, 1] : [1, Math.max(2, bottom)];
+    const [w, h] =
+      kind === "section"
+        ? [3, 2]
+        : kind === "console" || kind === "station" || kind === "controls"
+          ? [4, 3]
+          : kind === "label"
+            ? [2, 1]
+            : kind === "hline"
+              ? [m.columns, 1]
+              : [1, Math.max(2, bottom)];
     m.decorations.push({
       index: m.decorations.length,
       kind,
@@ -335,7 +396,8 @@ export const renameTab = (a: Arranged, from: string, to: string) =>
     for (const d of m.decorations) if (d.tab === from) d.tab = to;
   });
 
-export const tabIsEmpty = (a: Arranged, tab: string) => !a.instruments.some((p) => p.tab === tab) && !a.decorations.some((d) => d.tab === tab);
+export const tabIsEmpty = (a: Arranged, tab: string) =>
+  !a.instruments.some((p) => p.tab === tab) && !a.decorations.some((d) => d.tab === tab);
 
 /** An empty tab removed; with one tab left the strip goes and the page is one again. */
 export const removeTab = (a: Arranged, tab: string) =>
@@ -375,7 +437,11 @@ function showValue(v: unknown, spec: string): string {
  * monitor block ("–" before a run), `{block:.2f}` with that many decimals, `{{` and `}}`
  * are braces. A block name may hold a colon: the whole name is tried before the spec.
  */
-export function formatText(text: string, latest: Record<string, unknown>, vars: Record<string, unknown> = {}): TextPart[] {
+export function formatText(
+  text: string,
+  latest: Record<string, unknown>,
+  vars: Record<string, unknown> = {},
+): TextPart[] {
   const parts: TextPart[] = [];
   const known = (n: string) => n in latest || n in vars;
   const re = /\{\{|\}\}|\{([^{}]+)\}/g;
@@ -393,7 +459,12 @@ export function formatText(text: string, latest: Record<string, unknown>, vars: 
     if (plain) parts.push(plain);
     plain = "";
     const variable = !(name in latest) && name in vars;
-    parts.push({ name, value: showValue(variable ? vars[name] : latest[name], spec), variable, shadowed: name in latest && name in vars });
+    parts.push({
+      name,
+      value: showValue(variable ? vars[name] : latest[name], spec),
+      variable,
+      shadowed: name in latest && name in vars,
+    });
   }
   plain += text.slice(at);
   if (plain) parts.push(plain);
@@ -419,8 +490,15 @@ export function inlineInText(text: string, name: string, value: unknown): string
 }
 
 /** Labels and section titles in `layout` that refer to `{name}`, by their place in the layout's list. */
-export function textUsing(layout: BoardLayout | undefined, name: string): { index: number; kind: DecoKind; text: string }[] {
-  return (layout?.decorations ?? []).flatMap((d, index) => (d.text !== undefined && renameInText(d.text, name, `${name}_`) !== d.text ? [{ index, kind: d.kind, text: d.text }] : []));
+export function textUsing(
+  layout: BoardLayout | undefined,
+  name: string,
+): { index: number; kind: DecoKind; text: string }[] {
+  return (layout?.decorations ?? []).flatMap((d, index) =>
+    d.text !== undefined && renameInText(d.text, name, `${name}_`) !== d.text
+      ? [{ index, kind: d.kind, text: d.text }]
+      : [],
+  );
 }
 
 /** `layout` with every decoration's text mapped by `f`; the same object when nothing changes. */

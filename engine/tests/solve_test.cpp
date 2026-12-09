@@ -92,7 +92,8 @@ TEST_CASE("solvers say what's wrong") {
   CHECK(p.default_text == "auto");  // the run's solver (Run menu), unless one is picked
   CHECK(p.options.size() == solve::names().size() + 1);
   CHECK_THROWS_WITH(solve::make("rk4", {.sub_steps = 0}), Catch::Matchers::ContainsSubstring("sub_steps"));
-  CHECK_THROWS_WITH(solve::make("rk45", {.min_step = 0.1, .max_step = 0.01}), Catch::Matchers::ContainsSubstring("min_step"));
+  CHECK_THROWS_WITH(solve::make("rk45", {.min_step = 0.1, .max_step = 0.01}),
+                    Catch::Matchers::ContainsSubstring("min_step"));
   CHECK_THROWS_WITH(solve::make("rk45", {.rtol = 0}), Catch::Matchers::ContainsSubstring("rtol"));
 }
 
@@ -107,7 +108,10 @@ TEST_CASE("solver options: sub-steps, max and min step (#196)") {
 
   // rk45 never takes a sub-step longer than max_step: 7 evaluations a sub-step, 1 s / 0.01 s of them.
   int calls = 0;
-  auto counted = [&](double t, const State& x) { ++calls; return oscillator(t, x); };
+  auto counted = [&](double t, const State& x) {
+    ++calls;
+    return oscillator(t, x);
+  };
   State x = {1, 0};
   solve::make("rk45", {.max_step = 0.01})->step(x, 0, 1.0, counted);
   CHECK(calls >= 100 * 6);
@@ -118,8 +122,11 @@ TEST_CASE("solver options: sub-steps, max and min step (#196)") {
   auto vdp = [mu](double, const State& s) { return State{s[1], mu * (1 - s[0] * s[0]) * s[1] - s[0]}; };
   State y = {2, 0};
   auto strict = solve::make("rk45", {.rtol = 1e-10, .min_step = 1e-3});
-  CHECK_THROWS_WITH([&] { for (int k = 0; k < 100; ++k) strict->step(y, k * 1.0, 1.0, vdp); }(),
-                    Catch::Matchers::ContainsSubstring("min_step"));
+  CHECK_THROWS_WITH(
+      [&] {
+        for (int k = 0; k < 100; ++k) strict->step(y, k * 1.0, 1.0, vdp);
+      }(),
+      Catch::Matchers::ContainsSubstring("min_step"));
 }
 
 TEST_CASE("solver auto is the run's solver and options") {
@@ -145,18 +152,16 @@ TEST_CASE("fixed-size array solver overloads step correctly") {
   auto rk4 = solve::make("rk4");
   const double dt = 0.01;
   for (int k = 0; k < 100; ++k) {
-    rk4->step<2>(x, k * dt, dt, [](double, const std::array<double, 2>& s) -> std::array<double, 2> {
-      return {s[1], -s[0]};
-    });
+    rk4->step<2>(x, k * dt, dt,
+                 [](double, const std::array<double, 2>& s) -> std::array<double, 2> { return {s[1], -s[0]}; });
   }
   CHECK_THAT(x[0], WithinAbs(std::cos(1.0), 1e-7));
 
   // Test free template function solve::step<2>
   std::array<double, 2> y = {1.0, 0.0};
   for (int k = 0; k < 100; ++k) {
-    solve::step<2>("rk4", y, k * dt, dt, [](double, const std::array<double, 2>& s) -> std::array<double, 2> {
-      return {s[1], -s[0]};
-    });
+    solve::step<2>("rk4", y, k * dt, dt,
+                   [](double, const std::array<double, 2>& s) -> std::array<double, 2> { return {s[1], -s[0]}; });
   }
   CHECK_THAT(y[0], WithinAbs(std::cos(1.0), 1e-7));
 }
@@ -231,7 +236,10 @@ TEST_CASE("cvode and ida solve Robertson's stiff kinetics on the clock (#217)") 
     for (const double rtol : {1e-4, 1e-8}) {
       auto solver = solve::make(name, {.rtol = rtol, .atol = 1e-20});
       int calls = 0;
-      auto f = [&](double t, const State& y) { ++calls; return robertson(t, y); };
+      auto f = [&](double t, const State& y) {
+        ++calls;
+        return robertson(t, y);
+      };
       State y = {1, 0, 0};
       const double dt = 0.01;  // the clock: 4000 steps to t = 40
       std::size_t next = 0;
@@ -266,8 +274,11 @@ TEST_CASE("cvode and ida solve Robertson's stiff kinetics on the clock (#217)") 
   // rk45 on the same clock steps is held to its stability limit: it gives up.
   auto rk45 = solve::make("rk45", {.rtol = 1e-8, .max_steps = 1000});
   State y = {1, 0, 0};
-  CHECK_THROWS_WITH([&] { for (int k = 0; k < 40; ++k) rk45->step(y, k * 1.0, 1.0, robertson); }(),
-                    Catch::Matchers::ContainsSubstring("rk45"));  // too stiff: out of max_steps, or not a number
+  CHECK_THROWS_WITH(
+      [&] {
+        for (int k = 0; k < 40; ++k) rk45->step(y, k * 1.0, 1.0, robertson);
+      }(),
+      Catch::Matchers::ContainsSubstring("rk45"));  // too stiff: out of max_steps, or not a number
 }
 
 TEST_CASE("cvode and ida on a stiff linear system with a known solution (#217)") {
@@ -354,8 +365,9 @@ TEST_CASE("cvode and ida say what's wrong (#217)") {
     CHECK_THROWS_WITH(solve::step(name, x, 0, 0.1, [](double, const State&) { return State{1}; }),
                       Catch::Matchers::ContainsSubstring("returned 1 values for a state of 2"));
     // The equations' own exception comes through as it was.
-    CHECK_THROWS_WITH(solve::step(name, x, 0, 0.1, [](double, const State&) -> State { throw std::runtime_error("no gas"); }),
-                      Catch::Matchers::Equals("no gas"));
+    CHECK_THROWS_WITH(
+        solve::step(name, x, 0, 0.1, [](double, const State&) -> State { throw std::runtime_error("no gas"); }),
+        Catch::Matchers::Equals("no gas"));
     // Too few internal steps for the clock step.
     State y = {1, 0, 0};
     CHECK_THROWS_WITH(solve::make(name, {.rtol = 1e-10, .max_steps = 5})->step(y, 0, 40, robertson),
@@ -458,11 +470,12 @@ TEST_CASE("an adaptive solver's error tracks its tolerance at the steps it picks
         State x = c.x0;
         const int steps = follow(*solver, x, c.end, c.f);
         runs.push_back({std::abs(x[0] - c.exact), steps});
-        INFO(name << " " << c.what << " rtol " << rtol << ": error " << runs.back().error << " in " << steps << " steps");
+        INFO(name << " " << c.what << " rtol " << rtol << ": error " << runs.back().error << " in " << steps
+                  << " steps");
         CHECK(runs.back().error <= 200 * rtol);  // a global error within a few hundred rtol
       }
-      INFO(name << " " << c.what << ": errors " << runs[0].error << ", " << runs[1].error << ", " << runs[2].error << "; steps "
-                << runs[0].steps << ", " << runs[1].steps << ", " << runs[2].steps);
+      INFO(name << " " << c.what << ": errors " << runs[0].error << ", " << runs[1].error << ", " << runs[2].error
+                << "; steps " << runs[0].steps << ", " << runs[1].steps << ", " << runs[2].steps);
       // Tighter is more accurate, in more steps: the tolerance is what decides, and the trace shows it.
       CHECK(runs[0].error > 30 * runs[1].error);
       CHECK(runs[1].error > 30 * runs[2].error);
@@ -497,7 +510,10 @@ TEST_CASE("on a stiff system the implicit solvers take long steps where rk45 can
 TEST_CASE("a fixed-step solver steps exactly by the step it is given") {
   // rk4 with 4 sub-steps of a 0.2 s step: 4 evaluations at t, t + h/2 (twice) and t + h, h = 0.05.
   std::vector<double> at;
-  auto f = [&](double t, const State& x) { at.push_back(t); return State{-x[0]}; };
+  auto f = [&](double t, const State& x) {
+    at.push_back(t);
+    return State{-x[0]};
+  };
   auto rk4 = solve::make("rk4", {.sub_steps = 4});
   State x = {1};
   rk4->step(x, 1.0, 0.2, f);
@@ -517,7 +533,9 @@ TEST_CASE("a fixed-step solver steps exactly by the step it is given") {
 TEST_CASE("every solver's step_into gives step's bits, its f writing into arrays (#258)") {
   namespace s = paperboat::toolkit::solve;
   // a damped oscillator with a forcing term: x'' = sin(3t) − 0.4 x' − 2 x
-  const s::Deriv f = [](double t, const s::State& x) { return s::State{x[1], std::sin(3 * t) - 0.4 * x[1] - 2 * x[0]}; };
+  const s::Deriv f = [](double t, const s::State& x) {
+    return s::State{x[1], std::sin(3 * t) - 0.4 * x[1] - 2 * x[0]};
+  };
   const s::DerivInto into = [](double t, std::span<const double> x, std::span<double> dx) {
     dx[0] = x[1];
     dx[1] = std::sin(3 * t) - 0.4 * x[1] - 2 * x[0];

@@ -7,7 +7,14 @@ import { baseName } from "@paperboatlab/ui/workspace";
 import { candidates, openStation, probe, recent, toAddress, type Found } from "./stations.ts";
 import { HELP } from "./docs.ts";
 
-export function StationPicker({ current, wait, onClose, onOpenPst, recentPst = [], onRecent }: {
+export function StationPicker({
+  current,
+  wait,
+  onClose,
+  onOpenPst,
+  recentPst = [],
+  onRecent,
+}: {
   /** The station this page is on, or trying. */
   current: string;
   /** No station yet: it can't be closed. */
@@ -25,34 +32,94 @@ export function StationPicker({ current, wait, onClose, onOpenPst, recentPst = [
   const address = toAddress(typed);
 
   return (
-    <Dialog help={HELP["choose-station"]} title="Choose a station" wait={wait} className="stations-window" onClose={() => { if (!wait) onClose(); }}
-      actions={<>
-        <Key kind="quiet" busy={looking} disabled={looking} onClick={() => setRound((r) => r + 1)}>Look again</Key>
-        {onOpenPst && <Key kind="quiet" onClick={onOpenPst}>Open .pst…</Key>}
-        <span className="grow" />
-        {!wait && <Key onClick={onClose}>Cancel</Key>}
-      </>}>
-      <p>{wait ? `Nothing answers at ${current}. Choose a station, or give its address.` : "The stations on this machine, and the ones you used."}</p>
+    <Dialog
+      help={HELP["choose-station"]}
+      title="Choose a station"
+      wait={wait}
+      className="stations-window"
+      onClose={() => {
+        if (!wait) onClose();
+      }}
+      actions={
+        <>
+          <Key kind="quiet" busy={looking} disabled={looking} onClick={() => setRound((r) => r + 1)}>
+            Look again
+          </Key>
+          {onOpenPst && (
+            <Key kind="quiet" onClick={onOpenPst}>
+              Open .pst…
+            </Key>
+          )}
+          <span className="grow" />
+          {!wait && <Key onClick={onClose}>Cancel</Key>}
+        </>
+      }
+    >
+      <p>
+        {wait
+          ? `Nothing answers at ${current}. Choose a station, or give its address.`
+          : "The stations on this machine, and the ones you used."}
+      </p>
       <div className="stations-list" role="listbox" aria-label="Stations" aria-busy={looking}>
         {found.map((f) => (
-          <button key={f.url} type="button" role="option" aria-selected={f.url === current} className="stations-row" onClick={() => openStation(f.url)}>
+          <button
+            key={f.url}
+            type="button"
+            role="option"
+            aria-selected={f.url === current}
+            className="stations-row"
+            onClick={() => openStation(f.url)}
+          >
             <span className="stations-name">{f.name}</span>
             <span className="stations-url">{f.url.replace(/^ws:\/\//, "")}</span>
             {f.url === current && <span className="tag">this page</span>}
           </button>
         ))}
-        {onRecent && recentPst.map((p) => (
-          <button key={p} type="button" role="option" aria-selected={false} className="stations-row" title={p} onClick={() => onRecent(p)}>
-            <span className="stations-name">{baseName(p)}</span>
-            <span className="stations-url">.pst, opened lately</span>
-          </button>
-        ))}
-        {looking ? <span className="stations-note">Looking on this machine</span>
-          : !found.length && <span className="stations-note">No station answers on this machine (ports 51301–51312)</span>}
+        {onRecent &&
+          recentPst.map((p) => (
+            <button
+              key={p}
+              type="button"
+              role="option"
+              aria-selected={false}
+              className="stations-row"
+              title={p}
+              onClick={() => onRecent(p)}
+            >
+              <span className="stations-name">{baseName(p)}</span>
+              <span className="stations-url">.pst, opened lately</span>
+            </button>
+          ))}
+        {looking ? (
+          <span className="stations-note">Looking on this machine</span>
+        ) : (
+          !found.length && <span className="stations-note">No station answers on this machine (ports 51301–51312)</span>
+        )}
       </div>
-      <form className="stations-addr" onSubmit={(e) => { e.preventDefault(); if (address) openStation(address); }}>
-        <label className="well"><input aria-label="Station address" placeholder="Address: 51302, host:51302, ws://host:51302" spellCheck={false} value={typed} onChange={(e) => setTyped(e.target.value)} /></label>
-        <Key kind="primary" type="submit" disabled={!address} title={address ? `Open ${address}` : "Give a port, host:port or a ws:// address"}>Open</Key>
+      <form
+        className="stations-addr"
+        onSubmit={(e) => {
+          e.preventDefault();
+          if (address) openStation(address);
+        }}
+      >
+        <label className="well">
+          <input
+            aria-label="Station address"
+            placeholder="Address: 51302, host:51302, ws://host:51302"
+            spellCheck={false}
+            value={typed}
+            onChange={(e) => setTyped(e.target.value)}
+          />
+        </label>
+        <Key
+          kind="primary"
+          type="submit"
+          disabled={!address}
+          title={address ? `Open ${address}` : "Give a port, host:port or a ws:// address"}
+        >
+          Open
+        </Key>
       </form>
     </Dialog>
   );
@@ -68,9 +135,18 @@ export function useStations(active: boolean, round = 0, current?: string): { fou
     setFound([]);
     setLooking(true);
     const all = candidates(current ? [current, ...recent()] : recent());
-    void Promise.all(all.map((u) => probe(u).then((f) => { if (f && live) setFound((l) => [...l, f].sort((a, b) => all.indexOf(a.url) - all.indexOf(b.url))); })))
-      .then(() => { if (live) setLooking(false); });
-    return () => { live = false; };
+    void Promise.all(
+      all.map((u) =>
+        probe(u).then((f) => {
+          if (f && live) setFound((l) => [...l, f].sort((a, b) => all.indexOf(a.url) - all.indexOf(b.url)));
+        }),
+      ),
+    ).then(() => {
+      if (live) setLooking(false);
+    });
+    return () => {
+      live = false;
+    };
   }, [active, round, current]);
   return { found, looking };
 }

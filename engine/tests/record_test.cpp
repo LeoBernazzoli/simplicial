@@ -63,11 +63,14 @@ TEST_CASE("a run record keeps the request, every signal and the Station's motion
       {"settings", {{"duration", 1.0}}},
   };
 
-  core::RunRecord record({.dir = dir, .tool_version = "test-1.0", .command = "paperboat run --record out", .station_version = "0.2.0"}, "rig", request);
+  core::RunRecord record(
+      {.dir = dir, .tool_version = "test-1.0", .command = "paperboat run --record out", .station_version = "0.2.0"},
+      "rig", request);
   record.add({{"type", "run.started"}, {"run", "run-1"}});
   record.add({{"type", "signal"}, {"node", "show"}, {"t", 0.25}, {"v", 10.0}});
   record.add({{"type", "signal"}, {"node", "scope"}, {"port", "a"}, {"t", 0.5}, {"v", 2.5}});
-  record.add({{"type", "scene"}, {"entities", json::array({{{"id", "mass"}, {"shape", "box"}, {"pos", json::array({0, 0, 0})}}})}});
+  record.add({{"type", "scene"},
+              {"entities", json::array({{{"id", "mass"}, {"shape", "box"}, {"pos", json::array({0, 0, 0})}}})}});
   record.add({{"type", "scene.patch"}, {"entities", json::array({{{"id", "mass"}, {"pos", json::array({1, 0, 0})}}})}});
   record.add({{"type", "run.finished"}, {"run", "run-1"}, {"status", "done"}});
 
@@ -104,7 +107,8 @@ TEST_CASE("a record's scene frames carry their own t, with no signal or before o
     record.add(m);
   };
   record.add({{"type", "run.started"}, {"run", "r"}});
-  record.add({{"type", "scene"}, {"entities", json::array({{{"id", "bob"}, {"shape", "sphere"}, {"pos", json::array({0, 0, 0})}}})}});
+  record.add({{"type", "scene"},
+              {"entities", json::array({{{"id", "bob"}, {"shape", "sphere"}, {"pos", json::array({0, 0, 0})}}})}});
   patch(0.25, 1);  // a flow with no Scope: no signal ever says the time
   patch(0.75, 2);
   record.add({{"type", "signal"}, {"node", "show"}, {"t", 2.0}, {"v", 1.0}});
@@ -125,11 +129,14 @@ TEST_CASE("a record's scene keeps the replay's budget: the first and last frames
   core::RunRecord record({.dir = dir, .tool_version = {}, .command = {}, .station_version = {}}, "rig", json::object());
   record.budget(8, std::size_t{1} << 30);
   record.add({{"type", "run.started"}, {"run", "r"}});
-  record.add({{"type", "scene"}, {"entities", json::array({{{"id", "a"}, {"shape", "box"}, {"pos", json::array({0, 0, 0})}},
-                                                           {{"id", "b"}, {"shape", "box"}, {"pos", json::array({0, 0, 0})}}})}});
+  record.add({{"type", "scene"},
+              {"entities", json::array({{{"id", "a"}, {"shape", "box"}, {"pos", json::array({0, 0, 0})}},
+                                        {{"id", "b"}, {"shape", "box"}, {"pos", json::array({0, 0, 0})}}})}});
   for (int i = 1; i <= 100; ++i)
-    record.add({{"type", "scene.patch"}, {"t", i * 0.1},
-                {"entities", json::array({{{"id", i % 3 ? "a" : "b"}, {"pos", i % 3 ? json::array({i, 0, 0}) : json::array({0, i, 0})}}})}});
+    record.add({{"type", "scene.patch"},
+                {"t", i * 0.1},
+                {"entities", json::array({{{"id", i % 3 ? "a" : "b"},
+                                           {"pos", i % 3 ? json::array({i, 0, 0}) : json::array({0, i, 0})}}})}});
   record.add({{"type", "run.finished"}, {"run", "r"}, {"status", "done"}});
 
   const json saved = read_json(dir / "record.json");
@@ -149,7 +156,9 @@ TEST_CASE("a record's scene keeps the replay's budget: the first and last frames
 TEST_CASE("a record that cannot be written says so by name (#277)") {
   const fs::path dir = fresh_dir("paperboat_record_blocked");
   fs::create_directories(dir.parent_path());
-  { std::ofstream(dir) << "not a directory"; }
+  {
+    std::ofstream(dir) << "not a directory";
+  }
   core::RunRecord record({.dir = dir, .tool_version = {}, .command = {}, .station_version = {}}, "rig", json::object());
   CHECK_THROWS_WITH(record.write(), ContainsSubstring("cannot create record directory"));
   std::error_code ec;
@@ -183,7 +192,8 @@ TEST_CASE("a headless --run keeps its record too (#277)") {
   set_env("PAPERBOAT_RECORD", dir.string());
   set_env("PAPERBOAT_VERSION", "test-headless");
 
-  const core::Station station{.engine = "rig", .catalog = &rig::catalog(), .run = {.mode = core::RunSettings::Mode::Once, .real_time = false}};
+  const core::Station station{
+      .engine = "rig", .catalog = &rig::catalog(), .run = {.mode = core::RunSettings::Mode::Once, .real_time = false}};
   std::ostringstream out;
   CHECK(core::run_starter(station, out, std::vector<std::pair<std::string, std::string>>{}) == "done");
 
@@ -204,7 +214,8 @@ TEST_CASE("a headless --psf runs one flow alike in format 0 and format 1, overri
   const json graph = json::parse(catalog.graph);
   json objects = json::parse(catalog.station);
   objects["objects"][0]["props"]["mass"] = 4;  // the slider, four times heavier
-  const json format0 = {{"paperboat", 0}, {"station", "rig"}, {"flow", graph}, {"station_objects", objects}, {"run", {{"duration", 1}}}};
+  const json format0 = {
+      {"paperboat", 0}, {"station", "rig"}, {"flow", graph}, {"station_objects", objects}, {"run", {{"duration", 1}}}};
   const json format1 = {{"paperboat", 1},
                         {"station", {{"name", "rig"}}},
                         {"overrides", {{"objects", {{"slider-1", {{"props", {{"mass", 4}}}}}}}}},
@@ -213,7 +224,8 @@ TEST_CASE("a headless --psf runs one flow alike in format 0 and format 1, overri
   const auto record_of = [&](const json& psf, const char* name) {
     const fs::path dir = fresh_dir(name);
     set_env("PAPERBOAT_RECORD", dir.string());
-    core::Station station{.engine = "rig", .catalog = &catalog, .run = {.mode = core::RunSettings::Mode::Clock, .real_time = false}};
+    core::Station station{
+        .engine = "rig", .catalog = &catalog, .run = {.mode = core::RunSettings::Mode::Clock, .real_time = false}};
     station.initial_psf = psf;
     std::ostringstream out;
     CHECK(core::run_starter(station, out, std::vector<std::pair<std::string, std::string>>{}) == "done");
@@ -231,5 +243,6 @@ TEST_CASE("a headless --psf runs one flow alike in format 0 and format 1, overri
   CHECK_FALSE(one.contains("left_out"));
   json misfit = format1;
   misfit["overrides"]["objects"]["slider-1"]["props"]["colour"] = 1;
-  CHECK(record_of(misfit, "paperboat_psf_misfit").at("left_out") == json::array({"objects.slider-1.colour: slider-1 has no property colour"}));
+  CHECK(record_of(misfit, "paperboat_psf_misfit").at("left_out") ==
+        json::array({"objects.slider-1.colour: slider-1 has no property colour"}));
 }

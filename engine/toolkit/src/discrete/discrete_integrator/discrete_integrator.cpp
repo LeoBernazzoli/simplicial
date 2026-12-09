@@ -17,10 +17,14 @@ namespace {
 class DiscreteIntegrator final : public NumericBlock {  // inputs u, reset; output y
  public:
   DiscreteIntegrator(std::string method, double period, double lower, double upper, double initial)
-      : method_(std::move(method)), sampler_{period}, lower_(lower), upper_(upper), initial_(initial), y_(initial), out_(initial) {}
-  void step_into(const Context& ctx, Ports ports) override {
-    ports.out[0] = step_u(ctx, ports.in[0], ports.in[1]);
-  }
+      : method_(std::move(method)),
+        sampler_{period},
+        lower_(lower),
+        upper_(upper),
+        initial_(initial),
+        y_(initial),
+        out_(initial) {}
+  void step_into(const Context& ctx, Ports ports) override { ports.out[0] = step_u(ctx, ports.in[0], ports.in[1]); }
 
  private:
   double step_u(const Context& ctx, double u, double reset) {
@@ -51,13 +55,15 @@ void add_discrete_integrator(Registry& registry) {
       "discrete", "discrete_integrator", "Discrete integrator", {"u", "reset"}, {"y"},
       {{.id = "method", .type = "enum", .default_text = "forward", .options = {"forward", "backward", "trapezoid"}},
        {.id = "sample_time", .default_value = 0.0, .unit = "s"},
-       {.id = "lower", .default_value = 0.0}, {.id = "upper", .default_value = 0.0}, {.id = "initial", .default_value = 0.0},
+       {.id = "lower", .default_value = 0.0},
+       {.id = "upper", .default_value = 0.0},
+       {.id = "initial", .default_value = 0.0},
        {.id = "sample_offset", .default_value = 0.0, .unit = "s"}},
       [](const Values& p, const Config& c) -> std::unique_ptr<Block> {
         period_of(p, 0.0);
         return std::make_unique<DiscreteIntegrator>(
-            continuous::enum_text(p, c, "method", {"forward", "backward", "trapezoid"}, "forward"), get_or(p, "sample_time"),
-            get_or(p, "lower"), get_or(p, "upper"), get_or(p, "initial"));
+            continuous::enum_text(p, c, "method", {"forward", "backward", "trapezoid"}, "forward"),
+            get_or(p, "sample_time"), get_or(p, "lower"), get_or(p, "upper"), get_or(p, "initial"));
       },
       "Sums its input times the step (or sample_time): forward, backward or trapezoid. lower < upper "
       "limits it (equal: none); reset > 0.5 returns it to initial.");

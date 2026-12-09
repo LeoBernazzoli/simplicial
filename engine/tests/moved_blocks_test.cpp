@@ -58,7 +58,8 @@ std::string error_of(Fn fn) {
 // then r = 0. Returns x's peak after r drops: wind-up makes it overshoot far below 0. `sign` -1: a
 // reverse-acting loop (x' = −u, negative gains), the same response.
 double windup_undershoot(const std::string& anti_windup, double sign = 1) {
-  auto pid = make("continuous/pid", {{"kp", sign}, {"ki", sign}, {"u_min", -1.0}, {"u_max", 1.0}, {"anti_windup", anti_windup}});
+  auto pid = make("continuous/pid",
+                  {{"kp", sign}, {"ki", sign}, {"u_min", -1.0}, {"u_max", 1.0}, {"anti_windup", anti_windup}});
   const double dt = 0.01;
   double x = 0, low = 0;
   for (int k = 0; k < 6000; ++k) {
@@ -115,8 +116,9 @@ TEST_CASE("State space in z updates x[k+1] = A x[k] + B u[k]") {
 }
 
 TEST_CASE("State space takes a 2x2 model and a zero D") {
-  auto model = make("continuous/state_space",
-                    {{"A", "[[0, 1], [0, 0]]"}, {"B", "[[0], [1]]"}, {"C", "1 0"}, {"D", "0"}, {"domain", "s"}, {"solver", "rk4"}});
+  auto model = make(
+      "continuous/state_space",
+      {{"A", "[[0, 1], [0, 0]]"}, {"B", "[[0], [1]]"}, {"C", "1 0"}, {"D", "0"}, {"domain", "s"}, {"solver", "rk4"}});
   const Values values = model->step(Context{.t = 0.0, .dt = 0.1}, {{"u", Vector{1.0}}});
   const Vector* y = get_vector(values, "y");
   const Vector* x = get_vector(values, "x");
@@ -131,8 +133,13 @@ TEST_CASE("State space takes a 2x2 model and a zero D") {
 
 TEST_CASE("State space starts from x0") {
   // Mass-spring-damper free decay from x0 = [1; 0]: x1' = x2, x2' = -4 x1 - 0.6 x2, against its closed form
-  auto ss = make("continuous/state_space",
-                 {{"A", "0 1; -4 -0.6"}, {"B", "0; 1"}, {"C", "1 0"}, {"D", "0"}, {"x0", "1; 0"}, {"domain", "s"}, {"solver", "rk4"}});
+  auto ss = make("continuous/state_space", {{"A", "0 1; -4 -0.6"},
+                                            {"B", "0; 1"},
+                                            {"C", "1 0"},
+                                            {"D", "0"},
+                                            {"x0", "1; 0"},
+                                            {"domain", "s"},
+                                            {"solver", "rk4"}});
   const double dt = 0.02;
   Values last;
   for (int k = 0; k < 50; ++k) last = ss->step(Context{.t = k * dt, .dt = dt}, {});
@@ -169,7 +176,8 @@ TEST_CASE("Discrete integrator: methods, limits and reset") {
   auto trap = make("discrete/discrete_integrator", {{"method", "trapezoid"}});
   check_series(run(*trap, 3, 1.0, [](double, int k) { return u_is(k); }), {0, 0.5, 2});
   auto held = make("discrete/discrete_integrator", {{"method", "backward"}, {"upper", 1.5}, {"lower", -1.0}});
-  check_series(run(*held, 4, 0.5, [](double, int k) { return Values{{"u", 2.0}, {"reset", k == 3 ? 1.0 : 0.0}}; }), {1, 1.5, 1.5, 0});
+  check_series(run(*held, 4, 0.5, [](double, int k) { return Values{{"u", 2.0}, {"reset", k == 3 ? 1.0 : 0.0}}; }),
+               {1, 1.5, 1.5, 0});
 }
 
 TEST_CASE("Transfer function and state space name the parameter their bad text is in") {
@@ -177,12 +185,16 @@ TEST_CASE("Transfer function and state space name the parameter their bad text i
   CHECK(error_of([] { make("continuous/transfer_fn", {{"den", "[1, 2"}}); }).find("den") != std::string::npos);
   CHECK(error_of([] { make("continuous/transfer_fn", {{"den", "1 2; 3 4"}}); }).find("den") != std::string::npos);
   CHECK(error_of([] { make("continuous/transfer_fn", {{"den", "0 1"}}); }).find("den") != std::string::npos);
-  CHECK(error_of([] { make("continuous/transfer_fn", {{"num", "1 0 0"}, {"den", "1 1"}}); }).find("num") != std::string::npos);
-  CHECK(error_of([] { make("continuous/state_space", {{"A", "1 0; 0 1"}, {"B", "1 2"}, {"C", "1 0"}}); }).find("B") != std::string::npos);
-  CHECK(error_of([] { make("continuous/state_space", {{"A", "1 0; 0 1"}, {"B", "1; 0"}, {"C", "1 2 3"}}); }).find("C") !=
+  CHECK(error_of([] { make("continuous/transfer_fn", {{"num", "1 0 0"}, {"den", "1 1"}}); }).find("num") !=
         std::string::npos);
-  CHECK(error_of([] { make("continuous/state_space", {{"A", "1 0; 0 1"}, {"B", "1; 0"}, {"C", "1 0"}, {"D", "1 2"}}); }).find("D") !=
+  CHECK(error_of([] { make("continuous/state_space", {{"A", "1 0; 0 1"}, {"B", "1 2"}, {"C", "1 0"}}); }).find("B") !=
         std::string::npos);
+  CHECK(error_of([] {
+          make("continuous/state_space", {{"A", "1 0; 0 1"}, {"B", "1; 0"}, {"C", "1 2 3"}});
+        }).find("C") != std::string::npos);
+  CHECK(error_of([] {
+          make("continuous/state_space", {{"A", "1 0; 0 1"}, {"B", "1; 0"}, {"C", "1 0"}, {"D", "1 2"}});
+        }).find("D") != std::string::npos);
   CHECK(error_of([] { make("continuous/state_space", {{"A", "1 2 3; 4 5 6"}, {"B", "1"}, {"C", "1"}}); }).find("A") !=
         std::string::npos);
 }
@@ -225,7 +237,8 @@ TEST_CASE("Integrator: no feedthrough, outputs() before step(), and on a solver 
     return y;
   };
   auto integ = make("continuous/integrator", {{"initial", 1}});
-  CHECK_THAT(run_from_outputs(*integ, 11, 2), WithinAbs(1 + 2 * 1.0, 1e-9));  // at t = 1: the state before that step's input
+  CHECK_THAT(run_from_outputs(*integ, 11, 2),
+             WithinAbs(1 + 2 * 1.0, 1e-9));  // at t = 1: the state before that step's input
   CHECK_FALSE(builtins().find("continuous/integrator")->def.feedthrough);
   CHECK(builtins().find("continuous/pid")->def.feedthrough);
 
@@ -235,7 +248,8 @@ TEST_CASE("Integrator: no feedthrough, outputs() before step(), and on a solver 
 }
 
 TEST_CASE("Transfer function and state space: their ports, feedthrough, and an s step response") {
-  for (const char* name : {"continuous/transfer_fn", "continuous/state_space", "continuous/pid", "continuous/integrator"}) {
+  for (const char* name :
+       {"continuous/transfer_fn", "continuous/state_space", "continuous/pid", "continuous/integrator"}) {
     const Template* t = builtins().find(name);
     REQUIRE(t != nullptr);
     CHECK(std::string(name).ends_with("/" + t->def.type));
@@ -255,7 +269,8 @@ TEST_CASE("Transfer function and state space: their ports, feedthrough, and an s
   auto gain = make("continuous/transfer_fn", {{"num", "[5]"}, {"den", "1"}, {"domain", "s"}});
   CHECK_THAT(out(*gain, 0.0, {{"u", 2.0}}), WithinAbs(10.0, 1e-12));
 
-  auto model = make("continuous/state_space", {{"A", "0"}, {"B", "1"}, {"C", "1"}, {"D", "0"}, {"domain", "s"}, {"solver", "rk4"}});
+  auto model = make("continuous/state_space",
+                    {{"A", "0"}, {"B", "1"}, {"C", "1"}, {"D", "0"}, {"domain", "s"}, {"solver", "rk4"}});
   Values last;
   for (int k = 0; k < 100; ++k) last = model->step(Context{.t = k * 0.01, .dt = 0.01}, {{"u", Vector{1.0}}});
   REQUIRE(get_vector(last, "y") != nullptr);
@@ -275,7 +290,8 @@ TEST_CASE("Transfer function: sample_time holds the output between samples") {
   // y[k] = u[k-1] at 0.1 s samples, in a 0.01 s run.
   auto delay = make("continuous/transfer_fn", {{"num", "1"}, {"den", "1 0"}, {"domain", "z"}, {"sample_time", 0.1}});
   std::vector<double> ys;
-  for (int k = 0; k < 25; ++k) ys.push_back(get_or(delay->step(Context{.t = k * 0.01, .dt = 0.01}, {{"u", double(k)}}), "y"));
+  for (int k = 0; k < 25; ++k)
+    ys.push_back(get_or(delay->step(Context{.t = k * 0.01, .dt = 0.01}, {{"u", double(k)}}), "y"));
   CHECK(ys[0] == 0.0);
   CHECK(ys[9] == 0.0);   // held
   CHECK(ys[10] == 0.0);  // second sample: the input at t = 0
@@ -286,7 +302,8 @@ TEST_CASE("Transfer function: sample_time holds the output between samples") {
 
 TEST_CASE("Transfer function: start = steady begins at the steady state for the first input") {
   for (const char* realize : {"solver", "tustin"}) {
-    auto lag = make("continuous/transfer_fn", {{"num", "2"}, {"den", "1 1"}, {"realize", realize}, {"start", "steady"}});
+    auto lag =
+        make("continuous/transfer_fn", {{"num", "2"}, {"den", "1 1"}, {"realize", realize}, {"start", "steady"}});
     for (int k = 0; k < 5; ++k)
       CHECK_THAT(get_or(lag->step(Context{.t = k * 0.01, .dt = 0.01}, {{"u", 3.0}}), "y"), WithinAbs(6.0, 1e-9));
   }
@@ -295,7 +312,8 @@ TEST_CASE("Transfer function: start = steady begins at the steady state for the 
 }
 
 TEST_CASE("A strictly proper transfer function has no feedthrough: outputs() is what step() returns") {
-  for (const Values& params : std::vector<Values>{{{"num", "2"}, {"den", "1 1"}}, {{"num", "0.5"}, {"den", "1 -0.5"}, {"domain", "z"}}}) {
+  for (const Values& params :
+       std::vector<Values>{{{"num", "2"}, {"den", "1 1"}}, {{"num", "0.5"}, {"den", "1 -0.5"}, {"domain", "z"}}}) {
     auto lag = make("continuous/transfer_fn", params);
     CHECK_FALSE(lag->feedthrough());
     for (int k = 0; k < 50; ++k) {
@@ -303,8 +321,9 @@ TEST_CASE("A strictly proper transfer function has no feedthrough: outputs() is 
       CHECK(get_or(lag->step(Context{.t = k * 0.01, .dt = 0.01}, {{"u", 1.0}}), "y") == before);
     }
   }
-  CHECK(make("continuous/transfer_fn", {{"num", "1 0"}, {"den", "1 1"}})->feedthrough());                       // biproper
-  CHECK(make("continuous/transfer_fn", {{"num", "1"}, {"den", "1 1"}, {"realize", "tustin"}})->feedthrough());  // Tustin
+  CHECK(make("continuous/transfer_fn", {{"num", "1 0"}, {"den", "1 1"}})->feedthrough());  // biproper
+  CHECK(
+      make("continuous/transfer_fn", {{"num", "1"}, {"den", "1 1"}, {"realize", "tustin"}})->feedthrough());  // Tustin
   CHECK(make("continuous/transfer_fn", {{"num", "1"}, {"den", "1 1"}, {"start", "steady"}})->feedthrough());
 }
 
@@ -316,7 +335,9 @@ TEST_CASE("A biproper transfer function gives outputs_for(u) without stepping") 
     CHECK(get_or(*peek, "y") == get_or(h->step(Context{.t = k * 0.01, .dt = 0.01}, {{"u", 3.0}}), "y"));
   }
   const Context ctx{.t = 0, .dt = 0.01};
-  CHECK_FALSE(make("continuous/transfer_fn", {{"num", "1"}, {"den", "1 0"}, {"domain", "z"}, {"sample_time", 0.1}})->outputs_for(ctx, {}).has_value());
+  CHECK_FALSE(make("continuous/transfer_fn", {{"num", "1"}, {"den", "1 0"}, {"domain", "z"}, {"sample_time", 0.1}})
+                  ->outputs_for(ctx, {})
+                  .has_value());
 }
 
 namespace {
@@ -364,14 +385,15 @@ TEST_CASE("PID, Integrator and a transfer function in continuous form follow the
   std::unique_ptr<Block> integ = make("continuous/integrator", {});
   CHECK(integ->states() == 1);
   CHECK(make("continuous/integrator", {{"solver", "rk4"}})->states() == 0);  // its own solver: discrete
-  CHECK(make("continuous/pid", {{"kd", 1}, {"n", 0}})->states() == 0);       // an unfiltered derivative: discrete
+  CHECK(make("continuous/pid", {{"kd", 1}, {"n", 0}})->states() == 0);  // an unfiltered derivative: discrete
   integ->integrated();
   integ->set_state({2.5});
   CHECK(get_or(integ->step(Context{0, 0.01}, {{"u", 3}}), "y") == 2.5);  // outputs only: the run integrates
   CHECK(integ->derivatives(Context{0, 0.01}, {{"u", 3}}) == std::vector<double>{3});
   // The loop settles y to 1 (integral action); the error at t = 10 tracks rtol on rk45, and cvode agrees.
   const double reference = closed_loop("rk45", 1e-12);
-  const double loose = std::abs(closed_loop("rk45", 1e-3) - reference), tight = std::abs(closed_loop("rk45", 1e-7) - reference);
+  const double loose = std::abs(closed_loop("rk45", 1e-3) - reference),
+               tight = std::abs(closed_loop("rk45", 1e-7) - reference);
   INFO("y(10) " << reference << ": rk45 off by " << loose << " at rtol 1e-3, " << tight << " at 1e-7");
   CHECK(loose > 10 * tight);
   CHECK(tight < 1e-6);
@@ -382,7 +404,8 @@ TEST_CASE("PID, Integrator and a transfer function in continuous form follow the
 
 TEST_CASE("Relay switches with hysteresis, and refuses on_at below off_at; Zero-order hold samples every sample_time") {
   auto relay = make("discrete/relay", {{"on_at", 1.0}, {"off_at", -1.0}, {"on_value", 5.0}, {"off_value", -5.0}});
-  check_series(run(*relay, 5, 0.1, [](double, int k) { return u_is(std::vector<double>{0, 1, 0, -1, 0}[k]); }), {-5, 5, 5, -5, -5});
+  check_series(run(*relay, 5, 0.1, [](double, int k) { return u_is(std::vector<double>{0, 1, 0, -1, 0}[k]); }),
+               {-5, 5, 5, -5, -5});
   CHECK_THROWS(make("discrete/relay", {{"on_at", -1.0}, {"off_at", 1.0}}));
   auto zoh = make("discrete/zoh", {{"sample_time", 0.3}});
   check_series(run(*zoh, 7, 0.1, [](double t, int) { return u_is(t); }), {0, 0, 0, 0.3, 0.3, 0.3, 0.6}, 1e-9);

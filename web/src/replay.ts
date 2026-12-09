@@ -192,7 +192,11 @@ export class ReplayStore {
     const frames = this.frames;
     const out: EntityFrame[] = [frames[0]];
     for (let i = 1; i < frames.length; i += 2)
-      out.push(i + 1 < frames.length ? { t: frames[i + 1].t, entities: merged(frames[i].entities, frames[i + 1].entities) } : frames[i]);
+      out.push(
+        i + 1 < frames.length
+          ? { t: frames[i + 1].t, entities: merged(frames[i].entities, frames[i + 1].entities) }
+          : frames[i],
+      );
     this.frames = out;
     this.thinned *= 2;
     this.open = this.thinned;
@@ -247,14 +251,25 @@ export function runSpan(traces: TraceStore, scene: ReplayStore): [number, number
 
 /** A scalar or vector value as a wire probe or readout writes it. */
 export function formatProbe(v: number | number[] | unknown): string {
-  const one = (x: number) => (Number.isFinite(x) ? (Math.abs(x) >= 1e4 || (x !== 0 && Math.abs(x) < 1e-3) ? x.toExponential(2) : x.toFixed(3)) : "–");
+  const one = (x: number) =>
+    Number.isFinite(x)
+      ? Math.abs(x) >= 1e4 || (x !== 0 && Math.abs(x) < 1e-3)
+        ? x.toExponential(2)
+        : x.toFixed(3)
+      : "–";
   if (typeof v === "number") return one(v);
   if (Array.isArray(v)) return `[${v.map((x) => (typeof x === "number" ? one(x) : String(x))).join(", ")}]`;
   return v === undefined ? "" : String(v);
 }
 
 /** A `signal` sample as a record keeps it (protocol shape, `type` implied): a number, text or a vector. */
-export type RecordSignal = { node: string; port?: string; t: number; v: number | string | number[]; components?: { id: string; unit?: string }[] };
+export type RecordSignal = {
+  node: string;
+  port?: string;
+  t: number;
+  v: number | string | number[];
+  components?: { id: string; unit?: string }[];
+};
 
 /** A channel as a record keeps it: lossless, including a vector's component names. */
 export type RecordChannel = { node: string; id: string; label: string; unit?: string; t: number[]; v: number[] };
@@ -269,7 +284,11 @@ export type ReplayRecord = {
   /** Signals from another writer (a run record): each may carry its own `type`. */
   signals?: RecordSignal[];
   /** The station at the run start, and its changes over the run. */
-  scene?: { base?: Record<string, Entity>; frames?: EntityFrame[]; /** It kept 1 frame in this many (#289). */ thinned?: number };
+  scene?: {
+    base?: Record<string, Entity>;
+    frames?: EntityFrame[] /** It kept 1 frame in this many (#289). */;
+    thinned?: number;
+  };
 };
 
 /** A named error for a record that cannot be replayed (as #277 asks: a missing or invalid record fails by name). */
@@ -285,12 +304,26 @@ export function channelsOf(traces: TraceStore): RecordChannel[] {
   const out: RecordChannel[] = [];
   for (const node of traces.nodes())
     for (const c of traces.channels(node) as readonly Channel[])
-      out.push({ node, id: c.id, label: c.label, ...(c.unit ? { unit: c.unit } : {}), t: Array.from(c.buf.times), v: Array.from(c.buf.values) });
+      out.push({
+        node,
+        id: c.id,
+        label: c.label,
+        ...(c.unit ? { unit: c.unit } : {}),
+        t: Array.from(c.buf.times),
+        v: Array.from(c.buf.values),
+      });
   return out;
 }
 
 /** A run's samples and station history as one JSON record. */
-export function recordOf(engine: string, id: string | undefined, status: string | undefined, started: number | undefined, traces: TraceStore, scene: ReplayStore): ReplayRecord {
+export function recordOf(
+  engine: string,
+  id: string | undefined,
+  status: string | undefined,
+  started: number | undefined,
+  traces: TraceStore,
+  scene: ReplayStore,
+): ReplayRecord {
   return {
     paperboat: 0,
     ...(engine ? { engine } : {}),
@@ -301,7 +334,8 @@ export function recordOf(engine: string, id: string | undefined, status: string 
 }
 
 const isNumber = (x: unknown): x is number => typeof x === "number" && Number.isFinite(x);
-const isSignalValue = (x: unknown): x is number | string | number[] => isNumber(x) || typeof x === "string" || (Array.isArray(x) && x.every(isNumber));
+const isSignalValue = (x: unknown): x is number | string | number[] =>
+  isNumber(x) || typeof x === "string" || (Array.isArray(x) && x.every(isNumber));
 
 /** Parse a record file, with a named error for what makes it unreplayable. */
 export function parseRecord(text: string): ReplayRecord {
@@ -313,7 +347,8 @@ export function parseRecord(text: string): ReplayRecord {
   }
   if (!raw || typeof raw !== "object" || Array.isArray(raw)) throw new RecordError("the record is not an object");
   const r = raw as Record<string, unknown>;
-  if (r.paperboat !== undefined && r.paperboat !== 0) throw new RecordError(`unknown record version ${String(r.paperboat)}`);
+  if (r.paperboat !== undefined && r.paperboat !== 0)
+    throw new RecordError(`unknown record version ${String(r.paperboat)}`);
 
   const record: ReplayRecord = { paperboat: 0, ...(typeof r.engine === "string" ? { engine: r.engine } : {}) };
   if (r.run && typeof r.run === "object") {
@@ -328,19 +363,30 @@ export function parseRecord(text: string): ReplayRecord {
   if (Array.isArray(r.channels)) {
     record.channels = r.channels.map((item, i) => {
       const c = item as Record<string, unknown>;
-      if (!c || typeof c !== "object" || typeof c.node !== "string" || typeof c.id !== "string") throw new RecordError(`channel ${i + 1} has no node and id`);
-      if (!Array.isArray(c.t) || !Array.isArray(c.v) || c.t.length !== c.v.length) throw new RecordError(`channel ${c.node}.${c.id} has no matching t and v`);
+      if (!c || typeof c !== "object" || typeof c.node !== "string" || typeof c.id !== "string")
+        throw new RecordError(`channel ${i + 1} has no node and id`);
+      if (!Array.isArray(c.t) || !Array.isArray(c.v) || c.t.length !== c.v.length)
+        throw new RecordError(`channel ${c.node}.${c.id} has no matching t and v`);
       const t = c.t.filter(isNumber);
       const v = c.v.filter(isNumber);
-      if (t.length !== c.t.length || v.length !== c.v.length) throw new RecordError(`channel ${c.node}.${c.id} has a non-numeric sample`);
-      return { node: c.node, id: c.id, label: typeof c.label === "string" ? c.label : c.id, ...(typeof c.unit === "string" ? { unit: c.unit } : {}), t, v };
+      if (t.length !== c.t.length || v.length !== c.v.length)
+        throw new RecordError(`channel ${c.node}.${c.id} has a non-numeric sample`);
+      return {
+        node: c.node,
+        id: c.id,
+        label: typeof c.label === "string" ? c.label : c.id,
+        ...(typeof c.unit === "string" ? { unit: c.unit } : {}),
+        t,
+        v,
+      };
     });
   }
 
   if (Array.isArray(r.signals)) {
     record.signals = r.signals.map((item, i) => {
       const s = item as Record<string, unknown>;
-      if (!s || typeof s !== "object" || typeof s.node !== "string" || !isNumber(s.t) || !isSignalValue(s.v)) throw new RecordError(`signal ${i + 1} is not a signal sample`);
+      if (!s || typeof s !== "object" || typeof s.node !== "string" || !isNumber(s.t) || !isSignalValue(s.v))
+        throw new RecordError(`signal ${i + 1} is not a signal sample`);
       return {
         node: s.node,
         ...(typeof s.port === "string" ? { port: s.port } : {}),
@@ -350,7 +396,10 @@ export function parseRecord(text: string): ReplayRecord {
           ? {
               components: s.components.map((c: unknown, index: number) => {
                 const one = (c && typeof c === "object" ? c : {}) as { id?: unknown; unit?: unknown };
-                return { id: typeof one.id === "string" ? one.id : String(index), ...(typeof one.unit === "string" ? { unit: one.unit } : {}) };
+                return {
+                  id: typeof one.id === "string" ? one.id : String(index),
+                  ...(typeof one.unit === "string" ? { unit: one.unit } : {}),
+                };
               }),
             }
           : {}),
@@ -358,19 +407,27 @@ export function parseRecord(text: string): ReplayRecord {
     });
   }
 
-
   if (r.scene && typeof r.scene === "object") {
     const scene = r.scene as Record<string, unknown>;
-    const base = scene.base && typeof scene.base === "object" && !Array.isArray(scene.base) ? (scene.base as Record<string, Entity>) : {};
+    const base =
+      scene.base && typeof scene.base === "object" && !Array.isArray(scene.base)
+        ? (scene.base as Record<string, Entity>)
+        : {};
     const frames: EntityFrame[] = [];
     if (Array.isArray(scene.frames))
       for (const [i, item] of scene.frames.entries()) {
         const f = item as Record<string, unknown>;
-        if (!f || !isNumber(f.t) || !Array.isArray(f.entities)) throw new RecordError(`scene frame ${i + 1} has no t and entities`);
+        if (!f || !isNumber(f.t) || !Array.isArray(f.entities))
+          throw new RecordError(`scene frame ${i + 1} has no t and entities`);
         frames.push({ t: f.t, entities: f.entities as EntityPatch[] });
       }
-    const thinned = Number.isInteger(scene.thinned) && (scene.thinned as number) > 1 ? (scene.thinned as number) : undefined;
-    record.scene = { ...(Object.keys(base).length ? { base } : {}), ...(frames.length ? { frames } : {}), ...(thinned ? { thinned } : {}) };
+    const thinned =
+      Number.isInteger(scene.thinned) && (scene.thinned as number) > 1 ? (scene.thinned as number) : undefined;
+    record.scene = {
+      ...(Object.keys(base).length ? { base } : {}),
+      ...(frames.length ? { frames } : {}),
+      ...(thinned ? { thinned } : {}),
+    };
   }
   // A flow with no Scope records only its Station's moves (#289): either is something to replay.
   if (!record.channels?.length && !record.signals?.length && !record.scene?.frames?.length)

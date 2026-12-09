@@ -2,14 +2,25 @@
 // which dangle from a port its `if` hides, and the routes they take round the blocks.
 
 import { Position, type ReactFlowState } from "@xyflow/react";
-import { branchPoints, iconValid, placeIconPorts, routeWires, squareUp, type Obstacle, type RouteInput } from "@paperboatlab/ui/canvas";
+import {
+  branchPoints,
+  iconValid,
+  placeIconPorts,
+  routeWires,
+  squareUp,
+  type Obstacle,
+  type RouteInput,
+} from "@paperboatlab/ui/canvas";
 import { isBlock, type FlowNode, type Wire } from "./flowModel.ts";
 
 /** Icon ports: wires per port (3 or more draw a junction dot) and ports hidden by their `if`, whose wires stay as missing. */
 export function iconWireCounts(nodes: FlowNode[], edges: Wire[]) {
   const count = new Map<string, Record<string, number>>();
   for (const w of edges)
-    for (const [node, handle] of [[w.source, w.sourceHandle], [w.target, w.targetHandle]] as const) {
+    for (const [node, handle] of [
+      [w.source, w.sourceHandle],
+      [w.target, w.targetHandle],
+    ] as const) {
       if (!handle) continue;
       const c = count.get(node) ?? {};
       c[handle] = (c[handle] ?? 0) + 1;
@@ -18,14 +29,27 @@ export function iconWireCounts(nodes: FlowNode[], edges: Wire[]) {
   const dangling = new Set<string>();
   for (const n of nodes) {
     if (!isBlock(n) || !iconValid(n.data.def.view?.icon)) continue;
-    for (const p of placeIconPorts(n.data.def.view!.icon!, n.data.params)) if (p.hidden) dangling.add(`${n.id}:${p.port.id}`);
+    for (const p of placeIconPorts(n.data.def.view!.icon!, n.data.params))
+      if (p.hidden) dangling.add(`${n.id}:${p.port.id}`);
   }
-  return { count, missing: new Set([...dangling].filter((k) => edges.some((w) => `${w.source}:${w.sourceHandle}` === k || `${w.target}:${w.targetHandle}` === k))) };
+  return {
+    count,
+    missing: new Set(
+      [...dangling].filter((k) =>
+        edges.some((w) => `${w.source}:${w.sourceHandle}` === k || `${w.target}:${w.targetHandle}` === k),
+      ),
+    ),
+  };
 }
 
 /** Blocks commented out (not bypassed): their wires are drawn faded. */
 export const commentedOutIds = (nodes: FlowNode[]) =>
-  new Set(nodes.filter(isBlock).filter((n) => n.data.commented && n.data.commentMode !== "through").map((n) => n.id));
+  new Set(
+    nodes
+      .filter(isBlock)
+      .filter((n) => n.data.commented && n.data.commentMode !== "through")
+      .map((n) => n.id),
+  );
 
 /**
  * Where the blocks and their ports are, as one string: React Flow changes its node lookup in place (the
@@ -68,11 +92,17 @@ export function routeCanvasWires(nodeLookup: ReactFlowState["nodeLookup"], shown
     const tHandles = tn.internals.handleBounds?.target ?? [];
     const th = tHandles.find((h) => (h.id ?? null) === (w.targetHandle ?? null)) ?? tHandles[0];
 
-    const sx = sh ? sn.internals.positionAbsolute.x + sh.x + sh.width / 2 : sn.internals.positionAbsolute.x + (sn.measured?.width ?? 190);
-    const sy = sh ? sn.internals.positionAbsolute.y + sh.y + sh.height / 2 : sn.internals.positionAbsolute.y + (sn.measured?.height ?? 130) / 2;
+    const sx = sh
+      ? sn.internals.positionAbsolute.x + sh.x + sh.width / 2
+      : sn.internals.positionAbsolute.x + (sn.measured?.width ?? 190);
+    const sy = sh
+      ? sn.internals.positionAbsolute.y + sh.y + sh.height / 2
+      : sn.internals.positionAbsolute.y + (sn.measured?.height ?? 130) / 2;
 
     const tx = th ? tn.internals.positionAbsolute.x + th.x + th.width / 2 : tn.internals.positionAbsolute.x;
-    const ty = th ? tn.internals.positionAbsolute.y + th.y + th.height / 2 : tn.internals.positionAbsolute.y + (tn.measured?.height ?? 130) / 2;
+    const ty = th
+      ? tn.internals.positionAbsolute.y + th.y + th.height / 2
+      : tn.internals.positionAbsolute.y + (tn.measured?.height ?? 130) / 2;
 
     const toSide = (pos?: Position | string): "left" | "right" | "top" | "bottom" => {
       if (pos === Position.Left || pos === "left") return "left";

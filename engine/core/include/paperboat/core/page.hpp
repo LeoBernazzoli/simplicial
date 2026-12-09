@@ -74,7 +74,8 @@ struct PageError : std::runtime_error {
   enum class Kind { variables, station };
   Kind kind;
   json where;  // a variables error's place (VariableError::where), else null
-  PageError(Kind k, const std::string& what, json at = nullptr) : std::runtime_error(what), kind(k), where(std::move(at)) {}
+  PageError(Kind k, const std::string& what, json at = nullptr)
+      : std::runtime_error(what), kind(k), where(std::move(at)) {}
 };
 
 // What a live run reads from its page as it goes: the keys held down, a changed variables list, a new speed. Each is

@@ -23,9 +23,10 @@ struct While final : Step {
 }  // namespace
 
 void add_while(Registry& registry) {
-  registry.add(make_step_template("while", "While", {step_port("in"), {"cond"}}, {step_port("loop"), step_port("done")},
-                                  {}, [](const Values&, const Config&) { return std::make_unique<While>(); },
-                                  "Leaves by loop while its condition holds."));
+  registry.add(make_step_template(
+      "while", "While", {step_port("in"), {"cond"}}, {step_port("loop"), step_port("done")}, {},
+      [](const Values&, const Config&) { return std::make_unique<While>(); },
+      "Leaves by loop while its condition holds."));
 }
 
 }  // namespace paperboat::toolkit::step

@@ -6,7 +6,6 @@ import type { ReplayState } from "./replay.ts";
 import { ENGINE, SOLVERS, solverOf } from "./runSettings.ts";
 import type { RunSettings } from "./protocol.ts";
 
-
 const f1 = (v: number) => v.toFixed(1);
 const part = (v: number) => Math.min(1, Math.max(0, v));
 
@@ -24,12 +23,27 @@ export function failureShown(run: RunState | null, running: boolean, replay: Rep
 export function peekOf(run: RunState | null, duration: number, replay: ReplayState | null): NotchPeek {
   if (!run) return { icon: "play", progress: 0, tone: "accent", text: "Run" };
   const at = run.simTime ?? run.progress * duration;
-  if (run.status === "running") return duration > 0
-    ? { ring: part(run.progress), progress: part(run.progress), tone: "accent", text: f1(run.progress * duration), unit: "s" }
-    : { ring: 1, progress: null, tone: "accent", text: f1(at), unit: "s" };
-  if (replay) return { icon: replay.playing ? "debug-pause" : "play", progress: replay.to > replay.from ? part((replay.time - replay.from) / (replay.to - replay.from)) : 1, tone: "accent", text: f1(replay.time), unit: "s" };
+  if (run.status === "running")
+    return duration > 0
+      ? {
+          ring: part(run.progress),
+          progress: part(run.progress),
+          tone: "accent",
+          text: f1(run.progress * duration),
+          unit: "s",
+        }
+      : { ring: 1, progress: null, tone: "accent", text: f1(at), unit: "s" };
+  if (replay)
+    return {
+      icon: replay.playing ? "debug-pause" : "play",
+      progress: replay.to > replay.from ? part((replay.time - replay.from) / (replay.to - replay.from)) : 1,
+      tone: "accent",
+      text: f1(replay.time),
+      unit: "s",
+    };
   if (run.status === "failed") return { icon: "error", progress: part(run.progress), tone: "danger", text: "failed" };
-  if (run.status === "cancelled") return { icon: "debug-stop", progress: part(run.progress), tone: "accent", text: f1(at), unit: "s" };
+  if (run.status === "cancelled")
+    return { icon: "debug-stop", progress: part(run.progress), tone: "accent", text: f1(at), unit: "s" };
   return { icon: "check", progress: 1, tone: "accent", text: f1(duration > 0 ? duration : at), unit: "s" };
 }
 

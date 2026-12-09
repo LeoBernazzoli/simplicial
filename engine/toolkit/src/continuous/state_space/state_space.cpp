@@ -19,21 +19,22 @@ namespace {
 class StateSpaceBlock : public Block {
  public:
   StateSpaceBlock(StateSpace model, Vector x0, std::string domain, std::string solver_name)
-      : model_(std::move(model)),
-        domain_(std::move(domain)),
-        solver_name_(std::move(solver_name)),
-        x_(std::move(x0)) {
+      : model_(std::move(model)), domain_(std::move(domain)), solver_name_(std::move(solver_name)), x_(std::move(x0)) {
     if (domain_ == "s") solver_ = solve::make(solver_name_);
   }
 
   // Continuous form (#108, #126): in s on the run's solver, x is the run's to integrate, at its minor
   // steps; step() then gives y and x at it. Without feedthrough (D = 0) a loop may pass through it.
-  std::size_t states() const override { return domain_ == "s" && (solver_name_ == "auto" || solver_name_.empty()) ? model_.n : 0; }
+  std::size_t states() const override {
+    return domain_ == "s" && (solver_name_ == "auto" || solver_name_.empty()) ? model_.n : 0;
+  }
   void integrated() override { integrated_ = true; }
   std::vector<double> state() const override { return x_; }
   void set_state(const std::vector<double>& x) override { x_ = x; }
   std::vector<double> derivatives(const Context&, const Values& in) const override { return rate(x_, input(in)); }
-  bool feedthrough() const override { return std::ranges::any_of(model_.D.values, [](double d) { return d != 0; }); }
+  bool feedthrough() const override {
+    return std::ranges::any_of(model_.D.values, [](double d) { return d != 0; });
+  }
   Values outputs() const override { return {{"y", output(x_, Vector(model_.m, 0.0))}, {"x", x_}}; }
 
   Values step(const Context& ctx, const Values& in) override {
@@ -81,8 +82,7 @@ class StateSpaceBlock : public Block {
     Vector u = as_vector(in, "u");
     if (u.empty()) u.assign(model_.m, 0.0);  // an unconnected input reads as zeros
     if (u.size() != model_.m)
-      throw std::invalid_argument("u: expected " + integer_text(model_.m) + " values, got " +
-                                  integer_text(u.size()));
+      throw std::invalid_argument("u: expected " + integer_text(model_.m) + " values, got " + integer_text(u.size()));
     return u;
   }
 

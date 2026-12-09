@@ -101,8 +101,8 @@ json scene_message(const StationObjects& station, const toolkit::DomainState* st
 // the outputs of blocks nothing changed for since an earlier run with the same cache
 // (cache.hpp), and keeps its own; null: none. `records`: where the monitors' samples go, as flat records
 // (sample.hpp, #255); null: through `emit` as `signal` messages (as_signal_messages).
-std::string run(const std::string& id, const json& graph, const json& station, const Station& cfg,
-                const Emit& emit, const KeysNow& keys, const std::stop_token& stop, const json& settings = nullptr,
+std::string run(const std::string& id, const json& graph, const json& station, const Station& cfg, const Emit& emit,
+                const KeysNow& keys, const std::stop_token& stop, const json& settings = nullptr,
                 const json& variables = nullptr, const VariablesNow& tune = nullptr, const SpeedNow& speed = nullptr,
                 RunCache* cache = nullptr, const std::function<void(std::span<const Sample>)>& records = nullptr);
 

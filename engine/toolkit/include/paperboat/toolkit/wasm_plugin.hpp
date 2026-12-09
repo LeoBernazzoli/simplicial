@@ -27,6 +27,7 @@ bool wasm_plugins_available();
 // Loads `wasm` and adds its templates to `registry`, skipping a template the registry has already. Returns the names
 // added. The module stays loaded for the life of the process, as a native plugin does. Throws std::runtime_error saying
 // why it can't (no Wasmtime in this build, not a plugin module, another plugin ABI, a catalog ABI 1 can't carry).
-std::vector<std::string> load_wasm_plugin(Registry& registry, const std::filesystem::path& wasm, const WasmFiles& files = {});
+std::vector<std::string> load_wasm_plugin(Registry& registry, const std::filesystem::path& wasm,
+                                          const WasmFiles& files = {});
 
 }  // namespace paperboat::toolkit

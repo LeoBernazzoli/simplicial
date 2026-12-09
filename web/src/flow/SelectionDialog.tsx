@@ -32,38 +32,90 @@ type Props = {
 
 export function SelectionDialog(p: Props) {
   const counted = (n: number, one: string) => (n ? [`${n} ${one}${n === 1 ? "" : "s"}`] : []);
-  const summary = [...counted(p.pickedBlocks.length, "block"), ...counted(p.pickedFrames.length, "group"), ...counted(p.pickedWires.length, "wire")].join(" · ");
-  const why = (ok: boolean, otherwise: string) => (p.lock ? { disabled: true, why: p.lock } : ok ? {} : { disabled: true, why: otherwise });
+  const summary = [
+    ...counted(p.pickedBlocks.length, "block"),
+    ...counted(p.pickedFrames.length, "group"),
+    ...counted(p.pickedWires.length, "wire"),
+  ].join(" · ");
+  const why = (ok: boolean, otherwise: string) =>
+    p.lock ? { disabled: true, why: p.lock } : ok ? {} : { disabled: true, why: otherwise };
   const noBlocks = "Pick a block: groups and wires can't be commented out";
   const menus: Record<"comment" | "group", MenuEntry[]> = {
     comment: [
-      { id: "out", label: p.allCommented ? "Uncomment" : "Comment out", shortcut: "Ctrl /", ...why(p.pickedBlocks.length > 0, noBlocks), run: () => p.toggleComment("out") },
-      { id: "through", label: "Bypass", shortcut: "Ctrl Shift Y", ...why(p.pickedBlocks.length > 0, noBlocks), run: () => p.toggleComment("through") },
+      {
+        id: "out",
+        label: p.allCommented ? "Uncomment" : "Comment out",
+        shortcut: "Ctrl /",
+        ...why(p.pickedBlocks.length > 0, noBlocks),
+        run: () => p.toggleComment("out"),
+      },
+      {
+        id: "through",
+        label: "Bypass",
+        shortcut: "Ctrl Shift Y",
+        ...why(p.pickedBlocks.length > 0, noBlocks),
+        run: () => p.toggleComment("through"),
+      },
     ],
     group: [
-      { id: "subsystem", label: "Subsystem", ...why(p.canGroup, "Pick blocks or groups in the same place (not some in a frame)"), run: () => p.group("subsystem") },
-      { id: "story", label: "Story", ...why(p.canStory, "A story is one step of a Step flow, round signal blocks only"), run: () => p.group("story") },
-      { id: "frame", label: "Frame", ...why(p.canFrame, "A frame goes round blocks on one level, not round groups"), run: () => p.group("visual") },
-      { id: "ungroup", label: "Ungroup", ...why(p.pickedFrames.length > 0, "Pick a group to put its blocks back"), run: () => p.pickedFrames.forEach((f) => p.ungroup(f.id)) },
+      {
+        id: "subsystem",
+        label: "Subsystem",
+        ...why(p.canGroup, "Pick blocks or groups in the same place (not some in a frame)"),
+        run: () => p.group("subsystem"),
+      },
+      {
+        id: "story",
+        label: "Story",
+        ...why(p.canStory, "A story is one step of a Step flow, round signal blocks only"),
+        run: () => p.group("story"),
+      },
+      {
+        id: "frame",
+        label: "Frame",
+        ...why(p.canFrame, "A frame goes round blocks on one level, not round groups"),
+        run: () => p.group("visual"),
+      },
+      {
+        id: "ungroup",
+        label: "Ungroup",
+        ...why(p.pickedFrames.length > 0, "Pick a group to put its blocks back"),
+        run: () => p.pickedFrames.forEach((f) => p.ungroup(f.id)),
+      },
     ],
   };
   const nothing = p.kept === p.pickedNodes.length && p.pickedWires.length === 0;
-  const deleteWhy = p.lock || (nothing ? "Linked blocks come from the station: remove their object on the Station" : "");
+  const deleteWhy =
+    p.lock || (nothing ? "Linked blocks come from the station: remove their object on the Station" : "");
   const unfold = (m: "comment" | "group", label: string) => (
-    <MenuKey size="sm" kind="quiet" menu={label} items={menus[m]} menuClassName="sel-pop">{label}<Icon name="chevron-down" size={12} /></MenuKey>
+    <MenuKey size="sm" kind="quiet" menu={label} items={menus[m]} menuClassName="sel-pop">
+      {label}
+      <Icon name="chevron-down" size={12} />
+    </MenuKey>
   );
   return (
-    <NodeToolbar nodeId={p.pickedNodes.map((n) => n.id)} isVisible={p.isVisible} position={p.roomAbove ? Position.Top : Position.Bottom} offset={14}
-      className="selection-dialog nodrag nopan nowheel">
+    <NodeToolbar
+      nodeId={p.pickedNodes.map((n) => n.id)}
+      isVisible={p.isVisible}
+      position={p.roomAbove ? Position.Top : Position.Bottom}
+      offset={14}
+      className="selection-dialog nodrag nopan nowheel"
+    >
       <span className="sel-what">{summary}</span>
       <i className="sep" />
       {unfold("comment", "Comment")}
       {unfold("group", "Group")}
       <i className="sep" />
       <span title={deleteWhy || "Delete the selection"}>
-        <Key size="sm" kind="quiet" shortcut="Del" disabled={!!deleteWhy} onClick={p.removePicked}>Delete</Key>
+        <Key size="sm" kind="quiet" shortcut="Del" disabled={!!deleteWhy} onClick={p.removePicked}>
+          Delete
+        </Key>
       </span>
-      {p.kept > 0 && !nothing && <span className="sel-what" title="Linked blocks come from the station">{p.kept} linked {p.kept === 1 ? "block stays" : "blocks stay"}</span>}
+      {p.kept > 0 && !nothing && (
+        <span className="sel-what" title="Linked blocks come from the station">
+          {p.kept} linked {p.kept === 1 ? "block stays" : "blocks stay"}
+        </span>
+      )}
     </NodeToolbar>
   );
 }

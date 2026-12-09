@@ -71,8 +71,11 @@ void add_pulse(Registry& registry) {
                          {.id = "width", .default_value = 50.0, .unit = "%"},
                          {.id = "delay", .default_value = 0.0, .unit = "s"}});
   t.def.description = "A pulse train: amplitude for width % of each period, from delay on.";
-  t.def.view = {.compact = true, .value = "{period} s · {width} %",
-                .icon = nlohmann::json::parse(R"({"w":1,"h":1,"g":[{"t":"line","p":[[10,75],[90,75]],"stroke":"muted","weight":"thin"},{"t":"line","p":[[10,75],[25,75],[25,25],[45,25],[45,75],[65,75],[65,25],[85,25],[85,75],[90,75]]}]})")};
+  t.def.view = {
+      .compact = true,
+      .value = "{period} s · {width} %",
+      .icon = nlohmann::json::parse(
+          R"({"w":1,"h":1,"g":[{"t":"line","p":[[10,75],[90,75]],"stroke":"muted","weight":"thin"},{"t":"line","p":[[10,75],[25,75],[25,25],[45,25],[45,75],[65,75],[65,25],[85,25],[85,75],[90,75]]}]})")};
   t.make = [](const Values& p, const Config&) -> std::unique_ptr<Block> {
     const double period = get_or(p, "period", 1.0), width = get_or(p, "width", 50.0);
     if (!(period > 0)) throw std::invalid_argument("period: expected more than 0");

@@ -7,21 +7,40 @@ import { test } from "node:test";
 import { MAKE_LEAD, makeItem, makeLicenceHint, makeNeeds } from "../src/make.ts";
 
 test("Needs: each toolkit a .pss uses, once, with the files that use it", () => {
-  assert.deepEqual(makeNeeds([
-    { path: "lib/level-controller.pss", toolkits: [{ name: "control", version: "^0.3.1" }] },
-    { path: "lib/tank.pss", toolkits: [{ name: "control", version: "^0.3.1" }, { name: "meshop" }] },
-    { path: "lib/mixer.pss" },
-  ]), [
-    { what: "control ^0.3.1", from: "from level-controller.pss, tank.pss" },
-    { what: "meshop", from: "from tank.pss" },
-  ]);
+  assert.deepEqual(
+    makeNeeds([
+      { path: "lib/level-controller.pss", toolkits: [{ name: "control", version: "^0.3.1" }] },
+      { path: "lib/tank.pss", toolkits: [{ name: "control", version: "^0.3.1" }, { name: "meshop" }] },
+      { path: "lib/mixer.pss" },
+    ]),
+    [
+      { what: "control ^0.3.1", from: "from level-controller.pss, tank.pss" },
+      { what: "meshop", from: "from tank.pss" },
+    ],
+  );
 });
 
 test("the menu item and the palette's: how many files; none chosen, it says how to choose them", () => {
   const run = () => {};
-  assert.deepEqual(makeItem(["lib/tank.pss", "lib/level-controller.pss"], run), { id: "make-package", label: "Make a package from these…", meta: "2 files", run });
-  assert.deepEqual(makeItem(["lib/tank.pss"], run), { id: "make-package", label: "Make a package from these…", meta: "1 file", run });
-  assert.deepEqual(makeItem([], run), { id: "make-package", label: "Make a package from these…", run, disabled: true, why: "choose files in Show files first: Shift or Ctrl click" });
+  assert.deepEqual(makeItem(["lib/tank.pss", "lib/level-controller.pss"], run), {
+    id: "make-package",
+    label: "Make a package from these…",
+    meta: "2 files",
+    run,
+  });
+  assert.deepEqual(makeItem(["lib/tank.pss"], run), {
+    id: "make-package",
+    label: "Make a package from these…",
+    meta: "1 file",
+    run,
+  });
+  assert.deepEqual(makeItem([], run), {
+    id: "make-package",
+    label: "Make a package from these…",
+    run,
+    disabled: true,
+    why: "choose files in Show files first: Shift or Ctrl click",
+  });
 });
 
 test("the words Simplicial gives the dialog: its lead, and the licence's hint for a subsystems package alone", () => {

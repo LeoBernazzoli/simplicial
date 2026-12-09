@@ -4,11 +4,25 @@ import { initial, MAX_METRIC_POINTS, reduce, runWord, type EngineState } from ".
 import type { ServerMsg } from "../src/protocol.ts";
 
 const play = (messages: ServerMsg[], from: EngineState = initial) => messages.reduce(reduce, from);
-const sets = (s: EngineState) => ({ active: new Set(s.active), failed: new Set(s.failed), queued: new Set(s.queued), cached: new Set(s.cached) });
-const state = (node: string, value: "queued" | "running" | "done" | "cached" | "failed"): ServerMsg => ({ type: "node.state", node, state: value });
+const sets = (s: EngineState) => ({
+  active: new Set(s.active),
+  failed: new Set(s.failed),
+  queued: new Set(s.queued),
+  cached: new Set(s.cached),
+});
+const state = (node: string, value: "queued" | "running" | "done" | "cached" | "failed"): ServerMsg => ({
+  type: "node.state",
+  node,
+  state: value,
+});
 
 test("node.state: queued, then running, then done or cached; one at a time per block", () => {
-  const s1 = play([{ type: "run.started", run: "r1" }, state("a", "queued"), state("b", "queued"), state("c", "queued")]);
+  const s1 = play([
+    { type: "run.started", run: "r1" },
+    state("a", "queued"),
+    state("b", "queued"),
+    state("c", "queued"),
+  ]);
   assert.deepEqual(s1.queued, ["a", "b", "c"]);
   const s2 = play([state("a", "cached"), state("b", "running")], s1);
   assert.deepEqual(s2.queued, ["c"]);
@@ -20,7 +34,10 @@ test("node.state: queued, then running, then done or cached; one at a time per b
   const s3 = play([state("b", "done")], s2);
   assert.equal(runWord(sets(s3), "b"), undefined); // done says nothing
   // A block that fails: failed wins over what it was; what never ran is no longer waiting once the run ends.
-  const s4 = play([state("c", "running"), state("c", "failed"), { type: "run.finished", run: "r1", status: "failed" }], s3);
+  const s4 = play(
+    [state("c", "running"), state("c", "failed"), { type: "run.finished", run: "r1", status: "failed" }],
+    s3,
+  );
   assert.equal(runWord(sets(s4), "c"), "failed");
   assert.deepEqual(s4.queued, []);
   assert.deepEqual(s4.cached, ["a"]); // what the run reused stays said until the next one
@@ -37,10 +54,16 @@ test("metric: each block's series in order, with its unit, capped", () => {
     { type: "metric", node: "solve", series: "residual", x: 1, y: 0.5 },
     { type: "metric", node: "solve", series: "cost", x: 10, y: 4, unit: "J" },
   ]);
-  assert.deepEqual(s.metrics.solve.residual, { points: [[0, 1], [1, 0.5]] });
+  assert.deepEqual(s.metrics.solve.residual, {
+    points: [
+      [0, 1],
+      [1, 0.5],
+    ],
+  });
   assert.deepEqual(s.metrics.solve.cost, { points: [[10, 4]], unit: "J" });
   let many = s;
-  for (let i = 0; i < MAX_METRIC_POINTS + 5; i++) many = reduce(many, { type: "metric", node: "n", series: "k", x: i, y: i });
+  for (let i = 0; i < MAX_METRIC_POINTS + 5; i++)
+    many = reduce(many, { type: "metric", node: "n", series: "k", x: i, y: i });
   assert.equal(many.metrics.n.k.points.length, MAX_METRIC_POINTS);
   assert.deepEqual(many.metrics.n.k.points.at(-1), [MAX_METRIC_POINTS + 4, MAX_METRIC_POINTS + 4]);
   assert.deepEqual(reduce(many, { type: "run.started", run: "next" }).metrics, {});
@@ -65,11 +88,26 @@ test("monitor.state: the latest per monitor and input; frame: the latest per blo
 });
 
 test("run.sample_times: the run's resolved sample times, by node, for View › Sample times (#126)", () => {
-  const nodes = { sine: { kind: "continuous" as const }, pd: { kind: "discrete" as const, period: 0.01 }, k: { kind: "constant" as const } };
-  const s = play([{ type: "run.started", run: "r1" }, { type: "run.sample_times", run: "r1", nodes }]);
+  const nodes = {
+    sine: { kind: "continuous" as const },
+    pd: { kind: "discrete" as const, period: 0.01 },
+    k: { kind: "constant" as const },
+  };
+  const s = play([
+    { type: "run.started", run: "r1" },
+    { type: "run.sample_times", run: "r1", nodes },
+  ]);
   assert.deepEqual(s.sampleTimes, nodes);
-  assert.deepEqual(play([{ type: "run.sample_times", run: "old", nodes: {} }], s).sampleTimes, nodes, "another run's are ignored");
-  assert.deepEqual(play([{ type: "run.started", run: "r2" }], s).sampleTimes, {}, "a new run starts without the last one's");
+  assert.deepEqual(
+    play([{ type: "run.sample_times", run: "old", nodes: {} }], s).sampleTimes,
+    nodes,
+    "another run's are ignored",
+  );
+  assert.deepEqual(
+    play([{ type: "run.started", run: "r2" }], s).sampleTimes,
+    {},
+    "a new run starts without the last one's",
+  );
 });
 
 test("a run's error: its host's (run.finished.error), and the last error it logged that names no block", () => {
@@ -87,6 +125,9 @@ test("a run's error: its host's (run.finished.error), and the last error it logg
   assert.equal(play([{ type: "log", level: "error", text: "bad message" }], s).run?.logged, s.run?.logged);
   assert.equal(play([{ type: "run.started", run: "r2" }], s).run?.logged, undefined);
   const oom = "the station ran out of memory: a station may use 1 GiB";
-  const host = play([{ type: "run.started", run: "r3" }, { type: "run.finished", run: "r3", status: "failed", error: oom }]);
+  const host = play([
+    { type: "run.started", run: "r3" },
+    { type: "run.finished", run: "r3", status: "failed", error: oom },
+  ]);
   assert.equal(host.run?.error, oom);
 });

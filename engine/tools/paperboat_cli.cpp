@@ -358,8 +358,9 @@ int cmd_optimize(const std::vector<std::string_view>& args) {
   }
 
   // The readers take a file; hand them the text the app already has.
-  const fs::path temp = fs::temp_directory_path() /
-                        ("pb_optimize_" + std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()) + ".json");
+  const fs::path temp =
+      fs::temp_directory_path() /
+      ("pb_optimize_" + std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()) + ".json");
   {
     std::ofstream out(temp);
     out << text;
@@ -431,8 +432,7 @@ int cmd_optimize(const std::vector<std::string_view>& args) {
 
     std::unique_ptr<tk::Expression> nlp_expression;
     if (nonlinear) {
-      nlp_expression = std::make_unique<tk::Expression>(nlp_problem->objective,
-                                                        std::vector<std::string>{"x1", "x2"});
+      nlp_expression = std::make_unique<tk::Expression>(nlp_problem->objective, std::vector<std::string>{"x1", "x2"});
     }
 
     const auto value_at = [&](const std::vector<double>& at) {
@@ -502,7 +502,8 @@ int cmd_host(const std::vector<std::string_view>& args) {
   argv.push_back(nullptr);
   std::vector<std::string> process = {owned.front(), "host"};
   for (auto a : args) process.emplace_back(a);
-  return core::host_remote_station(fs::absolute(fs::path(args[0])), static_cast<int>(owned.size()), argv.data(), std::move(process));
+  return core::host_remote_station(fs::absolute(fs::path(args[0])), static_cast<int>(owned.size()), argv.data(),
+                                   std::move(process));
 }
 
 int cmd_run(const std::vector<std::string_view>& args) {
@@ -607,7 +608,8 @@ int cmd_open(const std::vector<std::string_view>& args) {
   }
 
   if (file_path.empty()) {
-    std::cerr << "usage: paperboat open <file.psf|file.paperboat.json> [--run] [--port <port>] [--no-build] [--record <dir>]\n";
+    std::cerr
+        << "usage: paperboat open <file.psf|file.paperboat.json> [--run] [--port <port>] [--no-build] [--record <dir>]\n";
     return 2;
   }
 
@@ -646,7 +648,8 @@ int cmd_open(const std::vector<std::string_view>& args) {
   }
 
   const std::string station_name = head->value("name", "");
-  const fs::path station_dir = format == 0 ? core::StationManager::resolve_station_dir(station_name) : find_station(p, *head);
+  const fs::path station_dir =
+      format == 0 ? core::StationManager::resolve_station_dir(station_name) : find_station(p, *head);
   if (station_dir.empty() || !fs::exists(station_dir)) {
     std::cerr << "error: station \"" << station_name << "\" not found\n";
     return 1;
@@ -793,8 +796,8 @@ int cmd_stations(const std::vector<std::string_view>& args) {
             << "DESCRIPTION\n";
   for (const auto& name : order) {
     const auto& b = found[name];
-    std::cout << std::left << std::setw(20) << name << std::setw(9) << b["language"].get<std::string>()
-              << std::setw(7) << b["port"].get<int>() << b["description"].get<std::string>() << '\n';
+    std::cout << std::left << std::setw(20) << name << std::setw(9) << b["language"].get<std::string>() << std::setw(7)
+              << b["port"].get<int>() << b["description"].get<std::string>() << '\n';
   }
   return 0;
 }
@@ -815,14 +818,28 @@ struct RunningItem {
 std::vector<RunningItem> running_items() {
   std::vector<RunningItem> items;
   for (const auto& b : core::StationManager::list_running_stations()) {
-    items.push_back({"station", b.domain.empty() ? "unknown" : b.domain, b.engine, b.port, b.pid, b.ws_url,
-                     {{"engine", b.engine}, {"domain", b.domain}, {"ws_url", b.ws_url}, {"cwd", b.cwd.string()},
-                      {"station_dir", b.station_dir.string()}, {"started_at", b.started_at}}});
+    items.push_back({"station",
+                     b.domain.empty() ? "unknown" : b.domain,
+                     b.engine,
+                     b.port,
+                     b.pid,
+                     b.ws_url,
+                     {{"engine", b.engine},
+                      {"domain", b.domain},
+                      {"ws_url", b.ws_url},
+                      {"cwd", b.cwd.string()},
+                      {"station_dir", b.station_dir.string()},
+                      {"started_at", b.started_at}}});
   }
   const auto running_web = [&](const std::string& kind, const std::string& name, const std::string& detail, int port) {
     if (!core::StationManager::is_port_listening(port)) return;
-    items.push_back({kind, name, detail, port, core::StationManager::find_pid_by_port(port),
-                     "http://localhost:" + std::to_string(port), {{"engine", ""}, {"domain", name}, {"ws_url", ""}}});
+    items.push_back({kind,
+                     name,
+                     detail,
+                     port,
+                     core::StationManager::find_pid_by_port(port),
+                     "http://localhost:" + std::to_string(port),
+                     {{"engine", ""}, {"domain", name}, {"ws_url", ""}}});
   };
   running_web("paperboat", "paperboat", "the Paperboat web UI", kWebAppPort);
   return items;
@@ -877,17 +894,18 @@ int cmd_status(const std::vector<std::string_view>& args) {
   }
   const auto& list = doc["stations"];
   if (list.empty()) {
-    std::cout << (target.empty() ? "No station is starting or running." : "No station \"" + target + "\" is starting or running.")
+    std::cout << (target.empty() ? "No station is starting or running."
+                                 : "No station \"" + target + "\" is starting or running.")
               << " `paperboat start <station>` starts one.\n";
     return 0;
   }
-  std::cout << std::left << std::setw(10) << "STATE" << std::setw(11) << "STAGE" << std::setw(7) << "PORT" << std::setw(24)
-            << "NAME" << "ELAPSED\n";
+  std::cout << std::left << std::setw(10) << "STATE" << std::setw(11) << "STAGE" << std::setw(7) << "PORT"
+            << std::setw(24) << "NAME" << "ELAPSED\n";
   for (const auto& b : list) {
     std::ostringstream elapsed;
     if (b.contains("elapsed")) elapsed << std::fixed << std::setprecision(1) << b["elapsed"].get<double>() << " s";
-    std::cout << std::left << std::setw(10) << b.value("state", "") << std::setw(11) << b.value("stage", "-") << std::setw(7)
-              << b.value("port", 0) << std::setw(24) << b.value("name", "") << elapsed.str() << '\n';
+    std::cout << std::left << std::setw(10) << b.value("state", "") << std::setw(11) << b.value("stage", "-")
+              << std::setw(7) << b.value("port", 0) << std::setw(24) << b.value("name", "") << elapsed.str() << '\n';
     if (b.contains("error")) std::cout << "  " << b["error"].get<std::string>() << '\n';
   }
   return 0;
@@ -1005,11 +1023,9 @@ int cmd_toolkit(const std::vector<std::string_view>& args) {
     else if (a == "--no-build") rebuild = false;
     else if ((a == "--version" || a == "-v") && i + 1 < args.size()) {
       version = std::string(args[++i]);
-    }
-    else if ((a == "--repo" || a == "--path") && i + 1 < args.size()) {
+    } else if ((a == "--repo" || a == "--path") && i + 1 < args.size()) {
       source = std::string(args[++i]);
-    }
-    else if (!a.starts_with("-") && name.empty()) name = std::string(a);
+    } else if (!a.starts_with("-") && name.empty()) name = std::string(a);
   }
 
   if (sub == "list") {
@@ -1108,8 +1124,10 @@ int cmd_library(const std::vector<std::string_view>& args) {
   if (sub == "list") {
     const auto list = ss::list();
     if (json_out) std::cout << list.dump() << '\n';
-    else for (const auto& p : list)
-      for (const auto& f : p["files"]) std::cout << p["name"].get<std::string>() << "/" << fs::path(f.get<std::string>()).stem().string() << '\n';
+    else
+      for (const auto& p : list)
+        for (const auto& f : p["files"])
+          std::cout << p["name"].get<std::string>() << "/" << fs::path(f.get<std::string>()).stem().string() << '\n';
     return 0;
   }
   if (name.empty() || (sub == "install" && path.empty())) {
@@ -1129,10 +1147,11 @@ int cmd_library(const std::vector<std::string_view>& args) {
   }
   if (sub == "install") {
     std::size_t n = 0;
-    for (const auto& p : ss::list()) if (p["name"] == name) n = p["files"].size();
-    std::cout << "installed " << name << ": " << n << (n == 1 ? " subsystem" : " subsystems") << " on the library shelf (" << name << "/…)\n";
-  }
-  else std::cout << "removed the subsystems " << name << '\n';
+    for (const auto& p : ss::list())
+      if (p["name"] == name) n = p["files"].size();
+    std::cout << "installed " << name << ": " << n << (n == 1 ? " subsystem" : " subsystems")
+              << " on the library shelf (" << name << "/…)\n";
+  } else std::cout << "removed the subsystems " << name << '\n';
   return 0;
 }
 
@@ -1198,13 +1217,14 @@ int cmd_update(const std::vector<std::string_view>& args) {
     if (tk::run_command(cmd, cwd, {}, nullptr, &out) == 0) return;
     ++failed;
     std::size_t from = out.size();
-    for (int lines = 0; from > 0 && lines < 12; ++lines) from = out.rfind('\n', from - 1) == std::string::npos ? 0 : out.rfind('\n', from - 1);
+    for (int lines = 0; from > 0 && lines < 12; ++lines)
+      from = out.rfind('\n', from - 1) == std::string::npos ? 0 : out.rfind('\n', from - 1);
     std::cerr << "  \"" << label << "\" failed:\n" << out.substr(from) << '\n';
   };
-  const auto touched = [](const std::vector<std::string>& paths, std::string_view prefix, std::string_view suffix = {}) {
-    return std::ranges::any_of(paths, [&](const std::string& p) {
-      return p.starts_with(prefix) && (suffix.empty() || p.ends_with(suffix));
-    });
+  const auto touched = [](const std::vector<std::string>& paths, std::string_view prefix,
+                          std::string_view suffix = {}) {
+    return std::ranges::any_of(
+        paths, [&](const std::string& p) { return p.starts_with(prefix) && (suffix.empty() || p.ends_with(suffix)); });
   };
 
   // 1. this repository, then what it builds on
@@ -1221,9 +1241,10 @@ int cmd_update(const std::vector<std::string_view>& args) {
                       touched(changed, "apps/", "package-lock.json");
     if (deps) step("npm ci", {"npm", "ci"}, root);
     if (deps || touched(changed, "apps/cli/")) step("npm run build:cli", {"npm", "run", "build:cli"}, root);
-    step("cmake --build", {platform::cmake_command(running_build_dir(root)), "--build", running_build_dir(root).string(), "--parallel"}, root);
+    step("cmake --build",
+         {platform::cmake_command(running_build_dir(root)), "--build", running_build_dir(root).string(), "--parallel"},
+         root);
   }
-
 
   // 3. toolkits: each one that moved on, rebuilt into the engine
   // ponytail: one engine build per updated toolkit; batch them if several update at once often.
@@ -1249,13 +1270,12 @@ int cmd_update(const std::vector<std::string_view>& args) {
 }
 
 json step_json(const core::CheckStep& s) {
-  return {{"name", s.name}, {"ok", s.ok}, {"skipped", s.skipped}, {"message", s.message}, {"duration", s.duration_seconds}};
+  return {
+      {"name", s.name}, {"ok", s.ok}, {"skipped", s.skipped}, {"message", s.message}, {"duration", s.duration_seconds}};
 }
 
 // One line of `--json-stream`: an event object, flushed so a reader sees it at once.
-void emit(json event) {
-  std::cout << event.dump() << std::endl;
-}
+void emit(json event) { std::cout << event.dump() << std::endl; }
 
 int cmd_check(const std::vector<std::string_view>& args) {
   std::string path;
@@ -1308,9 +1328,9 @@ int cmd_check(const std::vector<std::string_view>& args) {
     return res.ok ? 0 : 1;
   }
 
-  std::cout << "station \"" << (res.name.empty() ? res.domain : res.name)
-            << "\" (" << (res.version.empty() ? "0.1.0" : res.version)
-            << ", " << (res.language.empty() ? "unknown" : res.language);
+  std::cout << "station \"" << (res.name.empty() ? res.domain : res.name) << "\" ("
+            << (res.version.empty() ? "0.1.0" : res.version) << ", "
+            << (res.language.empty() ? "unknown" : res.language);
   if (!res.solver.empty()) {
     std::cout << ", solver: " << res.solver;
   }
@@ -1335,8 +1355,7 @@ int cmd_check(const std::vector<std::string_view>& args) {
   }
 
   if (res.ok) {
-    std::cout << "[ok] station verification passed ("
-              << (fast ? "fast check" : "all steps") << ")\n";
+    std::cout << "[ok] station verification passed (" << (fast ? "fast check" : "all steps") << ")\n";
     return 0;
   } else {
     std::cerr << "[failed] station verification failed:\n";
@@ -1377,10 +1396,19 @@ int cmd_pack(const std::vector<std::string_view>& args) {
   }
 
   if (stream) {
-    auto res = core::StationManager::pack_station(path, out_path, /*fast=*/true, progress_events(), bundle_deps, say_on_stderr);
-    emit({{"event", "result"}, {"ok", res.ok}, {"package", res.package_path.string()}, {"name", res.name},
-          {"version", res.version}, {"files", res.file_count}, {"bytes", res.total_bytes}, {"sha256", res.sha256},
-          {"deps", res.deps}, {"native", res.native}, {"errors", res.errors}});
+    auto res = core::StationManager::pack_station(path, out_path, /*fast=*/true, progress_events(), bundle_deps,
+                                                  say_on_stderr);
+    emit({{"event", "result"},
+          {"ok", res.ok},
+          {"package", res.package_path.string()},
+          {"name", res.name},
+          {"version", res.version},
+          {"files", res.file_count},
+          {"bytes", res.total_bytes},
+          {"sha256", res.sha256},
+          {"deps", res.deps},
+          {"native", res.native},
+          {"errors", res.errors}});
     return res.ok ? 0 : 1;
   }
 
@@ -1395,8 +1423,7 @@ int cmd_pack(const std::vector<std::string_view>& args) {
   }
 
   double kb = static_cast<double>(res.total_bytes) / 1024.0;
-  std::cout << "[ok] package created: " << res.package_path.filename().string()
-            << " (" << res.file_count << " files, "
+  std::cout << "[ok] package created: " << res.package_path.filename().string() << " (" << res.file_count << " files, "
             << std::fixed << std::setprecision(1) << kb << " KB)\n";
   if (!res.sha256.empty()) {
     std::cout << "     sha256: " << res.sha256 << '\n';
@@ -1433,8 +1460,13 @@ int cmd_unpack(const std::vector<std::string_view>& args) {
 
   if (stream) {
     auto res = core::StationManager::unpack_station(archive, dest_dir, /*verify=*/true, progress_events());
-    emit({{"event", "result"}, {"ok", res.ok}, {"dir", res.destination_dir.string()}, {"name", res.name},
-          {"version", res.version}, {"files", res.file_count}, {"errors", res.errors}});
+    emit({{"event", "result"},
+          {"ok", res.ok},
+          {"dir", res.destination_dir.string()},
+          {"name", res.name},
+          {"version", res.version},
+          {"files", res.file_count},
+          {"errors", res.errors}});
     return res.ok ? 0 : 1;
   }
 
@@ -1448,8 +1480,8 @@ int cmd_unpack(const std::vector<std::string_view>& args) {
     return 1;
   }
 
-  std::cout << "[ok] package extracted to " << res.destination_dir.string()
-            << " (" << res.file_count << " files verified)\n";
+  std::cout << "[ok] package extracted to " << res.destination_dir.string() << " (" << res.file_count
+            << " files verified)\n";
   std::cout << "[ok] station " << res.name << " v" << res.version << " is ready to run\n";
   return 0;
 }
@@ -1473,42 +1505,99 @@ struct CommandSpec {
 // The subcommands the command line, the basic prompt and Paperboat CLI share (`commands --json`).
 const std::vector<CommandSpec>& command_table() {
   static const std::vector<CommandSpec> table = {
-      {"start", cmd_start, "Start Paperboat, or a station (start [station])", {}, {},
-       {"--port", "--host", "--daemon", "--no-build", "--clean", "--time", "--verbose", "--var", "--version"}, "station"},
-      {"stop", cmd_stop, "Stop Paperboat or a station (stop [station])", {}, {}, {"--all", "--port"},
+      {"start",
+       cmd_start,
+       "Start Paperboat, or a station (start [station])",
+       {},
+       {},
+       {"--port", "--host", "--daemon", "--no-build", "--clean", "--time", "--verbose", "--var", "--version"},
        "station"},
+      {"stop", cmd_stop, "Stop Paperboat or a station (stop [station])", {}, {}, {"--all", "--port"}, "station"},
       {"restart", cmd_restart, "Restart Paperboat or a station", {}, {}, {"--port"}, "station"},
-      {"run", cmd_run, "Build and run a station (or .pst) in the foreground", {}, {},
-       {"--port", "--run", "--no-build", "--clean", "--time", "--verbose", "--var", "--record"}, "station"},
-      {"host", cmd_host, "Serve a Julia or Python station from its runtime (what run starts)", {}, {},
-       {"--port", "--run", "--catalog", "--psf", "--var"}, "station"},
-      {"open", cmd_open, "Open a saved Station's flow (.psf)", {}, {},
-       {"--run", "--port", "--no-build", "--record"}, "psf"},
-      {"new", paperboat::cli::cmd_new, "Scaffold a new station that passes check (C++, Python or Julia)", {}, {},
+      {"run",
+       cmd_run,
+       "Build and run a station (or .pst) in the foreground",
+       {},
+       {},
+       {"--port", "--run", "--no-build", "--clean", "--time", "--verbose", "--var", "--record"},
+       "station"},
+      {"host",
+       cmd_host,
+       "Serve a Julia or Python station from its runtime (what run starts)",
+       {},
+       {},
+       {"--port", "--run", "--catalog", "--psf", "--var"},
+       "station"},
+      {"open",
+       cmd_open,
+       "Open a saved Station's flow (.psf)",
+       {},
+       {},
+       {"--run", "--port", "--no-build", "--record"},
+       "psf"},
+      {"new",
+       paperboat::cli::cmd_new,
+       "Scaffold a new station that passes check (C++, Python or Julia)",
+       {},
+       {},
        {"--cpp", "--python", "--dir"}},
-      {"deps", cmd_deps, "Where a Python or Julia station's packages go (paperboat package add)", {},
-       {"install"}, {"--force"}, "station"},
+      {"deps",
+       cmd_deps,
+       "Where a Python or Julia station's packages go (paperboat package add)",
+       {},
+       {"install"},
+       {"--force"},
+       "station"},
 #if defined(PAPERBOAT_HAS_OPTIMIZATION) || defined(PAPERBOAT_HAS_OPTIMIZE_CMD)
-      {"optimize", cmd_optimize, "Solve a fmincon-shaped problem JSON (LP, QP or NLP)", {}, {},
-       {"--json", "--grid"}, "problem"},
+      {"optimize",
+       cmd_optimize,
+       "Solve a fmincon-shaped problem JSON (LP, QP or NLP)",
+       {},
+       {},
+       {"--json", "--grid"},
+       "problem"},
 #endif
       {"build", cmd_build, "Compile a C++ station", {}, {}, {"--clean"}, "station"},
       {"rebuild", cmd_rebuild, "Clean and compile a C++ station", {}, {}, {}, "station"},
       {"stations", cmd_stations, "List the stations you can run", {}, {}, {"--json"}},
       {"list", cmd_list, "List what is running (stations, paperboat)", {"ps"}, {}, {"--json"}},
-      {"status", cmd_status, "What each station is doing: building (stage), starting, failed, running", {}, {}, {"--json"}, "station|port"},
-      {"web", cmd_web, "Paperboat web UI: start, stop, restart, build", {},
-       {"start", "stop", "restart", "build"}, {"--port", "--host", "--daemon"}},
-      {"toolkit", cmd_toolkit, "Manage optional toolkits", {}, {"list", "install", "update", "uninstall", "versions"},
-       {"--json", "--all", "--no-build", "--version"}, "toolkit"},
-      {"library", cmd_library, "A package's subsystems (.pss) on the library shelf", {}, {"list", "install", "uninstall"},
-       {"--json", "--path"}, "package"},
-      {"check", cmd_check, "Verify a station (manifest, catalog, smoke, golden)", {}, {},
-       {"--fast", "--json", "--json-stream"}, "station"},
+      {"status",
+       cmd_status,
+       "What each station is doing: building (stage), starting, failed, running",
+       {},
+       {},
+       {"--json"},
+       "station|port"},
+      {"web",
+       cmd_web,
+       "Paperboat web UI: start, stop, restart, build",
+       {},
+       {"start", "stop", "restart", "build"},
+       {"--port", "--host", "--daemon"}},
+      {"toolkit",
+       cmd_toolkit,
+       "Manage optional toolkits",
+       {},
+       {"list", "install", "update", "uninstall", "versions"},
+       {"--json", "--all", "--no-build", "--version"},
+       "toolkit"},
+      {"library",
+       cmd_library,
+       "A package's subsystems (.pss) on the library shelf",
+       {},
+       {"list", "install", "uninstall"},
+       {"--json", "--path"},
+       "package"},
+      {"check",
+       cmd_check,
+       "Verify a station (manifest, catalog, smoke, golden)",
+       {},
+       {},
+       {"--fast", "--json", "--json-stream"},
+       "station"},
       {"pack", cmd_pack, "Package a station as .pst", {}, {}, {"--out", "--bundle-deps", "--json-stream"}, "station"},
       {"unpack", cmd_unpack, "Unpack and verify a .pst", {}, {}, {"--dir", "--json-stream"}, "pst"},
-      {"update", cmd_update, "Pull this repository and its toolkits, rebuild", {}, {},
-       {"--check", "--no-build"}},
+      {"update", cmd_update, "Pull this repository and its toolkits, rebuild", {}, {}, {"--check", "--no-build"}},
       {"launcher", cmd_launcher, "Open the Paperboat Launcher desktop app", {"gui"}},
       {"top", cmd_top, "Process overview (Paperboat CLI)"},
       {"commands", cmd_commands, "The command table", {}, {}, {"--json"}},
@@ -1534,8 +1623,12 @@ int cmd_commands(const std::vector<std::string_view>& args) {
     const auto strings = [](const std::vector<std::string_view>& v) {
       return std::vector<std::string>(v.begin(), v.end());
     };
-    arr.push_back({{"name", c.name}, {"summary", c.summary}, {"aliases", strings(c.aliases)},
-                   {"subcommands", strings(c.subcommands)}, {"flags", strings(c.flags)}, {"arg", c.arg}});
+    arr.push_back({{"name", c.name},
+                   {"summary", c.summary},
+                   {"aliases", strings(c.aliases)},
+                   {"subcommands", strings(c.subcommands)},
+                   {"flags", strings(c.flags)},
+                   {"arg", c.arg}});
   }
   if (json_out) std::cout << arr.dump(2) << '\n';
   return 0;
@@ -1690,7 +1783,8 @@ void start_scratchpad() {
   rb.station_dir = wb_dir;
   rb.executable = bin.string();
   rb.ws_url = "ws://localhost:51301";
-  rb.started_at = std::chrono::duration_cast<std::chrono::seconds>(std::chrono::system_clock::now().time_since_epoch()).count();
+  rb.started_at =
+      std::chrono::duration_cast<std::chrono::seconds>(std::chrono::system_clock::now().time_since_epoch()).count();
   core::StationManager::register_running_station(rb);
   std::cout << "  \033[32m●\033[0m scratchpad running on ws://localhost:51301 (PID " << pid << ")\n\n";
 }

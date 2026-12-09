@@ -26,7 +26,10 @@ export const RunStates = createContext<{
 
 /** What the canvas knows of icon ports: the catalog's connectors, wires per port, ports whose wires dangle (`if` false). */
 export const ConnectorsContext = createContext<Connectors>({});
-export const IconWires = createContext<{ count: ReadonlyMap<string, Record<string, number>>; missing: ReadonlySet<string> }>({ count: new Map(), missing: new Set() });
+export const IconWires = createContext<{
+  count: ReadonlyMap<string, Record<string, number>>;
+  missing: ReadonlySet<string>;
+}>({ count: new Map(), missing: new Set() });
 
 /** The wire a dragged card would be inserted into, if any (drawn thicker). */
 export const HotWire = createContext<string | null>(null);
@@ -38,7 +41,10 @@ export const Lit = createContext<ReadonlySet<string> | null>(null);
 export const WireRoutes = createContext<Map<string, WireRoute> | null>(null);
 export const CommentedOutContext = createContext<ReadonlySet<string>>(new Set());
 /** A branch pulled out of a wire (Ctrl-drag or right-drag on it): start one; the one being drawn. null when locked. */
-export const Branch = createContext<{ start: (wire: string, output: Anchor, from: WirePoint) => void; line: { wire: string; from: WirePoint; to: WirePoint } | null } | null>(null);
+export const Branch = createContext<{
+  start: (wire: string, output: Anchor, from: WirePoint) => void;
+  line: { wire: string; from: WirePoint; to: WirePoint } | null;
+} | null>(null);
 /** Save a wire's dragged bends; null when the canvas is locked (wires don't move). */
 export const SetBends = createContext<((id: string, bends: WirePoint[]) => void) | null>(null);
 
@@ -48,9 +54,13 @@ export const Lock = createContext("");
  * The station's variables and what they come to: a bound param's chip says its value; Show opens the Variables card;
  * `hints` are what a typed param suggests; `hover` is the variable the pointer is on in the card (its blocks are marked).
  */
-export const Vars = createContext<{ list: Variables; values: Readonly<Record<string, unknown>>; show: (name: string) => void; hints: readonly VarHint[]; hover: string | null }>(
-  { list: [], values: {}, show: () => {}, hints: [], hover: null },
-);
+export const Vars = createContext<{
+  list: Variables;
+  values: Readonly<Record<string, unknown>>;
+  show: (name: string) => void;
+  hints: readonly VarHint[];
+  hover: string | null;
+}>({ list: [], values: {}, show: () => {}, hints: [], hover: null });
 
 /** Actions a group offers, provided by the Flow editor. */
 export const GroupActions = createContext<{
@@ -64,4 +74,11 @@ export const GroupActions = createContext<{
   mask: (id: string) => void;
   /** Find a linked group's missing file (the picker). */
   locate: (id: string) => void;
-}>({ update: () => {}, ungroup: () => {}, enter: () => {}, stateOf: () => undefined, mask: () => {}, locate: () => {} });
+}>({
+  update: () => {},
+  ungroup: () => {},
+  enter: () => {},
+  stateOf: () => undefined,
+  mask: () => {},
+  locate: () => {},
+});

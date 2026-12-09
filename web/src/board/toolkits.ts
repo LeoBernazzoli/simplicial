@@ -17,8 +17,10 @@ for (const [path, part] of parts) {
 }
 
 /** The installed toolkits' parts, loaded; one that failed says why in the console (its kinds draw as the fallback). */
-export const installedParts: Promise<WebPartLoad[]> = typeof location === "undefined" ? Promise.resolve([])
-  : loadWebParts({ list: "/__paperboat/toolkits", host: toolkitWebHost }).then((loads) => {
-    for (const l of loads) if (l.error) console.warn(`toolkit ${l.error}`);
-    return loads;
-  });
+export const installedParts: Promise<WebPartLoad[]> =
+  typeof location === "undefined"
+    ? Promise.resolve([])
+    : loadWebParts({ list: "/__paperboat/toolkits", host: toolkitWebHost }).then((loads) => {
+        for (const l of loads) if (l.error) console.warn(`toolkit ${l.error}`);
+        return loads;
+      });
