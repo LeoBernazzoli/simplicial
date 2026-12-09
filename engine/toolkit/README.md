@@ -3,7 +3,7 @@
 Reusable C++20 block and station-object packages for the [Simplicial](../../README.md) engine.
 Built-in packages (`base`, `signal`, `math`, `string`, `list`, `board`, `step`, `group`) ship
 with the engine; optional toolkits (`control`, `optimization`, `opencv`, `meshop`) install into
-`engine/toolkit/<name>/` or `~/.local/share/paperboat/toolkits/<name>/` as plugins.
+`engine/toolkit/<name>/` in a checkout, or `$PAPERBOAT_HOME/toolkits/<name>/` as plugins in an installed app.
 
 **Docs:** <https://paperboatlab.org/#toolkits> (sources in `src/<package>/docs/`) and
 [Stations](https://paperboatlab.org/apps/simplicial/stations.html) (sources in [`docs/stations.rst`](../../docs/stations.rst))
@@ -20,7 +20,7 @@ src/
   math/        arithmetic, trigonometry, vectors, matrices and FFT
   string/      string formatting and parsing
   list/        array and point-list operations
-  board/   Display, Graph, Scope, Lamp, Switch, Choice and Speaker monitors
+  board/       Display, Graph, Scope, Lamp, Switch, Choice and Speaker monitors
   step/        Step-flow sequencing blocks
   group/       Subsystems, frames and port blocks
 ```

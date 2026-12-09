@@ -1,20 +1,13 @@
 # engine
 
-The C++20 engine and CLI of [Simplicial](../README.md): built-in toolkits, the generic station host,
-the `paperboat/0` WebSocket session server and the `paperboat` command-line tool.
+The C++20 engine of [Simplicial](../README.md): the run core, the built-in toolkits, the station host, the
+`paperboat/0` WebSocket and HTTP server, and the `simplicial-engine` command. Names that start with `paperboat` here
+(namespaces, targets, binaries) are this engine's own, not the Paperboat platform's: see
+[ARCHITECTURE.md](../ARCHITECTURE.md#simplicial-and-paperboat).
 
-**Docs:** the [Technical Manual](https://paperboatlab.org/apps/simplicial/technical_manual.html) and [Stations](https://paperboatlab.org/apps/simplicial/stations.html) (sources in [`docs/`](../docs/))
-
-## Layout
-
-```text
-toolkit/   paperboat::toolkit: built-in block and station packages, descriptor parser (run core);
-           paperboat::solvers; paperboat::toolkit_host: installers, platform layer, plugin loader (host)
-core/      paperboat::run: Station, graph compiler, run loop, executors (run core);
-           paperboat::core: session, WebSocket server, records, processes (host)
-tools/     paperboat CLI, paperboat-scratchpad and paperboat-catalog binaries
-tests/     Catch2 test suite and SDK test stations
-```
+**Docs:** [ARCHITECTURE.md](../ARCHITECTURE.md#the-engine) for the map, the
+[Technical Manual](https://paperboatlab.org/apps/simplicial/technical_manual.html) and
+[Stations](https://paperboatlab.org/apps/simplicial/stations.html) (sources in [`docs/`](../docs/)).
 
 ## Build
 
@@ -25,11 +18,13 @@ cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release
 cmake --build build
 ```
 
-The run core alone for WebAssembly (`wasm32-wasip1`, the pinned wasi-sdk): `../scripts/build_wasm.sh`
-([Technical Manual](../docs/technical_manual.rst), "The run core and the host").
+From the repository root, `scripts/build.sh` does the same with CI's flags; `scripts/build_wasm.sh` builds the run
+core for WebAssembly ([scripts/README.md](../scripts/README.md)).
 
-## Check
+## Test
+
+From the repository root (the tests refuse to run outside the sandbox `scripts/test.sh` makes):
 
 ```sh
-ctest --test-dir build --output-on-failure
+scripts/build.sh -DPAPERBOAT_BUILD_TESTS=ON && scripts/test.sh
 ```

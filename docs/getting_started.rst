@@ -11,6 +11,15 @@ Install
 
 ``app open`` opens Simplicial in that folder (the current one when none is given).
 
+Simplicial runs on Linux x86_64: Ubuntu 24.04, Fedora 40 or newer (glibc 2.39 and the system's libstdc++, GLIBCXX
+3.4.33). There is no macOS or Windows release yet.
+
+Optional toolkits add blocks (``simplicial toolkit install control``). They install per user, in
+``$PAPERBOAT_HOME/toolkits``, and a station loads them when it restarts. Building one needs CMake and a C++ compiler;
+the install says which is missing, and the command that installs it, before it changes anything (:doc:`user_manual`). Packing a C++ station
+(``paperboat pack``) builds its module in Paperboat's build image, which needs podman or docker but no CMake or
+compiler (:doc:`stations`).
+
 .. note:: Not written yet: opening a station and a first run.
 
 Examples

@@ -142,7 +142,7 @@ toolkits installed into the engine that serves the station, each with its versio
 newer release is out, and × to remove it (not one the station needs); **registry**, every toolkit
 paperboat lists, to search, read and add at a pinned release (or ``dev``). The registry is
 ``paperboat toolkit list --json``: the toolkit packages of paperboat's indexes, with their pinned
-releases (pb#256). Simplicial never reads an index itself. A command (``simplicial toolkit list``,
+releases (`paperboat#256 <https://github.com/paperboatlab/paperboat/issues/256>`_). Simplicial never reads an index itself. A command (``simplicial toolkit list``,
 ``toolkit install``) waits for paperboat's answer, 10 s at most, then stops it. The station and page
 servers ask in the background, so a slow paperboat never holds the Toolkits window or a start: they use
 the last answer or ``toolkits.toml`` meanwhile. A reply over 8 MB, or a toolkit name that isn't a

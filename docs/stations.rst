@@ -74,7 +74,7 @@ the old one beside it. A ``native = "<why>"`` line in a ``station.toml`` (Articu
 path) is read no more.
 
 **A station's numbers change once in 0.3.0.** A C++ station's runs now come from its module, built with wasi-libc's
-maths and without floating-point contraction (W1), where they came from the host's compiler and C library: the last
+maths and without floating-point contraction, where they came from the host's compiler and C library: the last
 bits of a run's samples can differ from 0.2.0's, once, and are then the same on every machine.
 
 **A station module built before 0.2.0.** A station's module records its own sha256 in ``station.wasm.json`` when it
@@ -367,7 +367,7 @@ The runtime starts with the station and ends with it: stopping the station (or C
 runtime and its container goes, so the next start loads edited code fresh. A station that is killed leaves its runtime idle, and
 ``paperboatd`` removes it after its idle timeout. A runtime that crashes fails the run in progress;
 the next run starts it again. Every call crosses a socket (tens of microseconds), so a model's
-``derivatives`` is the expensive part; the shared-memory fast path and coarser calls (RFC pb#438 §7)
+``derivatives`` is the expensive part; the shared-memory fast path and coarser calls (`paperboat#438 <https://github.com/paperboatlab/paperboat/issues/438>`_)
 come later.
 
 Running one headless

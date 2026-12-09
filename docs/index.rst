@@ -5,7 +5,8 @@ Simplicial is visual flow, station and block-diagram simulation: a C++20 engine 
 and a page that sets them up, wires them and watches them run. Stations are written in C++, Python or
 Julia; optional toolkits add blocks.
 
-Simplicial is being rebuilt on the new platform, and this manual grows with it.
+Simplicial is an app of `Paperboat <https://github.com/paperboatlab/paperboat>`_, a separate platform that
+installs and opens it. Parts of this manual are not written yet.
 
 .. toctree::
    :hidden:

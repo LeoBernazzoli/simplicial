@@ -3,7 +3,7 @@
 `paperboat_bench` (`bench.cpp`) runs the fixtures below through the run core (`core::run` with a record sink, as a
 host runs a flow headless). It builds both natively and for WebAssembly. It reports how long each run takes, and
 a digest of the run's records, so we can see that a change left the results the same, bit for bit. It is the
-measure for the engine fast path, E1 ([#258](https://github.com/paperboatlab/simplicial/issues/258)), whose target
+measure for the engine fast path ([#258](https://github.com/paperboatlab/simplicial/issues/258)), whose target
 is WebAssembly at most 1.5× native on these fixtures.
 
 ```sh

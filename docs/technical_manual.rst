@@ -78,12 +78,11 @@ Samples go to a ``Records`` sink in order with the run's other messages. ``core:
 last argument. Without one, as every native caller passes today, ``as_signal_messages`` writes each sample as
 the ``signal`` message the protocol has always had, byte for byte, and a NaN as ``null``. ``signal_message``
 is that writer, in its own file (``core/src/sample.cpp``). A station module can pass its own sink and hand the
-records to its host through the station ABI (W2). The writer still links into the run core, because ``Run``
-falls back to it when no sink is given, until W2 moves that default to the host. A sample's ``components``, node
-and port point into the run's graph, so a sink reads them before the run ends and copies what it keeps; W2's ABI
-copies the ids and units, or sends them once per run. An ``Executor`` passes samples around
+records to its host through the station ABI. The writer links into the run core, because ``Run`` falls back to
+it when no sink is given. A sample's ``components``, node and port point into the run's graph, so a sink reads them
+before the run ends and copies what it keeps; the station ABI copies the ids and units, or sends them once per run. An ``Executor`` passes samples around
 as ``Samples`` (``pass``, ``evaluate``, ``frame``, ``emit_samples``). The scene, its patches, logs and node
-states are still JSON; W2 and the engine fast path (E1) move them.
+states are JSON.
 
 The NaN rule
 ~~~~~~~~~~~~
@@ -129,7 +128,7 @@ A Model as a dynamical system
 
 A station object that is a ``paperboat::Model`` (``paperboat/toolkit/model.hpp``) is a dynamical system:
 dx/dt = f(t, x, u) is ``derivatives(t, x, in)``, and y = g(t, x, u) is ``outputs(t, x, in)``
-(`simplicial#256 <https://github.com/paperboatlab/simplicial/issues/256>`_). The station ABI (W2) calls the two
+(`simplicial#256 <https://github.com/paperboatlab/simplicial/issues/256>`_). The station ABI calls the two
 directly, and a run calls them through the Model's linked block. A ``NumericModel`` has the same on arrays
 (``derivatives_into``, ``outputs_into``, ``events_into``, ``take_event``, :doc:`stations`), and the Values forms
 below are its adapters; ``Values`` Models are deprecated and removed at 1.0
@@ -189,7 +188,7 @@ Conventions:
 - **Opening.** ``pb_open(descriptor)`` opens the station once from its descriptor's text, which the host hands
   in. The module asks its entry for the ``Station`` (``core::set_system_opener``).
 - **Numbers cross as flat arrays of doubles** in a fixed order (states, inputs, outputs and parameters as
-  ``pb_system_name`` lists them), never as maps. What is behind them (the SDK's ``Values``, E1's spans) can
+  ``pb_system_name`` lists them), never as maps. What is behind them (the SDK's ``Values``, the engine fast path's spans) can
   change without a new ``PB_SYSTEM_ABI``.
 - **A NaN is one value.** Any double that comes out may be NaN, and under WebAssembly a NaN's sign and payload
   differ by CPU (see "The NaN rule"). A host canonicalises NaNs, or compares two doubles as equal when both are
@@ -501,7 +500,7 @@ there next time, so the example opens and runs where it is installed. ``PACKAGE.
 - ``unpack`` verifies by default (``--no-verify`` skips it). It refuses a package whose module is missing or isn't the bytes its ``sha256`` names, whatever
   the files list says. ``info`` shows the module.
 - From 0.3.0, a ``.pst`` received without a module, or with an older ABI, is built again in the build image when
-  it starts (W4), not here.
+  it starts, by Paperboat's station host, not here.
 
 The engine benchmark
 ~~~~~~~~~~~~~~~~~~~~
@@ -548,6 +547,7 @@ keeping the benchmark's WebAssembly digests. What it has done so far:
   arrays of doubles. The run fills a node's input array from its wires and writes its outputs into the node's
   output map in place, so a block further on, a monitor or a Values block reads them as before. Its derivatives and
   zero crossings go straight into the solver's and the event finder's arrays. Converted so far:
+
   - Gain, Sum, Saturation, Absolute, Deadband, Arithmetic, Hypot, Wrap angle and Map range (its range inputs, when
     wired, over its params: ``NumericStateless::on_ports`` reads which are);
   - every generator (``Generator``, the expression generators Step, Sine, Pulse…, and Clock);
@@ -624,3 +624,63 @@ the CLI for all of its starts.
 
 When either server has changed, the window shows the kit's ``ServerGone`` notice: Simplicial stopped, with Reload
 and Close window. A station or server that sends no id, an older one, is never treated as a different server.
+
+The page server's routes
+------------------------
+
+``simplicial-engine web start`` serves the page from ``web/dist/`` and answers plain HTTP on the same port as the
+WebSocket (``engine/core/src/serve.cpp``). Every route is under ``/__paperboat/``. A request must come from this
+computer (its ``Host`` and ``Origin``), or it is refused with 403. A ``POST`` that changes something must also carry
+the page's own ``X-Paperboat-Page`` header, which a form on another site can't send, or it is refused with 405. Most
+routes ask the ``paperboat`` command, so they answer an empty list when Paperboat isn't installed.
+
+.. list-table::
+   :header-rows: 1
+   :widths: 34 66
+
+   * - Route
+     - What it does
+   * - ``workspace``
+     - ``GET``: the folder or hub the window works in. ``POST {folder}``, ``{hub}``, ``{file}`` or ``{}`` switches it
+   * - ``recent``, ``settings``
+     - The store every app shares: Recent, and the settings (``POST`` writes through ``paperboat settings set``)
+   * - ``hubs``, ``hub/files``, ``hub/file``
+     - The hubs (``paperboat hub list``), a hub's or folder's tree with its stations, one ``.psf`` or ``.pss`` to read or
+       write, and a screenshot to save in ``screenshots/``. A hub is ``?hub=<id>``, a folder ``?folder=<absolute path>``
+   * - ``hub/apps``, ``hub/sessions``, ``hub/open``, ``hub/malachite``
+     - Other apps: those installed and running, opening a file in another app, and Open in Malachite
+   * - ``station/find``, ``station/start``, ``station/log``, ``station/install``
+     - A flow's station: where it is, starting it in the background, its start log, and installing the optional
+       toolkits a failed start was missing
+   * - ``stations``, ``status``
+     - The stations running now, and what each station is doing, starting ones included
+   * - ``examples``, ``example/open``, ``example/copy``
+     - Paperboat's examples for Simplicial: the list, opening one in place, copying one to a folder
+   * - ``package/check``, ``package/install``, ``package/plan``, ``package/make``, ``package/pack``
+     - Packages: what a flow needs, installing one in the background (``202 {id}``, then ``GET ?id=``), what an
+       install would add, and Make a package from these…
+   * - ``subsystems``
+     - The block library's Subsystems shelf: the ``.pss`` files packages installed
+   * - ``toolkits``, ``toolkits/<name>/index.js``
+     - The installed toolkits' web parts, which the page loads before its first draw, and their files
+   * - ``launcher``
+     - Opens Paperboat's Launcher on its Runtimes or Packages page
+   * - ``variables.remote``, ``share``
+     - Live variables from Julix: the merged list, and the WebSocket Julix sends them on
+
+Help ids and messages
+---------------------
+
+Every panel, page and dialog of the page has a help id, and every message the user can see has an id with what it
+means and what to do. Both are declared in the page and checked by CI:
+
+- ``web/src/docs.ts`` names every panel, page and dialog. F1 opens the docs page of the one around the focus, else
+  Simplicial's docs. The docs version in that address is the release's when the commit is its tag, else ``next``.
+- ``web/src/messages.ts`` is the message catalogue: every toast the page shows and every error the engine sends.
+- ``npm run docs:export`` writes the keys, the Ctrl K commands, the settings, the messages and the help ids to
+  ``docs/export/``, where the docs build reads them, and the engine's messages to
+  ``engine/core/include/paperboat/core/said.hpp``. The engine fills one in with ``say("simplicial.msg.<id>")``, and an
+  HTTP refusal carries its id in ``X-Paperboat-Msg`` so the page's toast can link to it. CI fails when either output
+  is stale.
+
+The behaviour behind them (F1, toasts, the message format) is the UI kit's, ``@paperboatlab/ui``.
