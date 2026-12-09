@@ -25,6 +25,10 @@ compiler (:doc:`stations`).
 Examples
 --------
 
+.. help-id:: simplicial.panel.example-banner
+   simplicial.dialog.copy-example
+   simplicial.dialog.example-offer
+
 Press Ctrl K and type ``example``: **Open example: <name>** lists Paperboat's examples for Simplicial
 (``paperboat example list --app simplicial``). Picking one opens it where it is, in a new window, on the
 example's own station, with a line at the top: run it as it is, or **copy it to <folder>** to change it. The folder is the one this
@@ -55,6 +59,16 @@ up: the examples take ``51301`` to ``51310``, and further stations the next free
 Files
 -----
 
+.. help-id:: simplicial.page.start
+   simplicial.dialog.open
+   simplicial.dialog.open-file
+   simplicial.dialog.open-folder
+   simplicial.dialog.choose-folder
+   simplicial.dialog.connect-hub
+   simplicial.dialog.open-from-hub
+   simplicial.dialog.save-to-hub
+   simplicial.dialog.unsaved
+
 Simplicial works file by file:
 
 - ``.pst``: a Paperboat Simplicial Station, the definitive station: its code and blocks, the scene
@@ -80,12 +94,23 @@ Close hub) and Settings… (Ctrl ,).
   no hubs, and it goes straight to the local file). In a Paperboat window the local file, a folder
   and Save as… are your system's dialogs; in a browser you type the path, and Save as… downloads.
 - A file opened from **outside the workspace** switches to its folder, or to the hub that holds it.
-- **Closing** a flow with changes not saved asks first: Save, Don't save, or Cancel.
+- **Closing** a flow with changes not saved asks first: Save, Don't save, or Cancel. From 0.4.1 an empty untitled
+  flow asks nothing (Ctrl W, then Open folder…), and a flow another app opened here (from Malachite or Julix) isn't
+  marked changed.
+- **Saving** writes only into the folder or hub this window has open; a save anywhere else is refused, and says to
+  open that folder or hub first (from 0.4.1; Screenshot and annotate's **Save…** too).
 
 The theme (Light, Dark or System, in Settings › General or View › Theme), the interface scale
 (Compact, Default or Large, in Settings › General) and Recent are kept in ``$PAPERBOAT_HOME``
 (``recent.json``, ``settings.json``) for every Paperboat app: a theme or scale picked here is the one
 every app starts in.
+
+A flow and its station
+~~~~~~~~~~~~~~~~~~~~~~
+
+.. help-id:: simplicial.dialog.flow-station
+   simplicial.dialog.find-station
+   simplicial.dialog.review
 
 A window works on one station. Opening a flow finds its station: at the flow's path first, then by
 name in the hub, among the installed stations (yours), and the running ones (the
@@ -110,7 +135,8 @@ What Simplicial says when a flow and its station don't meet:
   the station hasn't) is kept in the file, unused, like a lost block; the warning's **Review** keeps
   or removes each. The bell keeps both notifications, their keys too.
 - The station **doesn't start** (its build fails, say): the wait screen says why, with **Show log**,
-  **Retry** and **Open without a station**.
+  **Retry** and **Open without a station**. From 0.4.1 a start Simplicial refuses (a ``.pst`` that runs an FMU:
+  :doc:`stations`) says why there too, instead of *Waiting for the station · retrying*.
 - Saved in **another hub or folder** than its station's: the flow finds it by name next time.
 
 A value the flow changed of its station's has a dot after its name, in the **Variables** card and in
@@ -119,3 +145,12 @@ station's** (in an open variable; the dot itself on the Station page) puts it ba
 names the file; a dot after it means there are changes not saved. **File › New flow** starts again from
 what the station started with. The browser also keeps unsaved work as you go: after a reload Simplicial
 offers it back (**Restore your last session?**).
+
+When Simplicial stops
+~~~~~~~~~~~~~~~~~~~~~
+
+.. help-id:: simplicial.dialog.server-gone
+
+When the window's server or its station's is gone, or another session has taken its place, the window says
+*Simplicial stopped*, with **Reload** and **Close window** (from 0.4.1; before, it went on reconnecting). It never
+carries on with another session's station: :doc:`technical_manual`, Which server a window is on.

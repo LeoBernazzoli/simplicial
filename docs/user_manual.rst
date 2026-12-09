@@ -1,10 +1,14 @@
 User Manual
 ===========
 
+.. help-id:: simplicial.panel.pages
+
 Simplicial has one shape, on three pages.
 
 Setup
 -----
+
+.. help-id:: simplicial.panel.station
 
 A 2D/3D scene of things, their settings and how they connect.
 
@@ -13,6 +17,8 @@ A 2D/3D scene of things, their settings and how they connect.
 Flow
 ----
 
+.. help-id:: simplicial.panel.flow
+
 A node graph that turns the setup into results.
 
 Wires run square round the blocks. Wires that leave one output run as one line and branch off it,
@@ -20,6 +26,11 @@ with a dot at each branch point. To take a signal to another input, drag from it
 or pull a branch out of any of its wires: Ctrl-drag (or right-drag) the wire onto the input.
 **Arrange** lays the blocks out left to right along their wires; a feedback wire runs back below them,
 branching off its output's line like any other.
+
+Variables
+~~~~~~~~~
+
+.. help-id:: simplicial.panel.variables
 
 A number setting takes a number, a variable's name or a formula of them (``kp / 5``), as you type it.
 Typing a name lists the variables it may mean, each with its type and value, and ↓ with no name typed
@@ -39,6 +50,11 @@ takes the value Julix has then. A name the flow has itself is the flow's (its Ju
 Julix fills in only what the flow doesn't define, as MATLAB's workspace does under a Simulink model's.
 They are never saved in the flow file, and they go when Julix closes. With more than one Julix window open, the
 card has the variables of each, a name in the latest run's over the same name in another's.
+
+Block library
+~~~~~~~~~~~~~
+
+.. help-id:: simplicial.dialog.block-library
 
 **Add block**, in the Flow's head, opens the block library: every block the station offers, as a card
 with its name, its kind, what it does and its ports (inputs → outputs), under its toolkit, as the
@@ -60,6 +76,10 @@ of it on the Flow, as a ``.pss`` from outside the hub is placed: it stays as it 
 Run
 ---
 
+.. help-id:: simplicial.panel.board
+   simplicial.panel.run-controls
+   simplicial.dialog.console
+
 Live monitoring: progress, plots and logs.
 
 **Run and replay.** A run goes **as fast as it can** by default: it computes the whole run, and the
@@ -80,9 +100,15 @@ goes instead, pace it: the dock's speed (**at**) is **max** (as fast as it can),
 Console says why, when it is meant to be worked or heard as it goes: a flow with a Key, a Key Hold,
 a Switch, a Choice or a Speaker, a flow with a tunable variable, or a run until cancelled (∞).
 
+Run settings
+~~~~~~~~~~~~
+
+.. help-id:: simplicial.dialog.run-settings
+
 **Run settings.** Run › Run settings… says how the next run goes: its **length** (0 runs until
 cancelled), its **speed** (as fast as it can, or times real time; during a run, a new speed changes
-the run at once) and its **clock step** (how often blocks run and monitors sample), then the
+the run at once) and its **clock step** (how often blocks run and monitors sample; the run notch rounds it like
+its other numbers, dt 0.01667 s), then the
 **solver** every block and station object whose own solver is auto integrates with, and that
 solver's options (the tolerances and steps of RK45, CVODE and IDA; the sub-steps of RK4, RK2 and
 Euler). A fixed-step solver steps by the clock step. An adaptive one (RK45, CVODE, IDA) picks its
@@ -133,6 +159,11 @@ Console says so when a solver setting can't reach anything. Each row says what t
 only what differs from its station in its file. **Reset to the station's** drops them all. The run
 dock's length and speed are the same settings.
 
+Runtimes and toolkits
+~~~~~~~~~~~~~~~~~~~~~
+
+.. help-id:: simplicial.dialog.toolkits
+
 **Runtimes.** Run › Manage runtimes… opens the Paperboat Launcher on its Runtimes page, where the
 Julia and Python stations run (``paperboat launcher --page runtimes``).
 
@@ -180,7 +211,8 @@ again:
 
 Installed through a Paperboat package, a toolkit that failed this way waits: ``paperboat package doctor`` says so and
 ``paperboat package doctor --fix`` installs it once the tools are there. A WebAssembly host plugin, which needs neither
-tool, is to replace the native one (#412).
+tool, is to replace the native one (#412). Simplicial 0.4.1 loads and installs such plugins, but no toolkit ships one
+yet.
 
 A toolkit that ships a WebAssembly plugin (``<name>.plugin.wasm``, `simplicial#412
 <https://github.com/paperboatlab/simplicial/issues/412>`_) needs neither tool. Its package's index entry pins the
@@ -188,7 +220,7 @@ plugin, and Paperboat fetches it, checks its sha256 and passes it on. You can al
 ``toolkit install <name> --path <dir> --plugin <file>``. The install checks that it loads and that its blocks are that toolkit's, keeps it as
 ``lib/<name>.plugin.wasm`` and builds nothing. The scratchpad and Python and Julia stations then run the toolkit's
 blocks in WebAssembly, with the numbers a C++ station's module gives. ``toolkit list --json`` says which plugin each
-installed toolkit has: ``"plugin": "wasm"`` or ``"native"``. In the scratchpad, such a toolkit's blocks read only the
+installed toolkit has: ``"plugin": "wasm"`` or ``"native"``. From the next release, in the scratchpad, such a toolkit's blocks read only the
 folder you have open, read-only. A file param is relative to that folder, and a file outside it is refused, with a
 message that names the folder. Open the folder that holds the file first.
 
@@ -203,6 +235,11 @@ A package's subsystems are add-ons of kind ``subsystem-library``: a folder of ``
 ``library install <package> --path <dir>`` keeps in ``$PAPERBOAT_HOME/subsystems/<package>/`` (``library list``,
 ``library uninstall <package>``), for the block library's **Subsystems** shelf. ``paperboat package make`` puts
 ``.pss`` files in one (``make = [".pss"]`` in ``addons.toml``).
+
+Make a package
+~~~~~~~~~~~~~~
+
+.. help-id:: simplicial.dialog.make-package
 
 **Make a package from these…** makes one from your own subsystems:
 
@@ -247,11 +284,17 @@ toolkit Simplicial installs says *from Simplicial* in the Launcher's notificatio
 Settings
 --------
 
+.. help-id:: simplicial.dialog.settings
+   simplicial.dialog.choose-station
+
 File › Settings… (Ctrl ,) opens one window with its pages in a rail; a change applies at once, with
 no Save.
 
 - **General**: the theme, Light, Dark or System (it follows your computer's), and the interface scale, Compact (75 %), Default or Large (125 %), which sizes text, icons and keys alike. Both
-  apply to every Paperboat app and are the ones they all start in next time.
+  apply to every Paperboat app and are the ones they all start in next time. **Other apps**: **Open other apps'
+  files**, Morph in this window (this window turns into the other app; the default) or New window, and **Keep the
+  previous app running**, the minutes the app a window morphed away from keeps running so switching back is quick
+  (10 by default; 0 stops it at once). Both apply to every Paperboat app.
 - **Simplicial**: **Station**, the one this window is on, with Choose a station… (it opens by itself when Simplicial starts with no file, and its Open .pst… opens a station package) and Toolkits…; **Runs**, the
   station's run defaults, with Run settings… (what a flow changes is kept in its file); **Canvas**,
   the Flow's minimap in Navigator, on or off.
@@ -261,6 +304,9 @@ no Save.
 
 Keyboard shortcuts
 ------------------
+
+.. help-id:: simplicial.dialog.search
+   simplicial.dialog.app-switcher
 
 Help › Keyboard shortcuts (Ctrl /) opens Settings on Shortcuts, the full list. With something picked
 on the Flow, Ctrl / comments it out instead. The ones you use most:
@@ -276,26 +322,43 @@ on the Flow, Ctrl / comments it out instead. The ones you use most:
   station opens here; another app's file opens in its app (this window turns into it, or a new one opens:
   Settings › General). Esc closes it.
 - Alt A: **Switch app…**, the apps running on this folder or hub and its recent files; Alt Left (or the
-  mouse's back button): back to the app a morph came from.
+  mouse's back button): back to the app a morph came from, Simplicial included (from 0.4.1). Switch app and **Open in
+  Malachite** (Settings › Hub) open one window: this one turns into the app, or a new one opens, as Settings › General
+  says.
 - Alt 1, Alt 2, Alt 3: the Station, Flow and Board pages; Alt M: the next view mode.
 - Ctrl Alt B: the Variables card; Ctrl J: the Board drawer (Commander); Ctrl \`: the Console.
 - Ctrl Shift F (Cmd Shift F on a Mac, View › Focus mode; from 0.3.0): **focus mode**, every drawer of every view mode
   collapsed (the Variables; Commander's Board drawer; Lookout's Station and Flow drawers), the page rail and the bar
   as they are; the same key opens them again as they were. It works on the canvas too; Esc doesn't leave it.
 - On the Flow canvas, ``?`` lists what the pointer and the keys do there.
-- :kbd:`Alt S` (:kbd:`Option S` on a Mac; from the release after 0.3.0): **Screenshot and annotate…** (see
-  Screenshots, below).
+- :kbd:`Alt S` (:kbd:`Option S` on a Mac; from 0.4.1): **Screenshot and annotate…** (see Screenshots, below).
+- F1 (from 0.4.1, Help › Docs): the docs page of the panel, page or dialog that has the focus, in the docs of the
+  version running; elsewhere, Simplicial's docs. A notification with an entry in the docs has **Learn more**, which
+  opens it.
 
 In a narrow window (from 0.3.0) the pages keep at least 360 px: when the Variables card, or Lookout's Station and
 Flow drawers, would squeeze them under that, they fold to their slim bars, the one you opened last kept longest. One
 opened again takes its place if it fits, else it lies over the pages without squeezing them; a click in the pages or
 Esc folds it again, and a wider window brings back the layout you had. Below 860 px the page rail is a tab bar at the
-bottom of the window, under the pages.
+bottom of the window, under the pages. From 0.4.1 the bar folds too, at every interface scale: first the workspace's
+name shrinks, then the view switch shows its pictures, then the menus fold into one Menu key and the keys show only
+their icons; at the narrowest the wordmark goes. 560 px is the least width (a Paperboat window is never narrower than
+960 px, so this matters in a browser tab).
+
+Help
+----
+
+.. help-id:: simplicial.dialog.about
+
+The Help menu has **Docs** (F1: from 0.4.1, the page of the panel, page or dialog that has the focus, else these
+docs), **Keyboard shortcuts** (Ctrl /), **Report an issue…** and **About Simplicial**: its version and the
+versions under it, **Copy version info**, **Check for updates**, its source, and every library it uses with its
+licence. A notification with an entry in :doc:`messages` has **Learn more**, which opens it.
 
 Screenshots
 -----------
 
-From the release after 0.3.0. **View › Screenshot and annotate…** (:kbd:`Alt S`, or :kbd:`Ctrl K`) takes a
+From 0.4.1. **View › Screenshot and annotate…** (:kbd:`Alt S`, or :kbd:`Ctrl K`) takes a
 screenshot of the window, a panel or a region, light, dark or both, to mark up in the annotate window, then **Copy**
 (:kbd:`Ctrl C`) or **Save…** (:kbd:`Ctrl S`). **View** also has **Screenshot the window to the clipboard** and
 **Retake the last screenshot**. In a browser, it asks to share the tab at each capture; in a Paperboat window opened

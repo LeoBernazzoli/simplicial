@@ -89,6 +89,10 @@ motion on the run clock (even with no Scope), within the replay's memory budget.
 Subsystem files
 ---------------
 
+.. help-id:: simplicial.dialog.mask
+   simplicial.dialog.open-subsystem
+   simplicial.panel.needs
+
 A subsystem file (``name.pss``) is one subsystem or story on its own, JSON as a flow file is: its
 inside, the parameters it shows (its mask) and the optional toolkits its blocks come from. It is
 not a child of a station.

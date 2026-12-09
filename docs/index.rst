@@ -18,3 +18,4 @@ installs and opens it. Parts of this manual are not written yet.
    technical_manual
    flow_files
    tutorials
+   messages

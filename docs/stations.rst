@@ -366,7 +366,7 @@ volume, never in the image or on the host: ``paperboat package add python numpy`
 likewise); ``paperboat deps install`` says so. A Python station file imports the station's other modules (its
 folder is on ``sys.path``); a Julia one ``include``\s them.
 
-The runtime starts with the station and ends with it: stopping the station (or Ctrl+C) ends the
+The runtime starts with the station and ends with it: stopping the station (or :kbd:`Ctrl C`) ends the
 runtime and its container goes, so the next start loads edited code fresh. A station that is killed leaves its runtime idle, and
 ``paperboatd`` removes it after its idle timeout. A runtime that crashes fails the run in progress;
 the next run starts it again. Every call crosses a socket (tens of microseconds), so a model's
