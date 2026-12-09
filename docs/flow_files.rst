@@ -182,7 +182,12 @@ a path stays inside it, never through a dot entry, and only a ``.psf`` or ``.pss
    it resolves to; ``null`` when it is found nowhere, with ``warn``) for the pickers to nest it under.
 
 ``GET`` and ``POST /__paperboat/hub/file?hub=&path=`` (or ``?folder=``)
-   A ``.psf`` or ``.pss`` read, or written (to a temporary file, then renamed).
+   A ``.psf`` or ``.pss`` read, or written (to a temporary file, then renamed). A write goes only into
+   the folder or hub this window has open: ``folder=`` or ``hub=`` must name that place (a link to it
+   counts as it), never another one, one inside it or one around it, and the path must stay in it (no
+   ``..``, no link that leads out); anything else is refused with ``simplicial.msg.not-this-folder``.
+   Screenshot and annotate's Save writes ``screenshots/<name>.webp``, ``.png`` or ``.scene.toml`` the
+   same way.
 
 ``GET /__paperboat/hub/apps``, ``/__paperboat/hub/sessions``
    The installed apps and the types each opens (``paperboat app list --json``), and what runs now

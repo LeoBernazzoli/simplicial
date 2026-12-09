@@ -509,6 +509,11 @@
       "title": "not a file in the folder: {path}"
     },
     {
+      "id": "simplicial.msg.not-this-folder",
+      "kind": "message",
+      "title": "a file is written only in the folder or hub this window has open"
+    },
+    {
       "id": "simplicial.msg.not-made-here",
       "kind": "message",
       "title": "not a package made here"

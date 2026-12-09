@@ -408,6 +408,13 @@ fs::path canonical_or_normal(const fs::path& p) {
   return ec ? p.lexically_normal() : c;
 }
 
+// The folder or hub this window has open (the page's workspace), as its real path; empty on the Start page.
+fs::path opened_root() {
+  std::lock_guard lock(workspace_lock);
+  const std::string root = current_workspace.is_object() ? current_workspace.value("root", "") : "";
+  return root.empty() ? fs::path{} : canonical_or_normal(root);
+}
+
 json job_json(const PackageJob& j) {
   json out = {{"package", j.package}, {"version", j.version}, {"state", j.state}, {"line", j.line}, {"error", j.error}};
   if (j.installed >= 0)
@@ -728,7 +735,7 @@ ix::HttpResponsePtr workspace_route(const std::string& path, const ix::HttpReque
 // An example of a package you don't have (paperboat#296): the list has it too (`--index`), open answers 409 with
 // {error, install}, and POST /__paperboat/package/plan?package=<name> says what installing it would add.
 // Screenshot and annotate's Save (the kit's, Alt S): screenshots/<name>.webp, .png or .scene.toml in the hub or
-// folder, and bytes that are that kind of file, at most kShotMax. The route writes them as it writes a flow, but never
+// folder this window has open, and bytes that are that kind of file, at most kShotMax. The route writes them as it writes a flow, but never
 // through a link (screenshots/x.png -> ../flow.psf would put an image over a flow).
 constexpr std::size_t kShotMax = std::size_t{32} << 20;  // a 4K window as PNG is well under it
 static bool screenshot_file(const std::string& rel, const std::string& body) {
@@ -863,6 +870,10 @@ ix::HttpResponsePtr hub_route(const std::string& path, const ix::HttpRequestPtr&
   }
   if (request->method != "POST" || !from_page(request))
     return refuse(405, say("simplicial.msg.post-from-page", {{"what", " writes a file"}}));
+  // only into the folder or hub this window has open (simplicial#435): `folder=` or `hub=` is that place, by any name
+  // (a link to it too), never another one, one inside it or around it; the path stays in it (hubs::inside)
+  if (const fs::path open = opened_root(); open.empty() || canonical_or_normal(root) != open)
+    return refuse(403, say("simplicial.msg.not-this-folder"));
   if (examples::inside(*file))  // read-only (paperboat#75): the banner's Copy makes one to change
     return refuse(403, say("simplicial.msg.example-read-only", {{"name", file->filename().string()}}));
   // to a temp file, then renamed: a sync client never sees half a file

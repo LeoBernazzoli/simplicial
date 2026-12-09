@@ -42,6 +42,7 @@ inline constexpr Message all[] = {
     {"simplicial.msg.package-name", "a package name: a-z, 0-9 and -"},
     {"simplicial.msg.licence", "a licence: an SPDX identifier or expression"},
     {"simplicial.msg.not-in-folder", "not a file in the folder: {path}"},
+    {"simplicial.msg.not-this-folder", "a file is written only in the folder or hub this window has open"},
     {"simplicial.msg.not-made-here", "not a package made here"},
     {"simplicial.msg.settings-locked", "paperboat settings set: no answer in 10 s (another app may hold its lock)"},
     {"simplicial.msg.paperboat-said", "{why}"},

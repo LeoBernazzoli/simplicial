@@ -7,6 +7,7 @@
 #include <cstdlib>
 #include <filesystem>
 #include <fstream>
+#include <iterator>
 #include <mutex>
 #include <string>
 #include <thread>
@@ -617,6 +618,103 @@ TEST_CASE("the page server gives the library shelf the subsystems packages insta
   CHECK(shelf.find(
             R"([{"file":"tank.pss","package":"mytools","pss":{"kind":"subsystem","name":"tank","paperboat":1}}])") !=
         std::string::npos);
+  core::ProcessRunner::kill_pid(pid);
+  fs::remove_all(root);
+}
+
+// A write goes only into the folder or hub this window has open (simplicial#435): the file route resolves `folder=`
+// or `hub=` against it and refuses any other place, a folder inside it or around it, one named through `..` or a
+// link that leads out, and a path that leaves it; a read is as before. Nothing refused is written.
+TEST_CASE("the page server writes a file only in the folder or hub the window has open") {
+  ix::initNetSystem();
+  const fs::path root = fs::temp_directory_path() / ("pb_write_here_" + std::to_string(::getpid()));
+  fs::remove_all(root);
+  fs::create_directories(root / "web" / "dist");
+  fs::create_directories(root / "engine" / "toolkit");
+  fs::create_directories(root / "home");
+  fs::create_directories(root / "ws" / "sub");
+  fs::create_directories(root / "other");
+  fs::create_directories(root / "hub");
+  std::ofstream(root / "commands.toml") << "";
+  std::ofstream(root / "web" / "dist" / "index.html") << "<!doctype html>";
+  std::ofstream(root / "other" / "kept.psf") << "{\"kept\": true}";
+  fs::create_directory_symlink(root / "ws", root / "ws-link");  // the open folder by another name
+  fs::create_directory_symlink(root / "other", root / "other-link");  // another folder by a name of its own
+  fs::create_directory_symlink(root / "other", root / "ws" / "out");  // a link in the open folder that leads out
+  const fs::path cli = root / "paperboat";
+  std::ofstream(cli) << "#!/bin/sh\ncase \"$1 $2\" in\n"
+                     << "  \"hub list\") echo '[{\"id\":\"h1\",\"name\":\"Notes\",\"path\":\""
+                     << (root / "hub").string() << "\"}]' ;;\n"
+                     << "  *) exit 1 ;;\nesac\n";
+  fs::permissions(cli, fs::perms::owner_all);
+  const int port = test_port();
+  const int pid = core::ProcessRunner::run_detached(
+      {PAPERBOAT_TEST_CLI, "web", "start", "--port", std::to_string(port), "--folder", (root / "ws").string()}, root,
+      {{"PAPERBOAT_ROOT", root.string()},
+       {"PAPERBOAT_NO_SCRATCHPAD", "1"},
+       {"PAPERBOAT_HOME", (root / "home").string()},
+       {"PAPERBOAT_BIN", cli.string()}},
+      root / "web.log");
+  REQUIRE(pid > 0);
+  for (int i = 0; i < 100 && status_of(port, "/", "127.0.0.1:" + std::to_string(port)).empty(); ++i)
+    std::this_thread::sleep_for(std::chrono::milliseconds(100));
+  const auto write = [&](const std::string& where, const std::string& path) {
+    return answer_of(port, "POST", "/__paperboat/hub/file?" + where + "&path=" + path, "{}");
+  };
+  const auto refused = [](const std::string& answer) {
+    return answer.starts_with("HTTP/1.1 403") &&
+           answer.find("X-Paperboat-Msg: simplicial.msg.not-this-folder") != std::string::npos;
+  };
+  const std::string ws = "folder=" + (root / "ws").string();
+
+  // the open folder, also by a link to it: written
+  CHECK(write(ws, "a.psf").starts_with("HTTP/1.1 200"));
+  CHECK(fs::is_regular_file(root / "ws" / "a.psf"));
+  CHECK(write("folder=" + (root / "ws-link").string(), "b.psf").starts_with("HTTP/1.1 200"));
+  CHECK(fs::is_regular_file(root / "ws" / "b.psf"));
+  CHECK(write(ws, "sub/c.psf").starts_with("HTTP/1.1 200"));
+
+  // another folder: by its name, through `..`, through a link, inside the open one or around it; and a hub not open
+  for (const std::string& where :
+       {"folder=" + (root / "other").string(), "folder=" + (root / "ws" / ".." / "other").string(),
+        "folder=" + (root / "other-link").string(), "folder=" + (root / "ws" / "out").string(),
+        "folder=" + (root / "ws" / "sub").string(), "folder=" + root.string(), std::string("hub=h1")}) {
+    INFO(where);
+    CHECK(refused(write(where, "x.psf")));
+    CHECK(refused(write(where, "screenshots%2Fx.scene.toml")));
+  }
+  CHECK_FALSE(fs::exists(root / "other" / "x.psf"));
+  CHECK_FALSE(fs::exists(root / "ws" / "sub" / "x.psf"));
+  CHECK_FALSE(fs::exists(root / "x.psf"));
+  CHECK_FALSE(fs::exists(root / "hub" / "x.psf"));
+  CHECK_FALSE(fs::exists(root / "other" / "screenshots"));
+  // a relative folder: never a place
+  CHECK(write("folder=ws", "x.psf").starts_with("HTTP/1.1 4"));
+  CHECK_FALSE(fs::exists(root / "ws" / "x.psf"));
+  // a path that leaves the open folder, by `..` or by its link out: refused, the file there as it was
+  CHECK(write(ws, "..%2Fother%2Fkept.psf").starts_with("HTTP/1.1 4"));
+  CHECK(write(ws, "out%2Fkept.psf").starts_with("HTTP/1.1 4"));
+  CHECK(write(ws, "out%2Fscreenshots%2Fx.scene.toml").starts_with("HTTP/1.1 4"));
+  std::ifstream kept(root / "other" / "kept.psf");
+  CHECK(std::string(std::istreambuf_iterator<char>(kept), {}) == "{\"kept\": true}");
+
+  // a read is as before: a flow in another folder still reads
+  CHECK(answer_of(port, "GET", "/__paperboat/hub/file?folder=" + (root / "other").string() + "&path=kept.psf")
+            .starts_with("HTTP/1.1 200"));
+
+  // the window opens the hub: its files are written, the folder's no more
+  CHECK(answer_of(port, "POST", "/__paperboat/workspace", R"({"hub":"h1"})").starts_with("HTTP/1.1 200"));
+  CHECK(write("hub=h1", "n.psf").starts_with("HTTP/1.1 200"));
+  CHECK(fs::is_regular_file(root / "hub" / "n.psf"));
+  CHECK(write("folder=" + (root / "hub").string(), "m.psf").starts_with("HTTP/1.1 200"));
+  CHECK(refused(write(ws, "y.psf")));
+  // nothing open (Close folder): nothing is written
+  CHECK(answer_of(port, "POST", "/__paperboat/workspace", "{}").starts_with("HTTP/1.1 200"));
+  CHECK(refused(write("hub=h1", "z.psf")));
+  CHECK(refused(write(ws, "z.psf")));
+  CHECK_FALSE(fs::exists(root / "hub" / "z.psf"));
+  CHECK_FALSE(fs::exists(root / "ws" / "z.psf"));
+
   core::ProcessRunner::kill_pid(pid);
   fs::remove_all(root);
 }

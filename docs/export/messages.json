@@ -773,6 +773,14 @@
       "fix": "Choose files in Show files."
     },
     {
+      "id": "simplicial.msg.not-this-folder",
+      "level": "error",
+      "from": "server",
+      "title": "a file is written only in the folder or hub this window has open",
+      "meaning": "The page's server writes into the folder or hub open in this window, never into another place the page names.",
+      "fix": "Open that folder or hub in this window (File › Open folder…), then save again."
+    },
+    {
       "id": "simplicial.msg.not-made-here",
       "level": "error",
       "from": "server",
