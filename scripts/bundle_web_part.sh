@@ -10,7 +10,9 @@ set -euo pipefail
 dir=$(cd "$1" && pwd)
 out=$2
 esbuild=${ESBUILD:-esbuild}
-mapfile -t parts < <(cd "$dir" && find . \( -name node_modules -o -name lib -o -name web-dist -o -name '.?*' \) -prune -o \
+# a read loop, not mapfile: macOS's bash is 3.2 (#510)
+parts=()
+while IFS= read -r p; do parts+=("$p"); done < <(cd "$dir" && find . \( -name node_modules -o -name lib -o -name web-dist -o -name '.?*' \) -prune -o \
   -type f \( -name index.ts -o -name index.tsx \) -path '*/web/index.ts*' -print | sed 's#^\./##' | LC_ALL=C sort)
 rm -rf "$out"
 [ ${#parts[@]} -gt 0 ] || exit 0
