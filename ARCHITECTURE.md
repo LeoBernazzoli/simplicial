@@ -121,7 +121,7 @@ folder per block with its C++ and, for a monitor, a `web/` part that draws its i
 | `board/` | The Board: `boardLayout.ts`, `boardWiring.ts`, `BoardPanel.tsx` (its panel: the tabs, the hidden drawer's readouts, Arrange), `Board.tsx`, `host.ts` (the instrument registry), `toolkits.ts` (loads the toolkits' web parts) |
 | `station/` | The Station page: `StationPanel.tsx` (its panel: head, tools, and `useStationView`, 3D or Graph and the floor grid), `StationPage.tsx` (3D and graph views), `stationEdits.ts`, `Scene3D.ts` |
 | `Variables.tsx`, `variableEdits.ts` | The Variables card, including live variables from Julix (a separate app) |
-| `project.ts`, `projectSession.ts`, `stationLink.ts` | The flow file (`.psf`): diff from the station's starter and back, saved state, opening a flow on its station |
+| `project.ts`, `projectSession.ts`, `stationLink.ts`, `saving.ts` | The flow file (`.psf`): diff from the station's starter and back, saved state, opening a flow on its station, what Save writes |
 | `hubs.ts`, `MakePackage.tsx`, `make.ts`, `needs.ts` | The page server's HTTP routes: workspace, hubs, examples, packages, a flow's missing toolkits |
 | `traces.ts`, `replay.ts`, `ReplayBar.tsx` | Each monitor's history, and replaying a run's scene |
 | `RunNotch.tsx`, `runNotch.ts`, `runLength.ts`, `RunSettingsDialog.tsx`, `runSettings.ts` | Starting and stopping a run, its length and its solver settings |

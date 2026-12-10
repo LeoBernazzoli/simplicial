@@ -156,6 +156,7 @@ import { usePageKeys } from "./pageKeys.ts";
 import { useServedFlow } from "./servedFlow.ts";
 import { useWorkspace } from "./workspace.ts";
 import { useHubFiles } from "./hubFiles.tsx";
+import { apartFrom, downloadable, saveName, writtenRef } from "./saving.ts";
 import { stationSwitch } from "./stationSwitch.ts";
 import { useFileNeeds } from "./fileNeeds.tsx";
 import { useSubsystemFiles } from "./flow/subsystemFiles.tsx";
@@ -664,11 +665,9 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
   const download = () => {
     const a = document.createElement("a");
     const { path: _path, ...station } = ref;
-    const kept = flowFile(station);
-    // a download has no hub or folder for its links to stay in: their insides go as copies
-    const psf = { ...kept, flow: { ...kept.flow, groups: kept.flow.groups?.map(({ source: _s, ...g }) => g) } };
+    const psf = downloadable(flowFile(station));
     a.href = URL.createObjectURL(new Blob([JSON.stringify(psf, null, 2)], { type: "application/json" }));
-    a.download = `${file ? stem(file.path) : state.engine || "flow"}.psf`;
+    a.download = saveName(file, state.engine);
     a.click();
     window.setTimeout(() => URL.revokeObjectURL(a.href), 1000);
     setFile({ path: a.download });
@@ -681,7 +680,7 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
     if (ws?.kind === "hub") return setFilePick("save");
     const sh = shell();
     if (!sh) return download();
-    const p = await sh.pickSave(`${file ? stem(file.path) : state.engine || "flow"}.psf`, ["psf"], "Save the flow as");
+    const p = await sh.pickSave(saveName(file, state.engine), ["psf"], "Save the flow as");
     if (!p) return;
     try {
       const r = await setWorkspace({ file: p });
@@ -703,8 +702,7 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
       /* by name */
     }
     const place = f && "found" in f && (f.found.where === "path" || f.found.where === "workspace") ? f.found : null;
-    const { path: _path, ...rest } = ref;
-    const station: StationRef = place ? refOf(place, relPath(path, place.path)) : rest;
+    const station = writtenRef(ref, place, path);
     const psf = flowFile(station);
     await writeFlow(root, path, { ...psf, flow: collapseLinks(psf.flow) });
     setRef(station);
@@ -712,8 +710,8 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
     loadRecent();
     if (place) setHome({ ...place, at: root });
     const nameOf = (r: Root) => (r.hub ? hubOf(r.hub).name : baseName(r.folder!));
-    const apart = !place && home?.at && JSON.stringify(home.at) !== JSON.stringify(root) ? nameOf(home.at) : undefined;
-    return apart ? apartNote(stem(path), state.engine, apart, nameOf(root)) : null;
+    const apart = apartFrom(home, place, root);
+    return apart ? apartNote(stem(path), state.engine, nameOf(apart), nameOf(root)) : null;
   };
   const saveIn = async (root: Root, path: string) => {
     setFilePick(null);
