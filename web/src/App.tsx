@@ -132,7 +132,6 @@ import {
   refOf,
   named,
   otherWay,
-  startedNote,
   toSearch,
   versionNote,
   type Note,
@@ -155,6 +154,13 @@ import { useExampleCopy } from "./exampleCopy.ts";
 import { usePageKeys } from "./pageKeys.ts";
 import { useServedFlow } from "./servedFlow.ts";
 import { useOpenOnStart } from "./openOnStart.ts";
+import {
+  cantFindNotice,
+  notThisNotice,
+  openStationNotice,
+  otherStationNotice,
+  startedOtherNotice,
+} from "./flowNotices.ts";
 import { useWorkspace } from "./workspace.ts";
 import { useHubFiles } from "./hubFiles.tsx";
 import { apartFrom, downloadable, saveName, writtenRef } from "./saving.ts";
@@ -459,54 +465,30 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
   const cantFind = (doc: StationFlow | StationFlow0, at: OpenedFile, f: Finding | null) => {
     const made = stationOf(doc),
       name = baseName(at.path);
-    project.tell({
-      title: `Can't find ${named(made)}`,
-      text: [
-        `${name} is a flow on ${made.name}${made.path ? `, and points to ${made.path}, which isn't there` : ""}. No station called ${made.name} is anywhere else Simplicial looked:`,
-      ],
-      looked: f && "missing" in f ? lookedList(f, ws?.name) : undefined,
-      actions: [
-        ...(at.hub
-          ? [
-              {
-                label: "Find the station…",
-                primary: true,
-                run: () => {
-                  finding.current = { doc, at };
-                  setFilePick("find");
-                },
-              },
-            ]
-          : []),
-        { label: "Open without a station", run: () => without(at) },
-        { label: "Cancel" },
-      ],
-    });
+    project.tell(
+      cantFindNotice(made, name, f && "missing" in f ? lookedList(f, ws?.name) : undefined, {
+        find: at.hub
+          ? () => {
+              finding.current = { doc, at };
+              setFilePick("find");
+            }
+          : undefined,
+        without: () => without(at),
+      }),
+    );
   };
   // E5: the flow's station isn't this window's.
   const otherStation = (at: OpenedFile, place: Place) => {
-    const it = stem(at.path);
-    project.tell({
-      title: `Open ${it} on ${place.name}?`,
-      text: [
-        `This window works on ${state.engine}. Switch it to ${place.name}, or open ${it} in a new window and keep ${state.engine} here.`,
-      ],
-      actions: [
-        { label: "Switch", primary: true, run: () => guard(() => void switchTo(place, at)) },
-        { label: "New window", run: () => void switchTo(place, at, { tab: window.open("", "_blank") }) },
-        { label: "Cancel" },
-      ],
-    });
+    project.tell(
+      otherStationNotice(stem(at.path), state.engine, place.name, {
+        switch: () => guard(() => void switchTo(place, at)),
+        newWindow: () => void switchTo(place, at, { tab: window.open("", "_blank") }),
+      }),
+    );
   };
   // #263: the station this window started for the flow calls itself another name than the flow's.
   const startedOther = (doc: StationFlow | StationFlow0, at: OpenedFile) => {
-    project.tell({
-      ...startedNote(stem(at.path), stationOf(doc).name, state.engine),
-      actions: [
-        { label: "Open on this station", primary: true, run: () => void take(doc, at, true) },
-        { label: "Cancel" },
-      ],
-    });
+    project.tell(startedOtherNotice(stem(at.path), stationOf(doc).name, state.engine, () => void take(doc, at, true)));
   };
   /** Find the station… (E1's): a .pst picked in the hub; another station's name asks first, then the flow opens on it. */
   const foundIt = (root: Root, path: string) => {
@@ -520,11 +502,7 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
         : void switchTo({ ...root, path }, it.at, { use: true });
     const made = stationOf(it.doc);
     if (st.name === made.name) return go();
-    project.tell({
-      title: `This is ${st.name}, not ${made.name}`,
-      text: [`Open ${stem(it.at.path)} on ${named(st)}? Its changes that don't fit ${st.name} are kept in the file.`],
-      actions: [{ label: "Use it", primary: true, run: go }, { label: "Cancel" }],
-    });
+    project.tell(notThisNotice(stem(it.at.path), st, made, go));
   };
 
   /** The station's starter again, no file. */
@@ -629,20 +607,12 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
           () => undefined,
         ));
       if (st?.name === state.engine) return newProject();
-      return project.tell({
-        title: `Open ${st ? st.name : baseName(path)}?`,
-        text: [
-          `This window works on ${state.engine}. Switch it to ${st?.name ?? "that station"} (a new flow on its starter), or open it in a new window.`,
-        ],
-        actions: [
-          { label: "Switch", primary: true, run: () => guard(() => void switchTo({ ...root, path }, null)) },
-          {
-            label: "New window",
-            run: () => void switchTo({ ...root, path }, null, { tab: window.open("", "_blank") }),
-          },
-          { label: "Cancel" },
-        ],
-      });
+      return project.tell(
+        openStationNotice(st, baseName(path), state.engine, {
+          switch: () => guard(() => void switchTo({ ...root, path }, null)),
+          newWindow: () => void switchTo({ ...root, path }, null, { tab: window.open("", "_blank") }),
+        }),
+      );
     }
     try {
       await take(await readFlow(root, path), { ...root, path });
