@@ -40,11 +40,8 @@ import {
   type Toast,
 } from "@paperboatlab/ui";
 import { useUndo } from "@paperboatlab/ui/canvas";
-import type { FileEntry } from "@paperboatlab/ui/files";
 import { useScreenshot } from "@paperboatlab/ui/annotate";
 import {
-  AppSwitcher,
-  HubFiles,
   Morph,
   ServerGone,
   Start,
@@ -53,15 +50,12 @@ import {
   baseName,
   fileMenu,
   hubCommands,
-  openAnywhere,
   openInApp as openPage,
   recentFor,
   reloadAt,
   recentMenu,
   shell,
-  switchItems,
   tilde,
-  type AppEntry,
   type Opening,
   type RecentEntry,
   type LoadedSettings,
@@ -93,7 +87,7 @@ import { subsystemCards, type SubsystemCard } from "./flow/librarySearch.ts";
 import { toFlow, toGraph } from "./flow/flowGraph.ts";
 import { MaskDialog } from "./flow/MaskDialog.tsx";
 import { resolveMasks } from "./flow/pss.ts";
-import { MAKE_LABEL, MAKE_WHY, makeItem } from "./make.ts";
+import { MAKE_LABEL, MAKE_WHY } from "./make.ts";
 import { collapseLinks } from "./flow/pssLinks.ts";
 import { canArrangeFlow } from "./flow/flowLayout.ts";
 import { isBlock, type FlowNode, type Wire } from "./flow/flowModel.ts";
@@ -110,11 +104,8 @@ import {
   findStation,
   getWorkspace,
   listedAt,
-  listApps,
   listHub,
   listHubs,
-  listSessions,
-  openInApp,
   manageRuntimes,
   openInMalachite,
   readFlow,
@@ -164,6 +155,7 @@ import { useExampleCopy } from "./exampleCopy.ts";
 import { usePageKeys } from "./pageKeys.ts";
 import { useServedFlow } from "./servedFlow.ts";
 import { useWorkspace } from "./workspace.ts";
+import { useHubFiles } from "./hubFiles.tsx";
 import { stationSwitch } from "./stationSwitch.ts";
 import { useFileNeeds } from "./fileNeeds.tsx";
 import { useSubsystemFiles } from "./flow/subsystemFiles.tsx";
@@ -206,8 +198,8 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
   // the workflow's dialogs (src/state/workflow.ts): the pickers, Open's asks, Unsaved, a typed folder, Make a package, Switch
   // app; most are drawn by WorkflowDialogs.tsx
   const workflow = useWorkflow();
-  const { openTypes, switcher } = workflow;
-  const { setFilePick, setAsk, setOpenTypes, setMaking, setSwitcher } = workflow;
+  const { openTypes } = workflow;
+  const { setFilePick, setAsk, setOpenTypes } = workflow;
   const open = (dialog: PageDialog) => dispatch({ type: "dialogs/open", dialog });
   const close = (dialog: PageDialog | "settings" | "search" | "toolkits") =>
     dispatch({ type: "dialogs/close", dialog });
@@ -267,16 +259,6 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
   // The workspace's file open in it, and the store every app shares.
   // A flow is a child of its station (format 1, project.ts): it opens on it, found by its path, else by name (E1–E9 below).
   const [file, setFile] = useState<OpenedFile | null>(null);
-  const [fly, setFly] = useState(false);
-  // Make a package from these… (#282): the files chosen in Show files (Shift or Ctrl click), and the dialog's files
-  const [chosenFiles, setChosenFiles] = useState<string[]>([]);
-  useEffect(() => {
-    if (fly) setChosenFiles([]);
-  }, [fly]); // the tree opens with nothing chosen
-  const [apps, setApps] = useState<AppEntry[]>([]);
-  useEffect(() => {
-    void listApps().then(setApps);
-  }, []);
   // New flow: the canvas, with no file yet; a window opened on a station alone (Articula's Start in Simplicial) starts on its starter
   const [untitled, setUntitled] = useState(!!OPENING.station && !OPENING.open && !WITHOUT);
   const [pending, setPending] = useState(!!OPENING.open || BARE); // ?open= (or, until the workspace says, an example's station) is on its way: no Start page meanwhile
@@ -907,52 +889,20 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
   };
   const errors = state.logs.filter((l) => l.level === "error").length;
 
-  // the hub's files (the well's Files key: Simplicial has no Files panel, so the kit's flyout over the bay) and its
-  // other apps (Switch app…, Alt A), paperboat-ui#129. A flow or a station opens here; another app's file in that app.
-  const showFiles = () => setFly((o) => !o);
-  const openHubFile = (p: string) => {
-    const root = rootOf(ws);
-    if (!root) return;
-    void openAnywhere(p, {
-      apps,
-      self: "simplicial",
-      mode: shared.open,
-      openIn: (app, path) => openInApp(root, app, path),
-      here: (path) =>
-        TYPES.some((t) => path.toLowerCase().endsWith(`.${t}`))
-          ? guard(() => void openIn(root, path))
-          : notes.show(toast("simplicial.msg.no-app-opens", { name: baseName(path) })),
-      before: settled,
-    }).catch((e) => failed("simplicial.msg.not-opened", e, { name: baseName(p) }));
-  };
-  const makeFrom = (paths: string[]) => {
-    setFly(false);
-    setMaking(paths);
-  };
-  /** Show files' menu: Open on a file, and Make a package from these… with the chosen files (else the one pressed). */
-  const filesMenu = (entry?: FileEntry, chosen: FileEntry[] = []) => {
-    const paths = chosen.filter((e) => e.kind === "file").map((e) => e.path);
-    return [
-      ...(entry?.kind === "file"
-        ? [
-            {
-              id: "open",
-              label: "Open",
-              run: () => {
-                setFly(false);
-                openHubFile(entry.path);
-              },
-            },
-            "-" as const,
-          ]
-        : []),
-      makeItem(paths, () => makeFrom(paths)),
-    ];
-  };
-  const openSwitcher = () => {
-    if (ws) void listSessions().then((s) => setSwitcher(switchItems(s, recent, ws.root, "simplicial")));
-  };
-  const appLabels = Object.fromEntries(apps.map((a) => [a.name, a.label]));
+  // the hub's files (the well's Files key: the kit's flyout over the bay) and its other apps (Switch app…, Alt A),
+  // paperboat-ui#129: hubFiles.tsx
+  const { fly, showFiles, openSwitcher, chosenFiles, makeFrom, appLabels, flyout, switcherDialog } = useHubFiles({
+    ws,
+    recent,
+    mode: shared.open,
+    guard,
+    settled,
+    openIn,
+    example,
+    active: file?.path,
+    notes,
+    failed,
+  });
 
   const picked = nodes.some((n) => n.selected && !(isBlock(n) && n.data.def.linked));
   // the File menu is the kit's (the same in every app); the rest is Simplicial's own
@@ -1292,18 +1242,7 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
             />
             <div className="main">
               <div className="pages bay">
-                {ws && (
-                  <HubFiles
-                    open={fly}
-                    onClose={() => setFly(false)}
-                    name={ws.name}
-                    load={() => listHub(rootOf(ws)!)}
-                    active={file?.path}
-                    onOpen={openHubFile}
-                    menu={filesMenu}
-                    onSelect={(c) => setChosenFiles(c.filter((e) => e.kind === "file").map((e) => e.path))}
-                  />
-                )}
+                {flyout}
                 {opened && (
                   <div style={{ display: "contents" }} data-help={HELP["example-banner"]}>
                     <ExampleBanner
@@ -1560,28 +1499,7 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
             }}
           />
         )}
-        {switcher && (
-          <HelpScope id={HELP["app-switcher"]}>
-            <AppSwitcher
-              items={switcher}
-              example={example}
-              labels={appLabels}
-              onClose={() => setSwitcher(null)}
-              onFile={(p) => {
-                setSwitcher(null);
-                openHubFile(p);
-              }}
-              onApp={(it) => {
-                setSwitcher(null);
-                void openPage(
-                  { app: it.app, label: appLabels[it.app] ?? it.app, file: it.file },
-                  async () => ({ url: it.url }),
-                  { mode: shared.open, before: settled, path: "" },
-                ).catch((e) => failed("simplicial.msg.switch-failed", e, { app: appLabels[it.app] ?? it.app }));
-              }}
-            />
-          </HelpScope>
-        )}
+        {switcherDialog}
         {search && (
           <HelpScope id={HELP.search}>
             <Search
