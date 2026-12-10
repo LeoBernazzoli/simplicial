@@ -154,6 +154,7 @@ import { useExampleOffer } from "./exampleOffer.ts";
 import { useExampleCopy } from "./exampleCopy.ts";
 import { usePageKeys } from "./pageKeys.ts";
 import { useServedFlow } from "./servedFlow.ts";
+import { useOpenOnStart } from "./openOnStart.ts";
 import { useWorkspace } from "./workspace.ts";
 import { useHubFiles } from "./hubFiles.tsx";
 import { apartFrom, downloadable, saveName, writtenRef } from "./saving.ts";
@@ -732,47 +733,12 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
     void saveIn(root, file.path);
   };
   saveNow.current = saveFile;
-  // ?open=<hub>:<path>: the flow to open once the station has said hello (it survives a station switch), or without one;
-  // no hub: the folder the page's server works in.
-  const opening = useRef(false);
-  useEffect(() => {
-    const o = OPENING.open;
-    // the station's starter first: graph.load ends it (variables.load and station.load come before it), so no timer
-    // a window opened on a file with no station of its own (Malachite's Open in Simplicial): straight to the flow's station
-    const first = !OPENING.station && !OPENING.start && !WITHOUT;
-    if (!o || opening.current || !(WITHOUT || first || (booted && state.engine && state.starter.graph))) return;
-    opening.current = true;
-    void (async () => {
-      try {
-        const served = await getWorkspace();
-        setWs(served.workspace);
-        const root: Root | undefined = o.hub ? { hub: o.hub } : rootOf(served.workspace);
-        if (!root) throw new Error("no folder open");
-        if (first) {
-          const f = await findStation({ ...root, path: o.path });
-          // the station the flow itself points to: take it whatever it names (`use`); on its way, the page reloads there
-          if ("found" in f && (await switchTo(f.found, { ...root, path: o.path }, { use: true }))) return;
-        }
-        // auto once: after the switch (?start=) the flow is on its station; a mismatch then asks, it doesn't loop
-        await take(
-          await readFlow(root, o.path),
-          { ...root, path: o.path },
-          OPENING.use,
-          !OPENING.start,
-          !!OPENING.start,
-        );
-      } catch (e) {
-        failed("simplicial.msg.not-opened", e, { name: o.path });
-      }
-      setPending(false);
-      // asked once: a reload doesn't ask again (unsaved work comes back as Restore)
-      window.history.replaceState(
-        window.history.state,
-        "",
-        `?${toSearch({ station: OPENING.station, nostation: WITHOUT, ...(WITHOUT ? { open: o } : {}) }, location.search)}`,
-      );
-    })();
-  }, [booted, state.engine, state.starter.graph]); // eslint-disable-line react-hooks/exhaustive-deps -- once
+  // ?open=: the flow the address asks for, once the station has said hello, or without one (openOnStart.ts)
+  useOpenOnStart(
+    OPENING,
+    { booted, engine: state.engine, starter: state.starter.graph },
+    { setWs, take, switchTo, done: () => setPending(false), failed },
+  );
   // E6: while the window waits for its station, what the station's start says: failed, and why; installing
   const start = useStationStart(PORT, !booted && !WITHOUT && !!PORT);
   const { failed: startFailed, installing } = start;

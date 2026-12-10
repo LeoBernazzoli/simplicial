@@ -140,6 +140,7 @@ folder per block with its C++ and, for a monitor, a `web/` part that draws its i
 | `unsaved.tsx` | `useGuard`: a step that replaces or closes the open flow waits for Save or Don't save when it has changes; `UnsavedAsk`, the kit's Unsaved that asks |
 | `pageKeys.ts` | `usePageKeys`: the page's own keys beside the registry's shortcuts: Esc cancels a run, else leaves a replay; `/` quick add; F1 the docs (`pageKey` pure, tested) |
 | `servedFlow.ts` | `useServedFlow`: the flow file the station was started with, opened once per page, a reload of the tab included (`firstTime` pure, tested) |
+| `openOnStart.ts` | `useOpenOnStart`: the flow the address asks for (`?open=`), opened once the station has said hello, on the flow's own station, or without one (`openNow`, `afterOpen` pure, tested) |
 | `fileNeeds.tsx` | `useFileNeeds`: what a subsystem file on the canvas needs and you haven't, as the kit's NeedsNotice at the top of the bay (rows from `needs.ts`), its installs, and the station restarted after them |
 | `AboutWindow.tsx` | Help › About Simplicial: this build, the station it works on, and the engine's libraries it credits |
 | `SettingsWindow.tsx`, `Toolkits.tsx`, `StationPicker.tsx`, `stations.ts` | Settings, the Toolkits window, choosing a station |
