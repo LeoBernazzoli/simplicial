@@ -1556,6 +1556,39 @@
       "required": ["type"],
       "additionalProperties": false
     },
+    "run.seeds": {
+      "description": "When a run starts (simplicial#465): the seed each random block draws from, the one it was given or, given 0, the one it drew, so a results file keeps it ([[seed]]) and the run again with that seed draws the same numbers. Sent only when the flow has one. The page needs nothing of it.",
+      "type": "object",
+      "properties": {
+        "type": {
+          "const": "run.seeds"
+        },
+        "run": {
+          "type": "string"
+        },
+        "seeds": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "node": {
+                "type": "string",
+                "description": "The block's id."
+              },
+              "seed": {
+                "type": "integer",
+                "minimum": 0,
+                "description": "Its seed as used."
+              }
+            },
+            "required": ["node", "seed"],
+            "additionalProperties": false
+          }
+        }
+      },
+      "required": ["type", "run", "seeds"],
+      "additionalProperties": false
+    },
     "run.speed": {
       "description": "Both ways (#219). UI \u2192 station: the speed changed during a run; the run goes on from where it is at this speed (between runs it is ignored; one out of range is refused with a log error). Station \u2192 UI: the run took it, from now on at this speed.",
       "type": "object",
@@ -1685,6 +1718,7 @@
             "run.progress",
             "run.finished",
             "run.sample_times",
+            "run.seeds",
             "run.speed",
             "signal",
             "signals",
@@ -1878,6 +1912,18 @@
           },
           "then": {
             "$ref": "#/$defs/run.sample_times"
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "const": "run.seeds"
+              }
+            }
+          },
+          "then": {
+            "$ref": "#/$defs/run.seeds"
           }
         },
         {

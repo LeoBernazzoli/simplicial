@@ -2125,6 +2125,22 @@ TEST_CASE("paperboat open validates project file and station") {
   CHECK(record_seen == fs::absolute(record_dir).lexically_normal().string());
   CHECK(fs::is_directory(record_dir));
 
+  // --results is handed to the station as PAPERBOAT_RESULTS (simplicial#465), and `run <flow.psf>` runs it headless;
+  // a run that never ends can't write one
+  const fs::path results = fs::temp_directory_path() / "pb_test_results" / "run.pbr";
+  script("printf %s \"$PAPERBOAT_RESULTS\" > seen.txt");
+  auto res7 = core::ProcessRunner::run_sync({cli.string(), "run", valid_proj.string(), "--no-build", "--results",
+                                             results.string(), "--port",
+                                             std::to_string(core::StationManager::find_free_port(23000, 23999))});
+  CHECK(res7.exit_code == 0);
+  std::ifstream seen_results(station_dir / "seen.txt");
+  std::string results_seen;
+  std::getline(seen_results, results_seen);
+  CHECK(results_seen == fs::absolute(results).lexically_normal().string());
+  auto res8 = core::ProcessRunner::run_sync({cli.string(), "open", valid_proj.string(), "--results", results.string()});
+  CHECK(res8.exit_code == 2);
+  CHECK(res8.stderr_text.find("--results needs a run that ends") != std::string::npos);
+
   ::unsetenv("PAPERBOAT_STATION");
   fs::remove(valid_proj);
   fs::remove_all(record_dir);

@@ -159,6 +159,39 @@ Console says so when a solver setting can't reach anything. Each row says what t
 only what differs from its station in its file. **Reset to the station's** drops them all. The run
 dock's length and speed are the same settings.
 
+Run results
+~~~~~~~~~~~
+
+**Every run keeps its results.** As a run goes, the engine writes its results file (``.pbr``, Paperboat's results
+format) into its cache, ``<PAPERBOAT_HOME>/cache/simplicial/runs/``, and keeps the last three runs there; a new run
+takes the place of the oldest. The file is the folder form while it is written and after (unzipped: each part a
+plain-text file you can open), so a run that stops on a crash leaves a file that reads up to where it stopped.
+
+What it holds is every sample the Scopes, Graphs and instruments took, nothing thinned (the Board draws fewer
+points than it is given; the file keeps them all), one table a time base: the inputs sampled together share a
+table, ``t`` first, then a column each (a vector a column per component, ``pos[1]``, ``pos[2]``…). Beside the
+tables, what made the run, as much as there is:
+
+- ``parameters.csv``: the flow's variables, every block's params, the station's props and the run's settings, each
+  with the value the run had;
+- ``events.csv``: the stop, a Lamp's changes, a Step flow's steps;
+- ``log.csv``: what the run said in the Console;
+- the seed each **Random Number** and **Random Boolean** drew from, the one it was given or, with seed 0, the one
+  it drew: give that seed to the block and the run draws the same numbers again;
+- the toolkits and the station's module, with their versions and hashes; Simplicial's version; the OS and the CPU;
+- copies of the flow file and of the station's text files (``station.toml``, ``descriptor.toml``, its code), 8 MiB
+  in all; the station's module by its hash only.
+
+**From the command line,** a saved flow runs once, headless, and writes its results file where you say:
+
+.. code-block:: console
+
+   $ paperboat run flows/motor-step.psf --results runs/motor-step.pbr
+   $ paperboat open flows/motor-step.psf --run --results runs/motor-step.pbr
+
+The file is the zip form, made when the run ends; a run that can't write it exits with 1. In Julia,
+``load_results("runs/motor-step.pbr")`` (JulixBase) reads it; unzipped, a spreadsheet opens each table.
+
 Runtimes and toolkits
 ~~~~~~~~~~~~~~~~~~~~~
 

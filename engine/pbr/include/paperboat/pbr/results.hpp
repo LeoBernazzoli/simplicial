@@ -42,18 +42,18 @@ struct Series {
 
 // events.csv, parameters.csv and log.csv's rows. Read, every cell is its text but t; a missing cell is nullopt.
 struct Event {
-  std::optional<double> t;
-  std::optional<std::string> kind, name, value, note;
+  std::optional<double> t = {};
+  std::optional<std::string> kind = {}, name = {}, value = {}, note = {};
 };
 struct Parameter {
-  std::optional<std::string> kind, name;
-  Datum value;  // read: its text, spelt as `type` says; written: a value, spelt as its type
-  std::optional<std::string> type, unit, path, description;
+  std::optional<std::string> kind = {}, name = {};
+  Datum value = {};  // read: its text, spelt as `type` says; written: a value, spelt as its type
+  std::optional<std::string> type = {}, unit = {}, path = {}, description = {};
 };
 struct LogLine {
-  std::optional<std::string> wall;  // RFC 3339 with Z
-  std::optional<double> t;
-  std::optional<std::string> level, source, text;
+  std::optional<std::string> wall = {};  // RFC 3339 with Z
+  std::optional<double> t = {};
+  std::optional<std::string> level = {}, source = {}, text = {};
 };
 
 // A results file opened for reading: an Error unless it opens as results 1.x.
@@ -134,6 +134,8 @@ class ResultsWriter {
   // sources/<path>, a package's file under the package's path less .pst).
   void source(const std::string& path, std::string_view data, const std::string& copied = {},
               const std::string& role = {});
+  // Any other part, whole: an app's own under extensions/<app>/ (container.md 5.2).
+  void add(const std::string& path, std::string_view data, const std::string& type, const std::string& role = {});
   void events(const std::vector<Event>& rows);
   void parameters(const std::vector<Parameter>& rows);  // a value that isn't text is spelt as its type
   void log(const std::vector<LogLine>& rows);

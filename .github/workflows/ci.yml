@@ -42,7 +42,7 @@ jobs:
         run: |
           scripts/changed.sh "engine=engine,protocol,bin,scripts,commands.toml,:(glob)**/CMakeLists.txt,:(glob)**/*.cmake,.github/workflows" \
             "wasm=engine/core,engine/toolkit,engine/tests,engine/cmake,engine/CMakeLists.txt,engine/CMakePresets.json,:(glob)scripts/*wasm*,scripts/build_station_module.sh,scripts/test_station_module.sh,scripts/package_station.py,scripts/changed.sh,:(glob)**/CMakeLists.txt,:(glob)**/*.cmake,.github/workflows/ci.yml" \
-            "station=engine/core,engine/toolkit,engine/tools,engine/bench/stations,engine/cmake,engine/CMakeLists.txt,engine/CMakePresets.json,scripts/build_station_host.sh,scripts/test_station_host.sh,scripts/station_host_check.py,scripts/build_station_module.sh,scripts/wasm_toolchain.sh,scripts/changed.sh,:(glob)**/CMakeLists.txt,:(glob)**/*.cmake,.github/workflows/ci.yml"
+            "station=engine/core,engine/toolkit,engine/tools,engine/pbr,engine/bench/stations,engine/bench/flows,engine/bench/results,engine/cmake,engine/CMakeLists.txt,engine/CMakePresets.json,scripts/build_station_host.sh,scripts/test_station_host.sh,scripts/station_host_check.py,scripts/build_station_module.sh,scripts/wasm_toolchain.sh,scripts/changed.sh,:(glob)**/CMakeLists.txt,:(glob)**/*.cmake,.github/workflows/ci.yml"
 
   engine:
     name: Engine (build and tests)
@@ -203,6 +203,13 @@ jobs:
       - name: Toolchain (wasi-sdk 34, pinned)
         run: scripts/wasm_toolchain.sh "$HOME/.cache/simplicial-wasm" >> "$GITHUB_ENV"
       - run: scripts/test_station_host.sh
+      # the results files the runs wrote (simplicial#465): pid-position.pbr is the one engine/bench/results keeps
+      - if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+        with:
+          name: station-host-results
+          path: engine/build/station-host/results/
+          if-no-files-found: ignore
       - if: ${{ !cancelled() }}
         run: ccache -s
 
@@ -275,4 +282,6 @@ jobs:
       # docs/export and the engine's said.hpp as the code makes them (paperboat-ui docs/export.md)
       - run: npm run docs:export -- --check
       - run: npm test
+      # the kept bench run, read by the kit's results reader as the engine wrote it (simplicial#465)
+      - run: node web/scripts/results-read.ts engine/bench/results/pid-position.pbr
       - run: npm run build

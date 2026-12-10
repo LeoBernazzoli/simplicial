@@ -697,6 +697,52 @@ What the spec left to each library, as this one does it:
   floating-point ``from_chars`` (Xcode 16) reads with ``strtod_l`` in the C locale, which rounds the same.
 - **A zip entry's CRC** is checked when its part is read to its end: a mismatch is an error, as a broken deflate is.
 
+A run's results
+~~~~~~~~~~~~~~~
+
+Every run writes its results with this library (`simplicial#465 <https://github.com/paperboatlab/simplicial/issues/465>`_):
+``core::RunResults`` (``core/include/paperboat/core/results.hpp``, ``core/src/results_sink.cpp``, in the host) takes
+the run's messages and its samples, as a ``Records`` sink, and writes them as they come, the folder form in
+``<PAPERBOAT_HOME>/cache/simplicial/runs/<started>-<pid>-<n>-<run>.pbr`` (``.<name>.writing/`` until the run
+finishes). A new run removes the oldest past ``kKeptRuns`` (3), a crash's folder too. The session makes one for every
+``graph.run``; ``run_starter`` (a headless ``--run``) one for its run, and zips it to ``PAPERBOAT_RESULTS`` when the
+CLI's ``--results`` set it (``run <flow.psf> --results <file>``, ``open <flow.psf> --run --results <file>``); a
+headless run asked for a file that it couldn't write fails.
+
+- **Tables.** A series is a monitor input (``node``, or ``node.port`` for a Scope's), as JulixBase's ``FlowRun``
+  names it. The series first sampled at one time make a table (``main``, then ``main2``…), its columns in id order,
+  so a guaranteed run saved here and by JulixBase's ``save_results`` give the same table bytes. A row ends when a
+  sample of another time, or of a series already in it, comes; a series missing from a row is missing there. A
+  vector is a ``shape = [n]`` signal (columns ``id[1]``…), text a ``text`` one; its unit is its components' when
+  they share one. Every sample is written as it came, in the container's one spelling of numbers. Tables are flushed
+  at most every 100 ms, so a crash loses at most that much.
+- **Samples.** The session and ``run_starter`` give the page a ``Records`` sink that writes the samples and sends
+  them on as ``signal`` messages, so the file has every double as computed (a ``signal`` message's NaN is ``null``).
+  A page that ignores the sink sends ``signal`` messages, and those are read instead.
+- **Seeds.** ``Block::seed()`` is the seed a random block draws from, the one given or the one it drew
+  (``random_seed`` in ``math/arithmetic_shared.hpp``: from ``std::random_device``, never 0). After ``plan()`` the run
+  sends ``run.seeds`` (each block's, in id order), which ``[[seed]]`` keeps as ``<node>.seed``. A story's block made
+  again when a path arrives draws again, unreported.
+- **What made it.** ``parameters.csv``: the variables (``variable``), every node's ``params`` (``parameter``), the
+  station objects' ``props`` (``prop``) and the run's settings (``setting``), as the run was given them;
+  ``[results.solver]``: the settings, the solver's options flattened. ``events.csv``: ``monitor.state`` (kind
+  ``monitor``), ``node.state`` running, done and failed (``state``), and the stop. ``log.csv``: ``log`` messages,
+  the first 10 000 and the last 1 000. ``[[component]]``: the station's module (the station host's ``--module``,
+  else the station's program, ``station_module_path()``, hashed once a process) and each toolkit the station uses,
+  an installed one with its plugin's hash. ``[[source]]``: the ``.psf`` (``--psf``), the station's folder by its
+  module's hash and its text files (not ``build*`` folders, hidden files or binary ones, 8 MiB in all), paths
+  relative to the target's folder, else the flow's hub. ``extensions/simplicial/run.json``: the graph, station,
+  variables and settings as given, so a run from the page, which has no file, still says what ran.
+- **Guaranteed.** ``results.guaranteed`` is true when a station's module computed the run (a page that never rebuilds:
+  Paperboat's station host) and nothing live fed it: no live variables from Julix, no key, no tuning while it ran.
+- **The kept bench run.** ``engine/bench/results/pid-position.pbr`` is a guaranteed run of the ``pid-position``
+  bench flow (MotorMSDLumped, rk4, 0.5 s) in Paperboat's station host, kept for JulixBase.jl's cross-check. CI's
+  station host check (``scripts/station_host_check.py``) writes it again with ``--results`` and fails unless its
+  tables hash the same; when a change means they shouldn't, take ``pid-position.pbr`` from the job's
+  ``station-host-results`` artifact and commit it. ``results_test.cpp`` reads it with ``paperboat::pbr``, and
+  ``web/scripts/results-read.ts`` with the kit's TypeScript reader (CI's Page job).
+- ``record.json`` (``--record``) stays as it is, for the Station's replay.
+
 Which server a window is on
 ---------------------------
 

@@ -319,6 +319,13 @@ bool Run::start(const json& graph_given, const json& station_given, const json& 
     ctx_.state = state_.get();
     g_ = prepare_graph(graph_json, *spec_.catalog, objects_);
     plan();
+    {  // what each random block draws from (simplicial#465): a results file keeps it, a run again with it is the same
+      json seeds = json::array();
+      for (const auto& [id, n] : g_.nodes)  // in id order
+        if (const auto seed = n.block && !n.commented ? n.block->seed() : std::nullopt)
+          seeds.push_back({{"node", id}, {"seed", *seed}});
+      if (!seeds.empty()) emit_({{"type", "run.seeds"}, {"run", id_}, {"seeds", std::move(seeds)}});
+    }
     for (auto& [gid, story] : g_.stories) {
       // A story's pass: its blocks, once. Its monitors' latest samples wait for the next frame,
       // except Scopes, which are instruments and sample every pass.
@@ -596,11 +603,11 @@ void Run::sample_times() {
     return std::ranges::any_of(g_.wires,
                                [&](const auto& w) { return w.first.first == id && from.contains(w.second.first); });
   };
-  Ids continuous;                  // nodes whose outputs change between sample hits
-  Ids constant;                    // nodes whose outputs never change during the run
+  Ids continuous;  // nodes whose outputs change between sample hits
+  Ids constant;  // nodes whose outputs never change during the run
   std::vector<std::string> discrete;  // what runs on the hits, in words
-  Ids states;                      // the continuous states' nodes: auto Models' linked blocks, blocks with states
-  json kinds = json::object();     // run.sample_times: each node's resolved sample time
+  Ids states;  // the continuous states' nodes: auto Models' linked blocks, blocks with states
+  json kinds = json::object();  // run.sample_times: each node's resolved sample time
   const auto kind = [&](const std::string& id, std::string_view what) {
     kinds[id] = what == "discrete" ? json{{"kind", "discrete"}, {"period", settings_.dt}} : json{{"kind", what}};
   };

@@ -17,8 +17,8 @@ group = "Stations"
 [[command]]
 id = "station.run"
 name = "run"
-args = "<station> [--port <n>] [--no-build] [--clean] [--time <s>] [--var <k>=<v>]"
-desc = "Build if needed, start, and open in Simplicial"
+args = "<station> [--port <n>] [--no-build] [--clean] [--time <s>] [--var <k>=<v>] | <flow.psf> [--results <file.pbr>]"
+desc = "Build if needed, start, and open in Simplicial; a flow runs once, headless, --results writing its results"
 group = "Stations"
 
 [[command]]
@@ -59,8 +59,8 @@ group = "Stations"
 [[command]]
 id = "station.open"
 name = "open"
-args = "<file.pst|file.psf|folder>"
-desc = "Open a station package, a project or a folder"
+args = "<file.pst|file.psf|folder> [--run [--results <file.pbr>]]"
+desc = "Open a station package, a project or a folder (--run: a flow once, headless)"
 group = "Stations"
 
 [[command]]

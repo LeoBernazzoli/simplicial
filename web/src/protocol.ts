@@ -914,6 +914,16 @@ export type ServerMsg =
     }>;
   }
   | {
+    type: "run.seeds";
+    run: string;
+    seeds: {
+      /** The block's id. */
+      node: string;
+      /** Its seed as used. */
+      seed: number;
+    }[];
+  }
+  | {
     type: "run.speed";
     /** Times real time (1: as the clock goes; 0: as fast as it can), as RunSettings.speed. */
     speed: number;

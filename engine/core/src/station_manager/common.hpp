@@ -112,6 +112,13 @@ inline std::vector<std::pair<std::string, std::string>> run_env(const StationMan
     if (!opts.command.empty()) env.emplace_back("PAPERBOAT_COMMAND", opts.command);
     if (!m.version.empty()) env.emplace_back("PAPERBOAT_STATION_VERSION", m.version);
   }
+  if (!opts.results.empty()) {  // the headless run's results file (results.hpp), and Paperboat's version for it
+    std::error_code ec;
+    const auto file = std::filesystem::absolute(opts.results, ec).lexically_normal();
+    env.emplace_back("PAPERBOAT_RESULTS", (ec ? std::filesystem::path(opts.results) : file).string());
+    if (const std::string version = StationManager::paperboat_version(); !version.empty())
+      env.emplace_back("PAPERBOAT_PLATFORM_VERSION", version);
+  }
   return env;
 }
 

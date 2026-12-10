@@ -118,6 +118,9 @@ Start and stop (Paperboat and stations):
                              starting (launched, not answering yet), failed (and why: kept a
                              minute), running. --json is what a wait screen polls
   run [path | file.pst]      Start a station (the same options as start)
+  run <file.psf> [--results <file.pbr>]
+                             Run a saved flow once, headless (open <file.psf> --run); --results writes
+                             its results file (.pbr): every sample, and what made the run
   host <path> [--port <N>] [--run] [--psf <file>] [--var <key=val>]
                              Serve a Julia or Python station, its code in a runtime from paperboatd
                              (what run starts for one)
@@ -130,9 +133,10 @@ Stations:
   stations [--json]          List the stations you can run (built-in, toolkit examples, installed)
   build [path] [--clean]     Compile a C++ station (Python and Julia ones have nothing to compile)
   rebuild [path]             Clean and compile a C++ station (build --clean)
-  open <file.psf> [--run] [--port <N>] [--no-build] [--record <dir>]
+  open <file.psf> [--run] [--port <N>] [--no-build] [--record <dir>] [--results <file.pbr>]
                              Open a saved Station's flow (.psf) with its station (--run: headless);
-                             --record keeps each run as <dir>/record.json
+                             --record keeps each run as <dir>/record.json; with --run, --results
+                             writes the run's results file (.pbr)
 
 Paperboat Web UI:
   web start|stop|restart     The same as start, stop and restart without a target
@@ -507,9 +511,20 @@ int cmd_host(const std::vector<std::string_view>& args) {
                                    std::move(process));
 }
 
+int cmd_open(const std::vector<std::string_view>& args);
+
+// A flow file, which `run` runs headless (as `open <flow> --run`)
+bool is_flow_file(std::string_view path) { return path.ends_with(".psf") || path.ends_with(".paperboat.json"); }
+
 int cmd_run(const std::vector<std::string_view>& args) {
   core::StationRunOptions opts;
   std::string path;
+  for (auto a : args)
+    if (!a.starts_with("-") && is_flow_file(a)) {  // `run <flow.psf> [--results <file>]`: the flow once, headless
+      std::vector<std::string_view> open = args;
+      if (std::ranges::find(open, std::string_view("--run")) == open.end()) open.emplace_back("--run");
+      return cmd_open(open);
+    }
 
   for (std::size_t i = 0; i < args.size(); ++i) {
     auto a = args[i];
@@ -531,6 +546,12 @@ int cmd_run(const std::vector<std::string_view>& args) {
         return 2;
       }
       opts.record = std::string(args[++i]);
+    } else if (a == "--results") {
+      if (i + 1 >= args.size()) {
+        std::cerr << "error: --results takes a file (runs/x.pbr)\n";
+        return 2;
+      }
+      opts.results = std::string(args[++i]);
     } else if (a == "--var" && i + 1 < args.size()) {
       std::string setting(args[++i]);
       auto eq = setting.find('=');
@@ -542,6 +563,10 @@ int cmd_run(const std::vector<std::string_view>& args) {
     }
   }
 
+  if (!opts.results.empty() && !opts.run) {
+    std::cerr << "error: --results needs a run that ends: run <flow.psf> --results <file>, or --run\n";
+    return 2;
+  }
   if (path.empty() && core::StationManager::detect_station_kind(fs::current_path()) == core::StationKind::Unknown) {
     launch_console({"run"});  // the station picker; returns only when the console can't open
   }
@@ -603,14 +628,25 @@ int cmd_open(const std::vector<std::string_view>& args) {
         return 2;
       }
       opts.record = std::string(args[++i]);
+    } else if (a == "--results") {
+      if (i + 1 >= args.size()) {
+        std::cerr << "error: --results takes a file (runs/x.pbr)\n";
+        return 2;
+      }
+      opts.results = std::string(args[++i]);
     } else if (!a.starts_with("-") && file_path.empty()) {
       file_path = std::string(a);
     }
   }
+  if (!opts.results.empty() && !run_headless) {
+    std::cerr << "error: --results needs a run that ends: open <flow.psf> --run --results <file>\n";
+    return 2;
+  }
 
   if (file_path.empty()) {
     std::cerr
-        << "usage: simplicial open <file.psf|file.paperboat.json> [--run] [--port <port>] [--no-build] [--record <dir>]\n";
+        << "usage: simplicial open <file.psf|file.paperboat.json> [--run] [--port <port>] [--no-build] [--record <dir>] "
+           "[--results <file.pbr>]\n";
     return 2;
   }
 
@@ -1522,7 +1558,7 @@ const std::vector<CommandSpec>& command_table() {
        "Build and run a station (or .pst) in the foreground",
        {},
        {},
-       {"--port", "--run", "--no-build", "--clean", "--time", "--verbose", "--var", "--record"},
+       {"--port", "--run", "--no-build", "--clean", "--time", "--verbose", "--var", "--record", "--results"},
        "station"},
       {"host",
        cmd_host,
@@ -1536,7 +1572,7 @@ const std::vector<CommandSpec>& command_table() {
        "Open a saved Station's flow (.psf)",
        {},
        {},
-       {"--run", "--port", "--no-build", "--record"},
+       {"--run", "--port", "--no-build", "--record", "--results"},
        "psf"},
       {"new",
        paperboat::cli::cmd_new,

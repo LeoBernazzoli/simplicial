@@ -131,6 +131,7 @@ add_executable(paperboat_tests
   analysis_test.cpp
   page_test.cpp
   record_test.cpp
+  results_test.cpp
   cache_test.cpp
   speed_test.cpp
   flow_type_test.cpp
@@ -147,7 +148,8 @@ add_executable(paperboat_tests
   subsystems_test.cpp
 )
 target_link_libraries(paperboat_tests
-  PRIVATE paperboat::toolkit paperboat::core nlohmann_json::nlohmann_json Catch2::Catch2WithMain paperboat_warnings)
+  PRIVATE paperboat::toolkit paperboat::core paperboat::pbr nlohmann_json::nlohmann_json Catch2::Catch2WithMain
+          paperboat_warnings)
 # server_test's sockets: ixwebsocket's headers only, its code is core's (linking it again doubled its globals)
 target_include_directories(paperboat_tests PRIVATE $<TARGET_PROPERTY:ixwebsocket,INTERFACE_INCLUDE_DIRECTORIES>)
 # The scratchpad is a standalone-engine target (engine/CMakeLists.txt); test it where it exists.
@@ -166,7 +168,8 @@ if(TARGET paperboat_toolkit_opencv)
   target_compile_definitions(paperboat_tests PRIVATE PAPERBOAT_HAS_OPENCV)
 endif()
 target_compile_definitions(paperboat_tests
-  PRIVATE PAPERBOAT_TEST_DATA="${CMAKE_CURRENT_SOURCE_DIR}/data" SIMPLICIAL_SANDBOX="${CMAKE_CURRENT_SOURCE_DIR}/../../scripts/sandbox.sh")
+  PRIVATE PAPERBOAT_TEST_DATA="${CMAKE_CURRENT_SOURCE_DIR}/data" PAPERBOAT_BENCH_RESULTS="${CMAKE_CURRENT_SOURCE_DIR}/../bench/results"
+          SIMPLICIAL_SANDBOX="${CMAKE_CURRENT_SOURCE_DIR}/../../scripts/sandbox.sh")
 # The e2e tests' solver station (web/e2e): a spring Model on a Scope, the rig's.
 add_executable(paperboat_solver_station solver-station/main.cpp)
 target_link_libraries(paperboat_solver_station PRIVATE paperboat::toolkit paperboat::core paperboat_warnings)

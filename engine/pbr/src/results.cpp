@@ -568,6 +568,11 @@ void ResultsWriter::source(const std::string& path, std::string_view data, const
   }
 }
 
+void ResultsWriter::add(const std::string& path, std::string_view data, const std::string& type,
+                        const std::string& role) {
+  w_->add(path, data, type, role);
+}
+
 void ResultsWriter::events(const std::vector<Event>& rows) {
   auto& f = w_->append("events.csv", "text/csv", "events");
   f << format_row(Row(kEventsHeader.begin(), kEventsHeader.end()));

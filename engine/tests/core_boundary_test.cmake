@@ -11,7 +11,7 @@ string(REPLACE "|" ";" files "${FILES}")
 # processes, station manager, remote stations, records, hubs, workspace and examples; sockets and the OS.
 set(host_headers
   "paperboat/toolkit/(installer|platform|self|update|plugin)\\.hpp"
-  "paperboat/core/(server|process|station_manager|remote|record|hubs|workspace|examples)\\.hpp"
+  "paperboat/core/(server|process|station_manager|remote|record|results|hubs|workspace|examples)\\.hpp"
   "paperboat/sdk\\.hpp"
   "ixwebsocket/" "dlfcn\\.h" "windows\\.h" "unistd\\.h" "sys/[a-z_]+\\.h" "signal\\.h" "csignal" "pwd\\.h" "spawn\\.h")
 set(found "")

@@ -525,6 +525,11 @@ class Block {
   // (a Pulse's next edge). A run on a solver ends a step there, as at a rate's hit, so no step holds a whole pulse
   // that a crossing would miss. Infinity (the default): none.
   virtual double next_breakpoint(double /*t*/) const { return std::numeric_limits<double>::infinity(); }
+
+  // The seed a random block draws from: the one it was given or, given none, the one it drew. The run reports it
+  // (run.seeds, simplicial#465), so a results file keeps it and the flow run again with it draws the same numbers.
+  // nullopt (the default): it draws nothing at random.
+  virtual std::optional<std::uint64_t> seed() const { return std::nullopt; }
 };
 
 // A block whose ports are all numbers, on arrays of doubles (#258, E1): the interface for such blocks; a block with

@@ -55,6 +55,7 @@ struct StationRunOptions {
   std::string psf_file = "";
   bool run = false;
   std::string record = "";  // --record <dir>: keep a run record there (#277)
+  std::string results = "";  // --results <file>: a headless run's results file there (simplicial#465)
   std::string command = "";  // the command line, as the record names it
 };
 

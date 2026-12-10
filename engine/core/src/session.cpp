@@ -18,6 +18,7 @@
 #include "paperboat/core/station_manager.hpp"
 #include "paperboat/core/cache.hpp"
 #include "paperboat/core/record.hpp"
+#include "paperboat/core/results.hpp"
 
 #include <paperboat/toolkit/installer.hpp>
 #include <paperboat/toolkit/platform.hpp>
@@ -106,6 +107,7 @@ struct Session::State {
   std::filesystem::path folder;  // the folder the page has open (`workspace`), "" for none: read by opened()
   std::optional<json> tuned;  // the list the UI sent during a run (#75), until the run takes it
   std::optional<double> speed;  // the speed the UI asked for during a run (run.speed, #219), until the run takes it
+  std::shared_ptr<RunResults> results;  // the run's results (simplicial#465), told when something live feeds it
   int runs = 0;
   std::atomic<int> live_run{0};  // the number of the run that is going, else 0
   std::atomic<bool> closed{false};  // the socket closed: sends are dropped
@@ -406,12 +408,45 @@ void Session::State::Messages::graph_run(const json& msg) {
     }
     record.emplace(std::move(*meta), s.info.engine, std::move(request), std::move(tools));
   }
+  // Its results (simplicial#465): every run spools them in the engine's cache, the last few kept.
+  std::shared_ptr<RunResults> results;
+  try {
+    ResultsStart start{.run = id,
+                       .engine = s.info.engine,
+                       .station_dir = s.info.dir,
+                       .graph = msg.value("graph", json::object()),
+                       .station = station,
+                       .variables = variables,
+                       .toolkit_root = s.repo_root(),
+                       .module = station_module_path(),
+                       // computed by a station's module (a page that never rebuilds: Paperboat's station host), with
+                       // nothing from a live client
+                       .guaranteed = !s.info.rebuilds && (!s.live || s.live().empty())};
+    try {
+      start.settings = settings_json(with_overrides(s.info.run, msg.value("settings", json())));
+    } catch (...) {
+      start.settings = msg.value("settings", json::object());  // an invalid setting fails the run, said by it
+    }
+    try {
+      start.toolkits = s.current_toolkits();
+    } catch (...) {
+      // its results are still worth keeping without the toolkits
+    }
+    results = std::make_shared<RunResults>(std::move(start));
+  } catch (const std::exception& err) {
+    s.log("warn", std::string("this run's results are not kept: ") + err.what());
+  }
+  {
+    std::lock_guard lock(s.mutex);
+    s.results = results;
+  }
   s.run = std::jthread([&s, id, number, graph = msg.value("graph", json::object()), station, variables, keys_now,
                         tune_now, speed_now, settings = msg.value("settings", json()), record = std::move(record),
-                        opened = s.opened()](std::stop_token stop) mutable {
+                        results, opened = s.opened()](std::stop_token stop) mutable {
     std::optional<toolkit::OpenedFolder> reads;  // its blocks' WebAssembly plugins read the page's folder, if any
     if (opened) reads.emplace(*opened);
-    auto emit = [&s, number, &record](const json& m) {
+    bool results_said = false;
+    auto emit = [&s, number, &record, &results, &results_said](const json& m) {
       if (m.value("type", "") == "variables.patch") {  // a block set variables (#166): later runs start from them
         std::lock_guard lock(s.mutex);
         for (json* list : {&s.variables, s.tuned ? &*s.tuned : nullptr}) {
@@ -430,13 +465,27 @@ void Session::State::Messages::graph_run(const json& msg) {
           record.reset();  // one error, not one per message
         }
       }
+      if (results) {
+        results->add(m);
+        if (!results->error().empty() && !results_said) {
+          results_said = true;
+          s.log("warn", "this run's results are not kept: " + results->error());
+        }
+      }
       if (m.value("type", "") == "run.finished") {  // before the UI hears it: its next edit is not a tuning
         int mine = number;
         s.live_run.compare_exchange_strong(mine, 0);  // not if a newer run has started meanwhile
       }
       s.emit(m);
     };
-    s.page->run(id, graph, station, variables, settings, emit, nullptr,
+    // its samples to its results as they are, and to the page as `signal` messages
+    const Records sink = results ? Records([sample = results->records(),
+                                            as_messages = as_signal_messages(emit)](std::span<const Sample> samples) {
+      sample(samples);
+      as_messages(samples);
+    })
+                                 : Records(nullptr);
+    s.page->run(id, graph, station, variables, settings, emit, sink,
                 {.keys = keys_now, .tune = tune_now, .speed = speed_now}, stop);
   });
 }
@@ -478,6 +527,7 @@ void Session::State::Messages::variables_set(const json& msg) {
       std::lock_guard lock(s.mutex);
       s.variables = variables;
       s.tuned = variables;
+      if (s.results) s.results->live_input();  // tuned during the run: its results aren't guaranteed
       return;
     }
     json station;
@@ -554,6 +604,7 @@ void Session::State::Messages::input(const json& msg) {
   auto& s = state;
   const std::string key = msg.value("key", "");
   std::lock_guard lock(s.mutex);
+  if (s.results && s.live_run != 0) s.results->live_input();  // a key fed the run: its results aren't guaranteed
   if (msg.value("down", false)) {
     s.keys.insert(key);
     s.pressed.insert(key);

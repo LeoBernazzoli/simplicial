@@ -25,6 +25,10 @@
 
 #include "paperboat/core/server.hpp"
 #include "paperboat/core/record.hpp"
+#include "paperboat/core/results.hpp"
+
+#include <paperboat/toolkit/installer.hpp>
+#include <paperboat/toolkit/platform.hpp>
 
 namespace paperboat::core {
 namespace {
@@ -132,6 +136,22 @@ void remember_args(int argc, char** argv) {
 void remember_args(std::vector<std::string> args) {
   std::lock_guard lock(g_restart_mutex);
   g_restart_args = std::move(args);
+}
+
+namespace {
+// An option of the command line this process remembers (remember_args, start_up): `--name value`'s value, or "".
+std::string remembered_option(std::string_view name) {
+  std::lock_guard lock(g_restart_mutex);
+  for (std::size_t i = 1; i + 1 < g_restart_args.size(); ++i)
+    if (g_restart_args[i] == name) return g_restart_args[i + 1];
+  return {};
+}
+}  // namespace
+
+std::filesystem::path station_module_path() {
+  if (const std::string module = remembered_option("--module"); !module.empty())
+    return std::filesystem::absolute(module).lexically_normal();
+  return platform::exe_path();
 }
 
 void set_restart_handler(std::function<void()> on_restart) {
@@ -302,7 +322,41 @@ std::string run_starter(Page& page, std::ostream& out, const std::vector<std::pa
     if (!start.misfits.empty()) request["left_out"] = start.misfits;
     record.emplace(std::move(*meta), info.engine, std::move(request));
   }
-  const auto emit = [&out, &record](const json& msg) {
+  // Its results (simplicial#465): spooled in the engine's cache, and zipped where --results asks (PAPERBOAT_RESULTS).
+  std::unique_ptr<RunResults> results;
+  const auto target = results_target_from_env();
+  try {
+    const std::string psf = remembered_option("--psf");
+    ResultsStart given{.run = "run-1",
+                       .engine = info.engine,
+                       .station_dir = info.dir,
+                       .flow = psf.empty() ? std::filesystem::path() : std::filesystem::absolute(psf),
+                       .graph = graph,
+                       .station = station_objects,
+                       .variables = variables,
+                       .module = station_module_path(),
+                       .guaranteed = !info.rebuilds,  // a station's module, in Paperboat's station host
+                       .target = target.value_or(std::filesystem::path())};
+    try {
+      RunSettings run = info.run;
+      run.real_time = false;
+      given.settings = settings_json(with_overrides(run, settings));
+    } catch (...) {
+      given.settings = settings;  // an invalid setting fails the run, which says so
+    }
+    if (target) {  // the toolkits it was made with: asked for only when a file is, a listing may wait on paperboat
+      try {
+        given.toolkit_root = toolkit::find_repo_root(info.dir);
+        given.toolkits = json::parse(toolkit::toolkits_json(toolkit::list_toolkits(given.toolkit_root, info.dir)));
+      } catch (...) {
+        // the results are still worth keeping without them
+      }
+    }
+    results = std::make_unique<RunResults>(std::move(given));
+  } catch (const std::exception& err) {
+    std::cerr << "error: this run's results are not kept: " << err.what() << '\n';
+  }
+  const auto emit = [&out, &record, &results](const json& msg) {
     if (record) {
       try {
         record->add(msg);
@@ -311,11 +365,23 @@ std::string run_starter(Page& page, std::ostream& out, const std::vector<std::pa
         record.reset();
       }
     }
+    if (results) results->add(msg);
     out << msg.dump() << '\n';
   };
-  const auto status =
-      page.run("run-1", graph, station_objects, variables, settings, emit, nullptr, {.paced = false}, {});
+  const Records sink = results ? Records([sample = results->records(),
+                                          as_messages = as_signal_messages(emit)](std::span<const Sample> samples) {
+    sample(samples);
+    as_messages(samples);
+  })
+                               : Records(nullptr);
+  auto status = page.run("run-1", graph, station_objects, variables, settings, emit, sink, {.paced = false}, {});
   out.flush();  // a host may end the process right after (the Python bindings do)
+  if (results && !results->error().empty())
+    std::cerr << "error: this run's results are not kept: " << results->error() << '\n';
+  if (target && !(results && results->finished() && results->error().empty())) {
+    std::cerr << "error: no results written to " << target->string() << '\n';
+    status = "failed";
+  }
   return status;
 }
 

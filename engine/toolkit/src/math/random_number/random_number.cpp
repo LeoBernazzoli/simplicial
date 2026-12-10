@@ -16,14 +16,12 @@ class RandomNumber final : public Block {
   explicit RandomNumber(const Values& p)
       : default_min_(get_or(p, "min", 0.0)),
         default_max_(get_or(p, "max", 1.0)),
-        integer_(get_or(p, "integer", 0.0) != 0.0) {
-    double seed = get_or(p, "seed", 0.0);
-    if (seed != 0.0) {
-      rng_.seed(static_cast<std::uint64_t>(seed));
-    } else {
-      rng_.seed(std::random_device{}());
-    }
+        integer_(get_or(p, "integer", 0.0) != 0.0),
+        seed_(random_seed(get_or(p, "seed", 0.0))) {
+    rng_.seed(seed_);
   }
+
+  std::optional<std::uint64_t> seed() const override { return seed_; }
 
   Values step(const Context&, const Values& in) override {
     double lo = in.contains("min") ? get_or(in, "min") : default_min_;
@@ -47,6 +45,7 @@ class RandomNumber final : public Block {
   double default_min_;
   double default_max_;
   bool integer_;
+  std::uint64_t seed_;
   std::mt19937_64 rng_;
 };
 

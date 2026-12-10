@@ -13,14 +13,12 @@ namespace {
 
 class RandomBoolean final : public Block {
  public:
-  explicit RandomBoolean(const Values& p) : default_p_(get_or(p, "p", 0.5)) {
-    double seed = get_or(p, "seed", 0.0);
-    if (seed != 0.0) {
-      rng_.seed(static_cast<std::uint64_t>(seed));
-    } else {
-      rng_.seed(std::random_device{}());
-    }
+  explicit RandomBoolean(const Values& p)
+      : default_p_(get_or(p, "p", 0.5)), seed_(random_seed(get_or(p, "seed", 0.0))) {
+    rng_.seed(seed_);
   }
+
+  std::optional<std::uint64_t> seed() const override { return seed_; }
 
   Values step(const Context&, const Values& in) override {
     double prob = std::clamp(in.contains("p") ? get_or(in, "p") : default_p_, 0.0, 1.0);
@@ -30,6 +28,7 @@ class RandomBoolean final : public Block {
 
  private:
   double default_p_;
+  std::uint64_t seed_;
   std::mt19937_64 rng_;
 };
 
